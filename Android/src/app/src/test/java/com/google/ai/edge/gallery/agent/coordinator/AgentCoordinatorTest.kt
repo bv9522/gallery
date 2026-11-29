@@ -391,6 +391,73 @@ class AgentCoordinatorTest {
     assertEquals(0, hiddenExecutions)
   }
 
+  @Test
+  fun authoritativeToolResultCallbackPrecedesModelCommentaryAndKeepsSourceValues() = runBlocking {
+    val tool = object : AgentTool {
+      override val name = "android_device_info"
+      override val description = "Returns deterministic device facts."
+      override suspend fun execute(arguments: JsonObject) =
+        AgentToolResult("""{"battery_percent":51,"temperature_celsius":25.7}""")
+    }
+    val sequence = mutableListOf<String>()
+    var callbackResult: AuthoritativeToolResult? = null
+    var turns = 0
+    val model = AgentModel {
+      turns++
+      if (turns == 1) {
+        AgentModelResponse.ToolCall("android_device_info", JsonObject(), "device-call-1")
+      } else {
+        assertEquals(listOf("native-result"), sequence)
+        sequence += "model-commentary"
+        AgentModelResponse.FinalAnswer("The temperature is 2.7 degrees.")
+      }
+    }
+
+    val run = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run(
+      userInput = "Read device telemetry.",
+      sessionId = "session-m6",
+      userTurnId = "turn-m6",
+      onToolResult = { result ->
+        sequence += "native-result"
+        callbackResult = result
+      },
+    )
+
+    assertEquals(listOf("native-result", "model-commentary"), sequence)
+    assertEquals(AgentRunStatus.COMPLETED, run.status)
+    assertEquals("session-m6", callbackResult?.sessionId)
+    assertEquals("turn-m6", callbackResult?.userTurnId)
+    assertEquals("device-call-1", callbackResult?.toolCallId)
+    assertEquals("""{"battery_percent":51,"temperature_celsius":25.7}""", callbackResult?.rawContent)
+    assertEquals(callbackResult, run.authoritativeToolResults.single())
+    assertTrue(run.finalText.contains("2.7"))
+  }
+
+  @Test
+  fun authoritativeToolResultCallbackRemainsDeliveredWhenFollowingModelTurnFails() = runBlocking {
+    val tool = testTool("read_fact")
+    var delivered: AuthoritativeToolResult? = null
+    var turns = 0
+    val model = AgentModel {
+      turns++
+      if (turns == 1) AgentModelResponse.ToolCall("read_fact", JsonObject(), "fact-call")
+      else throw IllegalStateException("model failed after tool execution")
+    }
+
+    try {
+      AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run(
+        userInput = "Read the fact.",
+        onToolResult = { delivered = it },
+      )
+      throw AssertionError("Expected the model turn to fail.")
+    } catch (expected: IllegalStateException) {
+      assertEquals("model failed after tool execution", expected.message)
+      assertEquals("fact-call", delivered?.toolCallId)
+      assertEquals("ok", delivered?.rawContent)
+      assertTrue(delivered?.succeeded == true)
+    }
+  }
+
   private fun testTool(toolName: String) = object : AgentTool {
     override val name = toolName
     override val description = "Test tool."
