@@ -165,7 +165,7 @@ class AgentCoordinator(
     }
     // Execute sequentially: shell sessions are stateful and ordering must be deterministic.
     calls.forEach { call ->
-      val execution = toolExecutor.execute(call, sessionId, userTurnId)
+      val execution = toolExecutor.execute(\n        call, sessionId, userTurnId, allowedToolNames = visibleToolNames?.invoke(),\n      )
       val result = execution.result
       val authoritative = execution.authoritativeResult
       authoritativeResults += authoritative
