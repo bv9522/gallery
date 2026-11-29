@@ -496,10 +496,10 @@ class NativeAgentRuntimeExecutor(
         )
         Log.i(
           TAG,
-          "Agent migration inventory: nativeTools=${runtimeTools.names().size}, " +
-            "legacyTools=${legacyDispatcher.toolNames().size}, " +
-            "nativePrecedenceCollisions=${legacyDispatcher.shadowedToolNames(runtimeTools).size}, " +
-            "mergedTools=${completeToolRegistry.names().size}",
+          "Agent migration inventory: nativeTools=${runtimeTools.names().sorted().joinToString(",")}, " +
+            "legacyTools=${legacyDispatcher.toolNames().sorted().joinToString(",")}, " +
+            "nativePrecedenceCollisions=${legacyDispatcher.shadowedToolNames(runtimeTools).sorted().joinToString(",")}, " +
+            "mergedTools=${completeToolRegistry.names().sorted().joinToString(",")}",
         )
         val initialGroups = initialGroupId?.let { setOf(it) } ?: emptySet()
         val visibleTools = AgentCapabilityGroups.project(runtimeTools, initialGroups)
