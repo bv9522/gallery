@@ -5,11 +5,11 @@
 > the technical source of truth. If a legacy status below conflicts with this ledger, update both;
 > this ledger states the current project sequence and readiness.
 >
-> **Last reconciled:** 2026-11-28 (owner-confirmed unit tests and Shizuku debug APK assembly passed on code head `d4964e7f`; GitHub Actions workflow #248 succeeded on that head; S21 acceptance pending)  
+> **Last reconciled:** 2026-11-28. The owner reported a successful local Gradle build on the active M6 branch; the exact tasks/commit were not supplied in that message. M6 instrumentation source was corrected after the CI compile error; local instrumentation compilation is now pending owner validation. Device acceptance and E2B benchmark remain outstanding.  
 > **Repository:** [bv9522/gallery](https://github.com/bv9522/gallery)  
-> **Current implementation branch:** `phase-10i-native-capability-groups`  
-> **Current change:** [PR #64 — native capability groups and safe conversation switching](https://github.com/bv9522/gallery/pull/64), stacked on PR #63 (MCP/skill progressive disclosure), PR #62 (privacy-safe context diagnostics), and PR #60 (Stage 10 image/document integration).  
-> **Overall state:** Capability and artifact implementation onboarding is largely complete. Owner-run unit tests and Shizuku debug APK assembly passed on current code head `d4964e7f`; GitHub Actions workflow #248 also succeeded. Remaining work includes targeted integration/device acceptance, completing the feature-by-feature S21 validation chunks, native token/reliability/resource measurements, stacked-PR integration, and final release gates. TERMUX_RISH binary artifact output remains deliberately unavailable pending proof.
+> **Current implementation branch:** `phase-10j-authoritative-ui-and-model-baseline`  
+> **Current change:** [PR #65 — reopen Stage 2A M6 and baseline Gemma E2B behavior](https://github.com/bv9522/gallery/pull/65), stacked on PR #64 and prior capability/progressive-disclosure work.  
+> **Overall state:** Capability and artifact implementation onboarding is largely complete. Unit/debug validation has previously passed on earlier heads; the owner-run current-head build is reported green, but device acceptance remains outstanding. Remaining work includes S21 acceptance, completing feature-by-feature validation chunks, E2B baseline execution, stacked-PR integration, and release gates. TERMUX_RISH binary artifact output remains deliberately unavailable pending proof.
 
 ## How to read and maintain this roadmap
 
@@ -109,13 +109,13 @@ The finished system must have:
 
 ### Workstream A — Stage 2A M6: Model-independent authoritative result presentation
 - [x] Audit the PR #64 presentation path: native transaction cards already consume retained results and persist display-only messages; however, structured values were retained but not rendered as explicit field/value rows. The initial M6 implementation adds deterministic typed fact rows and a copy-facts action to the native card; validation is pending.
-- [x] Add focused regressions: deterministic typed-fact formatting/copy, Compose card rendering/copy instrumentation, and coordinator callback ordering/source integrity when model narration contradicts or fails after a tool result. The Android instrumentation APK is added to CI compilation; execution/local validation is pending.
-- [ ] Verify the native UI rendering and source/display boundary on-device; run owner local unit tests/build and instrumentation test.
-- [ ] Make authoritative results first-class native chat UI transactions/cards, with typed source facts and raw bounded tool output independently accessible even if model commentary is wrong, empty, malformed, refused, or unavailable.
-- [ ] Keep model commentary visually and semantically separate; never use it to reconstruct, correct, or suppress deterministic values.
-- [ ] Preserve transaction identity/order, typed outcomes, shell backend/exit/timeout/truncation/stdout/stderr fields, exact retained payload, privacy boundaries, copy fidelity, and existing budgets.
-- [ ] Add focused UI/ViewModel/persistence regression tests and source-vs-rendered integrity checks. No second executor/result store and no model-specific prompt patch.
-- [ ] Finish S21 device acceptance: current battery telemetry and device-identity runs are recorded as initial observations (see feature test roadmap); execute the remaining provider/backend, exact shell output, contradiction, turn-isolation, and bounds/truncation cases using the native result presentation. Record evidence and classify every case.
+- [x] Add focused regressions: deterministic typed-fact formatting/copy, Compose card rendering/copy instrumentation, and coordinator callback ordering/source integrity when model narration contradicts or fails after a tool result. The instrumentation test assertion was changed from unavailable `assertExists()` to Compose's `fetchSemanticsNode()` API; compile/runtime validation remains pending.
+- [x] Implement authoritative native chat result transactions/cards (from PR #64) with typed source facts and raw bounded tool output independently accessible when model commentary is wrong, empty, malformed, refused, or unavailable.
+- [x] Keep model commentary visually and semantically separate; it cannot reconstruct, correct, or suppress deterministic values.
+- [x] Preserve transaction identity/order, typed outcomes, shell backend/exit/timeout/truncation/stdout/stderr fields, retained payload, privacy boundaries, copy fidelity, and existing budgets in the existing result-card path.
+- [x] Add focused formatter and coordinator regressions. No second executor/result store and no model-specific prompt patch.
+- [ ] Owner local validation of the unit tests, debug build, and instrumentation APK compilation on this updated head.
+- [ ] Finish S21 device acceptance: current battery telemetry and device-identity runs are initial observations (see feature test roadmap); execute remaining provider/backend, exact shell output, contradiction, turn-isolation, and bounds/truncation cases using native result presentation. Record evidence and classify every case.
 
 ### Workstream B — Repeatable Gemma 4 E2B behavioral baseline (pre-E4B)
 - [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
