@@ -43,7 +43,7 @@ data class AuthoritativeToolResult(
 
   companion object {
     internal fun capture(
-      call: AgentModelResponse.ToolCall,
+      invocation: AgentToolInvocation,
       result: AgentToolResult,
       boundedContent: String,
       sessionId: String? = null,
@@ -52,8 +52,8 @@ data class AuthoritativeToolResult(
       val structured = explicitStructuredValue(result, boundedContent)
         ?: parseStructuredObjectOrArray(boundedContent)
       return AuthoritativeToolResult(
-        toolCallId = call.callId,
-        toolName = call.name,
+        toolCallId = invocation.callId,
+        toolName = invocation.toolName,
         succeeded = result.isSuccessful,
         rawContent = boundedContent,
         structuredValue = structured?.deepCopy(),
