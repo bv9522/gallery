@@ -108,11 +108,11 @@ class AgentCoordinator(
               )
             }
             is AgentModelResponse.ToolCall -> {
-              executeToolCalls(listOf(response), conversationMessages, authoritativeToolResults, onToolResult)
+              executeToolCalls(listOf(response), conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
               toolCalls++
             }
             is AgentModelResponse.ToolCalls -> {
-              executeToolCalls(response.calls, conversationMessages, authoritativeToolResults, onToolResult)
+              executeToolCalls(response.calls, conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
               toolCalls += response.calls.size
             }
           }
@@ -150,6 +150,8 @@ class AgentCoordinator(
     calls: List<AgentModelResponse.ToolCall>,
     messages: MutableList<AgentMessage>,
     authoritativeResults: MutableList<AuthoritativeToolResult>,
+    sessionId: String?,
+    userTurnId: String?,
     onToolResult: suspend (AuthoritativeToolResult) -> Unit,
   ) {
     // Preserve the model's complete batch before executing any member of it.
