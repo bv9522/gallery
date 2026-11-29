@@ -1,6 +1,6 @@
 # Gemma 4 E2B Behavioral Baseline — Before E4B Comparison
 
-**Status:** Planned; protocol frozen before baseline execution.  
+**Status:** Protocol frozen; benchmark execution pending. The scoring worksheet below is ready to populate during the on-device run.  
 **Branch/PR:** `phase-10j-authoritative-ui-and-model-baseline` / draft PR stacked on PR #64.  
 **Purpose:** Establish a repeatable performance-and-quality baseline for the currently installed Gemma 4 E2B on the target Galaxy S21 before running E4B. This covers non-tool assistant behavior as well as tool interaction.
 
@@ -56,6 +56,51 @@ Record per run:
 - Tool calls (name, arguments, count, sequence), authoritative facts, and model commentary separately
 - Latency, visible token/context usage, memory/RAM, and battery/thermal deltas where available
 - Status (PASS/FAIL/LIMITED/N/A) and evidence
+
+## Execution worksheet (blank; keep prompts above frozen)
+
+### Run metadata
+- Benchmark version: v1.0
+- Model variant / exact file:
+- App version / commit:
+- System instruction / decoding settings:
+- Test date/time:
+- Device / Android build:
+- Initial battery / temperature / thermal status:
+- Ambient / charging / foreground conditions:
+- Notes or deviations:
+
+### Per-case scores
+Score each run using the rubric above. Run 2 and Run 3 are required for the repeat subset **B01, B06, B08, B12, B13, B14**; for other cases, leave them N/A. Keep raw outputs in a separate record or screenshots; summarize only here.
+
+| Case | Run 1 | Run 2 | Run 3 | Mean score | Failure labels | Notes / evidence ID |
+|---|---|---|---|---|---|---|
+| B01 | — | — | — | — | — | |
+| B02 | — | N/A | N/A | — | — | |
+| B03 | — | N/A | N/A | — | — | |
+| B04 | — | N/A | N/A | — | — | |
+| B05 | — | N/A | N/A | — | — | |
+| B06 | — | — | — | — | — | |
+| B07 | — | N/A | N/A | — | — | |
+| B08 | — | — | — | — | — | |
+| B09 | — | N/A | N/A | — | — | |
+| B10 | N/A | N/A | N/A | N/A | — | Image fixture/support not yet established |
+| B11 | — | N/A | N/A | — | — | |
+| B12 | — | — | — | — | — | |
+| B13 | — | — | — | — | — | |
+| B14 | — | — | — | — | — | |
+
+### Benchmark summary
+- Scored cases (exclude N/A):
+- Total possible score:
+- E2B total / percentage:
+- Repeated-case mean and variability:
+- Tool-runtime success rate (separate from narration score):
+- Unsupported / hallucinated claims:
+- Mean/median latency (where measured):
+- Context/token observations:
+- RAM / thermal / battery observations:
+- Overall limitations and conclusion:
 
 ## E2B starting observations (informal; not yet scored baseline)
 
