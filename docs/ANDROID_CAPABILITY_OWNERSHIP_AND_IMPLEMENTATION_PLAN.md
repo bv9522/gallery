@@ -9,7 +9,7 @@
 > **Repository:** [bv9522/gallery](https://github.com/bv9522/gallery)  
 > **Current implementation branch:** `phase-10j-authoritative-ui-and-model-baseline`  
 > **Current change:** [PR #65 — reopen Stage 2A M6 and baseline Gemma E2B behavior](https://github.com/bv9522/gallery/pull/65), stacked on PR #64 and prior capability/progressive-disclosure work.  
-> **Overall state:** Capability and artifact implementation onboarding is largely complete. Unit/debug validation has previously passed on earlier heads; the owner-run current-head build is reported green, but device acceptance remains outstanding. Remaining work includes S21 acceptance, completing feature-by-feature validation chunks, E2B baseline execution, stacked-PR integration, and release gates. TERMUX_RISH binary artifact output remains deliberately unavailable pending proof.
+> **Overall state:** Existing capability, execution, security, and result-integrity architecture is substantially in place. Current M6 APKs compile locally; installation/device acceptance remains outstanding. The next product work is the native-first migration workflow below, beginning with a read-only architecture and reuse audit. Legacy feature acceptance, optional model evaluation, stacked-PR integration, and release gates remain separately tracked. TERMUX_RISH binary artifact output remains deliberately unavailable pending proof.
 
 ## How to read and maintain this roadmap
 
@@ -113,12 +113,12 @@ The finished system must have:
 - [ ] Owner local validation of the unit tests, debug build, and instrumentation APK compilation on this updated head.
 - [ ] Finish S21 device acceptance: current battery telemetry and device-identity runs are initial observations (see feature test roadmap); execute remaining provider/backend, exact shell output, contradiction, turn-isolation, and bounds/truncation cases using native result presentation. Record evidence and classify every case.
 
-### Workstream B — Repeatable Gemma 4 E2B behavioral baseline (pre-E4B)- [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
+### Workstream B — Repeatable Gemma 4 E2B behavioral baseline (pre-E4B)
+- [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
 - [ ] Freeze prompts, expected answers/rubrics, model/runtime version, system prompt, decoding settings, device/build, and test order; repeat selected cases to measure consistency.
 - [ ] Record task accuracy/score, instruction adherence, unsupported claims, tool-call correctness, latency, context/token budget, memory/RAM, and battery/thermal impact where practical.
 - [ ] Keep the E2B dataset and scoring sheet reusable verbatim for E4B. Do not change prompts or rubrics between model comparisons; note unsupported modalities/cases as N/A rather than failures.
 - [ ] E4B evaluation is gated on completion of Workstream A device acceptance and the E2B baseline.
-
 **Detailed protocols:** [S21 feature acceptance roadmap](ANDROID_MCP_FEATURE_TEST_ROADMAP.md) and [Gemma 4 E2B behavioral baseline](GEMMA_4_E2B_BEHAVIORAL_BASELINE.md).
 
 ## Decision checkpoint — Native-first, model-optional product direction (2026-11-28)
@@ -131,7 +131,7 @@ The finished system must have:
 - **Adapt:** decouple supported operation selection and parameter validation from Gemma; make deterministic routing the default consumer of the capability registry; present results through clean native UI with normal, expandable operation-detail, and developer-diagnostic levels; make model integration optional and downstream of verified execution results.
 - **Build only where absent:** a deterministic intent/command catalog with aliases, typed parameter extraction, ambiguity/unsupported-request handling, and safe operation dispatch; native-first command/search/result interaction; explicit model adapter boundaries and comparative model-free/model-assisted tests.
 - **Do not:** replace the unified runtime, create a second executor/result store, duplicate provider ownership, permit arbitrary model-generated code, or rewrite capability adapters merely to remove Gemma from the critical path.
-- **Architecture invariant:** policy and deterministic application code own operation selection validation, authorization, execution, and result state. The LLM may suggest intent and provide optional explanations/summaries, but cannot authorize actions, alter results, suppress failures, or become a required dependency.
+- **Architecture invariant:** policy and deterministic application code own operation selection, validation, authorization, execution, and result state. The LLM may suggest intent and provide optional explanations/summaries, but cannot authorize actions, alter results, suppress failures, or become a required dependency.
 
 ### Native-first migration workflow
 
@@ -237,8 +237,7 @@ and documented device-acceptance plan. Sensitive capabilities not meeting the ga
 - [CODE / VALIDATION PENDING — PR #24] Same-tree copy/move and bounded name-only search.
 - [CODE / VALIDATION PENDING — PR #25] Cross-tree file copy/move and generated text-file creation; transfer bounded to 100 MiB; source deleted only after successful destination copy.
 - [ ] Verify Gallery URI grant persistence/revocation and strict rejection of arbitrary model-supplied paths/URIs.
-- [ ] Verify internal storage and attached USB mass-storage devices through SAF; test multiple document providers, errors, low storage, cancellation, partial transfer, and recovery.
-- [ ] Verify no confusion between UsbManager peripheral enumeration and USB mass-storage filesystem access.
+- [ ] Verify internal storage and attached USB mass-storage devices through SAF; test multiple document providers, errors, low storage, cancellation, partial transfer, and recovery.- [ ] Verify no confusion between UsbManager peripheral enumeration and USB mass-storage filesystem access.
 - [ ] Confirm destructive operations require stronger confirmation and transfer bounds are enforced.
 
 **Exit gate:** safe and reliable user-granted access to phone storage and USB removable storage, with no root or broad storage permission.
@@ -357,8 +356,7 @@ The original changed-file review of PRs #16–#47 did not include the later Stag
 - [ ] Speech: configured ASR/TTS engines, voice/language persistence, explicit playback approval, cancellation, and failure behavior.
 
 #### 8E — Resilience, security, and resource acceptance
-- [ ] Exercise missing companion apps, unsupported hardware, revoked permissions, disabled special access, denied approvals, backgrounding, process death, device disconnect/reconnect, expired/replayed handles, timeout, and cancellation.
-- [ ] Measure representative task latency, CPU/GPU selection, RAM/model memory, storage growth, battery drain, thermal behavior, and background process count.
+- [ ] Exercise missing companion apps, unsupported hardware, revoked permissions, disabled special access, denied approvals, backgrounding, process death, device disconnect/reconnect, expired/replayed handles, timeout, and cancellation.- [ ] Measure representative task latency, CPU/GPU selection, RAM/model memory, storage growth, battery drain, thermal behavior, and background process count.
 - [ ] Confirm no-root/Knox integrity, no silent privilege escalation, no sensitive content persistence, and no unsupported USB endpoint transfers/writes.
 - [ ] Record each capability as PASS / LIMITED / UNAVAILABLE / FAIL with device/build details, reproducible steps, and evidence; fix and retest failures.
 
@@ -477,8 +475,7 @@ impact; it must not silently change ownership without updating this document.
 6. **One capability, one owner.** Do not register duplicate native/Termux:API routes for the same
    operation. Distinct scopes (path files vs Gallery-owned SAF trees) remain separate capabilities.
 7. Termux:API commands must be fixed allowlisted operations with validated arguments; never pass
-   model-generated shell text. Use the existing supervised Termux RUN_COMMAND client.
-8. Provider discovery is observational only. It never prompts for permissions or mutates state.
+   model-generated shell text. Use the existing supervised Termux RUN_COMMAND client.8. Provider discovery is observational only. It never prompts for permissions or mutates state.
 9. Mutations require explicit, scoped approval; destructive file operations require stronger
    confirmation. Cancellation, timeout, and denial fail closed regardless of provider.
 10. Every operation has deterministic validation, bounded output, explicit units, and a typed
@@ -597,7 +594,6 @@ started with only three commands.
 | wifi-connectioninfo, wifi-scaninfo | Termux:API for connection info and last-scan results |
 | wifi-enable | Native Kotlin user-mediated settings panel; do not rely on legacy direct toggle behavior |
 | api-start, api-stop, api-broadcast, callback | Termux:API transport internals; not model-facing capabilities |
-
 The command inventory is based on the official Termux API package scripts:
 https://github.com/termux/termux-api-package/tree/master/scripts
 
@@ -717,7 +713,6 @@ version compatibility must be verified on-device before an operation is marked i
 - Key create/list/delete and each encrypt/decrypt operation require scoped approval. Deleting a key makes its existing ciphertext permanently unrecoverable.
 - Plaintext is bounded to 4,096 characters; ciphertext input and GCM IV sizes are bounded and validated. No key material is exported and no plaintext is persisted by the adapter.
 - Biometric UI behavior, hardware-backed Keystore behavior, and cancellation on the target device remain device-acceptance concerns. User-confirmed local `:app:testShizukuDebugUnitTest` and `:app:assembleShizukuDebug` both passed after the FragmentActivity host fix. PR #32 remains draft and unmerged.
-
 ### Wave 3E — Downloads, media, sharing, and Gallery TTS integration (in progress)
 - Add bounded, Gallery-owned download management; reuse Android DownloadManager where it provides reliable lifecycle and status semantics, and keep any app-owned transfer implementation narrowly scoped.
 - Add explicit media scanning/index lookup and app-initiated playback using Gallery's existing media stack where available; do not duplicate media infrastructure without a demonstrated gap.
@@ -838,25 +833,3 @@ version compatibility must be verified on-device before an operation is marked i
   ActivityResult action, and publishes the item only after successful capture; cancellation or
   failure deletes the pending row. Gallery does not request camera permission because capture is
   delegated to the user's camera activity.
-- Wallpaper setting is moved from Termux:API to native WallpaperManager because the app can safely
-  consume user-granted or Gallery-owned content URIs. Only image content URIs and SYSTEM/LOCK/BOTH
-  targets are accepted; every change requires one-time approval. No arbitrary filesystem paths or
-  network URLs are accepted.
-
-
-### Wave 3C — Native bounded microphone recording (draft code; acceptance pending)
-
-- File-based microphone recording is moved from Termux:API to native Kotlin because Gallery needs
-  an app-owned MediaStore URI and deterministic start/stop/release behavior. The implementation
-  records AAC in an MPEG-4 container under Music/EdgeGallery for 1–30 seconds (default 5 seconds).
-- A one-time MICROPHONE_RECORD approval occurs before requesting RECORD_AUDIO. Provider discovery
-  reports permission state without prompting. Recording cancellation stops/releases MediaRecorder
-  under NonCancellable cleanup and deletes an unpublished MediaStore row.
-- The result is a local content URI; the audio is not automatically uploaded or transcribed. Basic
-  speech recognition is handled by Gallery's native user-initiated ASR flow.
-
-
-## Artifact generation architecture — Stage 10 planned extension
-
-- One Native Kotlin Artifact Generation Engine owns request validation, format dispatch, structured content models, approvals, cancellation, temporary staging, output verification, and typed results. Format-specific generators are adapters, not independent model-facing tools.
-- Planned formats: PDF, DOCX, XLSX, PPTX, ZIP creation/extraction, and image processing. CSV/JSON/Markdown/plain text continue using existing text-file facilities where appropriate; office files must be genuine OOXML packages, not text files renamed with office extensions.
