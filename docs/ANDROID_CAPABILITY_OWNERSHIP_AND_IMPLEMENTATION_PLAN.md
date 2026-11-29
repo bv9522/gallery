@@ -5,11 +5,11 @@
 > the technical source of truth. If a legacy status below conflicts with this ledger, update both;
 > this ledger states the current project sequence and readiness.
 >
-> **Last reconciled:** 2026-11-27 (M5 regression suite and debug build passed on code head `fafc0c95`; a new injectable LiteRT conversation seam and conversation-switch integration tests were then added; latest CI validation is in progress; S21 acceptance pending)  
+> **Last reconciled:** 2026-11-28 (owner-confirmed unit tests and Shizuku debug APK assembly passed on code head `d4964e7f`; GitHub Actions workflow #248 succeeded on that head; S21 acceptance pending)  
 > **Repository:** [bv9522/gallery](https://github.com/bv9522/gallery)  
 > **Current implementation branch:** `phase-10i-native-capability-groups`  
 > **Current change:** [PR #64 — native capability groups and safe conversation switching](https://github.com/bv9522/gallery/pull/64), stacked on PR #63 (MCP/skill progressive disclosure), PR #62 (privacy-safe context diagnostics), and PR #60 (Stage 10 image/document integration).  
-> **Overall state:** Capability and artifact implementation onboarding is largely complete. Owner-run unit tests/debug assembly passed on the prior code head; additional conversation lifecycle seam/tests and CI trigger changes are now committed and await validation. Remaining work includes targeted integration/device acceptance, completing the feature-by-feature S21 validation chunks, native token/reliability/resource measurements, stacked-PR integration, and final release gates. TERMUX_RISH binary artifact output remains deliberately unavailable pending proof.
+> **Overall state:** Capability and artifact implementation onboarding is largely complete. Owner-run unit tests and Shizuku debug APK assembly passed on current code head `d4964e7f`; GitHub Actions workflow #248 also succeeded. Remaining work includes targeted integration/device acceptance, completing the feature-by-feature S21 validation chunks, native token/reliability/resource measurements, stacked-PR integration, and final release gates. TERMUX_RISH binary artifact output remains deliberately unavailable pending proof.
 
 ## How to read and maintain this roadmap
 
@@ -25,7 +25,7 @@ A PR being open, a commit existing, or code compiling is never by itself proof o
 remain draft/open/unmerged until explicitly approved for integration. No PR is to be merged or closed without the owner's
 explicit approval.
 
-**Owner-directed validation sequencing (updated 2026-11-27):** The M5 regression suite and `:app:assembleShizukuDebug` passed locally on code head `fafc0c95fe09d683fa09da39335138815ccf766c` (60 actionable tasks; 12 executed, 48 up-to-date; 1m 6s). Subsequent commits introduce an injectable native-conversation seam and three conversation-switch tests, and correct the CI branch filters; those later changes await workflow #152/current-head validation. This is local validation, not device acceptance; `:app:assembleRelease` was not part of the local run. Historical Stage 10 CI workflow #118 remains evidence for its earlier code head only. Proceed with staged S21 acceptance using [ANDROID_MCP_FEATURE_TEST_ROADMAP.md](ANDROID_MCP_FEATURE_TEST_ROADMAP.md); do not wipe app data or uninstall as routine setup. Execution order remains implementation/validation → Stage 8 → Stage 9.
+**Owner-directed validation sequencing (updated 2026-11-28):** Brian confirmed `:app:testShizukuDebugUnitTest` passed on code head `d4964e7f3de7573ae246462f392de030dbf7b3e7` (17m 12s; 43 actionable tasks, 13 executed, 30 up-to-date) and `:app:assembleShizukuDebug` passed (5m 59s; 50 actionable tasks, 4 executed, 46 up-to-date). GitHub Actions workflow #248 succeeded for the same head. This confirms local test/debug assembly and CI, not device acceptance; release assembly and S21 acceptance remain outstanding. Proceed with staged S21 acceptance using [ANDROID_MCP_FEATURE_TEST_ROADMAP.md](ANDROID_MCP_FEATURE_TEST_ROADMAP.md); do not wipe app data or uninstall as routine setup. Execution order remains implementation/validation → Stage 8 → Stage 9.
 
 **Progress-update rule:** after every implementation slice, update (1) this ledger, (2) the capability row/status in the
 ownership matrix, (3) the provider matrix if ownership/readiness changed, and (4) the relevant PR description. Record the
@@ -89,7 +89,7 @@ The finished system must have:
 
 ### Stage 2A — Authoritative tool-result integrity (M1–M5)
 
-**Status:** M1–M5 implementation and local unit-test/debug-build validation confirmed on code head `fafc0c95`; new model-level conversation-switch tests were added afterward and await validation. S21 device acceptance remains outstanding.  
+**Status:** M1–M5 implementation and local unit-test/debug-build validation confirmed on code head `d4964e7f3de7573ae246462f392de030dbf7b3e7`. CI workflow #248 succeeded. S21 device acceptance remains outstanding.  
 **Current implementation head:** `phase-10i-native-capability-groups` / PR #64. No device acceptance claimed.
 
 - [x] M1 — Inspect execution pipeline and define authoritative result contract.
