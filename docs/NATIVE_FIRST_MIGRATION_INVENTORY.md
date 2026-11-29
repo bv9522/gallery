@@ -1,0 +1,128 @@
+# Native-first migration inventory
+
+**Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
+**Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
+
+This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
+
+## 1. Fixed native runtime tool registry
+
+`NativeAgentRuntimeExecutor` constructs the following fixed native tool registry. Runtime construction now validates it against `AgentNativeToolInventory.expectedNativeToolNames`; missing or unexpected entries fail closed.
+
+| Tool name | Capability group / owner | Operation or contract coverage | Migration disposition |
+|---|---|---|---|
+| `execute_shell` | Core / UNIFIED_SHELL | Existing bounded shell request contract; explicit backend identity | Retain; deterministic routing deferred beyond read-only pilot |
+| `discover_capability_groups` | Core / metadata only | Read-only group catalog lookup | Retain as discovery; not a provider operation |
+| `activate_capability_group` | Core / metadata only | Exposes selected model schemas only; grants no permission or approval | Retain as model schema projection; native deterministic UX does not need activation |
+| `android_device_info` | ANDROID_DEVICE_INFO / ANDROID_NATIVE | status, device_info, telephony_info, battery_status, volume_status, audio_devices, display_brightness, wake_lock_status, list_apps | Retain; read-only battery/device identity are initial deterministic candidates |
+| `android_system_controls` | ANDROID_SYSTEM_CONTROLS / ANDROID_NATIVE | set_display_brightness, vibrate, set_wake_lock, set_volume, set_flashlight, launch_app, open_url, wifi_open_settings, clipboard_read, clipboard_write, speak_text, set_wallpaper | Retain; deterministic mutation routes deferred and remain approval-gated |
+| `android_connectivity` | ANDROID_CONNECTIVITY / ANDROID_NATIVE | bluetooth_bonded_devices, bluetooth_le_scan, bluetooth_gatt_services, bluetooth_gatt_read, bluetooth_gatt_write, usb_devices, usb_read_descriptors | Retain; sensitive reads/I/O retain approval and Android permission gates |
+| `android_communications` | ANDROID_COMMUNICATIONS / ANDROID_NATIVE | dial_phone, compose_sms, contacts_search, post_notification, list_posted_notifications, cancel_posted_notification, schedule_notification, list_scheduled_notifications, cancel_scheduled_notification, list_notification_channels, create_notification_channel, read_notifications, read_call_log, read_sms_inbox | Retain; sensitive reads and user-mediated call/SMS flows remain explicitly scoped |
+| `android_security` | ANDROID_SECURITY / ANDROID_NATIVE | biometric_auth, keystore_create, keystore_list, keystore_delete, keystore_encrypt, keystore_decrypt | Retain; authentication and key operations preserve existing confirmation and biometric protections |
+| `android_media` | ANDROID_MEDIA / ANDROID_NATIVE | media_search, media_index, media_play, record_audio, capture_photo | Retain; handles, consent, and scoped approval remain authoritative |
+| `android_downloads` | ANDROID_DOWNLOADS / ANDROID_NATIVE | download_status, cancel_download | Retain; exact fresh one-shot handles and approval remain required |
+| `media_sessions` | SCREEN_MEDIA / ANDROID_NATIVE | list, control, open_settings | Retain; notification-listener special access and per-operation approval remain |
+| `screen_inspect` | SCREEN_MEDIA / ANDROID_ACCESSIBILITY | status, inspect, inspect_external, act, inspect_inputs, enter_text, select_text, capture (runtime/API gated), open_settings | Retain; AccessibilityService enablement, window/sensitivity checks, fresh handles, and scoped approvals remain |
+| `share_content` | SCREEN_MEDIA / ANDROID_NATIVE + SAF source | share_text, share_file | Retain; exact approval and Android chooser remain; never claim delivery |
+| `document_tree` | STORAGE_ARTIFACTS / ANDROID_DOCUMENTS | status, grants, request_access, list, metadata, read_text, create_file, create_text_file, create_directory, write_text, rename, delete, copy, move, copy_between_trees, move_between_trees, search | Retain; only persisted user-granted SAF trees and fresh document IDs are accepted |
+| `termux_api` | TERMUX_API / TERMUX_API | status, battery_status, volume_status, set_volume, set_flashlight, sensor_list, sensor_read, location, wifi_connection_info, wifi_last_scan, infrared_frequencies, infrared_transmit, nfc_read, nfc_write, camera_info | Retain as a separate bounded command provider; no native fallback when unavailable |
+| `artifact_create` | STORAGE_ARTIFACTS / Artifact Generation Engine | One structured create envelope for PDF, DOCX, XLSX, PPTX, ZIP, and IMAGE; ZIP also supports extract; destinations are SAF or SHELL | Retain all generators, payload contracts, approval, staging, verification, and destination adapters |
+
+The native tool-name inventory is exactly the 16 entries above. Group membership is also checked against this set so a new fixed native tool cannot be added to runtime without an explicit inventory update.
+
+## 2. Capability groups and model schema projection
+
+The capability-group catalog currently contains 11 identifiers:
+
+- `core`
+- `android_device_info`
+- `android_system_controls`
+- `android_connectivity`
+- `android_communications`
+- `android_security`
+- `android_media`
+- `android_downloads`
+- `screen_media`
+- `storage_artifacts`
+- `termux_api`
+
+The seven Android-native groups expose 55 unique operation names. Existing `AgentCapabilityGroupsTest` asserts the exact 55-name set and uniqueness. The group router is schema projection only; it is not the deterministic intent-to-operation resolver.
+
+## 3. Canonical capability owners
+
+`CapabilityCatalog` and `CapabilityRegistry` enforce exactly one owner for every `AndroidCapability` enum value. Existing `CapabilityRegistryTest` asserts complete enum ownership, no duplicate declarations, and no fallback to another provider when the selected owner is unavailable.
+
+| Owner | Execution identity | Owned capabilities |
+|---|---|---|
+| UNIFIED_SHELL | UNIFIED_SHELL_ROUTER | FILE_LIST, FILE_READ, FILE_CREATE, FILE_WRITE, FILE_COPY, FILE_MOVE, FILE_RENAME, FILE_DELETE, FILE_SEARCH, FILE_METADATA_READ, FILE_METADATA_WRITE |
+| ANDROID_NATIVE | GALLERY_APP_UID | DEVICE_INFO, BATTERY_STATUS, FLASHLIGHT_CONTROL, VOLUME_CONTROL, AUDIO_DEVICE_INFO, DISPLAY_BRIGHTNESS, VIBRATION_CONTROL, WAKE_LOCK, WIFI_CONTROL, BLUETOOTH_DISCOVERY, BLUETOOTH_LE_SCAN, BLUETOOTH_GATT, USB_DEVICE_DISCOVERY, USB_DEVICE_IO, APP_DISCOVERY, APP_LAUNCH, OPEN_URL, CONTACT_READ, CALL_LOG_READ, TELEPHONY_INFO, SMS_READ, SMS_COMPOSE, PHONE_CALL_DIAL, CLIPBOARD_READ, CLIPBOARD_WRITE, NOTIFICATION_POST, NOTIFICATION_READ, NOTIFICATION_CHANNEL_MANAGEMENT, CAMERA_CAPTURE, MICROPHONE_RECORD, SPEECH_RECOGNITION, TEXT_TO_SPEECH, BIOMETRIC_AUTH, KEYSTORE_OPERATION, DOWNLOAD_MANAGEMENT, MEDIA_SCAN, MEDIA_PLAYBACK, MEDIA_SESSION_CONTROL, SHARE_CONTENT, WALLPAPER_CONTROL, BACKGROUND_SCHEDULE |
+| TERMUX_API | TERMUX_RUN_COMMAND_CLIENT | SENSOR_READ, SENSOR_STREAM, LOCATION_READ, LOCATION_UPDATES, WIFI_CONNECTION_INFO, WIFI_SCAN, NFC_READ, NFC_WRITE, INFRARED_CONTROL, CAMERA_INFO |
+| ANDROID_ACCESSIBILITY | ACCESSIBILITY_SERVICE | SCREEN_CAPTURE, UI_TREE_READ, UI_GESTURE, UI_TEXT_INPUT |
+| ANDROID_DOCUMENTS | USER_GRANTED_DOCUMENT_URI | DOCUMENT_TREE_LIST, DOCUMENT_TREE_READ, DOCUMENT_TREE_CREATE, DOCUMENT_TREE_WRITE, DOCUMENT_TREE_COPY, DOCUMENT_TREE_MOVE, DOCUMENT_TREE_RENAME, DOCUMENT_TREE_DELETE, DOCUMENT_TREE_SEARCH, DOCUMENT_TREE_METADATA_READ, DOCUMENT_TREE_METADATA_WRITE |
+
+The five owners are capability ownership boundaries, not five shell transports. The catalog does not authorize fallback or silently substitute one owner for another.
+
+## 4. Shell backends and execution transports
+
+The unified shell router preserves these three transport identities:
+
+- `TERMUX`
+- `SHIZUKU`
+- `TERMUX_RISH`
+
+They are transports under `UNIFIED_SHELL`, not separate capability owners. Requested backend identity, availability, approval, timeout/cancellation, output bounds, process cleanup, and failure state remain explicit. A backend failure must not trigger silent substitution.
+
+Artifact destination support is a separate concern:
+- SAF uses persisted user-granted document-tree permissions.
+- SHELL uses an explicitly selected backend and path.
+- Binary artifact output currently supports Termux stdin chunks and Shizuku PFD pipes. `TERMUX_RISH` binary artifact output remains intentionally unsupported until end-to-end stdin forwarding and cancellation are proven. This does not remove `TERMUX_RISH` from ordinary unified shell execution.
+
+## 5. Dynamic Gallery legacy provider inventory
+
+Gallery supplies `AgentTools.getLiteRtToolProviders()` dynamically. These providers include the existing MCP, skill, JavaScript, and intent-backed tool families. The set is not a fixed compile-time list and may vary with enabled/available providers.
+
+`LegacyGalleryToolDispatcher` now snapshots the active ToolManager definitions and exposes:
+- the complete set of legacy tool names,
+- the set of legacy names colliding with native tool names,
+- a merged registry in which native tools retain precedence on name collisions.
+
+At runtime, `NativeAgentRuntimeExecutor` validates that the merged registry contains every native name plus every non-colliding legacy name, and records native, legacy, collision, and merged counts in diagnostics. No legacy provider is silently omitted merely because its schema is not currently visible to the model.
+
+The active legacy names and collisions are runtime-dependent; they must be reviewed from the runtime inventory diagnostics when provider availability changes. The fixed inventory test uses representative legacy names to verify merge and collision semantics; it does not pretend those examples are the complete live provider list.
+
+## 6. Other model/runtime paths
+
+- **LiteRT-LM/Gemma:** optional model adapter; it may discover and invoke the registered tool surface, but model schema visibility is not the deterministic dispatcher’s authorization boundary.
+- **AICore:** remains on the existing separate fallback executor; it is not silently merged into the LiteRT-LM native tool registry.
+- **Gallery runtime services:** existing download repository/WorkManager, TTS service/playback controller, media library/index and Media3 playback, Firebase image-generation provider when configured, and Android action-channel approval/confirmation flows remain the existing service owners. They are not duplicated by the migration.
+- **Artifacts:** the single native generation engine and its PDF/DOCX/XLSX/PPTX/ZIP/image adapters, SAF/shell destination adapters, and ZIP extraction path remain intact.
+
+## 7. Migration disposition and remaining deterministic work
+
+| Inventory slice | Current disposition | Deterministic migration status |
+|---|---|---|
+| 16 fixed native runtime tools | Retained and runtime-validated against explicit set | Read-only battery/device identity pilot is next; other routes deferred until reviewed |
+| 55 Android-native group operations | Retained; exact set asserted by group tests | Deferred except explicitly selected pilot operations |
+| SAF document-tree operations | Retained with existing persisted-grant and approval checks | Storage status/read-only discovery candidate; no generic file path substitution |
+| Accessibility operations | Retained with existing service/approval/sensitivity boundaries | Intentionally specialized UI workflow; broad natural-language routing deferred |
+| Termux:API operations | Retained as distinct owner with fixed allowlist | Deferred; no owner fallback |
+| Unified shell transports | Retained as explicit backend identities | Deferred; each requested backend must remain explicit |
+| Artifact formats/destinations | Retained through one generation engine | Deferred; typed artifact request and destination policy must remain intact |
+| Dynamic Gallery legacy providers | Retained via ToolManager snapshot/merged registry; collisions explicit | Deferred pending live provider inventory review and per-family policy mapping |
+| AICore fallback | Retained as a separate model runtime | Not migrated into the deterministic tool executor |
+
+## 8. Completeness checks and known limitations
+
+Automated checks now cover:
+- exact fixed native runtime tool-name set,
+- exact group IDs and one-group-only tool membership,
+- complete native non-core group coverage,
+- runtime merged-registry coverage of native plus dynamic legacy names,
+- legacy/native collision accounting and native precedence,
+- exact 55-operation Android-native group set,
+- exactly one capability owner for every enum value,
+- explicit no-fallback behavior for unavailable owners.
+
+The dynamic legacy inventory cannot be exhaustively hard-coded because providers are supplied at runtime; the runtime snapshot/merge validator is the source of truth for the active configuration.
+
+This ledger is the starting reconciliation baseline. Before routing additional operations, expand tests to cover the operation sets for Termux:API, SAF, Accessibility, media sessions, sharing, artifacts, and shell backends against their provider schemas/dispatch branches. Device permissions, provider availability, and device acceptance remain separate validation concerns.
