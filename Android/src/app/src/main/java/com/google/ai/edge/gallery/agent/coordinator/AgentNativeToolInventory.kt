@@ -54,9 +54,12 @@ object AgentNativeToolInventory {
       }
     }
 
-    val groupTools = AgentCapabilityGroups.definitions.flatMap { it.toolNames }.toSet()
-    val expectedGrouped = expectedNativeToolNames - AgentCapabilityGroups.definitions
-      .single { it.id == AgentCapabilityGroups.CORE }.toolNames
+    val coreTools = AgentCapabilityGroups.definitions.single { it.id == AgentCapabilityGroups.CORE }.toolNames
+    val groupTools = AgentCapabilityGroups.definitions
+      .filterNot { it.id == AgentCapabilityGroups.CORE }
+      .flatMap { it.toolNames }
+      .toSet()
+    val expectedGrouped = expectedNativeToolNames - coreTools
     require(groupTools == expectedGrouped) {
       "Capability group tool inventory does not cover the expected native non-core tools."
     }
