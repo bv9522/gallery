@@ -117,8 +117,7 @@ The finished system must have:
 - [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
 - [ ] Freeze prompts, expected answers/rubrics, model/runtime version, system prompt, decoding settings, device/build, and test order; repeat selected cases to measure consistency.
 - [ ] Record task accuracy/score, instruction adherence, unsupported claims, tool-call correctness, latency, context/token budget, memory/RAM, and battery/thermal impact where practical.
-- [ ] Keep the E2B dataset and scoring sheet reusable verbatim for E4B. Do not change prompts or rubrics between model comparisons; note unsupported modalities/cases as N/A rather than failures.
-- [ ] E4B evaluation is gated on completion of Workstream A device acceptance and the E2B baseline.
+- [ ] Keep the E2B dataset and scoring sheet reusable verbatim for E4B. Do not change prompts or rubrics between model comparisons; note unsupported modalities/cases as N/A rather than failures.- [ ] E4B evaluation is gated on completion of Workstream A device acceptance and the E2B baseline.
 **Detailed protocols:** [S21 feature acceptance roadmap](ANDROID_MCP_FEATURE_TEST_ROADMAP.md) and [Gemma 4 E2B behavioral baseline](GEMMA_4_E2B_BEHAVIORAL_BASELINE.md).
 
 ## Decision checkpoint — Native-first, model-optional product direction (2026-11-28)
@@ -133,6 +132,8 @@ The finished system must have:
 - **Do not:** replace the unified runtime, create a second executor/result store, duplicate provider ownership, permit arbitrary model-generated code, or rewrite capability adapters merely to remove Gemma from the critical path.
 - **Architecture invariant:** policy and deterministic application code own operation selection, validation, authorization, execution, and result state. The LLM may suggest intent and provide optional explanations/summaries, but cannot authorize actions, alter results, suppress failures, or become a required dependency.
 
+**Phase 0 result (2026-11-28):** Source-level audit completed. Existing unified runtime, three shell transports, five capability owners, tool registry/groups, Gallery legacy tool providers, approval boundaries, authoritative results, and native result renderer are reusable. The principal gap is deterministic request-to-operation resolution plus a model-independent dispatch entry point. Additional gaps: cross-inventory completeness, model-independent initialization, and native no-LLM lifecycle. Full findings and inspected paths are in [NATIVE_FIRST_PHASE_0_ARCHITECTURE_AUDIT.md](NATIVE_FIRST_PHASE_0_ARCHITECTURE_AUDIT.md).
+
 ### Native-first migration workflow
 
 1. **Phase 0 — Baseline and inventory.** Audit current source paths from user input through intent/tool selection, policy, coordinator, runtime, retained result, and UI. Map reusable classes/contracts, Gemma-coupled seams, existing native navigation/command surfaces, and test coverage. Record concrete gaps; no implementation rewrite.
@@ -144,7 +145,7 @@ The finished system must have:
 
 ### Phase exit gates
 
-- **P0:** architecture/data-flow map and reuse/gap inventory reviewed; no speculative rewrite.
+- **P0 — COMPLETE (source-level):** architecture/data-flow map and reuse/gap inventory reviewed; no speculative rewrite. See [Phase 0 architecture audit](NATIVE_FIRST_PHASE_0_ARCHITECTURE_AUDIT.md). Phase 1 must first add inventory-completeness coverage and design the shared model-independent dispatcher before broad routing work.
 - **P1:** deterministic read-only operations complete end-to-end without model inference; unsupported/ambiguous requests fail safely.
 - **P2:** native UI exposes results and operation state without raw tool-call syntax; source values remain exact and independently inspectable.
 - **P3:** mutations and external providers obey existing approvals, permissions, bounds, cancellation, and cleanup.
@@ -237,8 +238,7 @@ and documented device-acceptance plan. Sensitive capabilities not meeting the ga
 - [CODE / VALIDATION PENDING — PR #24] Same-tree copy/move and bounded name-only search.
 - [CODE / VALIDATION PENDING — PR #25] Cross-tree file copy/move and generated text-file creation; transfer bounded to 100 MiB; source deleted only after successful destination copy.
 - [ ] Verify Gallery URI grant persistence/revocation and strict rejection of arbitrary model-supplied paths/URIs.
-- [ ] Verify internal storage and attached USB mass-storage devices through SAF; test multiple document providers, errors, low storage, cancellation, partial transfer, and recovery.- [ ] Verify no confusion between UsbManager peripheral enumeration and USB mass-storage filesystem access.
-- [ ] Confirm destructive operations require stronger confirmation and transfer bounds are enforced.
+- [ ] Verify internal storage and attached USB mass-storage devices through SAF; test multiple document providers, errors, low storage, cancellation, partial transfer, and recovery.- [ ] Verify no confusion between UsbManager peripheral enumeration and USB mass-storage filesystem access.- [ ] Confirm destructive operations require stronger confirmation and transfer bounds are enforced.
 
 **Exit gate:** safe and reliable user-granted access to phone storage and USB removable storage, with no root or broad storage permission.
 
@@ -357,8 +357,7 @@ The original changed-file review of PRs #16–#47 did not include the later Stag
 
 #### 8E — Resilience, security, and resource acceptance
 - [ ] Exercise missing companion apps, unsupported hardware, revoked permissions, disabled special access, denied approvals, backgrounding, process death, device disconnect/reconnect, expired/replayed handles, timeout, and cancellation.- [ ] Measure representative task latency, CPU/GPU selection, RAM/model memory, storage growth, battery drain, thermal behavior, and background process count.
-- [ ] Confirm no-root/Knox integrity, no silent privilege escalation, no sensitive content persistence, and no unsupported USB endpoint transfers/writes.
-- [ ] Record each capability as PASS / LIMITED / UNAVAILABLE / FAIL with device/build details, reproducible steps, and evidence; fix and retest failures.
+- [ ] Confirm no-root/Knox integrity, no silent privilege escalation, no sensitive content persistence, and no unsupported USB endpoint transfers/writes.- [ ] Record each capability as PASS / LIMITED / UNAVAILABLE / FAIL with device/build details, reproducible steps, and evidence; fix and retest failures.
 
 **Exit gate:** automated tests and debug build pass on the consolidated head; the S21 acceptance matrix has evidence for every exposed capability; limitations are explicit; no unexplained failures remain; security and resource constraints are acceptable.
 
@@ -477,8 +476,7 @@ impact; it must not silently change ownership without updating this document.
 7. Termux:API commands must be fixed allowlisted operations with validated arguments; never pass
    model-generated shell text. Use the existing supervised Termux RUN_COMMAND client.8. Provider discovery is observational only. It never prompts for permissions or mutates state.
 9. Mutations require explicit, scoped approval; destructive file operations require stronger
-   confirmation. Cancellation, timeout, and denial fail closed regardless of provider.
-10. Every operation has deterministic validation, bounded output, explicit units, and a typed
+   confirmation. Cancellation, timeout, and denial fail closed regardless of provider.10. Every operation has deterministic validation, bounded output, explicit units, and a typed
     result contract. A command's existence is not proof that it works on this Android version.
 11. Do not add root requirements, arbitrary generated-code execution, or new background services
     where an existing execution path or Android API is sufficient.
@@ -597,8 +595,7 @@ started with only three commands.
 The command inventory is based on the official Termux API package scripts:
 https://github.com/termux/termux-api-package/tree/master/scripts
 
-This disposition deliberately mixes owners. Termux:API is selected for simple operations where its
-existing fixed command is adequate and avoids maintaining a second Android implementation. Native
+This disposition deliberately mixes owners. Termux:API is selected for simple operations where itsexisting fixed command is adequate and avoids maintaining a second Android implementation. Native
 Kotlin remains selected where Gallery needs its own app identity, typed framework access, richer
 lifecycle/session control, user-mediated flows, or security-sensitive app-owned state. The extra
 Termux companion/process hop is accepted only for simpler Termux-owned capabilities. This is a
@@ -717,8 +714,7 @@ version compatibility must be verified on-device before an operation is marked i
 - Add bounded, Gallery-owned download management; reuse Android DownloadManager where it provides reliable lifecycle and status semantics, and keep any app-owned transfer implementation narrowly scoped.
 - Add explicit media scanning/index lookup and app-initiated playback using Gallery's existing media stack where available; do not duplicate media infrastructure without a demonstrated gap.
 - Treat active media-session control as a separate capability with explicit access-state reporting. Do not silently request NotificationListenerService special access; unsupported access remains unavailable until the user enables it.
-- Add text/file sharing through Android ACTION_SEND and the system chooser. The user selects the destination and completes the share; no silent cross-app content delivery.
-- Route agent-triggered speech through Gallery's existing TtsServiceProvider and playback/service lifecycle, respecting the user's persisted engine, voice, and language selection. Do not add a parallel TTS engine or Termux TTS route.
+- Add text/file sharing through Android ACTION_SEND and the system chooser. The user selects the destination and completes the share; no silent cross-app content delivery.- Route agent-triggered speech through Gallery's existing TtsServiceProvider and playback/service lifecycle, respecting the user's persisted engine, voice, and language selection. Do not add a parallel TTS engine or Termux TTS route.
 - Agent `speak_text` is implemented on `wave-3e-media-sharing-tts`: text is limited to 1,000 characters, exact text is shown in one-time scoped approval, and Agent Chat dispatches playback through its existing `TtsPlaybackViewModel` / `TtsPlaybackController`. The saved Gallery TTS engine, voice, and language selection are preserved. No parallel TTS engine or Termux route is added. Unit coverage for argument bounds and action-channel result/timeout behavior passed in workflow #118; device acceptance remains pending.
 - Discovery remains observational; downloads, playback changes, and sharing use scoped approval and bounded arguments/results. Media URIs must be content URIs with ownership/grant handling, not arbitrary filesystem paths.
 - Local unit tests and debug build validation will be recorded per implementation slice; consolidated S21 device acceptance remains deferred until onboarding is complete.
