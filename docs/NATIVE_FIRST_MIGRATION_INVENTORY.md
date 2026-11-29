@@ -101,7 +101,7 @@ The active legacy names and collisions are runtime-dependent; they must be revie
 
 | Inventory slice | Current disposition | Deterministic migration status |
 |---|---|---|
-| 16 fixed native runtime tools | Retained and runtime-validated against explicit set | Read-only battery/device identity pilot is next; other routes deferred until reviewed |
+| 16 fixed native runtime tools | Retained and runtime-validated against explicit set | Exact-alias battery/device-info resolver prototype added; model-independent dispatch wiring remains next |
 | 55 Android-native group operations | Retained; exact set asserted by group tests | Deferred except explicitly selected pilot operations |
 | SAF document-tree operations | Retained with existing persisted-grant and approval checks | Storage status/read-only discovery candidate; no generic file path substitution |
 | Accessibility operations | Retained with existing service/approval/sensitivity boundaries | Intentionally specialized UI workflow; broad natural-language routing deferred |
@@ -125,7 +125,7 @@ Automated checks now cover:
 
 The dynamic legacy inventory cannot be exhaustively hard-coded because providers are supplied at runtime; the runtime snapshot/merge validator is the source of truth for the active configuration.
 
-This ledger is the starting reconciliation baseline. Before routing additional operations, expand tests to cover the operation sets for Termux:API, SAF, Accessibility, media sessions, sharing, artifacts, and shell backends against their provider schemas/dispatch branches. Device permissions, provider availability, and device acceptance remain separate validation concerns.
+This ledger now records the provider operation/schema/dispatch parity review for Termux:API, SAF, Accessibility, media sessions, sharing, artifacts, and shell backends. The focused provider suites have passed locally. Device permissions, provider availability, live legacy provider enumeration, actual transport process lifecycle, and device acceptance remain separate validation concerns. The deterministic resolver prototype currently recognizes only exact aliases for read-only battery status and device identity; it does not yet dispatch or authorize operations.
 
 ## 9. Provider operation and transport parity review
 
