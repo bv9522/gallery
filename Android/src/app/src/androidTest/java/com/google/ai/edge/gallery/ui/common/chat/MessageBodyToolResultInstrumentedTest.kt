@@ -18,7 +18,6 @@ package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.material3.MaterialTheme
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -59,13 +58,13 @@ class MessageBodyToolResultInstrumentedTest {
       }
     }
 
-    composeRule.onNodeWithText("Verified facts").assertExists()
-    composeRule.onNodeWithText("battery_percent").assertExists()
-    composeRule.onNodeWithText("51").assertExists()
-    composeRule.onNodeWithText("temperature_celsius").assertExists()
-    composeRule.onNodeWithText("25.7").assertExists()
-    composeRule.onNodeWithText("Source output").assertExists()
-    composeRule.onNodeWithText(raw).assertExists()
+    composeRule.onNodeWithText("Verified facts").fetchSemanticsNode()
+    composeRule.onNodeWithText("battery_percent").fetchSemanticsNode()
+    composeRule.onNodeWithText("51").fetchSemanticsNode()
+    composeRule.onNodeWithText("temperature_celsius").fetchSemanticsNode()
+    composeRule.onNodeWithText("25.7").fetchSemanticsNode()
+    composeRule.onNodeWithText("Source output").fetchSemanticsNode()
+    composeRule.onNodeWithText(raw).fetchSemanticsNode()
 
     composeRule.onNodeWithText("Copy facts").performClick()
     composeRule.runOnIdle {
