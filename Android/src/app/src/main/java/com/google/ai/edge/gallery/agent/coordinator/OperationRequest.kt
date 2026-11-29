@@ -98,7 +98,7 @@ class DeterministicIntentResolver(
         id = "android.device.battery_status",
         toolName = "android_device_info",
         operation = "battery_status",
-        aliases = setOf("battery", "battery status", "battery level", "battery percentage", "how much battery"),
+        aliases = setOf("battery", "battery status", "battery level", "battery percentage", "how much battery", "whats my battery percentage"),
       ),
       DeterministicOperation(
         id = "android.device.info",
