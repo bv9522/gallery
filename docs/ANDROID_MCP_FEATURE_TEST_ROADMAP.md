@@ -516,6 +516,11 @@ M1–M5 source-of-truth capture, rendering, assembly, and validation remain in p
 | Battery telemetry | 51%; DISCHARGING; unplugged; 25.7°C; 3686 mV (3.686 V) | 51%; 2.7°C; 38686 mV | Runtime succeeded; numeric validator warned on two claims. Tool reading differs from earlier ADB snapshot (52%; 22.6°C; 3872 mV); snapshots were not simultaneous, so source-vs-ADB correctness remains unconfirmed. |
 | Device identity | samsung; SM-G991U; device code o1q; Android 15; SDK 35; patch 2026-01-01 | SM-G999U; Android 5; device code oq | Native call succeeded after one transient tool-load failure/retry. Model narration is inaccurate; validator warned on one numeric claim. |
 
+### Implementation progress (2026-11-28)
+- PR #64 already introduced display-only authoritative result transactions, persistence, shell metadata, and raw-output controls.
+- Initial audit found structured source values were retained and available to the card but not presented as explicit typed field/value rows.
+- This branch adds a deterministic formatter and a **Verified facts** section with typed rows plus copy-facts. It still requires local tests/build and visual S21 acceptance; no M6 completion is claimed.
+
 ### M6 acceptance cases
 
 - **M6-01:** Verify a successful tool result appears as a native result card/transaction before or independently of the model final response; exact bounded values and provenance come from retained runtime result.
