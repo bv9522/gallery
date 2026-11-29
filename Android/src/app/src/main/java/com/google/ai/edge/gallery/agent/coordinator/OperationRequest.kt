@@ -90,7 +90,7 @@ class DeterministicIntentResolver(
   }
 
   private fun normalize(value: String): String =
-    value.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+    value.lowercase(Locale.ROOT).replace("'", "").replace("’", "").replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
 
   companion object {
     val DEFAULT_OPERATIONS = listOf(
