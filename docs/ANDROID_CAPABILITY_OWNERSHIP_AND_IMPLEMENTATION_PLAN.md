@@ -109,7 +109,8 @@ The finished system must have:
 
 ### Workstream A — Stage 2A M6: Model-independent authoritative result presentation
 - [x] Audit the PR #64 presentation path: native transaction cards already consume retained results and persist display-only messages; however, structured values were retained but not rendered as explicit field/value rows. The initial M6 implementation adds deterministic typed fact rows and a copy-facts action to the native card; validation is pending.
-- [ ] Verify the native UI rendering and source/display boundary on-device and add UI-path regression coverage.
+- [x] Add focused regressions: deterministic typed-fact formatting/copy, Compose card rendering/copy instrumentation, and coordinator callback ordering/source integrity when model narration contradicts or fails after a tool result. The Android instrumentation APK is added to CI compilation; execution/local validation is pending.
+- [ ] Verify the native UI rendering and source/display boundary on-device; run owner local unit tests/build and instrumentation test.
 - [ ] Make authoritative results first-class native chat UI transactions/cards, with typed source facts and raw bounded tool output independently accessible even if model commentary is wrong, empty, malformed, refused, or unavailable.
 - [ ] Keep model commentary visually and semantically separate; never use it to reconstruct, correct, or suppress deterministic values.
 - [ ] Preserve transaction identity/order, typed outcomes, shell backend/exit/timeout/truncation/stdout/stderr fields, exact retained payload, privacy boundaries, copy fidelity, and existing budgets.
