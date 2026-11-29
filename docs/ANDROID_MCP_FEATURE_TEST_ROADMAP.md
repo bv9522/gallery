@@ -519,7 +519,7 @@ M1–M5 source-of-truth capture, rendering, assembly, and validation remain in p
 ### Implementation progress (2026-11-28)
 - PR #64 already introduced display-only authoritative result transactions, persistence, shell metadata, and raw-output controls.
 - Initial audit found structured source values were retained and available to the card but not presented as explicit typed field/value rows.
-- This branch adds a deterministic formatter and a **Verified facts** section with typed rows plus copy-facts. Added JVM formatter tests, Android Compose instrumentation for visible facts/raw output/copy, and coordinator regressions proving the native result callback precedes model narration and remains delivered if the next model turn fails. CI and owner-run local validation are pending; no M6 completion is claimed.
+- This branch adds a deterministic formatter and a **Verified facts** section with typed rows plus copy-facts. Added JVM formatter tests, Android Compose instrumentation for visible facts/raw output/copy, and coordinator regressions proving the native result callback precedes model narration and remains delivered if the next model turn fails. The instrumentation test's unavailable `assertExists()` calls were replaced with `fetchSemanticsNode()` checks. Owner local validation of the updated test/build is pending; CI is intentionally not used as a gate. No M6 completion is claimed.
 
 ### M6 acceptance cases
 
@@ -552,3 +552,16 @@ This is a separate evaluation stream, not an extension of the device capability 
 - Tool selection, arguments, multi-call sequencing, result interpretation, and source-fact fidelity
 
 Use a fixed evaluation record: case ID, prompt, expected result/rubric, model/runtime/system-prompt/decode settings, run number, output, score, error category, latency, token/context usage, RAM/thermal/battery observations where feasible. Repeat selected cases to detect variability. Keep results and limitations explicit; no unsupported capability is scored as failure. E4B is not started until M6 acceptance and E2B baseline are complete.
+
+### M6 owner validation sequence (resume point)
+
+Do not install a new APK yet. First locally validate the updated branch:
+
+1. Compile/run unit tests and assemble the debug APK.
+2. Compile the Android instrumentation APK separately.
+3. If all local tasks pass, update the installed app only with the owner's normal signed update process, preserving app data and the model.
+4. Run M6-01 using the prompt: `What is my battery level, temperature, charging status, and voltage?` Compare the native **Verified facts** and **Source output** against the captured authoritative tool result; do not use model prose as the comparison source.
+5. Verify **Copy facts** copies the typed rows. Then repeat with a deliberately contradictory narration prompt and confirm facts remain unchanged.
+6. Record PASS/FAIL and evidence for M6-01/M6-02. Stop and report any UI issue before expanding to the remaining M6 cases.
+
+The first local validation request is to compile the instrumentation test after the assertion fix. Suggested command from `Android/src`: `./gradlew.bat :app:assembleShizukuDebugAndroidTest`. Run one command at a time and report the final result.
