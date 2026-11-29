@@ -28,7 +28,7 @@ class AgentToolExecutorTest {
   fun executesResolvedOperationWithoutAnAgentModelAndCapturesExactResult() = runBlocking {
     var executions = 0
     val tool = object : AgentTool {
-      override val name = "android_device_info"
+      override val toolName = "android_device_info"
       override val description = "Read device facts."
       override suspend fun execute(arguments: JsonObject): AgentToolResult {
         executions++
@@ -40,8 +40,8 @@ class AgentToolExecutorTest {
     executor.resetBudget()
 
     val execution = executor.execute(
-      AgentModelResponse.ToolCall(
-        name = "android_device_info",
+      AgentToolInvocation(
+        toolName = "android_device_info",
         arguments = JsonObject().apply { addProperty("operation", "battery_status") },
         callId = "native-command-1",
       ),
@@ -66,7 +66,7 @@ class AgentToolExecutorTest {
   fun hiddenOperationIsRejectedWithoutInvokingProvider() = runBlocking {
     var executions = 0
     val tool = object : AgentTool {
-      override val name = "private_operation"
+      override val toolName = "private_operation"
       override val description = "Must remain hidden."
       override suspend fun execute(arguments: JsonObject): AgentToolResult {
         executions++
@@ -77,7 +77,7 @@ class AgentToolExecutorTest {
     executor.resetBudget()
 
     val execution = executor.execute(
-      AgentModelResponse.ToolCall("private_operation", JsonObject(), "hidden-1"),
+      AgentToolInvocation("private_operation", JsonObject(), "hidden-1"),
       allowedToolNames = emptySet(),
     )
 
@@ -93,7 +93,7 @@ class AgentToolExecutorTest {
     executor.resetBudget()
 
     val execution = executor.execute(
-      AgentModelResponse.ToolCall("unknown_operation", JsonObject(), "unknown-1"),
+      AgentToolInvocation("unknown_operation", JsonObject(), "unknown-1"),
     )
 
     assertFalse(execution.result.isSuccessful)
