@@ -16,7 +16,6 @@
 package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.ai.edge.gallery.agent.AgentExecutionDiagnostics
-import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -32,34 +31,34 @@ class AgentToolExecutor(
   fun resetBudget() = resultBudget.reset()
 
   suspend fun execute(
-    call: AgentModelResponse.ToolCall,
+    invocation: AgentToolInvocation,
     sessionId: String? = null,
     userTurnId: String? = null,
     allowedToolNames: Set<String>? = null,
   ): AgentToolExecution {
     val startedAtNanos = System.nanoTime()
-    if (allowedToolNames != null && call.name !in allowedToolNames) {
+    if (allowedToolNames != null && invocation.toolName !in allowedToolNames) {
       return rejected(
         call, "rejected_not_exposed",
-        "Tool '${call.name}' is not currently allowed for this request.",
+        "Tool '${invocation.toolName}' is not currently allowed for this request.",
         startedAtNanos, sessionId, userTurnId,
       )
     }
-    val tool = tools.find(call.name) ?: return rejected(
+    val tool = tools.find(invocation.toolName) ?: return rejected(
       call, "rejected_unknown_tool",
-      "Unknown tool '${call.name}'. Use the available discovery tools to find the correct capability before retrying.",
+      "Unknown tool '${invocation.toolName}'. Use the available discovery tools to find the correct capability before retrying.",
       startedAtNanos, sessionId, userTurnId,
     )
     val result = try {
-      tool.execute(call.arguments.deepCopy())
+      tool.execute(invocation.arguments.deepCopy())
     } catch (cancelled: CancellationException) {
       AgentExecutionDiagnostics.recordToolDispatch(
-        call.name, call.arguments, "cancelled", false, elapsedMs(startedAtNanos), "cancelled",
+        invocation.toolName, invocation.arguments, "cancelled", false, elapsedMs(startedAtNanos), "cancelled",
       )
       throw cancelled
     } catch (error: Exception) {
       AgentToolResult(
-        content = "Tool '${call.name}' failed: " + (error.message ?: error.javaClass.simpleName),
+        content = "Tool '${invocation.toolName}' failed: " + (error.message ?: error.javaClass.simpleName),
         isSuccessful = false,
       )
     }
@@ -84,14 +83,14 @@ class AgentToolExecutor(
       },
     )
     AgentExecutionDiagnostics.recordToolDispatch(
-      call.name, call.arguments, "dispatched", finalResult.isSuccessful,
+      invocation.toolName, invocation.arguments, "dispatched", finalResult.isSuccessful,
       elapsedMs(startedAtNanos), if (finalResult.isSuccessful) null else finalResult.content,
     )
-    return captured(call, finalResult, sessionId, userTurnId)
+    return captured(invocation, finalResult, sessionId, userTurnId)
   }
 
   private fun rejected(
-    call: AgentModelResponse.ToolCall,
+    invocation: AgentToolInvocation,
     dispatchStatus: String,
     message: String,
     startedAtNanos: Long,
@@ -100,20 +99,20 @@ class AgentToolExecutor(
   ): AgentToolExecution {
     val result = AgentToolResult(message, isSuccessful = false)
     AgentExecutionDiagnostics.recordToolDispatch(
-      call.name, call.arguments, dispatchStatus, false, elapsedMs(startedAtNanos), message,
+      invocation.toolName, invocation.arguments, dispatchStatus, false, elapsedMs(startedAtNanos), message,
     )
-    return captured(call, result, sessionId, userTurnId)
+    return captured(invocation, result, sessionId, userTurnId)
   }
 
   private fun captured(
-    call: AgentModelResponse.ToolCall,
+    invocation: AgentToolInvocation,
     result: AgentToolResult,
     sessionId: String?,
     userTurnId: String?,
   ): AgentToolExecution = AgentToolExecution(
     result = result,
     authoritativeResult = AuthoritativeToolResult.capture(
-      call, result, result.content, sessionId, userTurnId,
+      invocation, result, result.content, sessionId, userTurnId,
     ),
   )
 
