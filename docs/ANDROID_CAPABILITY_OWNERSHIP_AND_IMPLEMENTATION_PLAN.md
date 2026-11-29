@@ -5,7 +5,7 @@
 > the technical source of truth. If a legacy status below conflicts with this ledger, update both;
 > this ledger states the current project sequence and readiness.
 >
-> **Last reconciled:** 2026-11-28. The owner reported a successful local Gradle build on the active M6 branch; the exact tasks/commit were not supplied in that message. M6 instrumentation source was corrected after the CI compile error; local instrumentation compilation is now pending owner validation. Device acceptance and E2B benchmark remain outstanding.  
+> **Last reconciled:** 2026-11-28. Brian confirmed successful local compilation of both `:app:assembleShizukuDebugAndroidTest` and `:app:assembleShizukuDebug` on the active M6 branch. S21 installation/acceptance remains pending. The project direction has pivoted to a native-first, model-optional Android automation assistant; the phased workflow is recorded below. Existing execution, capability, security, and result-integrity infrastructure is to be reused unless the audit proves a gap.  
 > **Repository:** [bv9522/gallery](https://github.com/bv9522/gallery)  
 > **Current implementation branch:** `phase-10j-authoritative-ui-and-model-baseline`  
 > **Current change:** [PR #65 — reopen Stage 2A M6 and baseline Gemma E2B behavior](https://github.com/bv9522/gallery/pull/65), stacked on PR #64 and prior capability/progressive-disclosure work.  
@@ -34,11 +34,7 @@ If a capability is deliberately deferred or found unsupported, record the reason
 
 ## Project destination
 
-Deliver a dependable, local-first Android assistant in Gallery on the unrooted Samsung Galaxy S21. A local Gemma model
-should be able to reason and invoke a coherent set of useful device capabilities through one agent/coordinator/tool
-registry and one approval/security boundary. The assistant should use the existing shell router for general shell work,
-native Kotlin where Android APIs or Gallery-owned lifecycle/security require it, Termux:API for bounded operations it
-already handles well, SAF for Gallery-granted document trees, and AccessibilityService for semantic UI automation.
+Deliver a dependable, local-first, native-first Android automation assistant in Gallery on the unrooted Samsung Galaxy S21. Deterministic application code must be able to understand supported requests, select registered capabilities, enforce permissions/approvals, execute operations, preserve exact results, and present clean native UI without requiring an LLM. Reuse the existing agent/coordinator/tool registry, unified execution runtime, native Kotlin adapters, Shizuku, Termux/Termux:API, SAF, and AccessibilityService where their current contracts fit. Gemma is optional and limited to natural-language interpretation, explanation, and synthesis; it is never the authority for operation authorization, execution state, or source facts.
 
 The finished system must have:
 - one model-facing operation per useful capability and exactly one selected provider owner;
@@ -117,14 +113,45 @@ The finished system must have:
 - [ ] Owner local validation of the unit tests, debug build, and instrumentation APK compilation on this updated head.
 - [ ] Finish S21 device acceptance: current battery telemetry and device-identity runs are initial observations (see feature test roadmap); execute remaining provider/backend, exact shell output, contradiction, turn-isolation, and bounds/truncation cases using native result presentation. Record evidence and classify every case.
 
-### Workstream B — Repeatable Gemma 4 E2B behavioral baseline (pre-E4B)
-- [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
+### Workstream B — Repeatable Gemma 4 E2B behavioral baseline (pre-E4B)- [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
 - [ ] Freeze prompts, expected answers/rubrics, model/runtime version, system prompt, decoding settings, device/build, and test order; repeat selected cases to measure consistency.
 - [ ] Record task accuracy/score, instruction adherence, unsupported claims, tool-call correctness, latency, context/token budget, memory/RAM, and battery/thermal impact where practical.
 - [ ] Keep the E2B dataset and scoring sheet reusable verbatim for E4B. Do not change prompts or rubrics between model comparisons; note unsupported modalities/cases as N/A rather than failures.
 - [ ] E4B evaluation is gated on completion of Workstream A device acceptance and the E2B baseline.
 
 **Detailed protocols:** [S21 feature acceptance roadmap](ANDROID_MCP_FEATURE_TEST_ROADMAP.md) and [Gemma 4 E2B behavioral baseline](GEMMA_4_E2B_BEHAVIORAL_BASELINE.md).
+
+## Decision checkpoint — Native-first, model-optional product direction (2026-11-28)
+
+**Decision:** Pursue product direction A: a native Android automation assistant whose core workflows operate reliably without an LLM. This is an architectural pivot, not a rewrite. Preserve existing working infrastructure and change ownership boundaries only where needed to remove model dependency.
+
+### Reuse-first architecture audit
+
+- **Retain:** unified execution/runtime and backend identities; Shizuku UserService/Binder and Termux/Rish transports; native Android capability adapters; capability catalog/registry and single-provider ownership; MCP discovery/schema infrastructure; approval, permission, timeout, cancellation, output bounds, and cleanup policies; authoritative result capture/provenance/validation; transaction persistence and diagnostics.
+- **Adapt:** decouple supported operation selection and parameter validation from Gemma; make deterministic routing the default consumer of the capability registry; present results through clean native UI with normal, expandable operation-detail, and developer-diagnostic levels; make model integration optional and downstream of verified execution results.
+- **Build only where absent:** a deterministic intent/command catalog with aliases, typed parameter extraction, ambiguity/unsupported-request handling, and safe operation dispatch; native-first command/search/result interaction; explicit model adapter boundaries and comparative model-free/model-assisted tests.
+- **Do not:** replace the unified runtime, create a second executor/result store, duplicate provider ownership, permit arbitrary model-generated code, or rewrite capability adapters merely to remove Gemma from the critical path.
+- **Architecture invariant:** policy and deterministic application code own operation selection validation, authorization, execution, and result state. The LLM may suggest intent and provide optional explanations/summaries, but cannot authorize actions, alter results, suppress failures, or become a required dependency.
+
+### Native-first migration workflow
+
+1. **Phase 0 — Baseline and inventory.** Audit current source paths from user input through intent/tool selection, policy, coordinator, runtime, retained result, and UI. Map reusable classes/contracts, Gemma-coupled seams, existing native navigation/command surfaces, and test coverage. Record concrete gaps; no implementation rewrite.
+2. **Phase 1 — Deterministic capability routing.** Add a model-independent intent/command layer over the existing capability registry. Start with a small set of read-only, high-confidence operations (battery/device identity/storage). Add aliases, typed arguments, explicit ambiguity handling, unsupported-intent responses, and deterministic tests. Keep the existing runtime and approval boundary.
+3. **Phase 2 — Native-first interaction and results.** Make command discovery, operation status, verified facts, raw bounded output, and copy/details available through native UI. Remove dependence on model-authored tool-call syntax or narration for successful task completion. Preserve transaction identity, history, privacy, and accessibility.
+4. **Phase 3 — Safe action coverage.** Extend deterministic routing to approved mutations and Termux/MCP operations only after parameter validation, permission/approval prompts, cancellation, timeout, and failure states are covered. No silent fallback or implicit authorization.
+5. **Phase 4 — Optional LLM adapter.** Put Gemma behind a narrow optional interface for request interpretation, clarification suggestions, explanations, and summaries. LLM unavailability or incorrect output must not block or corrupt deterministic operation. Compare model-assisted and model-free task success, latency, resource cost, and error rates.
+6. **Phase 5 — Consolidation and release acceptance.** Remove obsolete model-required paths only after equivalent native workflows and regression coverage exist. Complete S21 acceptance, performance/resource checks, documentation, and integration gates.
+
+### Phase exit gates
+
+- **P0:** architecture/data-flow map and reuse/gap inventory reviewed; no speculative rewrite.
+- **P1:** deterministic read-only operations complete end-to-end without model inference; unsupported/ambiguous requests fail safely.
+- **P2:** native UI exposes results and operation state without raw tool-call syntax; source values remain exact and independently inspectable.
+- **P3:** mutations and external providers obey existing approvals, permissions, bounds, cancellation, and cleanup.
+- **P4:** model can be disabled without loss of core functionality; optional assistance demonstrably improves selected tasks without gaining authority.
+- **P5:** local tests/build, device acceptance, regression, privacy/security, and resource gates pass.
+
+**Sequencing note:** Complete the current M6 build/device investigation only to establish whether the native result card is present in the installed build; do not treat Gemma E2B/E4B benchmarking as a prerequisite for the native-first migration. Revisit the benchmark only if it informs the optional-LLM decision. Existing Stage 2 model-centric acceptance items become legacy/optional validation, not product completion gates.
 
 ## Stage 3 — Capability vocabulary, inventory, and ownership
 - [x] Create stable granular Android capability IDs and typed provider declarations.
@@ -237,7 +264,6 @@ and documented device-acceptance plan. Sensitive capabilities not meeting the ga
 **Wave 5D — approved semantic text entry and selection (PR #42 draft):** Adds `inspect_inputs`, a separate explicitly approved inspection path for exactly one visible external application window alongside Gallery. It accepts only ordinary single-line `EditText` fields whose Android input type is normal plain text; password, numeric, email, URI, multiline, sensitive, unsupported, incomplete, and uncertain fields block the inspection. It returns safe labels and character counts only—never current field contents—and issues 30-second one-shot handles. `enter_text` accepts at most 256 ordinary non-sensitive single-line characters and only targets a fresh enabled empty field, so existing text is never overwritten. `select_text` accepts a non-empty end-exclusive character range within the current field length and does not return field contents. Each operation requires a separate `UI_TEXT_INPUT` approval showing the exact text or selection range. Immediately before dispatch, the service revalidates the same app/window, complete safe hierarchy, exact node class/label/bounds, normal input type, enabled state, current text length, and currently advertised Android accessibility action. Handles are consumed before dispatch; stale or changed targets fail closed. No passwords, clipboard access, arbitrary keyboard events, multiline input, coordinate gestures, or hidden typing are exposed. Pure policy and argument unit tests passed in workflow #118; text-entry/selection runtime and S21 acceptance remain pending.
 
 **Exit gate:** user-enabled accessibility is transparent, controllable, bounded, and demonstrably safer than generic coordinate automation.
-
 ### Stage 10 — Artifact generation engine (owner-approved capability onboarding before consolidated validation)
 
 **Status: IMPLEMENTATION COMPLETE — Stage 10A–10I code and documentation are onboarded. Stage 10J consolidated tests/builds and device acceptance are now the only remaining Stage 10 gate. TERMUX_RISH binary output is explicitly unavailable; on-device generative image creation is not registered because no supported resource-qualified provider exists.**
@@ -357,8 +383,7 @@ The original changed-file review of PRs #16–#47 did not include the later Stag
 | Unified execution foundation | Implemented; device acceptance pending | PR #2, #4–#11; historical PR #11 local validation was user-confirmed |
 | Local Gemma agent/tool runtime | Implemented; consolidated device acceptance pending | AgentCoordinator/LiteRT-LM/tool registry; real-device end-to-end retest remains |
 | Capability catalog and owner model | Implemented; final audit pending | PR #12–#15 and #29 |
-| System/Termux:API providers | CODE / VALIDATION PENDING | PR #16–#19; native Bluetooth/USB discovery PR #20 |
-| Bluetooth GATT | CODE / VALIDATION PENDING | PR #26–#27 |
+| System/Termux:API providers | CODE / VALIDATION PENDING | PR #16–#19; native Bluetooth/USB discovery PR #20 || Bluetooth GATT | CODE / VALIDATION PENDING | PR #26–#27 |
 | Wave 3A contacts/clipboard | CODE / VALIDATION PENDING | PR #28–#29 |
 | Wave 3B notifications/scheduling | LOCAL VALIDATION DONE; device acceptance pending | User confirmed tests/build for PR #30 |
 | Wave 3C telephony/user-mediated actions | IMPLEMENTED IN DRAFT PRs; UNIT CI PASSED; device acceptance pending | PR #31 local tests/build user-confirmed; PR #44 call-log and PR #45 SMS inbox unit tests passed in workflow #118; device acceptance remains pending |
@@ -477,8 +502,7 @@ A catalog owner is an architecture decision, not a readiness claim. Shell comman
 | Device/build information | Native Kotlin (Build / PackageManager) | Implemented |
 | Battery status | Native Kotlin (BatteryManager / broadcasts) | Implemented; Termux:API duplicate is transitional |
 | Flashlight | Native Kotlin (CameraManager) | Implemented; Termux:API duplicate is transitional |
-| Audio volume read/control | Native Kotlin (AudioManager) | Implemented; Termux:API duplicate is transitional |
-| Audio device / route information | Native Kotlin (AudioManager) | Implemented; bounded to 24 endpoints |
+| Audio volume read/control | Native Kotlin (AudioManager) | Implemented; Termux:API duplicate is transitional || Audio device / route information | Native Kotlin (AudioManager) | Implemented; bounded to 24 endpoints |
 | Display brightness | Native Kotlin (Settings.System with explicit special access) | Implemented; reports stored setting/mode; mutation requires Modify system settings access and explicit approval; switches to manual mode |
 | Vibration | Native Kotlin (VibratorManager) | Implemented; explicit approval; maximum one-second pulse |
 | Bounded wake lock | Native Kotlin (PowerManager) | Implemented; partial CPU lock, explicit approval, maximum five-minute timeout with automatic release |
@@ -597,7 +621,6 @@ version compatibility must be verified on-device before an operation is marked i
   remains the selected owner for those existing integrated operations.
 - Add catalog completeness tests: every capability has exactly one selected owner; every owner
   declares the capability; no duplicate route priorities or accidental duplicate owners.
-
 ### Wave 2 — System and connectivity providers
 - [x] Audio device information, brightness, vibration, bounded wake lock (Phase 4C first slice).
 - [x] First Termux:API read-only slice: sensor listing/finite reads, location once/last, Wi-Fi
@@ -717,7 +740,6 @@ version compatibility must be verified on-device before an operation is marked i
 - Live semantic UI tree with strict node/output limits.
 - Screen capture, semantic gestures, text entry, and cancellation.
 - Coordinate shell gestures remain an explicitly separate low-level shell action.
-
 ### Wave 6 — Provider verification and acceptance
 - Build and unit-test each implementation wave.
 - Then perform one consolidated device acceptance pass.
@@ -838,52 +860,3 @@ version compatibility must be verified on-device before an operation is marked i
 
 - One Native Kotlin Artifact Generation Engine owns request validation, format dispatch, structured content models, approvals, cancellation, temporary staging, output verification, and typed results. Format-specific generators are adapters, not independent model-facing tools.
 - Planned formats: PDF, DOCX, XLSX, PPTX, ZIP creation/extraction, and image processing. CSV/JSON/Markdown/plain text continue using existing text-file facilities where appropriate; office files must be genuine OOXML packages, not text files renamed with office extensions.
-- PDF candidate: Android PdfDocument. DOCX/XLSX/PPTX require an Android-compatible OOXML writer/library review covering license, maintenance, memory, APK size, and feature coverage. ZIP candidate: streaming JDK ZIP APIs. No heavyweight office suite or persistent service.
-- Image processing is local and bounded. Generative image creation is an optional provider interface; Gemma 4 E2B image-input support is not image-generation support. Remote generation is opt-in with explicit disclosure/approval before prompt or source-image transfer; on-device generation is optional and resource-gated.
-- Destinations are Gallery-granted SAF document trees and paths accessible to the explicitly selected unified shell-router backend. SAF and shell are distinct security identities; no implicit fallback, grant sharing, or privilege inference. SAF binary output streams are not subject to the 256 KiB UTF-8 text-operation cap. The 100 MiB cross-tree transfer cap is not a universal generation cap.
-- Staging is app-private, quota-bounded, and temporary. Stream where possible; clean partial files on failure/cancellation; never silently overwrite. Require scoped approval for exact destination/name and replacement. Validate actual MIME/signature/package structure, not extension alone.
-- ZIP extraction must defend against path traversal, absolute paths, symlink escapes, duplicate names, excessive entry counts, expanded-size/compression-ratio bombs, low storage, and cancellation. Spreadsheet formulas are emitted only as inert workbook data; Gallery never evaluates formulas/macros/code.
-- Numeric per-format limits await dependency/resource preflight; do not assume current text or cross-tree transfer limits apply to generated artifacts.
-
-### Wave 4A — SAF document-tree core (draft code in PRs #23–25; local validation and S21 acceptance pending)
-
-- Adds a dedicated `document_tree` tool backed by Android's Storage Access Framework. The user
-  explicitly chooses a folder or attached USB drive through the system picker; Gallery persists
-  only the returned tree URI grant. Tool operations require that exact persisted tree URI and use
-  document IDs returned by the provider, never model-supplied filesystem paths.
-- Implemented across Phases 7A–7C: grant listing, picker-based access, bounded child listing (100
-  entries), metadata reads, UTF-8 text reads/writes capped at 256 KiB, one-step generated text-file
-  creation, directory creation, rename, delete, same-tree copy/move, cross-tree file copy/move
-  between separately granted trees (100 MiB maximum), and bounded name-only search (500 visited
-  entries, depth 4, 50 results). Cross-tree move deletes the source only after a complete destination
-  copy; directory transfer remains unsupported. Mutations and private reads require scoped approval.
-- General metadata writes remain unsupported. USB mass-storage file access uses SAF; UsbManager
-  enumeration does not grant raw filesystem access.
-
-
-### Wave 4B — SAF copy, move, and bounded name search (draft code; acceptance pending)
-
-- Copy and move operate only within the same persisted tree URI and require explicit approval.
-  Provider capability flags are checked when supplied; providers that do not support the requested
-  operation fail closed.
-- Search matches document names only, never file contents. It is bounded to 500 visited entries,
-  depth 4, and 50 results, and reports when the result set may be truncated.
-- General metadata writes remain unsupported; rename remains a separate, explicitly approved
-  operation. No arbitrary paths or cross-tree URI operations are accepted.
-
-### Wave 4C — SAF cross-tree file transfer and generated text files (draft code; acceptance pending)
-
-- Adds `create_text_file` to create and populate an allowlisted UTF-8 text document in one approved operation, capped at 256 KiB.
-- Adds `copy_between_trees` and `move_between_trees` for files between two separately persisted Gallery tree grants, such as internal storage and an attached USB drive.
-- Transfers stream in 32 KiB chunks, enforce a 100 MiB maximum even when provider metadata omits size, and remove incomplete destination files when cleanup succeeds. Cleanup failures and partial moves are reported explicitly.
-- Cross-tree move deletes the source only after the destination stream completes. Directory transfer, arbitrary MIME types, raw paths, and arbitrary URIs remain unsupported.
-
-
-
-**Gallery download implementation (2026-11-17; PR #34):**
-- Reuses Gallery's existing `DefaultDownloadRepository`, `DownloadWorker`, and WorkManager. No Android `DownloadManager`, duplicate downloader, or parallel queue was introduced.
-- Adds a bounded snapshot API for at most 20 active Gallery-tagged downloads. It returns a short-lived opaque handle, phase/state, received/total bytes, and optional rate/ETA clamped to bounded ranges. It never returns WorkManager IDs, raw tags, worker input/output data, URLs, access tokens, or filesystem paths.
-- Display names resolve through the currently loaded Gallery allowlist catalog. Imported or unrecognized jobs receive the generic label “Gallery model download”.
-- Adds exact cancellation by opaque handle. The repository consumes each handle once, enforces a two-minute lifetime, re-queries WorkManager, verifies the same Gallery model/extra-data/task/version tags and active state, marks an observed job as user-cancelled, and calls `cancelWorkById` for that one UUID. The agent never accepts a caller-supplied worker ID and never uses model-wide tag cancellation.
-- Wires the existing Hilt-provided singleton DownloadRepository into the Agent runtime. `download_status` is read-only; `cancel_download` requires one-time approval showing the selected model label, phase, and opaque download reference.
-- Adds unit tests for read-only status, handle freshness, exact approval, and denial; the combined unit suite passed in workflow #118. S21 device acceptance remains pending.
