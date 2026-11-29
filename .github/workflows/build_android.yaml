@@ -42,6 +42,8 @@ jobs:
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       - name: Run Shizuku debug unit tests
         run: ./gradlew :app:testShizukuDebugUnitTest
+      - name: Assemble Shizuku debug instrumentation test APK
+        run: ./gradlew :app:assembleShizukuDebugAndroidTest
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
