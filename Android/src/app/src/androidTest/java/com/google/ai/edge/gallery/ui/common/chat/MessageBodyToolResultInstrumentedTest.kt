@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.material3.MaterialTheme
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,7 +28,9 @@ import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 
+@RunWith(AndroidJUnit4::class)
 class MessageBodyToolResultInstrumentedTest {
   @get:Rule
   val composeRule = createComposeRule()
