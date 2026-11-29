@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResult
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolOutcome
+import com.google.ai.edge.gallery.agent.coordinator.ShellToolResultDetails
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,6 +34,50 @@ import org.junit.runner.RunWith
 class MessageBodyToolResultInstrumentedTest {
   @get:Rule
   val composeRule = createComposeRule()
+
+  @Test
+  fun rendersShellFailureMetadataAndCopiesExactStreams() {
+    val stdout = "  shell stdout\nsecond line \n"
+    val stderr = "warning: shell stderr\n"
+    val result = AuthoritativeToolResult(
+      toolCallId = "shell-call",
+      toolName = "execute_shell",
+      succeeded = false,
+      rawContent = stdout + stderr,
+      structuredValue = null,
+      outcome = AgentToolOutcome.FAILED,
+      shellDetails = ShellToolResultDetails(
+        backend = "TERMUX",
+        exitCode = 7,
+        timedOut = false,
+        outputTruncated = false,
+        stdout = stdout,
+        stderr = stderr,
+      ),
+      sessionId = "session-shell",
+      userTurnId = "turn-shell",
+    )
+    var copied = ""
+
+    composeRule.setContent {
+      MaterialTheme {
+        MessageBodyToolResult(
+          message = ChatMessageToolResult(result),
+          onCopyClicked = { copied = it },
+        )
+      }
+    }
+
+    composeRule.onNodeWithText("FAILED · execute_shell").fetchSemanticsNode()
+    composeRule.onNodeWithText("Backend: TERMUX · Exit code: 7").fetchSemanticsNode()
+    composeRule.onNodeWithText("STDOUT").fetchSemanticsNode()
+    composeRule.onNodeWithText("STDERR").fetchSemanticsNode()
+
+    composeRule.onNodeWithText("Copy stdout").performClick()
+    composeRule.runOnIdle { assertEquals(stdout, copied) }
+    composeRule.onNodeWithText("Copy stderr").performClick()
+    composeRule.runOnIdle { assertEquals(stderr, copied) }
+  }
 
   @Test
   fun rendersSourceBackedFactsAndCopiesThemWithoutModelCommentary() {
