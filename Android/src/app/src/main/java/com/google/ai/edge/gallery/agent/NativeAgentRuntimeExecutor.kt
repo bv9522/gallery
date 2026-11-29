@@ -26,6 +26,7 @@ import com.google.ai.edge.gallery.agent.coordinator.DiscoverCapabilityGroupsTool
 import com.google.ai.edge.gallery.agent.coordinator.ActivateCapabilityGroupTool
 import com.google.ai.edge.gallery.agent.coordinator.AgentRunResult
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolRegistry
+import com.google.ai.edge.gallery.agent.coordinator.AgentNativeToolInventory
 import com.google.ai.edge.gallery.agent.coordinator.ChannelShellExecutionApprovalPolicy
 import com.google.ai.edge.gallery.agent.coordinator.LiteRtLmAgentModel
 import com.google.ai.edge.gallery.agent.coordinator.LegacyGalleryToolDispatcher
@@ -483,9 +484,23 @@ class NativeAgentRuntimeExecutor(
             "chars=${initialMessageSizes.sumOf { it.characterCount }}, " +
             "utf8Bytes=${initialMessageSizes.sumOf { it.utf8ByteCount }}",
         )
+        AgentNativeToolInventory.validateNativeRegistry(runtimeTools)
         val galleryToolProviders = agentTools.getLiteRtToolProviders()
         // Keep the full legacy dispatcher app-side, independent of conversation tool schemas.
         val legacyDispatcher = LegacyGalleryToolDispatcher(galleryToolProviders)
+        val completeToolRegistry = legacyDispatcher.registry(runtimeTools)
+        AgentNativeToolInventory.validateMergedRegistry(
+          nativeTools = runtimeTools,
+          completeTools = completeToolRegistry,
+          legacyToolNames = legacyDispatcher.toolNames(),
+        )
+        Log.i(
+          TAG,
+          "Agent migration inventory: nativeTools=${runtimeTools.names().size}, " +
+            "legacyTools=${legacyDispatcher.toolNames().size}, " +
+            "nativePrecedenceCollisions=${legacyDispatcher.shadowedToolNames(runtimeTools).size}, " +
+            "mergedTools=${completeToolRegistry.names().size}",
+        )
         val initialGroups = initialGroupId?.let { setOf(it) } ?: emptySet()
         val visibleTools = AgentCapabilityGroups.project(runtimeTools, initialGroups)
         Log.i(
@@ -520,7 +535,7 @@ class NativeAgentRuntimeExecutor(
         agentModel = created
         coordinator = AgentCoordinator(
           model = created,
-          tools = legacyDispatcher.registry(runtimeTools),
+          tools = completeToolRegistry,
           visibleToolNames = created::visibleToolNames,
         )
         createdNow = true
