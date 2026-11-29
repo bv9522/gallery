@@ -39,13 +39,13 @@ class AgentToolExecutor(
     val startedAtNanos = System.nanoTime()
     if (allowedToolNames != null && invocation.toolName !in allowedToolNames) {
       return rejected(
-        call, "rejected_not_exposed",
+        invocation, "rejected_not_exposed",
         "Tool '${invocation.toolName}' is not currently allowed for this request.",
         startedAtNanos, sessionId, userTurnId,
       )
     }
     val tool = tools.find(invocation.toolName) ?: return rejected(
-      call, "rejected_unknown_tool",
+      invocation, "rejected_unknown_tool",
       "Unknown tool '${invocation.toolName}'. Use the available discovery tools to find the correct capability before retrying.",
       startedAtNanos, sessionId, userTurnId,
     )
