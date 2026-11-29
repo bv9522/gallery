@@ -46,6 +46,7 @@ fun MessageBodyToolResult(
   var expanded by remember(message.id) { mutableStateOf(false) }
   val result = message.result
   val raw = result.rawContent
+  val factRows = AuthoritativeToolResultFactFormatter.rows(result.structuredValue)
   val canExpand = raw.length > COLLAPSED_OUTPUT_CHARS
   val visible = if (canExpand && !expanded) raw.take(COLLAPSED_OUTPUT_CHARS) + "\n…" else raw
 
@@ -63,6 +64,29 @@ fun MessageBodyToolResult(
         )
         Text(text = result.toolCallId, style = MaterialTheme.typography.labelSmall)
       }
+      if (factRows.isNotEmpty()) {
+        Text("Verified facts", style = MaterialTheme.typography.labelMedium)
+        factRows.forEach { fact ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = fact.path,
+              style = MaterialTheme.typography.bodySmall,
+              modifier = Modifier.weight(1f),
+            )
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+              Text(text = fact.value, style = MaterialTheme.typography.bodySmall)
+              Text(text = fact.type, style = MaterialTheme.typography.labelSmall)
+            }
+          }
+        }
+        TextButton(onClick = { onCopyClicked(AuthoritativeToolResultFactFormatter.copyText(factRows)) }) {
+          Text("Copy facts")
+        }
+      }
+      Text("Source output", style = MaterialTheme.typography.labelMedium)
       val shell = result.shellDetails
       if (shell != null) {
         Text(
