@@ -1,6 +1,6 @@
 # Phase 3D-D — Authoritative Response Validation and Assembly
 
-**Status:** M1–M4 IMPLEMENTED AND LOCAL TEST/BUILD CONFIRMED; M5 REGRESSION MATRIX IN PROGRESS  
+**Status:** M1–M5 IMPLEMENTED AND LOCAL TEST/DEBUG BUILD CONFIRMED; S21 ACCEPTANCE PENDING  
 **Branch:** `phase-10i-native-capability-groups`  
 **Purpose:** Keep model-written explanations useful while making runtime-captured facts the unambiguous source of truth.
 
@@ -19,7 +19,7 @@
 
 - `AuthoritativeAgentResponseAssembler` performs deterministic validation and assembles facts ahead of model prose.
 - `NativeAgentRuntimeExecutor` now uses the assembler for completed native agent turns.
-- M1–M4 implementation and local validation are owner-confirmed: `:app:testShizukuDebugUnitTest` and `:app:assembleShizukuDebug` passed after fixing the `mV` suffix tokenization regression.
+- M1–M5 implementation and local validation are owner-confirmed on code head `d4964e7f3de7573ae246462f392de030dbf7b3e7`: `:app:testShizukuDebugUnitTest` passed (17m 12s; 43 actionable tasks, 13 executed, 30 up-to-date) and `:app:assembleShizukuDebug` passed (5m 59s; 50 actionable tasks, 4 executed, 46 up-to-date). GitHub Actions workflow #248 also succeeded for this head. The separate S21 acceptance gate is still pending.
 - M5 expands the matrix for unit-suffixed corrupted claims, nested arrays/signed decimals, and numeric strings in structured JSON. Parsed JSON numeric validation now uses typed numeric nodes only, avoiding false validation from digits inside labels/version strings; unstructured output retains text scanning.
 
 ## M5 regression matrix
