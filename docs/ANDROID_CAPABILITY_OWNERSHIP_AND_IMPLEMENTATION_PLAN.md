@@ -149,7 +149,8 @@ The finished system must have:
 - [x] Fixed native runtime tool inventory defined and checked at runtime against the assembled registry.
 - [x] Dynamic Gallery legacy ToolManager definitions snapshotted, merged with native precedence on name collisions, and checked for complete merged-registry name coverage; active names and collisions are logged for reconciliation.
 - [x] Baseline ledger created for 16 native tool entries, 11 capability groups, 55 Android-native group operations, five capability owners, three shell transports, artifact destinations/formats, and dynamic legacy provider families.
-- [ ] Expand automated operation-level parity checks across Termux:API, SAF, Accessibility, media sessions, sharing, artifacts, and shell backend contracts.
+- [x] Reconcile provider operation/schema/dispatch sets for Termux:API (15), SAF (17), Accessibility (9 logical; capture API/image gated), media sessions (3), sharing (2), artifact generation (create plus ZIP extract), and unified shell (TERMUX/SHIZUKU/TERMUX_RISH) against implementation and focused tests; exact lists and boundaries are recorded in the migration inventory.
+- [ ] Add stronger automated schema-to-dispatch parity assertions where operation catalogs are not already exposed as stable metadata, and keep all focused provider regression suites green.
 - [ ] Complete live legacy provider review for each enabled configuration and classify every operation as routed, UI-only, deferred, or unsupported with rationale.
 - [ ] Implement the typed deterministic resolver and first read-only operations only after the remaining inventory checks are green.
 
