@@ -73,20 +73,18 @@ class AgentToolExecutorTest {
         return AgentToolResult("unexpected")
       }
     }
-    val executor = AgentToolExecutor(
-      tools = AgentToolRegistry(listOf(tool)),
-      visibleToolNames = { emptySet() },
-    )
+    val executor = AgentToolExecutor(tools = AgentToolRegistry(listOf(tool)))
     executor.resetBudget()
 
     val execution = executor.execute(
       AgentModelResponse.ToolCall("private_operation", JsonObject(), "hidden-1"),
+      allowedToolNames = emptySet(),
     )
 
     assertEquals(0, executions)
     assertFalse(execution.result.isSuccessful)
     assertEquals(AgentToolOutcome.FAILED, execution.authoritativeResult.outcome)
-    assertTrue(execution.result.content.contains("not currently exposed"))
+    assertTrue(execution.result.content.contains("not currently allowed"))
   }
 
   @Test
