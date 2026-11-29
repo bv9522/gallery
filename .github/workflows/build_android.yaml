@@ -9,6 +9,7 @@ on:
       - stage-10i-binary-artifact-output
       - phase-10h-mcp-skill-progressive-disclosure
       - phase-10i-native-capability-groups
+      - phase-10j-authoritative-ui-and-model-baseline
     paths:
       - 'Android/**'
       - '.github/workflows/build_android.yaml'
