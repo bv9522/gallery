@@ -153,7 +153,8 @@ The finished system must have:
 - [ ] Add stronger automated schema-to-dispatch parity assertions where operation catalogs are not already exposed as stable metadata, and keep all focused provider regression suites green.
 - [ ] Complete live legacy provider review for each enabled configuration and classify every operation as routed, UI-only, deferred, or unsupported with rationale.
 - [x] Add model-independent `OperationRequest` and an exact-alias resolver prototype for read-only battery status and device identity, including unknown/ambiguous handling and tests; execution is not wired yet.
-- [ ] Wire the pilot through the shared executor and existing authoritative result transaction without initializing or invoking a model.
+- [x] Add a model-independent `DeterministicOperationDispatcher` that resolves the pilot and executes through the existing `AgentToolExecutor`; unit tests verify battery dispatch, authoritative result capture, unsupported/ambiguous no-dispatch, and denied-result integrity. This seam has no model dependency but is not yet connected to `NativeAgentRuntimeExecutor` or chat UI.
+- [ ] Extract native registry/provider construction from `ensureAgentModel`, initialize the LiteRT runtime/conversation lazily, and connect deterministic requests to the existing `AgentEvent.ToolResult`/native result transaction without requiring model initialization.
 
 ### Phase exit gates
 
