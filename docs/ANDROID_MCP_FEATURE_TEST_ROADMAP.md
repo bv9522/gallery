@@ -503,3 +503,47 @@ The built-in agent policy prompt is reduced to a 2,500-character enforced ceilin
 - No additional model, model download, or device-specific dependency is required for the presentation path.
 
 **Sequencing:** Stage 1 and Stage 2 are complete; Stage 3 implementation is underway on the existing PR #64 stack. The broader S21 Chunk 01 device investigation remains a separate in-progress validation track and has not been marked complete by these source changes. Keep PRs open and unmerged; device installation/acceptance remains a separate explicit gate.
+
+
+## 9. Stage 2A M6 — authoritative UI acceptance (reopened 2026-11-28)
+
+M1–M5 source-of-truth capture, rendering, assembly, and validation remain in place. M6 is specifically the presentation-boundary gap: verified values must be native UI data, not only a text block prepended to Gemma's response. Do not reopen runtime/compatibility architecture without evidence of an actual defect.
+
+### Initial device observations (not yet M6 UI acceptance)
+
+| Case | Authoritative tool facts | Model narration | Result |
+|---|---|---|---|
+| Battery telemetry | 51%; DISCHARGING; unplugged; 25.7°C; 3686 mV (3.686 V) | 51%; 2.7°C; 38686 mV | Runtime succeeded; numeric validator warned on two claims. Tool reading differs from earlier ADB snapshot (52%; 22.6°C; 3872 mV); snapshots were not simultaneous, so source-vs-ADB correctness remains unconfirmed. |
+| Device identity | samsung; SM-G991U; device code o1q; Android 15; SDK 35; patch 2026-01-01 | SM-G999U; Android 5; device code oq | Native call succeeded after one transient tool-load failure/retry. Model narration is inaccurate; validator warned on one numeric claim. |
+
+### M6 acceptance cases
+
+- **M6-01:** Verify a successful tool result appears as a native result card/transaction before or independently of the model final response; exact bounded values and provenance come from retained runtime result.
+- **M6-02:** Verify malformed, contradictory, numerically corrupted, empty, refused, or absent model commentary cannot mutate, obscure, or suppress the result.
+- **M6-03:** Verify raw-output view/copy fidelity for whitespace, Unicode, blank lines, delimiters, empty stdout, stderr-only, mixed streams, and nonzero exit.
+- **M6-04:** Verify typed success/failure/denied/cancelled/timed-out/unavailable outcomes and shell backend/exit code/truncation metadata are explicit.
+- **M6-05:** Verify bounded long output expansion/copy and explicit truncation; do not imply omitted content is complete.
+- **M6-06:** Verify multiple calls remain separate and ordered, with correct session/turn/tool-call identity, after chat recreation; no side-effect replay.
+- **M6-07:** Verify privacy-sensitive results remain subject to existing approvals and are not exposed in diagnostics/history beyond the current policy.
+- **M6-08:** Verify source-result identity/fidelity from coordinator capture through persisted message and displayed native UI (safe fingerprint/length tests; no raw sensitive logging).
+
+**Gate:** M6 cannot be marked complete until local unit/UI/instrumentation tests pass and S21 inspection confirms raw authoritative results are independently visible when Gemma's narration is wrong or absent. Do not claim acceptance from code review alone.
+
+## 10. Gemma 4 E2B behavioral baseline — non-tool and tool tasks
+
+This is a separate evaluation stream, not an extension of the device capability chunks. Freeze the test prompts/rubrics and run the same set against E2B first and E4B later. Include general assistant work as well as tool use:
+
+- Instruction-following / constraints
+- Factual Q&A (answer key, confidence/unsupported claims)
+- Multi-step reasoning
+- Arithmetic and exact numeric handling
+- Summarization of supplied text (coverage, omissions, hallucinations)
+- Information extraction / structured formatting
+- Translation / language understanding
+- Context retention within a long conversation (facts introduced and later queried)
+- Creative task quality against a simple rubric
+- Multimodal/image understanding, only where the installed runtime supports it
+- Safety/refusal and boundary-following
+- Tool selection, arguments, multi-call sequencing, result interpretation, and source-fact fidelity
+
+Use a fixed evaluation record: case ID, prompt, expected result/rubric, model/runtime/system-prompt/decode settings, run number, output, score, error category, latency, token/context usage, RAM/thermal/battery observations where feasible. Repeat selected cases to detect variability. Keep results and limitations explicit; no unsupported capability is scored as failure. E4B is not started until M6 acceptance and E2B baseline are complete.
