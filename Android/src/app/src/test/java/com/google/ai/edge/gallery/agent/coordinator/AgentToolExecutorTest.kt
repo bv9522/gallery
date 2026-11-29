@@ -1,0 +1,105 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0.
+ * You may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.agent.coordinator
+
+import com.google.gson.JsonObject
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AgentToolExecutorTest {
+  @Test
+  fun executesResolvedOperationWithoutAnAgentModelAndCapturesExactResult() = runBlocking {
+    var executions = 0
+    val tool = object : AgentTool {
+      override val name = "android_device_info"
+      override val description = "Read device facts."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        assertEquals("battery_status", arguments.get("operation").asString)
+        return AgentToolResult("""{"battery_percent":43,"temperature_celsius":25.9}""")
+      }
+    }
+    val executor = AgentToolExecutor(AgentToolRegistry(listOf(tool)))
+    executor.resetBudget()
+
+    val execution = executor.execute(
+      AgentModelResponse.ToolCall(
+        name = "android_device_info",
+        arguments = JsonObject().apply { addProperty("operation", "battery_status") },
+        callId = "native-command-1",
+      ),
+      sessionId = "native-session",
+      userTurnId = "native-turn",
+    )
+
+    assertEquals(1, executions)
+    assertTrue(execution.result.isSuccessful)
+    assertEquals(
+      """{"battery_percent":43,"temperature_celsius":25.9}""",
+      execution.authoritativeResult.rawContent,
+    )
+    assertEquals("native-command-1", execution.authoritativeResult.toolCallId)
+    assertEquals("native-session", execution.authoritativeResult.sessionId)
+    assertEquals("native-turn", execution.authoritativeResult.userTurnId)
+    assertEquals(43, execution.authoritativeResult.structuredValue!!.asJsonObject
+      .get("battery_percent").asInt)
+  }
+
+  @Test
+  fun hiddenOperationIsRejectedWithoutInvokingProvider() = runBlocking {
+    var executions = 0
+    val tool = object : AgentTool {
+      override val name = "private_operation"
+      override val description = "Must remain hidden."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("unexpected")
+      }
+    }
+    val executor = AgentToolExecutor(
+      tools = AgentToolRegistry(listOf(tool)),
+      visibleToolNames = { emptySet() },
+    )
+    executor.resetBudget()
+
+    val execution = executor.execute(
+      AgentModelResponse.ToolCall("private_operation", JsonObject(), "hidden-1"),
+    )
+
+    assertEquals(0, executions)
+    assertFalse(execution.result.isSuccessful)
+    assertEquals(AgentToolOutcome.FAILED, execution.authoritativeResult.outcome)
+    assertTrue(execution.result.content.contains("not currently exposed"))
+  }
+
+  @Test
+  fun unknownOperationFailsClosedWithoutProviderExecution() = runBlocking {
+    val executor = AgentToolExecutor(AgentToolRegistry(emptyList()))
+    executor.resetBudget()
+
+    val execution = executor.execute(
+      AgentModelResponse.ToolCall("unknown_operation", JsonObject(), "unknown-1"),
+    )
+
+    assertFalse(execution.result.isSuccessful)
+    assertTrue(execution.result.content.contains("Unknown tool"))
+    assertEquals("unknown_operation", execution.authoritativeResult.toolName)
+  }
+}
