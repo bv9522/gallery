@@ -126,3 +126,30 @@ Automated checks now cover:
 The dynamic legacy inventory cannot be exhaustively hard-coded because providers are supplied at runtime; the runtime snapshot/merge validator is the source of truth for the active configuration.
 
 This ledger is the starting reconciliation baseline. Before routing additional operations, expand tests to cover the operation sets for Termux:API, SAF, Accessibility, media sessions, sharing, artifacts, and shell backends against their provider schemas/dispatch branches. Device permissions, provider availability, and device acceptance remain separate validation concerns.
+
+## 9. Provider operation and transport parity review
+
+The following operation lists were reconciled against the current provider schema and dispatch branches on this branch. These are provider operations, not new deterministic intents.
+
+| Provider | Exact exposed operation set | Important conditionality / execution boundary |
+|---|---|---|
+| `termux_api` | `status`, `battery_status`, `volume_status`, `set_volume`, `set_flashlight`, `sensor_list`, `sensor_read`, `location`, `wifi_connection_info`, `wifi_last_scan`, `infrared_frequencies`, `infrared_transmit`, `nfc_read`, `nfc_write`, `camera_info` | 15 operations. Fixed allowlisted Termux commands only; no model-supplied shell. Sensor reads are finite/bounded. Location, Wi-Fi, IR, NFC, and mutation operations retain scoped authorization as implemented. |
+| `document_tree` | `status`, `grants`, `request_access`, `list`, `metadata`, `read_text`, `create_file`, `create_text_file`, `create_directory`, `write_text`, `rename`, `delete`, `copy`, `move`, `copy_between_trees`, `move_between_trees`, `search` | 17 operations. Mutations require existing persisted tree grants and fresh document identifiers; `request_access` remains a user-mediated picker flow. |
+| `media_sessions` | `list`, `control`, `open_settings` | 3 operations. Listing/control require notification-listener special access and scoped approval; control requires a fresh one-use handle and bounded action. |
+| `screen_inspect` | `status`, `inspect`, `inspect_external`, `act`, `inspect_inputs`, `enter_text`, `select_text`, `capture`, `open_settings` | 9 logical operations. `capture` is included in the schema only when image input is supported and the Android API supports window-specific screenshots (API 34+). All actions retain fresh-handle, sensitive-screen, target revalidation, and approval restrictions. |
+| `share_content` | `share_text`, `share_file` | 2 operations. File sharing accepts only a persisted SAF tree grant and a file document ID; the Android chooser remains user-controlled and delivery is never asserted. |
+| `artifact_create` | Structured create envelope; ZIP payload additionally supports `operation=extract` | One model-facing tool, not one tool per format. Format and destination enums are runtime-configured. Shell artifact destinations expose only `TERMUX` and `SHIZUKU`; `TERMUX_RISH` binary artifact output is not exposed. |
+| `execute_shell` | One bounded command request with explicit backend | Backend enum is exactly `TERMUX`, `SHIZUKU`, `TERMUX_RISH`. Approval policy is shared; unavailable requested backends fail without fallback. |
+
+### Parity test coverage and remaining gaps
+
+Existing focused tests cover:
+- Termux:API command construction, finite sensor reads, infrared validation/denial, and argument rejection (`TermuxApiCapabilityToolTest`).
+- SAF document-tree operations and malformed/unexpected arguments (`DocumentTreeCapabilityToolTest`).
+- Active media-session argument validation, fresh handles, and action constraints (`ActiveMediaSessionCapabilityToolTest`).
+- Accessibility argument validation and safety policy (`AccessibilityScreenInspectionArgumentsTest`, `AccessibilityScreenInspectionPolicyTest`).
+- Share text/file argument validation (`ShareContentArgumentsTest`).
+- Artifact engine output/verification and format-specific generators (`ArtifactGenerationEngineTest` plus format/provider tests).
+- Unified shell backend identity, approval, no-fallback behavior, timeout/output bounds, failure metadata, and the separate Rish action bridge (`UnifiedShellExecutionTest`).
+
+These tests are not equivalent to device acceptance. In particular, Android special access, SAF grants, external app/window state, actual share chooser completion, provider installation, and each transport's real process lifecycle still require runtime/device validation. The inventory is now reconciled at provider operation/schema level for these families; it does not claim every operation is suitable for deterministic natural-language routing. The deterministic pilot remains read-only battery/device identity.
