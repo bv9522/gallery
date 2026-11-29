@@ -16,7 +16,6 @@
 
 package com.google.ai.edge.gallery.agent.coordinator
 
-import com.google.ai.edge.gallery.agent.AgentExecutionDiagnostics
 import com.google.ai.edge.litertlm.Contents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
