@@ -28,7 +28,7 @@ class AgentToolExecutorTest {
   fun executesResolvedOperationWithoutAnAgentModelAndCapturesExactResult() = runBlocking {
     var executions = 0
     val tool = object : AgentTool {
-      override val toolName = "android_device_info"
+      override val name = "android_device_info"
       override val description = "Read device facts."
       override suspend fun execute(arguments: JsonObject): AgentToolResult {
         executions++
@@ -66,7 +66,7 @@ class AgentToolExecutorTest {
   fun hiddenOperationIsRejectedWithoutInvokingProvider() = runBlocking {
     var executions = 0
     val tool = object : AgentTool {
-      override val toolName = "private_operation"
+      override val name = "private_operation"
       override val description = "Must remain hidden."
       override suspend fun execute(arguments: JsonObject): AgentToolResult {
         executions++
