@@ -1,0 +1,85 @@
+/*
+ * Copyright 2026 Google LLC
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.agent.coordinator
+
+import com.google.gson.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DeterministicIntentResolverTest {
+  private val resolver = DeterministicIntentResolver()
+
+  @Test
+  fun resolvesBatteryAliasesToTypedNativeInvocation() {
+    val result = resolver.resolve("What's my battery percentage?", "session-1", "turn-2")
+    assertTrue(result is IntentResolution.Resolved)
+    val request = (result as IntentResolution.Resolved).request
+    assertEquals("android.device.battery_status", request.operationId)
+    assertEquals("android_device_info", request.toolName)
+    assertEquals("battery_status", request.arguments.get("operation").asString)
+    assertEquals("session-1", request.sessionId)
+    assertEquals("turn-2", request.userTurnId)
+    assertEquals(
+      AgentToolInvocation("android_device_info", JsonObject().apply { addProperty("operation", "battery_status") }, "call-1"),
+      request.toToolInvocation("call-1"),
+    )
+  }
+
+  @Test
+  fun resolvesDeviceIdentityWithoutModelInterpretation() {
+    val result = resolver.resolve("phone model")
+    assertTrue(result is IntentResolution.Resolved)
+    assertEquals(
+      "device_info",
+      (result as IntentResolution.Resolved).request.arguments.get("operation").asString,
+    )
+  }
+
+  @Test
+  fun unknownPhrasingDoesNotGuessOrDispatch() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
+  }
+
+  @Test
+  fun conflictingExactAliasIsReportedAsAmbiguous() {
+    val ambiguous = DeterministicIntentResolver(
+      listOf(
+        DeterministicOperation("one", "tool_a", "read_a", setOf("status")),
+        DeterministicOperation("two", "tool_b", "read_b", setOf("status")),
+      )
+    ).resolve("status")
+    assertTrue(ambiguous is IntentResolution.Ambiguous)
+    assertEquals(setOf("one", "two"), (ambiguous as IntentResolution.Ambiguous).operationIds)
+  }
+
+  @Test
+  fun duplicateOperationIdsAreRejected() {
+    val error = runCatching {
+      DeterministicIntentResolver(
+        listOf(
+          DeterministicOperation("same", "tool_a", "a", setOf("a")),
+          DeterministicOperation("same", "tool_b", "b", setOf("b")),
+        )
+      )
+    }.exceptionOrNull()
+    assertTrue(error is IllegalArgumentException)
+    assertFalse(error?.message.isNullOrBlank())
+  }
+
+  @Test
+  fun requestCarriesExplicitBackendOnlyWhenCatalogSpecifiesIt() {
+    val request = DeterministicOperation(
+      id = "shell.read",
+      toolName = "execute_shell",
+      operation = "execute",
+      aliases = setOf("read shell"),
+      requestedBackend = "SHIZUKU",
+    ).request()
+    assertEquals("SHIZUKU", request.requestedBackend)
+    assertEquals(null, resolver.resolve("battery") .let { (it as IntentResolution.Resolved).request.requestedBackend })
+  }
+}
