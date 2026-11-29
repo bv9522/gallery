@@ -519,7 +519,7 @@ M1–M5 source-of-truth capture, rendering, assembly, and validation remain in p
 ### Implementation progress (2026-11-28)
 - PR #64 already introduced display-only authoritative result transactions, persistence, shell metadata, and raw-output controls.
 - Initial audit found structured source values were retained and available to the card but not presented as explicit typed field/value rows.
-- This branch adds a deterministic formatter and a **Verified facts** section with typed rows plus copy-facts. Added JVM formatter tests, Android Compose instrumentation for visible facts/raw output/copy, and coordinator regressions proving the native result callback precedes model narration and remains delivered if the next model turn fails. The instrumentation test's unavailable `assertExists()` calls were replaced with `fetchSemanticsNode()` checks. Owner local validation of the updated test/build is pending; CI is intentionally not used as a gate. No M6 completion is claimed.
+- This branch adds a deterministic formatter and a **Verified facts** section with typed rows plus copy-facts. Added JVM formatter tests, Android Compose instrumentation for visible facts/raw output/copy and shell failure metadata/exact stdout-stderr copy, and coordinator regressions proving the native result callback precedes model narration and remains delivered if the next model turn fails. The instrumentation test's unavailable `assertExists()` calls were replaced with `fetchSemanticsNode()` checks. Owner local validation of the updated test/build is pending; CI is intentionally not used as a gate. No M6 completion is claimed.
 
 ### M6 acceptance cases
 
