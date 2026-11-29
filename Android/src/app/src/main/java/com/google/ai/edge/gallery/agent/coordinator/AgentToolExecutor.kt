@@ -28,7 +28,6 @@ import kotlinx.coroutines.CancellationException
 class AgentToolExecutor(
   private val tools: AgentToolRegistry,
   private val resultBudget: AgentToolResultBudget = AgentToolResultBudget(),
-  private val visibleToolNames: (() -> Set<String>)? = null,
 ) {
   fun resetBudget() = resultBudget.reset()
 
@@ -36,13 +35,13 @@ class AgentToolExecutor(
     call: AgentModelResponse.ToolCall,
     sessionId: String? = null,
     userTurnId: String? = null,
+    allowedToolNames: Set<String>? = null,
   ): AgentToolExecution {
     val startedAtNanos = System.nanoTime()
-    val visibleNames = visibleToolNames?.invoke()
-    if (visibleNames != null && call.name !in visibleNames) {
+    if (allowedToolNames != null && call.name !in allowedToolNames) {
       return rejected(
         call, "rejected_not_exposed",
-        "Tool '${call.name}' is not currently exposed for this task. Discover and activate its capability group first.",
+        "Tool '${call.name}' is not currently allowed for this request.",
         startedAtNanos, sessionId, userTurnId,
       )
     }
