@@ -103,6 +103,27 @@ The finished system must have:
 **M4 implementation commits:** `6dc11511` (assembler), `d62931cc` (tests), `441fb287` (runtime integration), `551bb5a0` (acceptance documentation).  
 **Scope/limitations:** numeric validation is conservative consistency checking, not semantic or unit proof. The authoritative block is source-backed; model text remains explicitly marked interpretation and is never auto-corrected. See [Phase 3D-D acceptance](PHASE_3D_D_AUTHORITATIVE_RESPONSE_VALIDATION.md).
 
+## Decision checkpoint — Authoritative UI and E2B behavioral baseline (2026-11-28)
+
+**Decision:** Do not reopen runtime architecture without evidence of an actual defect. Reopen Stage 2A specifically for M6; the existing source-of-truth infrastructure is retained. Native UI presentation must be independently authoritative, not facts prepended to model prose. Finish the S21 acceptance suite and establish an E2B baseline before comparing E4B.
+
+### Workstream A — Stage 2A M6: Model-independent authoritative result presentation
+- [ ] Audit the current PR #64 presentation implementation against the authoritative presentation contract and determine whether the existing display is truly sourced from retained structured tool results, or still depends on an assembled text response.
+- [ ] Make authoritative results first-class native chat UI transactions/cards, with typed source facts and raw bounded tool output independently accessible even if model commentary is wrong, empty, malformed, refused, or unavailable.
+- [ ] Keep model commentary visually and semantically separate; never use it to reconstruct, correct, or suppress deterministic values.
+- [ ] Preserve transaction identity/order, typed outcomes, shell backend/exit/timeout/truncation/stdout/stderr fields, exact retained payload, privacy boundaries, copy fidelity, and existing budgets.
+- [ ] Add focused UI/ViewModel/persistence regression tests and source-vs-rendered integrity checks. No second executor/result store and no model-specific prompt patch.
+- [ ] Finish S21 device acceptance: current battery telemetry and device-identity runs are recorded as initial observations (see feature test roadmap); execute the remaining provider/backend, exact shell output, contradiction, turn-isolation, and bounds/truncation cases using the native result presentation. Record evidence and classify every case.
+
+### Workstream B — Repeatable Gemma 4 E2B behavioral baseline (pre-E4B)
+- [ ] Create and execute a fixed baseline covering both tool and non-tool work: instruction following, factual QA, reasoning, arithmetic, summarization, extraction, translation, context retention, creative task, multimodal/image understanding when supported, safety/refusal, tool-call fidelity, and deterministic result transcription.
+- [ ] Freeze prompts, expected answers/rubrics, model/runtime version, system prompt, decoding settings, device/build, and test order; repeat selected cases to measure consistency.
+- [ ] Record task accuracy/score, instruction adherence, unsupported claims, tool-call correctness, latency, context/token budget, memory/RAM, and battery/thermal impact where practical.
+- [ ] Keep the E2B dataset and scoring sheet reusable verbatim for E4B. Do not change prompts or rubrics between model comparisons; note unsupported modalities/cases as N/A rather than failures.
+- [ ] E4B evaluation is gated on completion of Workstream A device acceptance and the E2B baseline.
+
+**Detailed protocols:** [S21 feature acceptance roadmap](ANDROID_MCP_FEATURE_TEST_ROADMAP.md) and [Gemma 4 E2B behavioral baseline](GEMMA_4_E2B_BEHAVIORAL_BASELINE.md).
+
 ## Stage 3 — Capability vocabulary, inventory, and ownership
 - [x] Create stable granular Android capability IDs and typed provider declarations.
 - [x] Create one selected owner per capability and enforce registry/catalog completeness.
