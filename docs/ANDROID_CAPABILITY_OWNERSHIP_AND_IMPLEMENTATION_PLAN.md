@@ -108,7 +108,8 @@ The finished system must have:
 **Decision:** Do not reopen runtime architecture without evidence of an actual defect. Reopen Stage 2A specifically for M6; the existing source-of-truth infrastructure is retained. Native UI presentation must be independently authoritative, not facts prepended to model prose. Finish the S21 acceptance suite and establish an E2B baseline before comparing E4B.
 
 ### Workstream A — Stage 2A M6: Model-independent authoritative result presentation
-- [ ] Audit the current PR #64 presentation implementation against the authoritative presentation contract and determine whether the existing display is truly sourced from retained structured tool results, or still depends on an assembled text response.
+- [x] Audit the PR #64 presentation path: native transaction cards already consume retained results and persist display-only messages; however, structured values were retained but not rendered as explicit field/value rows. The initial M6 implementation adds deterministic typed fact rows and a copy-facts action to the native card; validation is pending.
+- [ ] Verify the native UI rendering and source/display boundary on-device and add UI-path regression coverage.
 - [ ] Make authoritative results first-class native chat UI transactions/cards, with typed source facts and raw bounded tool output independently accessible even if model commentary is wrong, empty, malformed, refused, or unavailable.
 - [ ] Keep model commentary visually and semantically separate; never use it to reconstruct, correct, or suppress deterministic values.
 - [ ] Preserve transaction identity/order, typed outcomes, shell backend/exit/timeout/truncation/stdout/stderr fields, exact retained payload, privacy boundaries, copy fidelity, and existing budgets.
