@@ -1,0 +1,111 @@
+/*
+ * Copyright 2026 Google LLC
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.agent.coordinator
+
+import com.google.gson.JsonObject
+import java.util.Locale
+
+/** Stable, model-independent description of one requested application operation. */
+data class OperationRequest(
+  val operationId: String,
+  val toolName: String,
+  val arguments: JsonObject,
+  val requestedBackend: String? = null,
+  val sessionId: String? = null,
+  val userTurnId: String? = null,
+  val source: Source = Source.DETERMINISTIC_INTENT,
+) {
+  enum class Source { DETERMINISTIC_INTENT, NATIVE_UI, MODEL_ADAPTER }
+
+  fun toToolInvocation(callId: String): AgentToolInvocation =
+    AgentToolInvocation(toolName, arguments.deepCopy(), callId)
+}
+
+/** A deliberately small first catalog: read-only device facts only. */
+data class DeterministicOperation(
+  val id: String,
+  val toolName: String,
+  val operation: String,
+  val aliases: Set<String>,
+  val requestedBackend: String? = null,
+) {
+  fun request(
+    sessionId: String? = null,
+    userTurnId: String? = null,
+  ): OperationRequest = OperationRequest(
+    operationId = id,
+    toolName = toolName,
+    arguments = JsonObject().apply { addProperty("operation", operation) },
+    requestedBackend = requestedBackend,
+    sessionId = sessionId,
+    userTurnId = userTurnId,
+  )
+}
+
+sealed interface IntentResolution {
+  data class Resolved(val request: OperationRequest) : IntentResolution
+  data class Ambiguous(val operationIds: Set<String>) : IntentResolution
+  data object Unsupported : IntentResolution
+}
+
+/**
+ * Exact-alias resolver, not a keyword or fuzzy router. Unknown and ambiguous requests fail
+ * closed; this catalog never infers parameters or authorizes an operation.
+ */
+class DeterministicIntentResolver(
+  operations: List<DeterministicOperation> = DEFAULT_OPERATIONS,
+) {
+  private val operationsById = operations.associateBy { it.id }
+  private val aliases: Map<String, Set<String>>
+
+  init {
+    require(operationsById.size == operations.size) { "Operation IDs must be unique." }
+    val mutableAliases = mutableMapOf<String, MutableSet<String>>()
+    operations.forEach { operation ->
+      require(operation.id.isNotBlank() && operation.toolName.isNotBlank() && operation.operation.isNotBlank()) {
+        "Operation identity and dispatch fields must not be blank."
+      }
+      require(operation.aliases.isNotEmpty()) { "Every deterministic operation needs at least one alias." }
+      operation.aliases.forEach { alias ->
+        val normalized = normalize(alias)
+        require(normalized.isNotBlank()) { "Operation aliases must contain searchable text." }
+        mutableAliases.getOrPut(normalized) { mutableSetOf() }.add(operation.id)
+      }
+    }
+    aliases = mutableAliases.mapValues { it.value.toSet() }
+  }
+
+  fun resolve(
+    userText: String,
+    sessionId: String? = null,
+    userTurnId: String? = null,
+  ): IntentResolution {
+    val matches = aliases[normalize(userText)].orEmpty()
+    if (matches.isEmpty()) return IntentResolution.Unsupported
+    if (matches.size > 1) return IntentResolution.Ambiguous(matches)
+    val operation = operationsById.getValue(matches.single())
+    return IntentResolution.Resolved(operation.request(sessionId, userTurnId))
+  }
+
+  private fun normalize(value: String): String =
+    value.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+
+  companion object {
+    val DEFAULT_OPERATIONS = listOf(
+      DeterministicOperation(
+        id = "android.device.battery_status",
+        toolName = "android_device_info",
+        operation = "battery_status",
+        aliases = setOf("battery", "battery status", "battery level", "battery percentage", "how much battery"),
+      ),
+      DeterministicOperation(
+        id = "android.device.info",
+        toolName = "android_device_info",
+        operation = "device_info",
+        aliases = setOf("device info", "device information", "phone info", "phone model", "what device is this"),
+      ),
+    )
+  }
+}
