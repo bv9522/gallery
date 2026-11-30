@@ -24,5 +24,15 @@ object NativeCommandCatalog {
       label = "Device information",
       prompt = "device info",
     ),
+    NativeCommandSuggestion(
+      operationId = "android.device.volume_status",
+      label = "Volume status",
+      prompt = "volume status",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device.audio_devices",
+      label = "Audio devices",
+      prompt = "audio devices",
+    ),
   )
 }

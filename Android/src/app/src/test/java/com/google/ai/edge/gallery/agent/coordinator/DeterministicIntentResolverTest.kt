@@ -40,6 +40,26 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesVolumeStatusAsReadOnlyNativeOperation() {
+    val result = resolver.resolve("volume status")
+    assertTrue(result is IntentResolution.Resolved)
+    val request = (result as IntentResolution.Resolved).request
+    assertEquals("android.device.volume_status", request.operationId)
+    assertEquals("android_device_info", request.toolName)
+    assertEquals("volume_status", request.arguments.get("operation").asString)
+  }
+
+  @Test
+  fun resolvesAudioDeviceDiscoveryAsReadOnlyNativeOperation() {
+    val result = resolver.resolve("connected audio devices")
+    assertTrue(result is IntentResolution.Resolved)
+    val request = (result as IntentResolution.Resolved).request
+    assertEquals("android.device.audio_devices", request.operationId)
+    assertEquals("android_device_info", request.toolName)
+    assertEquals("audio_devices", request.arguments.get("operation").asString)
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

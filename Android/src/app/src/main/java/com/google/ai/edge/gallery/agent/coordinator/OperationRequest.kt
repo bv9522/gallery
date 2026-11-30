@@ -23,7 +23,7 @@ data class OperationRequest(
     AgentToolInvocation(toolName, arguments.deepCopy(), callId)
 }
 
-/** A deliberately small first catalog: read-only device facts only. */
+/** Exact-alias deterministic catalog currently limited to safe read-only device facts. */
 data class DeterministicOperation(
   val id: String,
   val toolName: String,
@@ -105,6 +105,18 @@ class DeterministicIntentResolver(
         toolName = "android_device_info",
         operation = "device_info",
         aliases = setOf("device info", "device information", "phone info", "phone model", "what device is this"),
+      ),
+      DeterministicOperation(
+        id = "android.device.volume_status",
+        toolName = "android_device_info",
+        operation = "volume_status",
+        aliases = setOf("volume status", "volume levels", "audio volume status"),
+      ),
+      DeterministicOperation(
+        id = "android.device.audio_devices",
+        toolName = "android_device_info",
+        operation = "audio_devices",
+        aliases = setOf("audio devices", "connected audio devices", "list audio devices"),
       ),
     )
   }
