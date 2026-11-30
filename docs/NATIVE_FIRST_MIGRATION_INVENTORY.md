@@ -271,3 +271,9 @@ This is intentionally a conservative first step: supported phrase variants execu
 - Regression source covers a fake session whose close throws, asserting cleanup continues and the exception is observed. This test is not run.
 - Implementation exit reached for optional adapter/failure boundary, deterministic model bypass, coordinator-only tool execution, malformed-protocol fail-closed handling, bounded/rejected call IDs, exception privacy, authoritative result integrity, and teardown containment.
 - **Open validation gaps:** direct runtime counting-factory integration (deterministic bypass + unavailable provider), actual Android lifecycle cleanup/cancellation, evaluation protocol execution, updated-head tests/build/instrumentation, and S21 acceptance. No validation is claimed.
+
+
+### Phase 4D — action-completion claim guardrail
+
+- The optional model prompt explicitly requires successful authoritative same-turn tool evidence before claiming an action completed. Failure, denial, no-tool, and ambiguity must be described truthfully.
+- Regression source checks that guardrail is present. It is advisory model instruction, not a hard semantic proof; false claims remain part of the frozen evaluation and S21 acceptance matrix.

@@ -964,3 +964,9 @@ version compatibility must be verified on-device before an operation is marked i
 - Source review reconfirmed deterministic resolution/dispatch occurs before optional-model factory invocation and returns immediately for resolved/ambiguous routes; attachment requests and unsupported text remain eligible for model interpretation.
 - **Phase 4 implementation exit reached:** model adapter is injectable and optional; deterministic native commands remain model-free; model output/protocol errors fail closed; authorization, execution, source facts and result capture stay outside the model; initialization/cancellation failures are typed; teardown faults are contained; M0/M1 evaluation protocol is frozen.
 - **Remaining acceptance/validation:** direct runtime integration coverage of deterministic bypass and unavailable provider, runtime/session lifecycle on Android, advisory/result-integrity evaluation, updated-head tests/build/instrumentation, and S21 acceptance. These are explicitly not represented as passing. No local validation was run, in accordance with owner sequencing.
+
+
+### Phase 4D — explicit action-claim guardrail
+
+- Added model instructions that prohibit claims of completed actions without a successful authoritative tool result for the same operation in the current turn; no-tool, failed, denied, and ambiguous outcomes must be described as not completed.
+- Added a focused system-instruction regression source. This is a model-behavior guardrail, not a deterministic semantic verifier; consolidated evaluation must still check for false completion claims.
