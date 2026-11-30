@@ -95,6 +95,27 @@ class DeterministicIntentResolver(
   companion object {
     val DEFAULT_OPERATIONS = listOf(
       DeterministicOperation(
+        id = "android.device.capability_status",
+        toolName = "android_device_info",
+        operation = "status",
+        aliases = setOf(
+          "native capability status", "native provider status", "provider availability",
+          "android capability status", "check native capabilities",
+          "what native capabilities are available", "what android capabilities are available",
+          "native capabilities", "device capability status",
+        ),
+      ),
+      DeterministicOperation(
+        id = "android.downloads.status",
+        toolName = "android_downloads",
+        operation = "download_status",
+        aliases = setOf(
+          "download status", "active downloads", "show downloads", "check downloads",
+          "model download status", "check model downloads", "what downloads are active",
+          "are any models downloading", "gallery download status",
+        ),
+      ),
+      DeterministicOperation(
         id = "android.device.battery_status",
         toolName = "android_device_info",
         operation = "battery_status",

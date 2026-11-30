@@ -15,6 +15,16 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
+      operationId = "android.device.capability_status",
+      label = "Native capability status",
+      prompt = "native capability status",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.downloads.status",
+      label = "Active downloads",
+      prompt = "active downloads",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.device.battery_status",
       label = "Battery status",
       prompt = "battery status",

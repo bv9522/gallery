@@ -122,6 +122,42 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesNativeProviderStatusAsReadOnlyDiscovery() {
+    val prompts = listOf(
+      "native capability status",
+      "provider availability",
+      "what native capabilities are available",
+      "check native capabilities",
+    )
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected capability status route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.device.capability_status", request.operationId)
+      assertEquals("android_device_info", request.toolName)
+      assertEquals("status", request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
+  fun resolvesActiveDownloadQueriesToReadOnlyDownloadStatus() {
+    val prompts = listOf(
+      "active downloads",
+      "download status",
+      "what downloads are active",
+      "are any models downloading",
+    )
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected download status route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.downloads.status", request.operationId)
+      assertEquals("android_downloads", request.toolName)
+      assertEquals("download_status", request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }
