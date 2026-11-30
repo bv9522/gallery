@@ -182,7 +182,7 @@ class AgentToolExecutorTest {
     assertEquals(0, executions)
     assertFalse(rejected.result.isSuccessful)
     assertTrue(rejected.result.content.contains("allowed length"))
-    assertEquals(oversized.take(AgentToolExecutor.MAX_CALL_ID_LENGTH), rejected.authoritativeResult.toolCallId)
+    assertEquals("", rejected.authoritativeResult.toolCallId)
   }
 
   @Test
