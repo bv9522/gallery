@@ -223,3 +223,9 @@ This is intentionally a conservative first step: supported phrase variants execu
 - The coordinator now tracks non-empty call IDs for the lifetime of its conversation and rejects repeats before provider dispatch. The rejection flows through AgentToolExecutor and is retained as a failed authoritative tool result; reset clears the tracking state.
 - Regression test source covers repeated IDs in a model batch and across user turns, asserting one provider execution, successful first result, and rejected repeat. Not executed.
 - This prevents duplicate protocol IDs from repeating a side effect within a coordinator conversation. It does not provide idempotency for distinct IDs or retries outside this process/session.
+
+
+### Phase 4C cancellation regression source
+
+- Coordinator test source now covers provider cancellation: cancellation propagates, only one provider/model call occurs, and no completion is fabricated. Existing cancellation boundaries in AgentToolExecutor, AgentCoordinator, and NativeAgentRuntimeExecutor were source-reviewed.
+- Not executed; actual provider and Android lifecycle cancellation remain acceptance tasks.
