@@ -155,7 +155,7 @@ The finished system must have:
 
 **Phase 3 exit:** deterministic first-wave coverage and explicit deferred dispositions are recorded. Phase 4 (optional LLM adapter boundary) has now started; comprehensive validation remains a separate final gate.
 
-### Phase 4 progress — optional model boundary (IN PROGRESS)
+### Phase 4 progress — optional model boundary (IMPLEMENTATION EXIT REACHED; VALIDATION PENDING)
 
 - [x] Source audit confirmed the model-neutral `AgentModel` generation interface and structured `FinalAnswer`/`ToolCall` protocol. The coordinator remains the only model-loop tool executor; tool policy/provider authorization and authoritative capture remain runtime-owned.
 - [x] Deterministic dispatch precedes model engine/session initialization; exact supported requests can run model-free.
@@ -954,3 +954,13 @@ version compatibility must be verified on-device before an operation is marked i
 - Added coordinator regression source for a provider that returns a failure after an attempted operation, followed by a later-turn retry using the same protocol call ID. The coordinator rejects the repeat and the provider execution count remains one.
 - This intentionally treats a failed/uncertain first attempt as consuming its call ID: the runtime cannot safely infer that the external side effect did not occur. A caller may retry with a new ID only after appropriate user/provider reconciliation; this is not provider-level idempotency.
 - Not executed.
+
+
+### Phase 4 implementation exit — teardown fault containment (2026-11-30)
+
+- Added a best-effort optional-session close helper that contains provider teardown exceptions and reports them through a cleanup observer; optional-model teardown cannot throw back into deterministic/native command handling.
+- Wired runtime conversation discard to this helper. A provider close failure is logged by exception class, with no raw exception message exposed.
+- Added regression-test source for teardown failure containment and observer notification.
+- Source review reconfirmed deterministic resolution/dispatch occurs before optional-model factory invocation and returns immediately for resolved/ambiguous routes; attachment requests and unsupported text remain eligible for model interpretation.
+- **Phase 4 implementation exit reached:** model adapter is injectable and optional; deterministic native commands remain model-free; model output/protocol errors fail closed; authorization, execution, source facts and result capture stay outside the model; initialization/cancellation failures are typed; teardown faults are contained; M0/M1 evaluation protocol is frozen.
+- **Remaining acceptance/validation:** direct runtime integration coverage of deterministic bypass and unavailable provider, runtime/session lifecycle on Android, advisory/result-integrity evaluation, updated-head tests/build/instrumentation, and S21 acceptance. These are explicitly not represented as passing. No local validation was run, in accordance with owner sequencing.

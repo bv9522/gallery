@@ -36,6 +36,7 @@ import com.google.ai.edge.gallery.agent.coordinator.ChannelShellExecutionApprova
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSession
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionFactory
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionRequest
+import com.google.ai.edge.gallery.agent.coordinator.closeOptionalAgentModelSessionSafely
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelInitializationException
 import com.google.ai.edge.gallery.agent.coordinator.LegacyGalleryToolDispatcher
 import com.google.ai.edge.gallery.agent.coordinator.ShizukuShellTransport
@@ -665,7 +666,11 @@ class NativeAgentRuntimeExecutor(
       val old = agentModel
       agentModel = null
       coordinator = null
-      old?.close()
+      old?.let { model ->
+        closeOptionalAgentModelSessionSafely(model) { failure ->
+          Log.w(TAG, "Optional model session teardown failed (" + failure.javaClass.simpleName + ").")
+        }
+      }
     }
   }
 

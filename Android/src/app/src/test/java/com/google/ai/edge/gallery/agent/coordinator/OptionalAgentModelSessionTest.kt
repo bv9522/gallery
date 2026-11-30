@@ -102,6 +102,20 @@ class OptionalAgentModelSessionTest {
   }
 
   @Test
+  fun closeFailureIsContainedAndReportedToCleanupObserver() {
+    val session = FakeOptionalSession().apply {
+      closeFailure = IllegalStateException("teardown failed")
+    }
+    var reported: Exception? = null
+
+    val closed = closeOptionalAgentModelSessionSafely(session) { reported = it }
+
+    assertEquals(false, closed)
+    assertEquals(session.closeFailure, reported)
+    assertTrue(session.closeAttempted)
+  }
+
+  @Test
   fun typedModelUnavailableFailureIsPreservedByFactoryBoundary() {
     val registry = AgentToolRegistry(emptyList())
     val request = OptionalAgentModelSessionRequest(
@@ -146,6 +160,8 @@ class OptionalAgentModelSessionTest {
   private class FakeOptionalSession : OptionalAgentModelSession {
     var generateCalls = 0
     var closed = false
+    var closeAttempted = false
+    var closeFailure: Exception? = null
 
     override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse {
       generateCalls++
@@ -163,6 +179,8 @@ class OptionalAgentModelSessionTest {
     override fun interrupt() = Unit
 
     override fun close() {
+      closeAttempted = true
+      closeFailure?.let { throw it }
       closed = true
     }
   }

@@ -67,3 +67,18 @@ class OptionalAgentModelInitializationException(
   message: String = "The optional language model could not initialize. Deterministic native commands remain available.",
   cause: Throwable? = null,
 ) : IllegalStateException(message, cause)
+
+
+/** Best-effort teardown for an optional provider; failure must not disrupt deterministic commands. */
+internal fun closeOptionalAgentModelSessionSafely(
+  session: OptionalAgentModelSession,
+  onFailure: (Exception) -> Unit = {},
+): Boolean {
+  return try {
+    session.close()
+    true
+  } catch (failure: Exception) {
+    runCatching { onFailure(failure) }
+    false
+  }
+}

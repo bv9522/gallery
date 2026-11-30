@@ -141,7 +141,7 @@ Each migrated entry must document the deterministic entry point, owner/provider,
 | Dynamic Gallery legacy providers | Retained via ToolManager snapshot/merged registry; collisions explicit | Deferred pending live provider inventory review and per-family policy mapping |
 | AICore fallback | Retained as a separate model runtime | Not migrated into the deterministic tool executor |
 
-## Phase 4 — Optional model adapter boundary (implementation in progress)
+## Phase 4 — Optional model adapter boundary (implementation exit reached; validation pending)
 
 - `AgentModel` remains the model-neutral generation contract. `AgentCoordinator` is the sole model loop/tool executor; `AgentToolExecutor` verifies exposed/registered tool eligibility and delegates to existing authorization/provider execution. Authoritative results are captured before being returned to model history.
 - **Implemented 4B:** `OptionalAgentModelSession` adds the lifecycle surface (generation, visible tool names, token diagnostics, deterministic capability-group selection, interrupt, close) without naming LiteRT/Gemma. `OptionalAgentModelSessionFactory` accepts a typed request and is injected into `NativeAgentRuntimeExecutor`.
@@ -263,3 +263,11 @@ This is intentionally a conservative first step: supported phrase variants execu
 ### Duplicate ID after uncertain provider failure
 
 - Regression source asserts a failed/possibly side-effecting first attempt consumes its ID; a same-ID retry on a later turn is rejected, keeping provider invocation count at one. This is protocol-level protection, not provider idempotency. Not executed.
+
+
+### Phase 4 implementation exit update — teardown fault containment (2026-11-30)
+
+- Runtime conversation discard now calls a shared best-effort session close helper; provider teardown exceptions are contained and reported to the cleanup observer rather than escaping into deterministic/native operations.
+- Regression source covers a fake session whose close throws, asserting cleanup continues and the exception is observed. This test is not run.
+- Implementation exit reached for optional adapter/failure boundary, deterministic model bypass, coordinator-only tool execution, malformed-protocol fail-closed handling, bounded/rejected call IDs, exception privacy, authoritative result integrity, and teardown containment.
+- **Open validation gaps:** direct runtime counting-factory integration (deterministic bypass + unavailable provider), actual Android lifecycle cleanup/cancellation, evaluation protocol execution, updated-head tests/build/instrumentation, and S21 acceptance. No validation is claimed.
