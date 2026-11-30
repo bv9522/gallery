@@ -30,6 +30,26 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesNaturalBatteryPhrasingsToSameReadOnlyOperation() {
+    val prompts = listOf(
+      "show battery",
+      "What's the battery like?",
+      "How much battery do I have?",
+      "Check my battery",
+      "How much juice is left?",
+      "Is my phone dying?",
+    )
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected battery routing for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.device.battery_status", request.operationId)
+      assertEquals("android_device_info", request.toolName)
+      assertEquals("battery_status", request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun resolvesDeviceIdentityWithoutModelInterpretation() {
     val result = resolver.resolve("phone model")
     assertTrue(result is IntentResolution.Resolved)

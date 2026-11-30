@@ -190,3 +190,10 @@ Existing focused tests cover:
 - Unified shell backend identity, approval, no-fallback behavior, timeout/output bounds, failure metadata, and the separate Rish action bridge (`UnifiedShellExecutionTest`).
 
 These tests are not equivalent to device acceptance. In particular, Android special access, SAF grants, external app/window state, actual share chooser completion, provider installation, and each transport's real process lifecycle still require runtime/device validation. The inventory is now reconciled at provider operation/schema level for these families; it does not claim every operation is suitable for deterministic natural-language routing. Phase 3 has begun by adding exact-alias routing and native-command discovery for read-only volume status, audio-device discovery, and display-brightness query. No mutation or provider-family route has been added in this slice. Updated-head validation and S21 acceptance remain pending; comprehensive migration remains in progress.
+
+
+### Natural-language alias expansion (battery pilot)
+
+The deterministic resolver remains exact-match after normalization (punctuation/case/spacing), not fuzzy keyword matching. Phase 3 now includes a curated set of common conversational battery requests, including `show battery`, `what's the battery like`, `how much battery do I have`, `check my battery`, `how much juice is left`, and `is my phone dying`. These all map to the same read-only battery-status operation. Regression coverage verifies each phrase routes to the same operation/tool/argument.
+
+This is intentionally a conservative first step: supported phrase variants execute deterministically without model startup; unsupported paraphrases do not guess and remain eligible for the existing lazy model fallback. Expand alias coverage through phrase examples and tests, while avoiding fuzzy matching that could accidentally route a mutation or privacy-sensitive request.
