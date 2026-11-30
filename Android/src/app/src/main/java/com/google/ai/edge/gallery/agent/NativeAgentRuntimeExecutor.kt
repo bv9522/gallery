@@ -129,7 +129,7 @@ internal fun buildAgentSystemInstruction(existing: String?): String = buildStrin
 
 /** Default optional model provider. LiteRT-LM remains an adapter, not a runtime requirement. */
 private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessionFactory {
-  override suspend fun create(
+  override fun create(
     request: OptionalAgentModelSessionRequest,
   ): OptionalAgentModelSession {
     try {
