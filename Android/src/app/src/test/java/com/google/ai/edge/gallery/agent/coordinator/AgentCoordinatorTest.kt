@@ -253,7 +253,7 @@ class AgentCoordinatorTest {
         return AgentToolResult("side effect")
       }
     }
-    val oversizedId = "x".repeat(AgentCoordinator.MAX_TOOL_CALL_ID_LENGTH + 1)
+    val oversizedId = "x".repeat(AgentToolExecutor.MAX_CALL_ID_LENGTH + 1)
     val model = AgentModel { history ->
       modelTurns++
       if (modelTurns == 1) AgentModelResponse.ToolCall("requires_id", JsonObject(), oversizedId)
