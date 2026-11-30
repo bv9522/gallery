@@ -116,6 +116,15 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "termux_api.status",
+        toolName = "termux_api",
+        operation = "status",
+        aliases = setOf(
+          "termux api status", "check termux api", "termux api availability",
+          "termux api provider status", "what termux api commands are available",
+        ),
+      ),
+      DeterministicOperation(
         id = "android.device.battery_status",
         toolName = "android_device_info",
         operation = "battery_status",

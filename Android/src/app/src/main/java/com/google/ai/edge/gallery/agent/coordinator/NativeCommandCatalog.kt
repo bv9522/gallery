@@ -25,6 +25,11 @@ object NativeCommandCatalog {
       prompt = "active downloads",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.status",
+      label = "Termux:API status",
+      prompt = "termux api status",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.device.battery_status",
       label = "Battery status",
       prompt = "battery status",

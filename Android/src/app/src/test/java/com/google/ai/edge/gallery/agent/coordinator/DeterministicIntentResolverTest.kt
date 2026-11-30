@@ -158,6 +158,24 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesTermuxApiAvailabilityToBoundedReadOnlyProviderStatus() {
+    val prompts = listOf(
+      "termux api status",
+      "check termux api",
+      "termux api availability",
+      "what termux api commands are available",
+    )
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected Termux:API status route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.status", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals("status", request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }
