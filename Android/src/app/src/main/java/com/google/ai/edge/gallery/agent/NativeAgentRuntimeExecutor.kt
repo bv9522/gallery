@@ -124,6 +124,31 @@ internal fun buildAgentSystemInstruction(existing: String?): String = buildStrin
   )
 }
 
+/** Default optional model provider. LiteRT-LM remains an adapter, not a runtime requirement. */
+private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessionFactory {
+  override suspend fun create(
+    request: OptionalAgentModelSessionRequest,
+  ): OptionalAgentModelSession {
+    try {
+      return com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper.createAgentModel(
+        model = request.runtimeConfig.model,
+        tools = request.nativeTools,
+        visibleTools = request.visibleTools,
+        initialGroupIds = request.initialGroupIds,
+        systemInstruction = request.systemInstruction,
+        additionalToolProviders = request.additionalToolProviders,
+        initialMessages = request.runtimeConfig.initialMessages,
+        enableConversationConstrainedDecoding =
+          request.runtimeConfig.enableConversationConstrainedDecoding,
+      )
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      throw OptionalAgentModelInitializationException(cause = error)
+    }
+  }
+}
+
 /**
  * Agent Chat runtime backed by one coordinator and one manually-driven LiteRT-LM conversation.
  *
@@ -136,13 +161,14 @@ class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools,
   private val fallbackExecutor: AgentRuntimeExecutor,
   private val downloadRepository: DownloadRepository? = null,
+  private val optionalModelSessionFactory: OptionalAgentModelSessionFactory = LiteRtOptionalAgentModelSessionFactory,
 ) : AgentRuntimeExecutor {
 
   private val stateLock = Any()
   private val activeJob = AtomicReference<Job?>(null)
   @Volatile private var context: Context? = null
   @Volatile private var config: AgentRuntimeConfig? = null
-  @Volatile private var agentModel: LiteRtLmAgentModel? = null
+  @Volatile private var agentModel: OptionalAgentModelSession? = null
   @Volatile private var coordinator: AgentCoordinator? = null
   @Volatile private var shellRouter: ShellExecutionRouter? = null
   @Volatile private var agentToolSet: AgentRuntimeToolSet? = null
@@ -558,7 +584,7 @@ class NativeAgentRuntimeExecutor(
   private suspend fun ensureAgentModel(
     config: AgentRuntimeConfig,
     initialGroupId: String? = null,
-  ): LiteRtLmAgentModel = withContext(Dispatchers.IO) {
+  ): OptionalAgentModelSession = withContext(Dispatchers.IO) {
     val toolSet = ensureAgentToolSet(config)
     ensureLiteRtEngineInitialized(config)
     var createdNow = false
@@ -588,27 +614,16 @@ class NativeAgentRuntimeExecutor(
           "nativeVisible=${visibleTools.all().size}, gallery=${toolSet.galleryToolProviders.size}, " +
           "initialGroups=${initialGroups.sorted()}",
       )
-      val created = try {
-        com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper.createAgentModel(
-          model = config.model,
-          tools = toolSet.nativeTools,
+      val created = optionalModelSessionFactory.create(
+        OptionalAgentModelSessionRequest(
+          runtimeConfig = config,
+          nativeTools = toolSet.nativeTools,
           visibleTools = visibleTools,
           initialGroupIds = initialGroups,
           systemInstruction = systemInstruction,
           additionalToolProviders = toolSet.galleryToolProviders,
-          initialMessages = config.initialMessages,
-          enableConversationConstrainedDecoding = config.enableConversationConstrainedDecoding,
         )
-      } catch (error: Exception) {
-        Log.e(
-          TAG,
-          "LiteRT-LM conversation creation/prefill failed before first inference. " +
-            "initialMessageCount=${config.initialMessages.size}, systemChars=${systemInstruction.length}, " +
-            "nativeToolCount=${toolSet.nativeTools.all().size}, galleryToolProviderCount=${toolSet.galleryToolProviders.size}, " +
-            "errorType=${error.javaClass.simpleName}",
-        )
-        throw error
-      }
+      )
       agentModel = created
       coordinator = AgentCoordinator(
         model = created,
