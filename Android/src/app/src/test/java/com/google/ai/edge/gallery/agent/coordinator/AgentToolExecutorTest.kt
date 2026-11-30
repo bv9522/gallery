@@ -174,7 +174,7 @@ class AgentToolExecutorTest {
       }
     }
     val executor = AgentToolExecutor(AgentToolRegistry(listOf(tool)))
-    val oversized = "x".repeat(AgentCoordinator.MAX_TOOL_CALL_ID_LENGTH + 1)
+    val oversized = "x".repeat(AgentToolExecutor.MAX_CALL_ID_LENGTH + 1)
     val rejected = executor.rejectInvalidCallId(
       AgentToolInvocation("requires_id", JsonObject(), oversized),
     )
@@ -182,7 +182,7 @@ class AgentToolExecutorTest {
     assertEquals(0, executions)
     assertFalse(rejected.result.isSuccessful)
     assertTrue(rejected.result.content.contains("allowed length"))
-    assertEquals(oversized, rejected.authoritativeResult.toolCallId)
+    assertEquals(oversized.take(AgentToolExecutor.MAX_CALL_ID_LENGTH), rejected.authoritativeResult.toolCallId)
   }
 
   @Test
