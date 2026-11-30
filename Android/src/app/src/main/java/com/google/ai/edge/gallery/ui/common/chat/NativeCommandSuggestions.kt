@@ -46,7 +46,10 @@ fun NativeCommandSuggestions(
       )
       NativeCommandCatalog.suggestions.forEach { suggestion ->
         OutlinedButton(
-          onClick = { onCommandSelected(suggestion.prompt) },
+          onClick = {
+            expanded = false
+            onCommandSelected(suggestion.prompt)
+          },
           enabled = enabled,
           modifier = Modifier.fillMaxWidth(),
         ) {
