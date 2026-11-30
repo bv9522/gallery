@@ -5,7 +5,7 @@
 > the technical source of truth. If a legacy status below conflicts with this ledger, update both;
 > this ledger states the current project sequence and readiness.
 >
-> **Last reconciled:** 2026-11-28. Brian confirmed successful local compilation of both `:app:assembleShizukuDebugAndroidTest` and `:app:assembleShizukuDebug` on the active M6 branch. S21 installation/acceptance remains pending. The project direction has pivoted to a native-first, model-optional Android automation assistant; the phased workflow is recorded below. Existing execution, capability, security, and result-integrity infrastructure is to be reused unless the audit proves a gap.  
+> **Last reconciled:** 2026-11-30. Phase 4 implementation exit is source-reviewed and committed at head `09a2298a0e63c0c65e96e9a571bec0db9969cf5d`; no current-head validation is claimed. Brian confirmed successful local compilation of both `:app:assembleShizukuDebugAndroidTest` and `:app:assembleShizukuDebug` on the active M6 branch. S21 installation/acceptance remains pending. The project direction has pivoted to a native-first, model-optional Android automation assistant; the phased workflow is recorded below. Existing execution, capability, security, and result-integrity infrastructure is to be reused unless the audit proves a gap.  
 > **Repository:** [bv9522/gallery](https://github.com/bv9522/gallery)  
 > **Current implementation branch:** `phase-10j-authoritative-ui-and-model-baseline`  
 > **Current change:** [PR #65 — reopen Stage 2A M6 and baseline Gemma E2B behavior](https://github.com/bv9522/gallery/pull/65), stacked on PR #64 and prior capability/progressive-disclosure work.  
