@@ -146,6 +146,43 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun duplicateCallIdAcrossUserTurnsDoesNotRepeatProviderSideEffect() = runBlocking {
+    var providerExecutions = 0
+    val tool = object : AgentTool {
+      override val name = "once"
+      override val description = "One-shot test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("executed")
+      }
+    }
+    var modelTurn = 0
+    val model = AgentModel { history ->
+      modelTurn++
+      when (modelTurn) {
+        1, 3 -> AgentModelResponse.ToolCall("once", JsonObject(), "conversation-call-id")
+        else -> {
+          if (modelTurn == 2) {
+            assertEquals("executed", history.last().content)
+          } else {
+            assertTrue(history.last().content.contains("Duplicate tool call ID"))
+          }
+          AgentModelResponse.FinalAnswer("Finished.")
+        }
+      }
+    }
+    val coordinator = AgentCoordinator(model, AgentToolRegistry(listOf(tool)))
+
+    coordinator.run("First turn.")
+    val second = coordinator.run("Second turn.")
+
+    assertEquals(AgentRunStatus.COMPLETED, second.status)
+    assertEquals(1, providerExecutions)
+    assertFalse(second.authoritativeToolResults.single().succeeded)
+    assertEquals("conversation-call-id", second.authoritativeToolResults.single().toolCallId)
+  }
+
+  @Test
   fun unknownToolIsReturnedWithoutDumpingTheApplicationRegistry() = runBlocking {
     val internalTool = testTool("internal_only_capability")
     var modelTurn = 0
