@@ -38,6 +38,22 @@ fun interface OptionalAgentModelSessionFactory {
   fun create(request: OptionalAgentModelSessionRequest): OptionalAgentModelSession
 }
 
+/** Normalize provider-construction failures at the adapter boundary, including injected factories. */
+fun createOptionalAgentModelSession(
+  factory: OptionalAgentModelSessionFactory,
+  request: OptionalAgentModelSessionRequest,
+): OptionalAgentModelSession {
+  try {
+    return factory.create(request)
+  } catch (cancelled: kotlinx.coroutines.CancellationException) {
+    throw cancelled
+  } catch (failure: OptionalAgentModelInitializationException) {
+    throw failure
+  } catch (failure: Exception) {
+    throw OptionalAgentModelInitializationException(cause = failure)
+  }
+}
+
 /** Typed, user-safe failure when the optional model is unavailable. */
 class OptionalAgentModelUnavailableException(
   message: String = "The optional language model is unavailable. Deterministic native commands remain available.",
