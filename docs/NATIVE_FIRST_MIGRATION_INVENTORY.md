@@ -329,3 +329,14 @@ Source review traced the deterministic request lifecycle end-to-end:
 - Reviewed provider boundary behavior: Android native mutation branches use the injected `NativeCapabilityAuthorizer`/existing approval channel; provider availability and Android permissions remain separate checks. Termux:API sensitive Wi-Fi/location/NFC/IR reads or writes and volume/flashlight mutations retain their operation-specific scoped authorizer. Catalog routes do not bypass the registered providers.
 - Confirmed remaining provider families have explicit retained dispositions above. Dynamic Gallery names/collisions cannot be enumerated statically and remain runtime-inventory acceptance; no legacy path was declared obsolete.
 - **5C source-review exit reached.** This is not test execution or runtime/device validation. Live provider inventory, updated-head tests, build, instrumentation and device acceptance remain pending.
+
+
+### 5B implementation follow-up — persist evidence as it arrives
+
+- Updated the Agent Chat event consumer to save the conversation immediately after each authoritative `AgentEvent.ToolResult` is mapped into a `ChatMessageToolResult`, before model continuation. Terminal, error, and cancellation snapshots remain in place.
+- This reduces the period in which a completed native/provider action has only volatile UI state if later model generation fails or the user cancels. It is not an atomic transaction journal: process death or cancellation between provider completion and event consumption/save remains a residual risk.
+- Source change only; no validation run.
+
+### 5D source-review exit — no obsolete paths removed
+
+Reviewed Agent Chat (native-first runtime) vs Standard Chat, separate AICore fallback, dynamic MCP/skills/JavaScript/intent providers and management UI, plus SAF, Accessibility, media sessions, share, and artifact workflows. Each retains distinct execution, consent, provider, or specialized interaction contracts. No path was established as safely redundant; retain them all. Removal requires demonstrated equivalent entrypoint, policy/approval, tests, result fidelity, and rollback plan.
