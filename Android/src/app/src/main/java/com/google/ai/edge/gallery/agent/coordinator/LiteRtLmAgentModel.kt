@@ -362,7 +362,7 @@ class LiteRtLmAgentModel internal constructor(
   private val groupedConversationFactory: ((List<Message>, AgentToolRegistry) -> AgentNativeConversation)? = null,
   initialGroupIds: Set<String> = emptySet(),
   private val logger: AgentConversationLogger = AndroidAgentConversationLogger,
-) : AgentModel, Closeable {
+) : OptionalAgentModelSession {
   private val mutex = Mutex()
   private var consumedMessageCount = 0
   private var modelTurn = 0
