@@ -947,3 +947,10 @@ version compatibility must be verified on-device before an operation is marked i
 - Call IDs now fail closed when blank or longer than 128 characters. A shared bound is used by coordinator and executor.
 - Invalid call IDs are normalized to an empty correlation ID in authoritative result capture and coordinator history, preventing oversized IDs from being retained and avoiding prefix collisions with valid IDs. Added regression source for oversized ID rejection and bounded history/result values.
 - No provider dispatch occurs for invalid IDs. Tests unexecuted.
+
+
+### Phase 4D follow-up — uncertain failed execution is not retried under the same ID
+
+- Added coordinator regression source for a provider that returns a failure after an attempted operation, followed by a later-turn retry using the same protocol call ID. The coordinator rejects the repeat and the provider execution count remains one.
+- This intentionally treats a failed/uncertain first attempt as consuming its call ID: the runtime cannot safely infer that the external side effect did not occur. A caller may retry with a new ID only after appropriate user/provider reconciliation; this is not provider-level idempotency.
+- Not executed.
