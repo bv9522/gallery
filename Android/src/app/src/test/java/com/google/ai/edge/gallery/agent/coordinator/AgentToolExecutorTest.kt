@@ -115,6 +115,33 @@ class AgentToolExecutorTest {
   }
 
   @Test
+  fun missingCallIdRejectionCapturesFailureWithoutProviderExecution() = runBlocking {
+    var executions = 0
+    val tool = object : AgentTool {
+      override val name = "requires_id"
+      override val description = "Test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("side effect")
+      }
+    }
+    val executor = AgentToolExecutor(AgentToolRegistry(listOf(tool)))
+    val rejected = executor.rejectMissingCallId(
+      AgentToolInvocation("requires_id", JsonObject(), ""),
+      sessionId = "session",
+      userTurnId = "turn",
+    )
+
+    assertEquals(0, executions)
+    assertFalse(rejected.result.isSuccessful)
+    assertTrue(rejected.result.content.contains("call ID is blank or missing"))
+    assertEquals("", rejected.authoritativeResult.toolCallId)
+    assertEquals("session", rejected.authoritativeResult.sessionId)
+    assertEquals("turn", rejected.authoritativeResult.userTurnId)
+    assertFalse(rejected.authoritativeResult.succeeded)
+  }
+
+  @Test
   fun unknownOperationFailsClosedWithoutProviderExecution() = runBlocking {
     val executor = AgentToolExecutor(AgentToolRegistry(emptyList()))
     executor.resetBudget()
