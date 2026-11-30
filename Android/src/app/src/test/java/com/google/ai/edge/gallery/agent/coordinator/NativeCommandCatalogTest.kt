@@ -28,6 +28,14 @@ class NativeCommandCatalogTest {
   }
 
   @Test
+  fun catalogIdentityAndDisplayFieldsAreUniqueAndNonBlank() {
+    val suggestions = NativeCommandCatalog.suggestions
+    assertTrue(suggestions.all { it.operationId.isNotBlank() && it.label.isNotBlank() && it.prompt.isNotBlank() })
+    assertEquals(suggestions.size, suggestions.map { it.operationId }.toSet().size)
+    assertEquals(suggestions.size, suggestions.map { it.label }.toSet().size)
+  }
+
+  @Test
   fun visibleCommandPromptsAreUnique() {
     assertEquals(
       NativeCommandCatalog.suggestions.size,
