@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 5 source-audit/test head before this documentation update:** `534908bbbcc2e201d0bb34627151f7aa1aadbb3d`  
+**Phase 5 source-audit head before this documentation update:** `24acfad114c5d7db924f12721b7189daf0f60f51`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -340,3 +340,8 @@ Source review traced the deterministic request lifecycle end-to-end:
 ### 5D source-review exit — no obsolete paths removed
 
 Reviewed Agent Chat (native-first runtime) vs Standard Chat, separate AICore fallback, dynamic MCP/skills/JavaScript/intent providers and management UI, plus SAF, Accessibility, media sessions, share, and artifact workflows. Each retains distinct execution, consent, provider, or specialized interaction contracts. No path was established as safely redundant; retain them all. Removal requires demonstrated equivalent entrypoint, policy/approval, tests, result fidelity, and rollback plan.
+
+
+### 5E acceptance preparation
+
+The feature test roadmap now has a Phase 5 addendum covering model-factory bypass, exact route/provider parity, authoritative result persistence/restoration, interruption boundary, provider approval/no-fallback, dynamic legacy inventory, and retention of distinct UI paths. This is a test plan only; no validation is started in this implementation pass.
