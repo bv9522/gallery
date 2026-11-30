@@ -145,12 +145,13 @@ The finished system must have:
 
 ### Phase 3 progress — safe read-only coverage and first approval-gated mutation slice
 
-- [x] Extend the exact-alias deterministic catalog and Agent Chat command suggestions with **volume status** (`android_device_info.volume_status`), **audio devices** (`android_device_info.audio_devices`), and **display brightness** (`android_device_info.display_brightness`). All are read-only Android-native operations; no arguments are inferred, permissions are added, or mutation paths exposed.
-- [x] Add resolver regressions asserting exact operation/tool/argument mapping for both aliases and catalog coverage for all visible prompts.
+- [x] Exact-alias deterministic catalog and Agent Chat suggestions now cover read-only battery/device identity, volume, audio devices, brightness, Gallery wake-lock status, native provider/capability availability, active Gallery downloads, Termux:API availability, Termux:API sensor inventory, and camera-hardware information.
+- [x] First explicit mutation slice: flashlight on/off use typed boolean arguments; opening Wi-Fi settings launches Android settings UI and does not toggle Wi-Fi. Both route to existing Android system-control operations and retain their existing scoped approval checks.
+- [x] Resolver regressions verify operation/tool/typed-argument mapping; catalog coverage verifies every visible prompt resolves to its declared operation.
+- [ ] Continue Phase 3: identify further low-risk operations, preserve operation-specific arguments and authorization, and complete provider-family deterministic routes only after their contracts are audited. Sensitive app/media/telephony/connectivity reads remain excluded from automatic aliases until explicit-request/approval/privacy boundaries are reviewed.
 - [ ] Updated-head unit tests, debug build, instrumentation compilation, and S21 acceptance remain deferred by owner direction until implementation phases are complete.
-- [ ] Continue the complete capability ledger; these two operations are a bounded Phase 3 slice, not migration completion.
 
-**Phase 3 implementation slices:** deterministic aliases and Agent Chat suggestions now include read-only volume status, audio-device discovery, and display-brightness query. This is a narrow source change only; validation remains deferred. Capability migration preserves execution owners: artifact generation stays with `artifact_create` and its generators/destination adapters, SAF stays with document-tree APIs, shell stays on explicit transports, and MCP/skills/JS/intent tools retain provider-specific routes. Migration does not mean all work becomes an Android-native command.
+**Phase 3 implementation slices:** This is still a bounded, source-reviewed expansion, not Phase 3 completion. Capability migration preserves execution owners: artifact generation stays with `artifact_create` and its generators/destination adapters, SAF stays with document-tree APIs, shell stays on explicit transports, and MCP/skills/JS/intent tools retain provider-specific routes. Migration does not mean all work becomes an Android-native command.
 
 ### Phase 2 progress — native-first discovery and interaction
 

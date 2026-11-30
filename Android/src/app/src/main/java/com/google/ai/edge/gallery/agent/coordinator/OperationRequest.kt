@@ -145,6 +145,18 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "termux_api.sensor_list",
+        toolName = "termux_api",
+        operation = "sensor_list",
+        aliases = setOf("list phone sensors", "sensor list", "what sensors does my phone have", "show available sensors"),
+      ),
+      DeterministicOperation(
+        id = "termux_api.camera_info",
+        toolName = "termux_api",
+        operation = "camera_info",
+        aliases = setOf("camera info", "phone camera information", "what cameras does my phone have", "show camera hardware info"),
+      ),
+      DeterministicOperation(
         id = "termux_api.status",
         toolName = "termux_api",
         operation = "status",

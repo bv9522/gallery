@@ -40,6 +40,16 @@ object NativeCommandCatalog {
       prompt = "active downloads",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.sensor_list",
+      label = "Available sensors",
+      prompt = "list phone sensors",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.camera_info",
+      label = "Camera hardware info",
+      prompt = "camera info",
+    ),
+    NativeCommandSuggestion(
       operationId = "termux_api.status",
       label = "Termux:API status",
       prompt = "termux api status",

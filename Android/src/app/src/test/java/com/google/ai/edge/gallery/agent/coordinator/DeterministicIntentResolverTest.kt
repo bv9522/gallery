@@ -209,6 +209,24 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesTermuxApiSensorAndCameraDiscoveryReadOnlyOperations() {
+    val cases = mapOf(
+      "list phone sensors" to "sensor_list",
+      "what sensors does my phone have" to "sensor_list",
+      "camera info" to "camera_info",
+      "what cameras does my phone have" to "camera_info",
+    )
+    cases.forEach { (prompt, operation) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected Termux API discovery for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.$operation", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals(operation, request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }
