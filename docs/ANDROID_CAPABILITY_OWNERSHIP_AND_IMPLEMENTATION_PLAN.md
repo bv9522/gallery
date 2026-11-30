@@ -157,22 +157,18 @@ The finished system must have:
 
 ### Phase 4 progress — optional model boundary (IN PROGRESS)
 
-- [x] Source audit confirms an existing model-neutral `AgentModel` interface and a LiteRT-LM implementation that returns structured `FinalAnswer` / `ToolCall` responses. The coordinator remains the only tool executor, and `AgentToolExecutor` enforces registry eligibility, argument handling, approvals, provider execution, and authoritative results.
-- [x] Deterministic resolution/dispatch runs before model initialization for supported requests. Model-engine initialization and conversation creation are lazy; a supported deterministic command does not need model weights or a conversation.
-- [x] Confirmed the remaining seam: `NativeAgentRuntimeExecutor` still constructs the concrete `LiteRtLmAgentModel` through `LlmChatModelHelper`, owns model-specific conversation/group-switch lifecycle, and routes unsupported requests to model inference. The existing `AgentModel` interface abstracts generation but is not yet a complete injectable optional-model provider/session boundary.
-- [x] Introduced `OptionalAgentModelSession`, a lifecycle contract over model-neutral generation, visible-tool reporting, token-count diagnostics, capability-group selection, interruption, and teardown.
-- [x] Added `OptionalAgentModelSessionFactory` and request object as an injectable construction seam. `NativeAgentRuntimeExecutor` no longer directly constructs/owns a concrete LiteRT session type; the default LiteRT factory is an adapter.
-- [x] Adapted `LiteRtLmAgentModel` to the optional session contract without changing its coordinator-facing generation or conversation safety behavior.
-- [x] Deterministic resolver dispatch still precedes model initialization/factory invocation. Native operations remain usable without a model session.
-- [x] Added typed unavailable/initialization exceptions with explicit user-safe messaging that deterministic commands remain available. Factory initialization failures are surfaced as runtime errors; cancellation is rethrown, not misreported as initialization failure.
-- [ ] Keep model output advisory: it may clarify/interpret/summarize or request registered tools, but every tool call is revalidated and executed by the runtime; model text never authorizes, modifies, suppresses, or replaces authoritative source facts.
-- [ ] Define and exercise truthful model-unavailable behavior for unsupported requests and multimodal/model-only tasks; no alternate execution identity or fabricated completion.
-- [x] Added focused contract tests for injected session use through `AgentCoordinator` and typed unavailable/initialization failure messaging. Tests are authored but unrun.
-- [ ] Add/complete regressions for malformed model responses, tool-call rejection/approval enforcement, cancellation/cleanup, and no result corruption/duplicate dispatch.
-- [ ] Establish a fixed model-assisted vs. model-free comparison protocol for task success, latency, resource cost, and error rates; execute it only in the later validation/evaluation gate.
-- [ ] Updated-head tests/build and device validation remain deferred by owner direction until all implementation phases are complete.
+- [x] Source audit confirmed the model-neutral `AgentModel` generation interface and structured `FinalAnswer`/`ToolCall` protocol. The coordinator remains the only model-loop tool executor; tool policy/provider authorization and authoritative capture remain runtime-owned.
+- [x] Deterministic dispatch precedes model engine/session initialization; exact supported requests can run model-free.
+- [x] Added `OptionalAgentModelSession` lifecycle contract: generation, visible-tool names, token-count diagnostics, capability-group selection, interruption, and teardown.
+- [x] Added typed `OptionalAgentModelSessionRequest` plus injectable `OptionalAgentModelSessionFactory`. `NativeAgentRuntimeExecutor` uses the factory seam; the default LiteRT implementation adapts the existing helper. `LiteRtLmAgentModel` now implements the session contract.
+- [x] Added typed unavailable/initialization exceptions and user-safe messages; engine/session initialization failures surface as errors, and cancellation is preserved. No model-failure retry or alternate execution backend is introduced.
+- [x] Added focused source tests for a fake session through `AgentCoordinator`, typed failure messages, and cause preservation (not run).
+- [x] Source audit confirms tool-call eligibility, provider approval, sequential execution, authoritative capture before model handoff, callback ordering, cancellation rollback, and native result assembly remain on the existing coordinator/runtime paths. Existing tests cover failure recovery, cancellation, hidden-tool rejection, source-fact callback order, and retained results when later model inference fails.
+- [ ] Exercise unavailable-provider and initialization-failure paths end-to-end through runtime tests; add malformed-response and duplicate-dispatch boundary regressions.
+- [ ] Complete advisory-only output/result-integrity acceptance and the frozen paired model-free/model-assisted evaluation protocol.
+- [ ] Validation remains owner-deferred: tests/build/APK/instrumentation/device acceptance are not run until all implementation phases are complete.
 
-**Phase 4 first slice:** boundary and gap audit recorded; no model/runtime code changed in this slice. Next implementation slice will formalize the injectable provider/session seam, then exercise its failure boundaries with source-level regressions (tests remain unrun until the consolidated validation pass).
+**Phase 4B implementation slice:** injectable model-session boundary and LiteRT adapter implemented. Phase 4C failure classification and Phase 4D safety/result-integrity source audit are partially implemented/reviewed; end-to-end regression validation remains pending.
 
 ### Phase 2 progress — native-first discovery and interaction
 
