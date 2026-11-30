@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 5 source-audit head before this documentation update:** `24acfad114c5d7db924f12721b7189daf0f60f51`  
+**Phase 5 source-audit head before this documentation update:** `89d6def46d7850e5976b87b7f711deee271df0d3`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
