@@ -88,6 +88,33 @@ class AgentToolExecutorTest {
   }
 
   @Test
+  fun duplicateCallIdRejectionCapturesFailureWithoutProviderExecution() = runBlocking {
+    var executions = 0
+    val tool = object : AgentTool {
+      override val name = "mutating_test_tool"
+      override val description = "Test side effect."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("side effect")
+      }
+    }
+    val executor = AgentToolExecutor(AgentToolRegistry(listOf(tool)))
+    val rejected = executor.rejectDuplicateCallId(
+      AgentToolInvocation("mutating_test_tool", JsonObject(), "same-id"),
+      sessionId = "session",
+      userTurnId = "turn",
+    )
+
+    assertEquals(0, executions)
+    assertFalse(rejected.result.isSuccessful)
+    assertTrue(rejected.result.content.contains("Duplicate tool call ID"))
+    assertEquals("same-id", rejected.authoritativeResult.toolCallId)
+    assertEquals("session", rejected.authoritativeResult.sessionId)
+    assertEquals("turn", rejected.authoritativeResult.userTurnId)
+    assertFalse(rejected.authoritativeResult.succeeded)
+  }
+
+  @Test
   fun unknownOperationFailsClosedWithoutProviderExecution() = runBlocking {
     val executor = AgentToolExecutor(AgentToolRegistry(emptyList()))
     executor.resetBudget()
