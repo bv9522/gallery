@@ -174,7 +174,8 @@ class AgentCoordinator(
         callId = call.callId,
       )
       val execution = when {
-        call.callId.isBlank() -> toolExecutor.rejectMissingCallId(invocation, sessionId, userTurnId)
+        call.callId.isBlank() || call.callId.length > MAX_TOOL_CALL_ID_LENGTH ->
+          toolExecutor.rejectInvalidCallId(invocation, sessionId, userTurnId)
         !observedToolCallIds.add(call.callId) -> toolExecutor.rejectDuplicateCallId(invocation, sessionId, userTurnId)
         else -> toolExecutor.execute(
           invocation = invocation,
@@ -217,5 +218,6 @@ class AgentCoordinator(
 
   companion object {
     const val DEFAULT_MAX_MODEL_TURNS = 8
+    const val MAX_TOOL_CALL_ID_LENGTH = 128
   }
 }
