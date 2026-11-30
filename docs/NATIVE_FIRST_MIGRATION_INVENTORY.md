@@ -256,4 +256,4 @@ This is intentionally a conservative first step: supported phrase variants execu
 
 ### Tool call ID resource bounds
 
-- Call IDs are limited to 128 characters; blank or oversized IDs are rejected before provider dispatch. Invalid IDs are truncated in retained coordinator history and authoritative captures. Source regressions added; unexecuted.
+- Call IDs are limited to 128 characters; blank or oversized IDs are rejected before provider dispatch. Invalid IDs normalize to an empty correlation ID in retained coordinator history and authoritative captures. Source regressions added; unexecuted.
