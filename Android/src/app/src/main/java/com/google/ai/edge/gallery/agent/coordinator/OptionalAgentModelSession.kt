@@ -35,7 +35,7 @@ data class OptionalAgentModelSessionRequest(
 
 /** Injectable construction boundary for model sessions. */
 fun interface OptionalAgentModelSessionFactory {
-  suspend fun create(request: OptionalAgentModelSessionRequest): OptionalAgentModelSession
+  fun create(request: OptionalAgentModelSessionRequest): OptionalAgentModelSession
 }
 
 /** Typed, user-safe failure when the optional model is unavailable. */
