@@ -30,6 +30,20 @@ class AgentToolExecutor(
 ) {
   fun resetBudget() = resultBudget.reset()
 
+  /** Reject a missing protocol call ID before provider dispatch. */
+  fun rejectMissingCallId(
+    invocation: AgentToolInvocation,
+    sessionId: String? = null,
+    userTurnId: String? = null,
+  ): AgentToolExecution = rejected(
+    invocation = invocation,
+    dispatchStatus = "rejected_missing_call_id",
+    message = "Tool call was rejected because its protocol call ID is blank or missing.",
+    startedAtNanos = System.nanoTime(),
+    sessionId = sessionId,
+    userTurnId = userTurnId,
+  )
+
   /** Reject a repeated non-empty model call ID without invoking its provider again. */
   fun rejectDuplicateCallId(
     invocation: AgentToolInvocation,
