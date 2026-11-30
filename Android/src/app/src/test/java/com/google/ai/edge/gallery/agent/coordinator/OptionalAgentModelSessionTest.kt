@@ -6,9 +6,7 @@
 
 package com.google.ai.edge.gallery.agent.coordinator
 
-import com.google.gson.JsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,6 +22,8 @@ class OptionalAgentModelSessionTest {
     assertEquals("Fake adapter response", result.finalText)
     assertEquals(1, session.generateCalls)
     assertTrue(session.visibleToolNames().isEmpty())
+    session.close()
+    assertTrue(session.closed)
   }
 
   @Test
