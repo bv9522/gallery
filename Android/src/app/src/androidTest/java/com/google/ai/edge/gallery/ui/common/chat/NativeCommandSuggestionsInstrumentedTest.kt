@@ -26,7 +26,7 @@ class NativeCommandSuggestionsInstrumentedTest {
     val selectedPrompts = mutableListOf<String>()
     composeRule.setContent {
       MaterialTheme {
-        NativeCommandSuggestions(onCommandSelected = selectedPrompts::add)
+        NativeCommandSuggestions(onCommandSelected = { prompt -> selectedPrompts.add(prompt) })
       }
     }
 
