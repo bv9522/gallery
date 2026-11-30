@@ -886,3 +886,13 @@ version compatibility must be verified on-device before an operation is marked i
   ActivityResult action, and publishes the item only after successful capture; cancellation or
   failure deletes the pending row. Gallery does not request camera permission because capture is
   delegated to the user's camera activity.
+
+### Phase 4C follow-up — normalize injected model-provider failures (source implementation)
+
+- Added a shared optional-session construction boundary that converts ordinary exceptions thrown by any injected factory (not only the default LiteRT adapter) into the typed initialization failure, preserving the original cause and user-safe deterministic-availability message.
+- Cancellation remains cancellation and is not converted to an initialization failure. Already-typed initialization errors pass through unchanged.
+- NativeAgentRuntimeExecutor now calls this normalization boundary, so a future/injected adapter cannot leak an arbitrary raw exception message as the provider failure contract.
+- Added unit-test source for untyped factory failure/cause preservation and cancellation propagation. These tests are authored but **not executed**.
+- Remaining Phase 4C/4D work: runtime-level model-factory invocation/failure and model-free deterministic-path tests; test failure after session creation/cleanup; malformed model response, hidden-tool, duplicate-dispatch, denial and result-fidelity regressions; then consolidated acceptance.
+- No local tests/build/APK/instrumentation/device validation was performed, by owner-directed sequencing.
+
