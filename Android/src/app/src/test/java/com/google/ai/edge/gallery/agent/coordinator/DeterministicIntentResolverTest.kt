@@ -508,6 +508,70 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitTermuxBatteryAndVolumeStatus() {
+    val cases = mapOf(
+      "termux battery status" to "battery_status",
+      "termux battery level" to "battery_status",
+      "termux volume status" to "volume_status",
+    )
+    cases.forEach { (prompt, operation) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected Termux status route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.$operation", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals(operation, request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
+  fun resolvesExplicitTermuxVolumeMutationWithStreamAndLevel() {
+    val cases = mapOf(
+      "termux set music volume to 5" to ("music" to 5),
+      "termux set notification volume to 3" to ("notification" to 3),
+      "termux set alarm volume to 4" to ("alarm" to 4),
+    )
+    cases.forEach { (prompt, expected) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected Termux volume route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.set_volume", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals("set_volume", request.arguments.get("operation").asString)
+      assertEquals(expected.first, request.arguments.get("stream").asString)
+      assertEquals(expected.second, request.arguments.get("volume").asInt)
+    }
+  }
+
+  @Test
+  fun resolvesTermuxFlashlightAndNfcMutationsWithExplicitArguments() {
+    val flashlight = resolver.resolve("termux flashlight on")
+    assertTrue(flashlight is IntentResolution.Resolved)
+    val flashlightRequest = (flashlight as IntentResolution.Resolved).request
+    assertEquals("termux_api.flashlight_on", flashlightRequest.operationId)
+    assertEquals("set_flashlight", flashlightRequest.arguments.get("operation").asString)
+    assertEquals(true, flashlightRequest.arguments.get("enabled").asBoolean)
+
+    val nfcRead = resolver.resolve("termux read nfc tag")
+    assertTrue(nfcRead is IntentResolution.Resolved)
+    val nfcReadRequest = (nfcRead as IntentResolution.Resolved).request
+    assertEquals("termux_api.nfc_read", nfcReadRequest.operationId)
+    assertEquals("nfc_read", nfcReadRequest.arguments.get("operation").asString)
+
+    val nfcWrite = resolver.resolve("termux write nfc tag with text Hello there")
+    assertTrue(nfcWrite is IntentResolution.Resolved)
+    val nfcWriteRequest = (nfcWrite as IntentResolution.Resolved).request
+    assertEquals("termux_api.nfc_write", nfcWriteRequest.operationId)
+    assertEquals("nfc_write", nfcWriteRequest.arguments.get("operation").asString)
+    assertEquals("Hello there", nfcWriteRequest.arguments.get("ndef_text").asString)
+  }
+
+  @Test
+  fun termuxNfcWriteTextBoundIsEnforcedBeforeDispatch() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("termux write nfc tag with text " + "x".repeat(513)))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

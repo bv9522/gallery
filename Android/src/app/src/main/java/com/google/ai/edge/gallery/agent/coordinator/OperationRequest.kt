@@ -399,6 +399,70 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "termux_api.battery_status",
+        toolName = "termux_api",
+        operation = "battery_status",
+        aliases = setOf("termux battery status", "termux battery level", "termux show battery"),
+      ),
+      DeterministicOperation(
+        id = "termux_api.volume_status",
+        toolName = "termux_api",
+        operation = "volume_status",
+        aliases = setOf("termux volume status", "termux audio volume status", "termux show volume"),
+      ),
+      DeterministicOperation(
+        id = "termux_api.set_volume",
+        toolName = "termux_api",
+        operation = "set_volume",
+        aliases = emptySet(),
+        parameterizedAliases = listOf(
+          DeterministicParameterizedAlias(Regex("^termux set (?:media|music) volume to ([0-9]{1,3})$")) { match ->
+            val level = match.groupValues[1].toIntOrNull()
+            if (level == null || level !in 0..100) null
+            else JsonObject().apply { addProperty("stream", "music"); addProperty("volume", level) }
+          },
+          DeterministicParameterizedAlias(Regex("^termux set (notification|alarm|ring|system|call) volume to ([0-9]{1,3})$")) { match ->
+            val stream = match.groupValues[1]
+            val level = match.groupValues[2].toIntOrNull()
+            if (level == null || level !in 0..100) null
+            else JsonObject().apply { addProperty("stream", stream); addProperty("volume", level) }
+          },
+        ),
+      ),
+      DeterministicOperation(
+        id = "termux_api.flashlight_on",
+        toolName = "termux_api",
+        operation = "set_flashlight",
+        aliases = setOf("termux flashlight on", "termux torch on", "termux turn flashlight on"),
+        operationArguments = JsonObject().apply { addProperty("enabled", true) },
+      ),
+      DeterministicOperation(
+        id = "termux_api.flashlight_off",
+        toolName = "termux_api",
+        operation = "set_flashlight",
+        aliases = setOf("termux flashlight off", "termux torch off", "termux turn flashlight off"),
+        operationArguments = JsonObject().apply { addProperty("enabled", false) },
+      ),
+      DeterministicOperation(
+        id = "termux_api.nfc_read",
+        toolName = "termux_api",
+        operation = "nfc_read",
+        aliases = setOf("termux read nfc tag", "termux nfc read", "read nfc tag with termux api"),
+      ),
+      DeterministicOperation(
+        id = "termux_api.nfc_write",
+        toolName = "termux_api",
+        operation = "nfc_write",
+        aliases = emptySet(),
+        rawParameterizedAliases = listOf(
+          DeterministicRawParameterizedAlias(Regex("^termux write nfc tag with text (.+)$", RegexOption.IGNORE_CASE)) { match ->
+            val text = match.groupValues[1].trim()
+            if (text.isBlank() || text.length > 512) null
+            else JsonObject().apply { addProperty("ndef_text", text) }
+          },
+        ),
+      ),
+      DeterministicOperation(
         id = "termux_api.location_once",
         toolName = "termux_api",
         operation = "location",
