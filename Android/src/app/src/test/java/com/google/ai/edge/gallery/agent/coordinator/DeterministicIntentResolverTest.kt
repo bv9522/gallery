@@ -60,6 +60,16 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesDisplayBrightnessReadOnlyOperation() {
+    val result = resolver.resolve("screen brightness level")
+    assertTrue(result is IntentResolution.Resolved)
+    val request = (result as IntentResolution.Resolved).request
+    assertEquals("android.device.display_brightness", request.operationId)
+    assertEquals("android_device_info", request.toolName)
+    assertEquals("display_brightness", request.arguments.get("operation").asString)
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

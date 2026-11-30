@@ -34,5 +34,10 @@ object NativeCommandCatalog {
       label = "Audio devices",
       prompt = "audio devices",
     ),
+    NativeCommandSuggestion(
+      operationId = "android.device.display_brightness",
+      label = "Brightness status",
+      prompt = "display brightness",
+    ),
   )
 }

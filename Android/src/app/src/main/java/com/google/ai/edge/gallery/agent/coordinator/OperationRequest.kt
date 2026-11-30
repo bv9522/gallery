@@ -118,6 +118,12 @@ class DeterministicIntentResolver(
         operation = "audio_devices",
         aliases = setOf("audio devices", "connected audio devices", "list audio devices"),
       ),
+      DeterministicOperation(
+        id = "android.device.display_brightness",
+        toolName = "android_device_info",
+        operation = "display_brightness",
+        aliases = setOf("display brightness", "brightness status", "screen brightness level"),
+      ),
     )
   }
 }
