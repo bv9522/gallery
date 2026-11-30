@@ -1,0 +1,51 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0.
+ */
+
+package com.google.ai.edge.gallery.agent.coordinator
+
+import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
+import com.google.ai.edge.litertlm.ToolProvider
+import java.io.Closeable
+
+/**
+ * Lifecycle-capable, optional model session. Native deterministic execution must not depend on
+ * creating this session. Implementations may interpret requests and return structured tool requests,
+ * but must never execute tools themselves.
+ */
+interface OptionalAgentModelSession : AgentModel, Closeable {
+  fun visibleToolNames(): Set<String>
+  suspend fun currentTokenCount(): Int
+  suspend fun selectGroup(groupId: String): Boolean
+  fun lastGroupSwitchFailureReason(): String?
+  fun interrupt()
+}
+
+/** Inputs required to create an optional model session, without binding the runtime to LiteRT-LM. */
+data class OptionalAgentModelSessionRequest(
+  val runtimeConfig: AgentRuntimeConfig,
+  val nativeTools: AgentToolRegistry,
+  val visibleTools: AgentToolRegistry,
+  val initialGroupIds: Set<String>,
+  val systemInstruction: String,
+  val additionalToolProviders: List<ToolProvider>,
+)
+
+/** Injectable construction boundary for model sessions. */
+fun interface OptionalAgentModelSessionFactory {
+  suspend fun create(request: OptionalAgentModelSessionRequest): OptionalAgentModelSession
+}
+
+/** Typed, user-safe failure when the optional model is unavailable. */
+class OptionalAgentModelUnavailableException(
+  message: String = "The optional language model is unavailable. Deterministic native commands remain available.",
+  cause: Throwable? = null,
+) : IllegalStateException(message, cause)
+
+/** Typed failure while preparing an optional model session; native commands remain independent. */
+class OptionalAgentModelInitializationException(
+  message: String = "The optional language model could not initialize. Deterministic native commands remain available.",
+  cause: Throwable? = null,
+) : IllegalStateException(message, cause)
