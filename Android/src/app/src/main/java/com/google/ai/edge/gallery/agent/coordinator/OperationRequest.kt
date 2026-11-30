@@ -5,6 +5,7 @@
 package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.gson.JsonObject
+import java.net.URI
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -30,6 +31,11 @@ data class DeterministicParameterizedAlias(
   val argumentMapper: (MatchResult) -> JsonObject?,
 )
 
+data class DeterministicRawParameterizedAlias(
+  val pattern: Regex,
+  val argumentMapper: (MatchResult) -> JsonObject?,
+)
+
 data class DeterministicOperation(
   val id: String,
   val toolName: String,
@@ -38,6 +44,7 @@ data class DeterministicOperation(
   val requestedBackend: String? = null,
   val operationArguments: JsonObject = JsonObject(),
   val parameterizedAliases: List<DeterministicParameterizedAlias> = emptyList(),
+  val rawParameterizedAliases: List<DeterministicRawParameterizedAlias> = emptyList(),
 ) {
   init {
     require(!operationArguments.has("operation")) {
@@ -91,11 +98,14 @@ class DeterministicIntentResolver(
       require(operation.id.isNotBlank() && operation.toolName.isNotBlank() && operation.operation.isNotBlank()) {
         "Operation identity and dispatch fields must not be blank."
       }
-      require(operation.aliases.isNotEmpty() || operation.parameterizedAliases.isNotEmpty()) {
+      require(operation.aliases.isNotEmpty() || operation.parameterizedAliases.isNotEmpty() || operation.rawParameterizedAliases.isNotEmpty()) {
       "Every deterministic operation needs an exact or parameterized alias."
     }
     operation.parameterizedAliases.forEach { alias ->
       require(alias.pattern.pattern.isNotBlank()) { "Parameterized aliases need a non-empty pattern." }
+    }
+    operation.rawParameterizedAliases.forEach { alias ->
+      require(alias.pattern.pattern.isNotBlank()) { "Raw parameterized aliases need a non-empty pattern." }
     }
       operation.aliases.forEach { alias ->
         val normalized = normalize(alias)
@@ -124,11 +134,19 @@ class DeterministicIntentResolver(
         }
       }
     }
-    if (parameterizedMatches.isEmpty()) return IntentResolution.Unsupported
-    if (parameterizedMatches.size > 1) {
-      return IntentResolution.Ambiguous(parameterizedMatches.map { it.first.id }.toSet())
+    val rawParameterizedMatches = operations.flatMap { operation ->
+      operation.rawParameterizedAliases.mapNotNull { alias ->
+        alias.pattern.matchEntire(userText.trim())?.let { match ->
+          alias.argumentMapper(match)?.let { args -> operation to args }
+        }
+      }
     }
-    val (operation, dynamicArguments) = parameterizedMatches.single()
+    val allParameterizedMatches = parameterizedMatches + rawParameterizedMatches
+    if (allParameterizedMatches.isEmpty()) return IntentResolution.Unsupported
+    if (allParameterizedMatches.size > 1) {
+      return IntentResolution.Ambiguous(allParameterizedMatches.map { it.first.id }.toSet())
+    }
+    val (operation, dynamicArguments) = allParameterizedMatches.single()
     return IntentResolution.Resolved(operation.request(sessionId, userTurnId, dynamicArguments))
   }
 
@@ -242,6 +260,26 @@ class DeterministicIntentResolver(
         operation = "set_flashlight",
         aliases = setOf("turn off flashlight", "flashlight off", "disable flashlight", "switch flashlight off"),
         operationArguments = JsonObject().apply { addProperty("enabled", false) },
+      ),
+      DeterministicOperation(
+        id = "android.system.open_url",
+        toolName = "android_system_controls",
+        operation = "open_url",
+        aliases = emptySet(),
+        rawParameterizedAliases = listOf(
+          DeterministicRawParameterizedAlias(Regex("^(?:open|visit|go to) (https?://[^\\s]+)$", RegexOption.IGNORE_CASE)) { match ->
+            val url = match.groupValues[1]
+            val parsed = runCatching { URI(url) }.getOrNull()
+            if (
+              url.length > 2048 ||
+              parsed == null ||
+              parsed.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https") ||
+              parsed.host.isNullOrBlank() ||
+              parsed.userInfo != null
+            ) null
+            else JsonObject().apply { addProperty("url", url) }
+          },
+        ),
       ),
       DeterministicOperation(
         id = "android.system.open_wifi_settings",

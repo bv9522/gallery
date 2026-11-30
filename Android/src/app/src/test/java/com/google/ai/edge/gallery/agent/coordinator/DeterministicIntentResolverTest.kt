@@ -378,6 +378,32 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitHttpUrlsWithoutChangingTheUrlArgument() {
+    val urls = listOf(
+      "open https://example.com/path?q=1" to "https://example.com/path?q=1",
+      "visit http://example.org" to "http://example.org",
+      "go to https://example.net/page#section" to "https://example.net/page#section",
+    )
+    urls.forEach { (prompt, expectedUrl) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected explicit URL route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.open_url", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("open_url", request.arguments.get("operation").asString)
+      assertEquals(expectedUrl, request.arguments.get("url").asString)
+      assertEquals(2, request.arguments.size())
+    }
+  }
+
+  @Test
+  fun rejectsNonHttpOrMalformedUrlsFromParameterizedRoute() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("open file:///etc/passwd"))
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("open javascript:alert(1)"))
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("open https://bad host"))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }
