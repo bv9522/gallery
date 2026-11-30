@@ -37,6 +37,19 @@ class NativeCommandSuggestionsInstrumentedTest {
   }
 
   @Test
+  fun collapsedPanelKeepsNativeCommandsDiscoverableAndCanExpand() {
+    composeRule.setContent {
+      MaterialTheme {
+        NativeCommandSuggestions(initiallyExpanded = false, onCommandSelected = {})
+      }
+    }
+
+    composeRule.onNodeWithText("Native commands (2)").performClick()
+    composeRule.onNodeWithText("Battery status").assertExists()
+    composeRule.onNodeWithText("Device information").assertExists()
+  }
+
+  @Test
   fun suggestionsAreDisabledWhileNativeSubmissionIsUnavailable() {
     composeRule.setContent {
       MaterialTheme {
