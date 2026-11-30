@@ -283,6 +283,19 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesInfraredFrequencyDiscoveryAsReadOnlyTermuxOperation() {
+    val prompts = listOf("infrared frequencies", "supported ir frequencies", "check infrared support")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected IR discovery route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.infrared_frequencies", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals("infrared_frequencies", request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

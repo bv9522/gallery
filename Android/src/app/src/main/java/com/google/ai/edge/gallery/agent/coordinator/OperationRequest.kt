@@ -215,6 +215,12 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "termux_api.infrared_frequencies",
+        toolName = "termux_api",
+        operation = "infrared_frequencies",
+        aliases = setOf("infrared frequencies", "supported ir frequencies", "what ir frequencies are supported", "check infrared support"),
+      ),
+      DeterministicOperation(
         id = "termux_api.sensor_list",
         toolName = "termux_api",
         operation = "sensor_list",

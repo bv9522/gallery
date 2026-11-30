@@ -55,6 +55,11 @@ object NativeCommandCatalog {
       prompt = "active downloads",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.infrared_frequencies",
+      label = "IR frequency support",
+      prompt = "infrared frequencies",
+    ),
+    NativeCommandSuggestion(
       operationId = "termux_api.sensor_list",
       label = "Available sensors",
       prompt = "list phone sensors",
