@@ -48,6 +48,8 @@ class AgentCoordinator(
 ) {
   private val runMutex = Mutex()
   private val conversationMessages = mutableListOf<AgentMessage>()
+  // Call IDs are protocol identifiers. Reuse within a conversation must not repeat side effects.
+  private val observedToolCallIds = mutableSetOf<String>()
   private val toolExecutor = AgentToolExecutor(tools, resultBudget)
 
   init {
@@ -143,6 +145,7 @@ class AgentCoordinator(
     runMutex.withLock {
       conversationMessages.forEach { it.toolImageBytes?.fill(0) }
       conversationMessages.clear()
+      observedToolCallIds.clear()
     }
   }
 
@@ -165,16 +168,21 @@ class AgentCoordinator(
     }
     // Execute sequentially: shell sessions are stateful and ordering must be deterministic.
     calls.forEach { call ->
-      val execution = toolExecutor.execute(
-        AgentToolInvocation(
-          toolName = call.name,
-          arguments = call.arguments.deepCopy(),
-          callId = call.callId,
-        ),
-        sessionId = sessionId,
-        userTurnId = userTurnId,
-        allowedToolNames = visibleToolNames?.invoke(),
+      val invocation = AgentToolInvocation(
+        toolName = call.name,
+        arguments = call.arguments.deepCopy(),
+        callId = call.callId,
       )
+      val execution = if (call.callId.isNotBlank() && !observedToolCallIds.add(call.callId)) {
+        toolExecutor.rejectDuplicateCallId(invocation, sessionId, userTurnId)
+      } else {
+        toolExecutor.execute(
+          invocation = invocation,
+          sessionId = sessionId,
+          userTurnId = userTurnId,
+          allowedToolNames = visibleToolNames?.invoke(),
+        )
+      }
       val result = execution.result
       val authoritative = execution.authoritativeResult
       authoritativeResults += authoritative
