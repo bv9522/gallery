@@ -49,6 +49,8 @@ fun createOptionalAgentModelSession(
     throw cancelled
   } catch (failure: OptionalAgentModelInitializationException) {
     throw failure
+  } catch (failure: OptionalAgentModelUnavailableException) {
+    throw failure
   } catch (failure: Exception) {
     throw OptionalAgentModelInitializationException(cause = failure)
   }
