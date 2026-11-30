@@ -939,3 +939,10 @@ version compatibility must be verified on-device before an operation is marked i
 
 - Source review confirms `NativeAgentRuntimeExecutor.executeStream` resolves deterministic requests before `ensureAgentModel`; resolved and ambiguous routes return directly, while only unsupported requests (or attachment-bearing requests, which intentionally skip deterministic resolution) proceed toward model session creation.
 - Existing dispatcher tests demonstrate model-free operation execution, exact authoritative result capture, and unsupported/ambiguous no-dispatch. However, a direct runtime integration test that injects a counting model-session factory and proves zero factory invocations for a deterministic route is still outstanding. Constructor/tool-set dependencies make that a separate test-seam task; no claim of integration-test coverage is made.
+
+
+### Phase 4D call-ID resource-bound hardening
+
+- Call IDs now fail closed when blank or longer than 128 characters. A shared bound is used by coordinator and executor.
+- Invalid call IDs are truncated to the bound in authoritative result capture and coordinator history so malformed IDs cannot persist arbitrarily large protocol identifiers. Added regression source for oversized ID rejection and bounded history/result values.
+- No provider dispatch occurs for invalid IDs. Tests unexecuted.
