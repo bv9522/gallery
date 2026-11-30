@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 5 source-audit head before this documentation update:** `2d198c12c4a7e3fd478f5cde268f76a75cf74b56`  
+**Phase 5 source-audit head before this documentation update:** `cb8bc34b4969a35199737308ba66d902baad535e`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -345,3 +345,14 @@ Reviewed Agent Chat (native-first runtime) vs Standard Chat, separate AICore fal
 ### 5E acceptance preparation
 
 The feature test roadmap now has a Phase 5 addendum covering model-factory bypass, exact route/provider parity, authoritative result persistence/restoration, interruption boundary, provider approval/no-fallback, dynamic legacy inventory, and retention of distinct UI paths. This is a test plan only; no validation is started in this implementation pass.
+
+
+### Phase 5 source implementation exit (validation deferred)
+
+- **5A:** reconciliation complete.
+- **5B:** source lifecycle parity reviewed and the UI consumer now immediately persists authoritative ToolResult cards inside `NonCancellable`. Direct runtime counting-factory test remains an acceptance gap; the event-delivery interruption window before persistence is residual because no durable operation journal exists.
+- **5C:** exact catalog/provider/operation parity and capability dispositions reviewed. No removals.
+- **5D:** obsolete-path review complete; preserve all distinct workflows.
+- **5E:** acceptance checklist prepared in the feature test roadmap.
+
+Phase 5 implementation/source-review exit is reached. This does **not** mean tests, builds, APKs, instrumentation, device acceptance, or release criteria are complete. Validation is intentionally deferred to the next user-authorized phase.
