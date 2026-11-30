@@ -105,6 +105,47 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun duplicateCallIdInOneBatchExecutesOnlyFirstAndReturnsCapturedRejection() = runBlocking {
+    var providerExecutions = 0
+    val tool = object : AgentTool {
+      override val name = "side_effect"
+      override val description = "Test side effect."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("executed")
+      }
+    }
+    var modelTurns = 0
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns == 1) {
+        AgentModelResponse.ToolCalls(
+          listOf(
+            AgentModelResponse.ToolCall("side_effect", JsonObject(), "duplicate-id"),
+            AgentModelResponse.ToolCall("side_effect", JsonObject(), "duplicate-id"),
+          )
+        )
+      } else {
+        val toolResults = history.filter { it.role == AgentMessage.Role.TOOL }
+        assertEquals(2, toolResults.size)
+        assertEquals("executed", toolResults[0].content)
+        assertTrue(toolResults[1].content.contains("Duplicate tool call ID"))
+        AgentModelResponse.FinalAnswer("The duplicate was rejected.")
+      }
+    }
+
+    val result = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Perform the action.")
+
+    assertEquals(AgentRunStatus.COMPLETED, result.status)
+    assertEquals(2, result.toolCalls)
+    assertEquals(1, providerExecutions)
+    assertEquals(2, result.authoritativeToolResults.size)
+    assertTrue(result.authoritativeToolResults[0].succeeded)
+    assertFalse(result.authoritativeToolResults[1].succeeded)
+    assertEquals("duplicate-id", result.authoritativeToolResults[1].toolCallId)
+  }
+
+  @Test
   fun unknownToolIsReturnedWithoutDumpingTheApplicationRegistry() = runBlocking {
     val internalTool = testTool("internal_only_capability")
     var modelTurn = 0
