@@ -6,6 +6,7 @@ package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.gson.JsonObject
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Stable, model-independent description of one requested application operation. */
 data class OperationRequest(
@@ -24,6 +25,11 @@ data class OperationRequest(
 }
 
 /** Exact-alias deterministic catalog currently limited to safe read-only device facts. */
+data class DeterministicParameterizedAlias(
+  val pattern: Regex,
+  val argumentMapper: (MatchResult) -> JsonObject?,
+)
+
 data class DeterministicOperation(
   val id: String,
   val toolName: String,
@@ -31,6 +37,7 @@ data class DeterministicOperation(
   val aliases: Set<String>,
   val requestedBackend: String? = null,
   val operationArguments: JsonObject = JsonObject(),
+  val parameterizedAliases: List<DeterministicParameterizedAlias> = emptyList(),
 ) {
   init {
     require(!operationArguments.has("operation")) {
@@ -40,12 +47,18 @@ data class DeterministicOperation(
   fun request(
     sessionId: String? = null,
     userTurnId: String? = null,
-  ): OperationRequest = OperationRequest(
+    dynamicArguments: JsonObject = JsonObject(),
+  ): OperationRequest {
+    require(!dynamicArguments.has("operation")) {
+      "Dynamic arguments must not override the operation discriminator."
+    }
+    return OperationRequest(
     operationId = id,
     toolName = toolName,
     arguments = JsonObject().apply {
       addProperty("operation", operation)
       operationArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
+      dynamicArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
     },
     requestedBackend = requestedBackend,
     sessionId = sessionId,
@@ -76,7 +89,12 @@ class DeterministicIntentResolver(
       require(operation.id.isNotBlank() && operation.toolName.isNotBlank() && operation.operation.isNotBlank()) {
         "Operation identity and dispatch fields must not be blank."
       }
-      require(operation.aliases.isNotEmpty()) { "Every deterministic operation needs at least one alias." }
+      require(operation.aliases.isNotEmpty() || operation.parameterizedAliases.isNotEmpty()) {
+      "Every deterministic operation needs an exact or parameterized alias."
+    }
+    operation.parameterizedAliases.forEach { alias ->
+      require(alias.pattern.pattern.isNotBlank()) { "Parameterized aliases need a non-empty pattern." }
+    }
       operation.aliases.forEach { alias ->
         val normalized = normalize(alias)
         require(normalized.isNotBlank()) { "Operation aliases must contain searchable text." }
@@ -91,11 +109,25 @@ class DeterministicIntentResolver(
     sessionId: String? = null,
     userTurnId: String? = null,
   ): IntentResolution {
-    val matches = aliases[normalize(userText)].orEmpty()
-    if (matches.isEmpty()) return IntentResolution.Unsupported
-    if (matches.size > 1) return IntentResolution.Ambiguous(matches)
-    val operation = operationsById.getValue(matches.single())
-    return IntentResolution.Resolved(operation.request(sessionId, userTurnId))
+    val normalized = normalize(userText.replace("%", " percent"))
+    val exactMatches = aliases[normalized].orEmpty()
+    if (exactMatches.isNotEmpty()) {
+      if (exactMatches.size > 1) return IntentResolution.Ambiguous(exactMatches)
+      return IntentResolution.Resolved(operationsById.getValue(exactMatches.single()).request(sessionId, userTurnId))
+    }
+    val parameterizedMatches = operations.flatMap { operation ->
+      operation.parameterizedAliases.mapNotNull { alias ->
+        alias.pattern.matchEntire(normalized)?.let { match ->
+          alias.argumentMapper(match)?.let { args -> operation to args }
+        }
+      }
+    }
+    if (parameterizedMatches.isEmpty()) return IntentResolution.Unsupported
+    if (parameterizedMatches.size > 1) {
+      return IntentResolution.Ambiguous(parameterizedMatches.map { it.first.id }.toSet())
+    }
+    val (operation, dynamicArguments) = parameterizedMatches.single()
+    return IntentResolution.Resolved(operation.request(sessionId, userTurnId, dynamicArguments))
   }
 
   private fun normalize(value: String): String =
@@ -116,6 +148,26 @@ class DeterministicIntentResolver(
         operation = "set_wake_lock",
         aliases = setOf("release app wake lock", "release wake lock", "stop app wake lock"),
         operationArguments = JsonObject().apply { addProperty("held", false) },
+      ),
+      DeterministicOperation(
+        id = "android.system.set_display_brightness",
+        toolName = "android_system_controls",
+        operation = "set_display_brightness",
+        aliases = emptySet(),
+        parameterizedAliases = listOf(
+          DeterministicParameterizedAlias(
+            Regex("^set (?:screen )?brightness to ([0-9]{1,3}) percent$"),
+          ) { match ->
+            val percent = match.groupValues[1].toIntOrNull()?.takeIf { it in 0..100 } ?: return@DeterministicParameterizedAlias null
+            JsonObject().apply { addProperty("level", (percent * 255 / 100.0).roundToInt()) }
+          },
+          DeterministicParameterizedAlias(
+            Regex("^set (?:screen )?brightness level to ([0-9]{1,3})$"),
+          ) { match ->
+            val level = match.groupValues[1].toIntOrNull()?.takeIf { it in 0..255 } ?: return@DeterministicParameterizedAlias null
+            JsonObject().apply { addProperty("level", level) }
+          },
+        ),
       ),
       DeterministicOperation(
         id = "android.system.flashlight_on",

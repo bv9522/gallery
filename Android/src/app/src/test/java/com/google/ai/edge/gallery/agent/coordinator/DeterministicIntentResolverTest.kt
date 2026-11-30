@@ -256,6 +256,33 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesBrightnessPercentAndAbsoluteLevelToValidatedTypedArguments() {
+    val percentCases = mapOf(
+      "set brightness to 0 percent" to 0,
+      "set brightness to 50 percent" to 128,
+      "set screen brightness to 100%" to 255,
+    )
+    percentCases.forEach { (prompt, expectedLevel) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected brightness percent route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.set_display_brightness", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("set_display_brightness", request.arguments.get("operation").asString)
+      assertEquals(expectedLevel, request.arguments.get("level").asInt)
+    }
+    val absolute = resolver.resolve("set brightness level to 128")
+    assertTrue(absolute is IntentResolution.Resolved)
+    assertEquals(128, (absolute as IntentResolution.Resolved).request.arguments.get("level").asInt)
+  }
+
+  @Test
+  fun outOfRangeBrightnessDoesNotDeterministicallyDispatch() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("set brightness to 101 percent"))
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("set brightness level to 256"))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }
