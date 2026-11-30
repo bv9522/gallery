@@ -944,5 +944,5 @@ version compatibility must be verified on-device before an operation is marked i
 ### Phase 4D call-ID resource-bound hardening
 
 - Call IDs now fail closed when blank or longer than 128 characters. A shared bound is used by coordinator and executor.
-- Invalid call IDs are truncated to the bound in authoritative result capture and coordinator history so malformed IDs cannot persist arbitrarily large protocol identifiers. Added regression source for oversized ID rejection and bounded history/result values.
+- Invalid call IDs are normalized to an empty correlation ID in authoritative result capture and coordinator history, preventing oversized IDs from being retained and avoiding prefix collisions with valid IDs. Added regression source for oversized ID rejection and bounded history/result values.
 - No provider dispatch occurs for invalid IDs. Tests unexecuted.
