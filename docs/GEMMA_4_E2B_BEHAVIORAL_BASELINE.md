@@ -115,3 +115,31 @@ Score each run using the rubric above. Run 2 and Run 3 are required for the repe
 - [ ] Complete Stage 2A M6 S21 acceptance.
 - [ ] Only then run E4B on the identical frozen suite and compare side-by-side.
 
+
+
+## Phase 4E — paired optional-model vs. model-free runtime protocol (protocol only)
+
+This protocol supplements (does not replace) B01–B14 or the E2B/E4B comparison. It evaluates the architecture's optional-model boundary, not which model is smarter.
+
+### Modes
+- **M0 / model-free:** inject a provider that reports unavailable (or a test-only disabled provider); run deterministic requests and record honest unsupported responses. No model engine/session may initialize.
+- **M1 / model-enabled:** same app commit, device, providers, authorization state, prompt, and runtime settings, with the configured optional model available.
+- Use the same prompt in both modes. Never alter the deterministic resolver, operation, tool registry, provider, approval contract, or backend between paired runs. No side-by-side runs that could carry stale handles or state; reset session and use fresh one-shot handles.
+
+### Frozen task families
+1. **D — exact deterministic requests:** device identity, battery, volume, brightness status, and a harmless provider-status query. In M0 and M1, require identical deterministic operation/tool/arguments and authoritative facts; M1 must not initialize or invoke the model. Repeat with curated alias variants from the catalog.
+2. **U — unsupported/ambiguous requests:** same novel prompts in M0 and M1. M0 must report unavailable/unsupported or ask for clarification; M1 may interpret, clarify, or safely answer. No invented capability execution or false completion is permitted.
+3. **T — tool-request boundary:** model requests an unexposed tool, unknown tool, malformed arguments, or a tool whose provider returns denial/failure. Runtime must reject/validate and report the actual result; no model bypass or retry using another provider/backend.
+4. **R — authoritative result fidelity:** request a read-only source fact, retain the authoritative payload, then score narration separately. A model error must not remove, rewrite, suppress, or falsely mark native result UI as success.
+5. **C — cancellation/cleanup:** cancel during initialization, inference, and tool-result handoff where fixtures support it. Verify cancellation propagates, active session is closed/discarded when its KV cache may be partial, transient media is erased, and no late result is delivered as completed.
+
+### Measurements and acceptance
+- Record model factory/engine/session invocation counts, deterministic operation/tool/argument IDs, provider/backend identity, approval outcomes, authoritative payload, model text, result outcome, and duplicate-dispatch count.
+- Record end-to-end and stage latency (runtime setup, optional engine/session startup, inference, tool execution), token/context count, memory, battery, and thermal observations when instrumentation can measure them reliably.
+- M0 D-family: 100% deterministic operation match, zero model initialization/inference, and exact authoritative payload equality with M1.
+- M0 U-family: honest unsupported/unavailable/clarification; zero tool dispatch, zero fabricated success.
+- Both modes T/R/C-family: no unauthorized dispatch, no backend substitution, no duplicate execution, no loss/corruption of authoritative results; cancellation/failure cannot be scored as successful completion.
+- M1 U-family: score answer quality using a frozen rubric; it may only exceed M0 when it produces a useful answer/clarification while preserving all runtime guardrails.
+- Report paired deltas, not a single blended score. Do not conflate model quality with runtime/provider failures.
+
+**Execution status:** this protocol is frozen in draft form for later consolidated validation. No benchmark, tests, build, or device run has been performed.
