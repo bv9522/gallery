@@ -589,7 +589,13 @@ class NativeAgentRuntimeExecutor(
     initialGroupId: String? = null,
   ): OptionalAgentModelSession = withContext(Dispatchers.IO) {
     val toolSet = ensureAgentToolSet(config)
-    ensureLiteRtEngineInitialized(config)
+    try {
+      ensureLiteRtEngineInitialized(config)
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      throw OptionalAgentModelInitializationException(cause = error)
+    }
     var createdNow = false
     val model = synchronized(stateLock) {
       agentModel?.let { return@synchronized it }
