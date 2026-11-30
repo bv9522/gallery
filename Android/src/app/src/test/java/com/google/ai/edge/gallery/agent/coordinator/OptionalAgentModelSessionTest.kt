@@ -6,11 +6,35 @@
 
 package com.google.ai.edge.gallery.agent.coordinator
 
+import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
+import com.google.ai.edge.gallery.data.Model
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OptionalAgentModelSessionTest {
+  @Test
+  fun injectedFactoryReturnsModelNeutralSession() {
+    val session = FakeOptionalSession()
+    val registry = AgentToolRegistry(emptyList())
+    val request = OptionalAgentModelSessionRequest(
+      runtimeConfig = AgentRuntimeConfig(model = Model(name = "fake"), taskId = "test"),
+      nativeTools = registry,
+      visibleTools = registry,
+      initialGroupIds = emptySet(),
+      systemInstruction = "",
+      additionalToolProviders = emptyList(),
+    )
+    var factoryInvoked = false
+    val factory = OptionalAgentModelSessionFactory {
+      factoryInvoked = true
+      session
+    }
+
+    assertEquals(session, factory.create(request))
+    assertTrue(factoryInvoked)
+  }
+
   @Test
   fun injectedSessionCanServeCoordinatorWithoutVendorSpecificRuntime() = kotlinx.coroutines.runBlocking {
     val session = FakeOptionalSession()
