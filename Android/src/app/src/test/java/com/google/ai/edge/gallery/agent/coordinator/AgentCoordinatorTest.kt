@@ -209,7 +209,7 @@ class AgentCoordinatorTest {
     val afterReset = coordinator.run("New conversation.")
 
     assertEquals(AgentRunStatus.COMPLETED, afterReset.status)
-    assertEquals(1, providerExecutions)
+    assertEquals(2, providerExecutions)
     assertTrue(afterReset.authoritativeToolResults.single().succeeded)
   }
 
