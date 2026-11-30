@@ -266,6 +266,34 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun providerCancellationPropagatesAndStopsCoordinatorLoop() = runBlocking {
+    var providerExecutions = 0
+    var modelCalls = 0
+    val tool = object : AgentTool {
+      override val name = "cancelled_provider"
+      override val description = "Cancels execution."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        throw CancellationException("provider cancelled")
+      }
+    }
+    val model = AgentModel {
+      modelCalls++
+      AgentModelResponse.ToolCall("cancelled_provider", JsonObject(), "cancelled-call")
+    }
+
+    try {
+      AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Run the cancellation test.")
+      throw AssertionError("Expected provider cancellation to propagate.")
+    } catch (cancelled: CancellationException) {
+      assertEquals("provider cancelled", cancelled.message)
+    }
+
+    assertEquals(1, providerExecutions)
+    assertEquals(1, modelCalls)
+  }
+
+  @Test
   fun coordinatorRetainsConversationHistoryAcrossUserTurns() = runBlocking {
     var calls = 0
     val model = AgentModel { history ->
