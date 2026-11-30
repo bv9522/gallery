@@ -143,7 +143,7 @@ The finished system must have:
 5. **Phase 4 — Optional LLM adapter.** Put Gemma behind a narrow optional interface for request interpretation, clarification suggestions, explanations, and summaries. LLM unavailability or incorrect output must not block or corrupt deterministic operation. Compare model-assisted and model-free task success, latency, resource cost, and error rates.
 6. **Phase 5 — Consolidation and release acceptance.** Remove obsolete model-required paths only after equivalent native workflows and regression coverage exist. Complete S21 acceptance, performance/resource checks, documentation, and integration gates.
 
-### Phase 3 progress — safe read-only coverage expansion
+### Phase 3 progress — safe read-only coverage and first approval-gated mutation slice
 
 - [x] Extend the exact-alias deterministic catalog and Agent Chat command suggestions with **volume status** (`android_device_info.volume_status`), **audio devices** (`android_device_info.audio_devices`), and **display brightness** (`android_device_info.display_brightness`). All are read-only Android-native operations; no arguments are inferred, permissions are added, or mutation paths exposed.
 - [x] Add resolver regressions asserting exact operation/tool/argument mapping for both aliases and catalog coverage for all visible prompts.

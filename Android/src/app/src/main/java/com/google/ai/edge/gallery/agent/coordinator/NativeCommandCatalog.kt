@@ -15,6 +15,21 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
+      operationId = "android.system.flashlight_on",
+      label = "Turn flashlight on",
+      prompt = "turn on flashlight",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.flashlight_off",
+      label = "Turn flashlight off",
+      prompt = "turn off flashlight",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.open_wifi_settings",
+      label = "Open Wi-Fi settings",
+      prompt = "open wifi settings",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.device.capability_status",
       label = "Native capability status",
       prompt = "native capability status",

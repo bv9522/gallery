@@ -176,6 +176,39 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitFlashlightMutationsWithTypedBooleanArguments() {
+    val cases = mapOf(
+      "turn on flashlight" to true,
+      "enable flashlight" to true,
+      "flashlight off" to false,
+      "turn off flashlight" to false,
+    )
+    cases.forEach { (prompt, enabled) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected explicit flashlight route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals(if (enabled) "android.system.flashlight_on" else "android.system.flashlight_off", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("set_flashlight", request.arguments.get("operation").asString)
+      assertEquals(enabled, request.arguments.get("enabled").asBoolean)
+    }
+  }
+
+  @Test
+  fun resolvesWifiSettingsOpeningWithoutGuessingAnyToggle() {
+    val prompts = listOf("open wifi settings", "show wifi settings", "open wireless settings")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected settings route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.open_wifi_settings", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("wifi_open_settings", request.arguments.get("operation").asString)
+      assertEquals(1, request.arguments.size())
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

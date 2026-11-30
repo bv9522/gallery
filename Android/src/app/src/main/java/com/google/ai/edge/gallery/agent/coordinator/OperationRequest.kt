@@ -30,14 +30,23 @@ data class DeterministicOperation(
   val operation: String,
   val aliases: Set<String>,
   val requestedBackend: String? = null,
+  val operationArguments: JsonObject = JsonObject(),
 ) {
+  init {
+    require(!operationArguments.has("operation")) {
+      "Operation arguments must not override the operation discriminator."
+    }
+  }
   fun request(
     sessionId: String? = null,
     userTurnId: String? = null,
   ): OperationRequest = OperationRequest(
     operationId = id,
     toolName = toolName,
-    arguments = JsonObject().apply { addProperty("operation", operation) },
+    arguments = JsonObject().apply {
+      addProperty("operation", operation)
+      operationArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
+    },
     requestedBackend = requestedBackend,
     sessionId = sessionId,
     userTurnId = userTurnId,
@@ -94,6 +103,26 @@ class DeterministicIntentResolver(
 
   companion object {
     val DEFAULT_OPERATIONS = listOf(
+      DeterministicOperation(
+        id = "android.system.flashlight_on",
+        toolName = "android_system_controls",
+        operation = "set_flashlight",
+        aliases = setOf("turn on flashlight", "flashlight on", "enable flashlight", "switch flashlight on"),
+        operationArguments = JsonObject().apply { addProperty("enabled", true) },
+      ),
+      DeterministicOperation(
+        id = "android.system.flashlight_off",
+        toolName = "android_system_controls",
+        operation = "set_flashlight",
+        aliases = setOf("turn off flashlight", "flashlight off", "disable flashlight", "switch flashlight off"),
+        operationArguments = JsonObject().apply { addProperty("enabled", false) },
+      ),
+      DeterministicOperation(
+        id = "android.system.open_wifi_settings",
+        toolName = "android_system_controls",
+        operation = "wifi_open_settings",
+        aliases = setOf("open wifi settings", "show wifi settings", "open wireless settings", "take me to wifi settings"),
+      ),
       DeterministicOperation(
         id = "android.device.capability_status",
         toolName = "android_device_info",
