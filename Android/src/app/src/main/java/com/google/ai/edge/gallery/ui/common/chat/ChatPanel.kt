@@ -792,7 +792,7 @@ fun ChatPanel(
           emptyStateComposable(selectedModel)
         }
         // Keep native command discovery available in an ongoing chat, collapsed after the first turn.
-        if (task.id == BuiltInTaskId.LLM_CHAT) {
+        if (task.id == BuiltInTaskId.LLM_CHAT || task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
           NativeCommandSuggestions(
             enabled = !uiState.inProgress && !uiState.isResettingSession,
             initiallyExpanded = messages.isEmpty(),
