@@ -145,6 +145,30 @@ class DeterministicIntentResolver(
         operationArguments = JsonObject().apply { addProperty("duration_ms", 250L) },
       ),
       DeterministicOperation(
+        id = "android.system.wake_lock_acquire_bounded",
+        toolName = "android_system_controls",
+        operation = "set_wake_lock",
+        aliases = emptySet(),
+        parameterizedAliases = listOf(
+          DeterministicParameterizedAlias(Regex("^keep (?:the )?phone awake for ([0-9]{1,3}) seconds$")) { match ->
+            val seconds = match.groupValues[1].toIntOrNull()
+            if (seconds == null || seconds !in 1..300) null
+            else JsonObject().apply {
+              addProperty("held", true)
+              addProperty("duration_ms", seconds * 1000L)
+            }
+          },
+          DeterministicParameterizedAlias(Regex("^hold (?:the )?wake lock for ([0-9]{1,3}) seconds$")) { match ->
+            val seconds = match.groupValues[1].toIntOrNull()
+            if (seconds == null || seconds !in 1..300) null
+            else JsonObject().apply {
+              addProperty("held", true)
+              addProperty("duration_ms", seconds * 1000L)
+            }
+          },
+        ),
+      ),
+      DeterministicOperation(
         id = "android.system.wake_lock_release",
         toolName = "android_system_controls",
         operation = "set_wake_lock",

@@ -321,6 +321,31 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesBoundedWakeLockAcquisitionAndConvertsSeconds() {
+    val cases = mapOf(
+      "keep phone awake for 1 second" to 1_000L,
+      "keep the phone awake for 30 seconds" to 30_000L,
+      "hold wake lock for 300 seconds" to 300_000L,
+    )
+    cases.forEach { (prompt, durationMs) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected bounded wake-lock route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.wake_lock_acquire_bounded", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("set_wake_lock", request.arguments.get("operation").asString)
+      assertEquals(true, request.arguments.get("held").asBoolean)
+      assertEquals(durationMs, request.arguments.get("duration_ms").asLong)
+    }
+  }
+
+  @Test
+  fun wakeLockAcquisitionRejectsDurationsOutsideBound() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("keep phone awake for 0 seconds"))
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("keep phone awake for 301 seconds"))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

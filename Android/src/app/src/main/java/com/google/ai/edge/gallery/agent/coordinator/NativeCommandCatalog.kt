@@ -30,6 +30,11 @@ object NativeCommandCatalog {
       prompt = "vibrate briefly",
     ),
     NativeCommandSuggestion(
+      operationId = "android.system.wake_lock_acquire_bounded",
+      label = "Keep awake for 30 seconds",
+      prompt = "keep phone awake for 30 seconds",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.system.wake_lock_release",
       label = "Release app wake lock",
       prompt = "release app wake lock",
