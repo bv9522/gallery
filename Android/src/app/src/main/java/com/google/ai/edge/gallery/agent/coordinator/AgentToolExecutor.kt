@@ -86,7 +86,7 @@ class AgentToolExecutor(
       throw cancelled
     } catch (error: Exception) {
       AgentToolResult(
-        content = "Tool '${invocation.toolName}' failed: " + (error.message ?: error.javaClass.simpleName),
+        content = "Tool '${invocation.toolName}' failed unexpectedly (" + error.javaClass.simpleName + "). Details were withheld.",
         isSuccessful = false,
       )
     }
