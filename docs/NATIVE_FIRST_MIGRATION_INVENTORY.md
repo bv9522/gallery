@@ -97,6 +97,24 @@ The active legacy names and collisions are runtime-dependent; they must be revie
 - **Gallery runtime services:** existing download repository/WorkManager, TTS service/playback controller, media library/index and Media3 playback, Firebase image-generation provider when configured, and Android action-channel approval/confirmation flows remain the existing service owners. They are not duplicated by the migration.
 - **Artifacts:** the single native generation engine and its PDF/DOCX/XLSX/PPTX/ZIP/image adapters, SAF/shell destination adapters, and ZIP extraction path remain intact.
 
+### Artifact-generation architecture (source-reviewed)
+
+The artifact feature is **not a cloud file-generation service and is not a separate LLM runtime**. It is a registered native `AgentTool` named `artifact_create` owned by `NativeAgentRuntimeExecutor`, with a typed request envelope and dedicated engine.
+
+- **Entry point / orchestration:** `ArtifactGenerationTool` validates the envelope, routes ZIP extraction to the guarded extraction handler, and routes creation to `DefaultArtifactGenerationEngine`. The tool is registered in the native runtime registry and exposed for PDF, DOCX, XLSX, PPTX, ZIP, and IMAGE.
+- **Engine:** `DefaultArtifactGenerationEngine` selects one format generator and one destination adapter, requests scoped approval, applies an operation timeout and per-format output bound, validates MIME type and file signature, and records output byte count and SHA-256.
+- **PDF:** `PdfArtifactGenerator` uses Android `PdfDocument`, Canvas/graphics and text layout APIs; this is on-device native generation.
+- **DOCX:** `DocxArtifactGenerator` writes a minimal editable Office Open XML package directly with `ZipOutputStream`; source says no office runtime or third-party dependency.
+- **XLSX:** `XlsxArtifactGenerator` writes editable OOXML worksheet/workbook structures directly using `ZipOutputStream`; typed cells are supported and formula execution is not exposed.
+- **PPTX:** `PptxArtifactGenerator` writes an editable OOXML presentation package directly using `ZipOutputStream`, including the presentation/slide/master/layout/theme graph. It is not delegated to Microsoft Office or a cloud service.
+- **ZIP:** `ZipArtifactGenerator` creates bounded ZIPs of structured UTF-8 text entries. ZIP extraction is a separate `SafZipExtractionHandler` path with its own guard/approval and SAF scope.
+- **IMAGE:** `ImageArtifactGenerator` handles on-device raster creation/transforms and source images through persisted Gallery SAF grants. The optional remote generation path is dispatched through `GuardedImageGenerationDispatcher` and `ImageGenerationProviderRegistry`. The current configured provider is `FirebaseAiLogicImageGenerationProvider` (Firebase AI Logic / Gemini image generation); it is registered only when Firebase is configured and requires separate UI consent that discloses prompt/source-image data leaving the device. No on-device generative-image model provider is registered in this artifact runtime.
+- **Destinations:** `SafArtifactDestinationAdapter` writes to user-granted SAF trees. `ShellArtifactDestinationAdapter` writes through explicit TERMUX or SHIZUKU transports via bounded staging/transfer. `TERMUX_RISH` binary artifact output is intentionally unsupported.
+- **Approval:** `ChannelArtifactGenerationApprovalRequester` uses the existing action channel for user approval. Remote-image consent is a separate consent boundary from file-write approval.
+
+Source paths: `Android/src/app/src/main/java/com/google/ai/edge/gallery/agent/artifact/` (contracts, tool, engine, generators, providers, destinations) and `NativeAgentRuntimeExecutor.kt` (registry/provider wiring). Treat this architecture as the current source-reviewed implementation; updated-head tests and device acceptance are still pending.
+
+
 ## Capability migration is not a native-runtime rewrite
 
 **Migration means preserving and exposing each capability through the deterministic request/dispatch and result lifecycle with its correct execution owner—not moving every operation into Android-native Kotlin.** Routing remains backend/provider-specific:
