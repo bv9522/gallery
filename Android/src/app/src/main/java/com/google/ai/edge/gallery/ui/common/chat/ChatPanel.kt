@@ -790,6 +790,20 @@ fun ChatPanel(
         // Show empty state.
         if (messages.isEmpty() && pickedImagesCount == 0 && pickedAudioClipsCount == 0) {
           emptyStateComposable(selectedModel)
+          if (task.id == BuiltInTaskId.LLM_CHAT) {
+            NativeCommandSuggestions(
+              enabled = !uiState.inProgress && !uiState.isResettingSession,
+              onCommandSelected = { prompt ->
+                viewModel.dismissLiveMetricsPrompt()
+                ttsController?.stop()
+                onSendMessage(
+                  selectedModel,
+                  listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
+                )
+                focusManager.clearFocus()
+              },
+            )
+          }
         }
         // Loading screen when model is initialized for that first time.
         val isFirstInitializing =
