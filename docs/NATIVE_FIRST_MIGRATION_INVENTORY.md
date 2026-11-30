@@ -241,3 +241,8 @@ This is intentionally a conservative first step: supported phrase variants execu
 - Blank/whitespace model tool-call IDs are now rejected before provider dispatch and retained as failed authoritative results; source regression tests added.
 - Unexpected provider exceptions no longer pass their raw exception message into model-visible or authoritative result text. Result includes operation name, exception class, and generic withheld-details text. Regression source checks a sentinel secret is absent.
 - Tests not executed. Provider-returned content and explicit provider denial/validation messages remain governed by existing bounded-output and authorization paths.
+
+
+### Phase 4D protocol-hardening regression source
+
+- Fake LiteRT conversation tests exercise the adapter/coordinator path for unparsed native tool-call markers and channel-only output. Both assert fail-closed behavior and zero provider executions. Not executed.
