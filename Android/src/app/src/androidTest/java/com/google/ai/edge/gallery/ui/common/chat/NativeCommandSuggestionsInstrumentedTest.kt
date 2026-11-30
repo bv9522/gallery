@@ -1,0 +1,50 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.ui.common.chat
+
+import androidx.compose.material3.MaterialTheme
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.junit4.createComposeRule
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NativeCommandSuggestionsInstrumentedTest {
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @Test
+  fun clickingSuggestionsEmitsTheirExactDeterministicPrompts() {
+    val selectedPrompts = mutableListOf<String>()
+    composeRule.setContent {
+      MaterialTheme {
+        NativeCommandSuggestions(onCommandSelected = selectedPrompts::add)
+      }
+    }
+
+    composeRule.onNodeWithText("Battery status").performClick()
+    composeRule.onNodeWithText("Device information").performClick()
+
+    assertEquals(listOf("battery status", "device info"), selectedPrompts)
+  }
+
+  @Test
+  fun suggestionsAreDisabledWhileNativeSubmissionIsUnavailable() {
+    composeRule.setContent {
+      MaterialTheme {
+        NativeCommandSuggestions(enabled = false, onCommandSelected = {})
+      }
+    }
+
+    composeRule.onNodeWithText("Battery status").assertIsNotEnabled()
+    composeRule.onNodeWithText("Device information").assertIsNotEnabled()
+  }
+}
