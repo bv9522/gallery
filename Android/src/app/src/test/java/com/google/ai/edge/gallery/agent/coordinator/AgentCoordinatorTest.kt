@@ -214,6 +214,34 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun blankCallIdFailsClosedBeforeProviderExecution() = runBlocking {
+    var providerExecutions = 0
+    var modelTurns = 0
+    val tool = object : AgentTool {
+      override val name = "requires_id"
+      override val description = "Test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("side effect")
+      }
+    }
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns == 1) AgentModelResponse.ToolCall("requires_id", JsonObject(), "")
+      else {
+        assertTrue(history.last().content.contains("call ID is blank or missing"))
+        AgentModelResponse.FinalAnswer("Rejected safely.")
+      }
+    }
+    val result = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Try it")
+
+    assertEquals(AgentRunStatus.COMPLETED, result.status)
+    assertEquals(0, providerExecutions)
+    assertEquals(2, modelTurns)
+    assertFalse(result.authoritativeToolResults.single().succeeded)
+  }
+
+  @Test
   fun unknownToolIsReturnedWithoutDumpingTheApplicationRegistry() = runBlocking {
     val internalTool = testTool("internal_only_capability")
     var modelTurn = 0
