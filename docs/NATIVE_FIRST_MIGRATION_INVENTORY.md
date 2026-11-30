@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 4 source implementation exit:** `09a2298a0e63c0c65e96e9a571bec0db9969cf5d` (subsequent branch updates are documentation-only; current branch head `f59996b820600b733d9f0f2d870ddf2cdacf8a9a`).  
+**Phase 4 source implementation exit:** `09a2298a0e63c0c65e96e9a571bec0db9969cf5d` (subsequent branch updates are documentation-only; current branch head `aa34a757014fc47ab78887da3e40224736b9e8ac`).  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -281,7 +281,7 @@ This is intentionally a conservative first step: supported phrase variants execu
 ## Phase 5 consolidation update (5A — documentation reconciliation)
 
 - Master roadmap now starts Phase 5 with explicit slices 5A–5E and gates for runtime transaction parity, full disposition audit, obsolete-path removal, and consolidated acceptance.
-- Corrected legacy descriptions that implied the Native commands panel was limited to four read-only prompts or that mutation routes were not yet present. Current catalog source contains 33 curated prompt/operation pairs; resolver tests assert catalog parity.
+- Corrected legacy descriptions that implied the Native commands panel was limited to four read-only prompts or that mutation routes were not yet present. Current catalog source contains 33 curated prompt/operation pairs; resolver tests assert catalog parity, and catalog identity/prompt/label uniqueness checks were added as source (not executed).
 - This count describes the visible suggestion catalog, not the total deterministic resolver alias set or total capability surface.
 - No capability was removed, no provider owner/backend was changed, and no model-required path was deleted.
 - Phase 5 implementation and acceptance remain in progress; validation is intentionally deferred until implementation work is frozen.
