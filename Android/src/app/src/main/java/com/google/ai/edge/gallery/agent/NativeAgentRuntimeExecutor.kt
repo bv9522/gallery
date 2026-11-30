@@ -229,35 +229,22 @@ class NativeAgentRuntimeExecutor(
                 request = resolution.request,
                 callId = "deterministic-$userTurnId",
               )
-              when (dispatch) {
-                is DeterministicDispatchResult.Executed -> {
-                  emit(AgentEvent.ToolResult(dispatch.execution.authoritativeResult))
-                  val toolResult = dispatch.execution.result
-                  val response = if (toolResult.isSuccessful) {
-                    "Operation completed: ${dispatch.request.operationId}\n\n${toolResult.content}"
-                  } else {
-                    "Operation failed: ${dispatch.request.operationId}\n\n${toolResult.content}"
-                  }
-                  val assembled = AuthoritativeAgentResponseAssembler.assemble(
-                    response,
-                    listOf(dispatch.execution.authoritativeResult),
-                  ).text
-                  AgentExecutionDiagnostics.recordDeliveredResponse(assembled)
-                  AgentExecutionDiagnostics.finish(if (toolResult.isSuccessful) "deterministic_completed" else "deterministic_tool_failed")
-                  emit(AgentEvent.StreamToken(token = assembled, done = true))
-                  emit(AgentEvent.LoopTerminated(assembled))
-                  return@flow
-                }
-                is DeterministicDispatchResult.Ambiguous -> {
-                  val response = "I couldn't safely distinguish between these operations. Please clarify your request."
-                  AgentExecutionDiagnostics.recordDeliveredResponse(response)
-                  AgentExecutionDiagnostics.finish("deterministic_ambiguous")
-                  emit(AgentEvent.StreamToken(token = response, done = true))
-                  emit(AgentEvent.LoopTerminated(response))
-                  return@flow
-                }
-                DeterministicDispatchResult.Unsupported -> Unit
+              emit(AgentEvent.ToolResult(dispatch.execution.authoritativeResult))
+              val toolResult = dispatch.execution.result
+              val response = if (toolResult.isSuccessful) {
+                "Operation completed: ${dispatch.request.operationId}\n\n${toolResult.content}"
+              } else {
+                "Operation failed: ${dispatch.request.operationId}\n\n${toolResult.content}"
               }
+              val assembled = AuthoritativeAgentResponseAssembler.assemble(
+                response,
+                listOf(dispatch.execution.authoritativeResult),
+              ).text
+              AgentExecutionDiagnostics.recordDeliveredResponse(assembled)
+              AgentExecutionDiagnostics.finish(if (toolResult.isSuccessful) "deterministic_completed" else "deterministic_tool_failed")
+              emit(AgentEvent.StreamToken(token = assembled, done = true))
+              emit(AgentEvent.LoopTerminated(assembled))
+              return@flow
             }
             is IntentResolution.Ambiguous -> {
               val response = "I couldn't safely distinguish between these operations. Please clarify your request."
@@ -732,7 +719,7 @@ class NativeAgentRuntimeExecutor(
   private data class AgentRuntimeToolSet(
     val nativeTools: AgentToolRegistry,
     val completeTools: AgentToolRegistry,
-    val galleryToolProviders: List<com.google.ai.litertlm.ToolProvider>,
+    val galleryToolProviders: List<com.google.ai.edge.litertlm.ToolProvider>,
   )
 
   private companion object {
