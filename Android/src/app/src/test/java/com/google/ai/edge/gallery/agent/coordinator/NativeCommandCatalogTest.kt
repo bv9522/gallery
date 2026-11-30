@@ -42,4 +42,26 @@ class NativeCommandCatalogTest {
       NativeCommandCatalog.suggestions.map { it.prompt }.toSet().size,
     )
   }
+
+  @Test
+  fun catalogRoutesPreserveExpectedProviderOwnershipAndOperationDiscriminator() {
+    val resolver = DeterministicIntentResolver()
+
+    NativeCommandCatalog.suggestions.forEach { suggestion ->
+      val request = (resolver.resolve(suggestion.prompt) as IntentResolution.Resolved).request
+      val expectedTool = when {
+        suggestion.operationId.startsWith("android.system.") -> "android_system_controls"
+        suggestion.operationId.startsWith("android.device.") -> "android_device_info"
+        suggestion.operationId.startsWith("android.downloads.") -> "android_downloads"
+        suggestion.operationId.startsWith("termux_api.") -> "termux_api"
+        else -> error("Unclassified deterministic operation ID: ${suggestion.operationId}")
+      }
+      assertEquals("Provider owner for ${suggestion.operationId}", expectedTool, request.toolName)
+      assertTrue(
+        "Operation discriminator must exist for ${suggestion.operationId}",
+        request.arguments.get("operation")?.isJsonPrimitive == true &&
+          request.arguments.get("operation").asString.isNotBlank(),
+      )
+    }
+  }
 }
