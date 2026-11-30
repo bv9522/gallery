@@ -381,6 +381,10 @@ open class LlmChatViewModelBase(
               removeLastMessage(model = model)
             }
             addMessage(model = model, message = ChatMessageToolResult(event.result))
+            // Persist authoritative evidence immediately, before optional model commentary or the
+            // rest of the turn can fail/cancel. Terminal/error/cancellation paths still save the
+            // complete final snapshot; this intermediate write narrows the evidence-loss window.
+            persistCurrentSession(model = model, taskId = currentTaskId)
           }
           is AgentEvent.StreamToken -> {
             val lastMessage = getLastMessage(model = model)
