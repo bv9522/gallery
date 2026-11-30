@@ -902,6 +902,6 @@ version compatibility must be verified on-device before an operation is marked i
 
 - Source audit found that AgentCoordinator executed every call in a model batch, even when two entries reused the same protocol call ID. That could repeat a provider side effect while presenting duplicate IDs in the tool-result history.
 - Added conversation-scoped tracking of non-empty tool-call IDs. First occurrence dispatches through the existing AgentToolExecutor; a repeat is rejected before provider invocation and is captured as a failed authoritative result with an explicit duplicate-ID message. `reset()` clears this tracker along with conversation history.
-- Added executor-level rejection-result coverage and coordinator regression coverage for a duplicate ID in one batch: exactly one provider invocation, two tool-result messages, and success/failure captured distinctly. Source only; tests not executed.
+- Added executor-level rejection-result coverage and coordinator regression coverage for a duplicate ID in one batch and across separate user turns: exactly one provider invocation, explicit duplicate rejection, and success/failure captured distinctly. Source only; tests not executed.
 - This guard is a protocol-level at-most-once protection for repeated IDs within the current coordinator conversation; it is not a general provider idempotency guarantee for different IDs or external retries.
 - Roadmap/inventory and PR discussion updated. Local tests/build/device validation remain deferred.
