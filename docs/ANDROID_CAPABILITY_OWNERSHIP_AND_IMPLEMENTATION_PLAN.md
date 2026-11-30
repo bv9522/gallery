@@ -912,3 +912,9 @@ version compatibility must be verified on-device before an operation is marked i
 - Added coordinator regression source for a registered provider that throws cancellation during execution. It asserts cancellation propagates, the provider is invoked once, and the coordinator does not make a second model turn or fabricate a normal completion.
 - Existing source behavior was reviewed: AgentToolExecutor rethrows CancellationException; AgentCoordinator rolls the active turn back and rethrows; NativeAgentRuntimeExecutor records cancellation, discards its model conversation, and propagates it.
 - Test source is unexecuted. Runtime/real-provider cancellation acceptance remains pending.
+
+
+### Phase 4C follow-up — preserve typed unavailable state
+
+- Source review found the normalization helper was wrapping the dedicated `OptionalAgentModelUnavailableException` as a generic initialization failure. The boundary now preserves both typed unavailable and typed initialization exceptions, while wrapping only untyped ordinary exceptions and propagating cancellation.
+- Added a regression-test source asserting an unavailable-provider exception remains typed through the factory boundary. Not executed.
