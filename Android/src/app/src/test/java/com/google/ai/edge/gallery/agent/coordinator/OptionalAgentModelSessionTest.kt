@@ -51,6 +51,57 @@ class OptionalAgentModelSessionTest {
   }
 
   @Test
+  fun injectedFactoryFailureIsNormalizedToTypedInitializationError() {
+    val cause = IllegalStateException("provider exploded")
+    val registry = AgentToolRegistry(emptyList())
+    val request = OptionalAgentModelSessionRequest(
+      runtimeConfig = AgentRuntimeConfig(model = Model(name = "fake"), taskId = "test"),
+      nativeTools = registry,
+      visibleTools = registry,
+      initialGroupIds = emptySet(),
+      systemInstruction = "",
+      additionalToolProviders = emptyList(),
+    )
+
+    val failure = try {
+      createOptionalAgentModelSession(
+        OptionalAgentModelSessionFactory { throw cause },
+        request,
+      )
+      throw AssertionError("Factory failure should propagate")
+    } catch (error: OptionalAgentModelInitializationException) {
+      error
+    }
+
+    assertEquals(cause, failure.cause)
+    assertTrue(failure.message.orEmpty().contains("Deterministic native commands remain available"))
+  }
+
+  @Test
+  fun injectedFactoryCancellationIsNotConvertedToInitializationFailure() {
+    val registry = AgentToolRegistry(emptyList())
+    val request = OptionalAgentModelSessionRequest(
+      runtimeConfig = AgentRuntimeConfig(model = Model(name = "fake"), taskId = "test"),
+      nativeTools = registry,
+      visibleTools = registry,
+      initialGroupIds = emptySet(),
+      systemInstruction = "",
+      additionalToolProviders = emptyList(),
+    )
+
+    val cancellation = kotlinx.coroutines.CancellationException("cancelled")
+    try {
+      createOptionalAgentModelSession(
+        OptionalAgentModelSessionFactory { throw cancellation },
+        request,
+      )
+      throw AssertionError("Cancellation should propagate")
+    } catch (error: kotlinx.coroutines.CancellationException) {
+      assertEquals(cancellation, error)
+    }
+  }
+
+  @Test
   fun unavailableModelFailureStatesNativeCommandsRemainAvailable() {
     val failure = OptionalAgentModelUnavailableException()
 
