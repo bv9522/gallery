@@ -165,7 +165,8 @@ The finished system must have:
 - [x] Added focused source tests for a fake session through `AgentCoordinator`, typed failure messages, and cause preservation (not run).
 - [x] Source audit confirms tool-call eligibility, provider approval, sequential execution, authoritative capture before model handoff, callback ordering, cancellation rollback, and native result assembly remain on the existing coordinator/runtime paths. Existing tests cover failure recovery, cancellation, hidden-tool rejection, source-fact callback order, and retained results when later model inference fails.
 - [ ] Exercise unavailable-provider and initialization-failure paths end-to-end through runtime tests; add malformed-response and duplicate-dispatch boundary regressions.
-- [ ] Complete advisory-only output/result-integrity acceptance and the frozen paired model-free/model-assisted evaluation protocol.
+- [x] Drafted and froze the paired M0 (model-free/unavailable) vs. M1 (model-enabled) evaluation protocol in `docs/GEMMA_4_E2B_BEHAVIORAL_BASELINE.md`, covering deterministic bypass, unsupported requests, tool-boundary rejection, authoritative result fidelity, cancellation, invocation counts, latency, context, resource, and thermal metrics. Execution remains deferred.
+- [ ] Complete advisory-only output/result-integrity acceptance and run the protocol during consolidated validation.
 - [ ] Validation remains owner-deferred: tests/build/APK/instrumentation/device acceptance are not run until all implementation phases are complete.
 
 **Phase 4B implementation slice:** injectable model-session boundary and LiteRT adapter implemented. Phase 4C failure classification and Phase 4D safety/result-integrity source audit are partially implemented/reviewed; end-to-end regression validation remains pending.
