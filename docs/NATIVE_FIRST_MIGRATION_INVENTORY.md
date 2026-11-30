@@ -101,7 +101,7 @@ The active legacy names and collisions are runtime-dependent; they must be revie
 
 | Inventory slice | Current disposition | Deterministic migration status |
 |---|---|---|
-| 16 fixed native runtime tools | Retained and runtime-validated against explicit set | Exact-alias battery/device-info resolver and model-independent dispatcher seam implemented; runtime registry extraction and lazy model initialization remain next |
+| 16 fixed native runtime tools | Retained and runtime-validated against explicit set | Exact-alias battery/device-info resolver, model-independent dispatcher, provider setup seam, and lazy model initialization implemented; native-chat command suggestions now expose the two exact pilot prompts (local UI validation pending) |
 | 55 Android-native group operations | Retained; exact set asserted by group tests | Deferred except explicitly selected pilot operations |
 | SAF document-tree operations | Retained with existing persisted-grant and approval checks | Storage status/read-only discovery candidate; no generic file path substitution |
 | Accessibility operations | Retained with existing service/approval/sensitivity boundaries | Intentionally specialized UI workflow; broad natural-language routing deferred |
@@ -122,12 +122,19 @@ Automated checks now cover:
 - exact 55-operation Android-native group set,
 - exactly one capability owner for every enum value,
 - explicit no-fallback behavior for unavailable owners.
+- visible native-command catalog prompts are checked against deterministic resolver operation IDs (focused unit test added; not yet run).
 
 The dynamic legacy inventory cannot be exhaustively hard-coded because providers are supplied at runtime; the runtime snapshot/merge validator is the source of truth for the active configuration.
 
 This ledger now records the provider operation/schema/dispatch parity review for Termux:API, SAF, Accessibility, media sessions, sharing, artifacts, and shell backends. The focused provider suites have passed locally. Device permissions, provider availability, live legacy provider enumeration, actual transport process lifecycle, and device acceptance remain separate validation concerns. The deterministic resolver recognizes exact aliases for read-only battery status and device identity. `DeterministicOperationDispatcher` supports both alias resolution and direct dispatch of a pre-resolved `OperationRequest` through the shared `AgentToolExecutor`, preserving authoritative capture. Phase 1B implementation now separates native/legacy provider construction from conversation creation, initializes provider dependencies without loading model weights, and routes exact deterministic requests in `NativeAgentRuntimeExecutor.executeStream` to the existing `AgentEvent.ToolResult`/terminal-event path. LiteRT engine/conversation initialization is lazy for requests that fall through to the model. Updated-head local validation and Galaxy S21 acceptance remain pending; do not claim model-free end-to-end acceptance until tests/device evidence prove it.
 
-## 9. Provider operation and transport parity review
+## 9. Native-first interaction slice
+
+The main Agent Chat empty state now presents a small **Native commands** panel with exact prompts for battery status and device information. Tapping a suggestion submits it as a normal user message through the existing transaction/result presentation path. These prompts are listed in `NativeCommandCatalog` and a regression test asserts each resolves to its declared operation ID.
+
+This is a discoverability increment only. The catalog intentionally exposes no mutations and does not claim end-to-end model-free UI/device acceptance. The code is committed on the active PR branch; local validation is pending and comprehensive validation remains deferred until the implementation phases finish.
+
+## 10. Provider operation and transport parity review
 
 The following operation lists were reconciled against the current provider schema and dispatch branches on this branch. These are provider operations, not new deterministic intents.
 
