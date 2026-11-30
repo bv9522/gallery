@@ -145,7 +145,7 @@ The finished system must have:
 
 ### Phase 2 progress — native-first discovery and interaction
 
-- [x] Add visible **Native commands** discovery in main Agent Chat with exact battery-status and device-information prompts. Selection submits a normal user transaction through the existing result pipeline; the deterministic catalog, not model-generated tool syntax, resolves these commands.
+- [x] Add visible **Native commands** discovery to both standard Chat and Agent Chat with exact battery-status and device-information prompts. Selection submits a normal user transaction through the existing result pipeline; the deterministic catalog, not model-generated tool syntax, resolves these commands.
 - [x] Keep command discovery available during active conversations in a compact collapsible panel; it starts expanded on an empty chat and collapses after the first turn. Users can reopen it to run another deterministic command.
 - [x] Add a focused catalog regression test asserting every visible prompt resolves to its declared stable operation ID.
 - [x] Add Compose instrumentation regressions for exact prompt callbacks, disabled-state behavior, and collapsed-panel expansion (not yet executed).
