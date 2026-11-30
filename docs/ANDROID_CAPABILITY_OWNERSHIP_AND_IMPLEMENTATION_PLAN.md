@@ -905,3 +905,10 @@ version compatibility must be verified on-device before an operation is marked i
 - Added executor-level rejection-result coverage and coordinator regression coverage for a duplicate ID in one batch and across separate user turns: exactly one provider invocation, explicit duplicate rejection, and success/failure captured distinctly. Source only; tests not executed.
 - This guard is a protocol-level at-most-once protection for repeated IDs within the current coordinator conversation; it is not a general provider idempotency guarantee for different IDs or external retries.
 - Roadmap/inventory and PR discussion updated. Local tests/build/device validation remain deferred.
+
+
+### Phase 4C follow-up — cancellation at provider boundary
+
+- Added coordinator regression source for a registered provider that throws cancellation during execution. It asserts cancellation propagates, the provider is invoked once, and the coordinator does not make a second model turn or fabricate a normal completion.
+- Existing source behavior was reviewed: AgentToolExecutor rethrows CancellationException; AgentCoordinator rolls the active turn back and rethrows; NativeAgentRuntimeExecutor records cancellation, discards its model conversation, and propagates it.
+- Test source is unexecuted. Runtime/real-provider cancellation acceptance remains pending.
