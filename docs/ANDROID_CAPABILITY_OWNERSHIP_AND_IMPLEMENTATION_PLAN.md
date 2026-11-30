@@ -918,3 +918,11 @@ version compatibility must be verified on-device before an operation is marked i
 
 - Source review found the normalization helper was wrapping the dedicated `OptionalAgentModelUnavailableException` as a generic initialization failure. The boundary now preserves both typed unavailable and typed initialization exceptions, while wrapping only untyped ordinary exceptions and propagating cancellation.
 - Added a regression-test source asserting an unavailable-provider exception remains typed through the factory boundary. Not executed.
+
+
+### Phase 4D safety follow-up — reject blank call IDs and withhold exception details
+
+- Audit found duplicate-ID protection had a gap: blank/whitespace IDs were not tracked and therefore could dispatch repeatedly. The coordinator now fails closed on blank IDs before provider invocation, returning a captured failed authoritative result.
+- `AgentToolExecutor` adds a dedicated missing-ID rejection record. Regression source covers both executor-level capture and coordinator behavior (no provider calls, rejection fed back to model).
+- Audit also found unexpected provider exceptions were interpolated with their raw message into model-visible tool output and authoritative results. These may contain sensitive paths, request data, or credentials. The executor now reports only the tool name, exception class, and a generic withheld-details note; the raw message is not exposed in result content. Added regression source with a sentinel secret string.
+- These tests are authored but unexecuted. This does not redact provider-supplied result content or permission/validation errors deliberately returned by providers; those are handled by their existing bounded-result and authorization contracts.
