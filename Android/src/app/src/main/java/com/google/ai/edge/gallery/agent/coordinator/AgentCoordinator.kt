@@ -161,7 +161,7 @@ class AgentCoordinator(
     calls.forEach { call ->
       messages += AgentMessage(
         role = AgentMessage.Role.ASSISTANT,
-        toolCallId = call.callId,
+        toolCallId = call.callId.take(AgentToolExecutor.MAX_CALL_ID_LENGTH),
         toolName = call.name,
         toolArguments = call.arguments.deepCopy(),
       )
@@ -191,7 +191,7 @@ class AgentCoordinator(
       messages += AgentMessage(
         role = AgentMessage.Role.TOOL,
         content = result.content,
-        toolCallId = call.callId,
+        toolCallId = call.callId.take(AgentToolExecutor.MAX_CALL_ID_LENGTH),
         toolName = call.name,
         toolSucceeded = result.isSuccessful,
         toolImageBytes = result.imageBytes,
