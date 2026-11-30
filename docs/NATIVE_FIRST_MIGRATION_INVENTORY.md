@@ -258,3 +258,8 @@ This is intentionally a conservative first step: supported phrase variants execu
 ### Tool call ID resource bounds
 
 - Call IDs are limited to 128 characters; blank or oversized IDs are rejected before provider dispatch. Invalid IDs normalize to an empty correlation ID in retained coordinator history and authoritative captures. Source regressions added; unexecuted.
+
+
+### Duplicate ID after uncertain provider failure
+
+- Regression source asserts a failed/possibly side-effecting first attempt consumes its ID; a same-ID retry on a later turn is rejected, keeping provider invocation count at one. This is protocol-level protection, not provider idempotency. Not executed.
