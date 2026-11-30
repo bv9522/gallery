@@ -5,7 +5,7 @@
 > the technical source of truth. If a legacy status below conflicts with this ledger, update both;
 > this ledger states the current project sequence and readiness.
 >
-> **Last reconciled:** 2026-11-30. Phase 4 implementation exit is source-reviewed and committed at head `09a2298a0e63c0c65e96e9a571bec0db9969cf5d`; no current-head validation is claimed. Brian confirmed successful local compilation of both `:app:assembleShizukuDebugAndroidTest` and `:app:assembleShizukuDebug` on the active M6 branch. S21 installation/acceptance remains pending. The project direction has pivoted to a native-first, model-optional Android automation assistant; the phased workflow is recorded below. Existing execution, capability, security, and result-integrity infrastructure is to be reused unless the audit proves a gap.  
+> **Last reconciled:** 2026-11-30. Phase 4 implementation exit is source-reviewed at commit `09a2298a0e63c0c65e96e9a571bec0db9969cf5d`; the active branch subsequently received documentation-only M6 updates through `71ca11479165bb40628006175fbaf92fe7a09245`. No current-head validation is claimed. Brian confirmed successful local compilation of both `:app:assembleShizukuDebugAndroidTest` and `:app:assembleShizukuDebug` on the active M6 branch. S21 installation/acceptance remains pending. The project direction has pivoted to a native-first, model-optional Android automation assistant; the phased workflow is recorded below. Existing execution, capability, security, and result-integrity infrastructure is to be reused unless the audit proves a gap.  
 > **Repository:** [bv9522/gallery](https://github.com/bv9522/gallery)  
 > **Current implementation branch:** `phase-10j-authoritative-ui-and-model-baseline`  
 > **Current change:** [PR #65 — reopen Stage 2A M6 and baseline Gemma E2B behavior](https://github.com/bv9522/gallery/pull/65), stacked on PR #64 and prior capability/progressive-disclosure work.  
@@ -170,7 +170,7 @@ The finished system must have:
 - [ ] Complete advisory-only output/result-integrity acceptance and run the protocol during consolidated validation.
 - [ ] Validation remains owner-deferred: tests/build/APK/instrumentation/device acceptance are not run until all implementation phases are complete.
 
-**Phase 4B implementation slice:** injectable model-session boundary and LiteRT adapter implemented. Phase 4C failure classification and Phase 4D safety/result-integrity source audit are partially implemented/reviewed; end-to-end regression validation remains pending.
+**Phase 4B–4D source implementation:** the injectable model-session boundary/LiteRT adapter, typed initialization/unavailability/cancellation isolation, malformed-protocol and call-ID fail-closed safeguards, exception-detail privacy, coordinator-only execution, authoritative-result handling, teardown fault containment, and advisory action-claim guardrail are implemented with regression sources. **Phase 4E protocol:** paired M0/M1 evaluation protocol frozen. Remaining direct-runtime counting-factory tests, Android lifecycle acceptance, execution of tests/build/instrumentation, and model-behavior evaluation are validation/acceptance gaps—not unfinished Phase 4 source implementation.
 
 ### Phase 2 progress — native-first discovery and interaction
 
