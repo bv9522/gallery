@@ -53,16 +53,16 @@ data class DeterministicOperation(
       "Dynamic arguments must not override the operation discriminator."
     }
     return OperationRequest(
-    operationId = id,
-    toolName = toolName,
-    arguments = JsonObject().apply {
-      addProperty("operation", operation)
-      operationArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
-      dynamicArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
-    },
-    requestedBackend = requestedBackend,
-    sessionId = sessionId,
-    userTurnId = userTurnId,
+      operationId = id,
+      toolName = toolName,
+      arguments = JsonObject().apply {
+        addProperty("operation", operation)
+        operationArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
+        dynamicArguments.entrySet().forEach { (key, value) -> add(key, value.deepCopy()) }
+      },
+      requestedBackend = requestedBackend,
+      sessionId = sessionId,
+      userTurnId = userTurnId,
     )
   }
 }
@@ -74,8 +74,8 @@ sealed interface IntentResolution {
 }
 
 /**
- * Exact-alias resolver, not a keyword or fuzzy router. Unknown and ambiguous requests fail
- * closed; this catalog never infers parameters or authorizes an operation.
+ * Exact-alias and tightly bounded numeric-pattern resolver, not a keyword or fuzzy router.
+ * Unknown and ambiguous requests fail closed; this catalog never authorizes an operation.
  */
 class DeterministicIntentResolver(
   operations: List<DeterministicOperation> = DEFAULT_OPERATIONS,
@@ -160,14 +160,16 @@ class DeterministicIntentResolver(
           DeterministicParameterizedAlias(
             Regex("^set (?:screen )?brightness to ([0-9]{1,3}) percent$"),
           ) { match ->
-            val percent = match.groupValues[1].toIntOrNull()?.takeIf { it in 0..100 } ?: return@DeterministicParameterizedAlias null
-            JsonObject().apply { addProperty("level", (percent * 255 / 100.0).roundToInt()) }
+            val percent = match.groupValues[1].toIntOrNull()
+            if (percent == null || percent !in 0..100) null
+            else JsonObject().apply { addProperty("level", (percent * 255 / 100.0).roundToInt()) }
           },
           DeterministicParameterizedAlias(
             Regex("^set (?:screen )?brightness level to ([0-9]{1,3})$"),
           ) { match ->
-            val level = match.groupValues[1].toIntOrNull()?.takeIf { it in 0..255 } ?: return@DeterministicParameterizedAlias null
-            JsonObject().apply { addProperty("level", level) }
+            val level = match.groupValues[1].toIntOrNull()
+            if (level == null || level !in 0..255) null
+            else JsonObject().apply { addProperty("level", level) }
           },
         ),
       ),
