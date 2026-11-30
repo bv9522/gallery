@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 5 source-audit head before this documentation update:** `89d6def46d7850e5976b87b7f711deee271df0d3`  
+**Phase 5 source-audit head before this documentation update:** `2d198c12c4a7e3fd478f5cde268f76a75cf74b56`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -333,7 +333,7 @@ Source review traced the deterministic request lifecycle end-to-end:
 
 ### 5B implementation follow-up — persist evidence as it arrives
 
-- Updated the Agent Chat event consumer to save the conversation immediately after each authoritative `AgentEvent.ToolResult` is mapped into a `ChatMessageToolResult`, before model continuation. Terminal, error, and cancellation snapshots remain in place.
+- Updated the Agent Chat event consumer to save the conversation immediately after each authoritative `AgentEvent.ToolResult` is mapped into a `ChatMessageToolResult`, before model continuation, within a `NonCancellable` block so event-consumer cancellation cannot interrupt this save. Terminal, error, and cancellation snapshots remain in place.
 - This reduces the period in which a completed native/provider action has only volatile UI state if later model generation fails or the user cancels. It is not an atomic transaction journal: process death or cancellation between provider completion and event consumption/save remains a residual risk.
 - Source change only; no validation run.
 
