@@ -149,6 +149,8 @@ The finished system must have:
 - [x] Keep command discovery available during active conversations in a compact collapsible panel; it starts expanded on an empty chat and collapses after the first turn. Users can reopen it to run another deterministic command.
 - [x] Add a focused catalog regression test asserting every visible prompt resolves to its declared stable operation ID.
 - [x] Add Compose instrumentation regressions for exact prompt callbacks, disabled-state behavior, and collapsed-panel expansion (not yet executed).
+- [x] Audit and reuse the existing authoritative tool-result card: outcome/tool identity, structured verified facts, bounded raw source output, expandable output, copy-facts/result/stdout/stderr, and shell execution metadata are already native UI; protobuf mapping preserves transaction identity. Existing unit/instrumentation coverage was reviewed (not executed in this implementation pass).
+- [ ] Confirm the direct model-free route's ToolResult card/history persistence and exact fact rendering in consolidated validation.
 - [ ] Compile and run the new catalog/UI slice after implementation; end-to-end model-absent behavior and transaction/history presentation remain unverified. Owner-directed sequencing defers broader validation until all implementation phases are complete.
 - [ ] Expand discovery/status coverage only after the full inventory parity work and safe operation parameter contracts are reconciled.
 
