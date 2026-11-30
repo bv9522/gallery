@@ -102,6 +102,32 @@ class OptionalAgentModelSessionTest {
   }
 
   @Test
+  fun typedModelUnavailableFailureIsPreservedByFactoryBoundary() {
+    val registry = AgentToolRegistry(emptyList())
+    val request = OptionalAgentModelSessionRequest(
+      runtimeConfig = AgentRuntimeConfig(model = Model(name = "fake"), taskId = "test"),
+      nativeTools = registry,
+      visibleTools = registry,
+      initialGroupIds = emptySet(),
+      systemInstruction = "",
+      additionalToolProviders = emptyList(),
+    )
+    val unavailable = OptionalAgentModelUnavailableException()
+
+    val actual = try {
+      createOptionalAgentModelSession(
+        OptionalAgentModelSessionFactory { throw unavailable },
+        request,
+      )
+      throw AssertionError("Unavailable provider error should propagate")
+    } catch (error: OptionalAgentModelUnavailableException) {
+      error
+    }
+
+    assertEquals(unavailable, actual)
+  }
+
+  @Test
   fun unavailableModelFailureStatesNativeCommandsRemainAvailable() {
     val failure = OptionalAgentModelUnavailableException()
 
