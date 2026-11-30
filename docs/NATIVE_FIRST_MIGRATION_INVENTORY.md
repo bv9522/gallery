@@ -209,3 +209,10 @@ These tests are not equivalent to device acceptance. In particular, Android spec
 The deterministic resolver remains exact-match after normalization (punctuation/case/spacing), not fuzzy keyword matching. Phase 3 now includes a curated set of common conversational battery requests, including `show battery`, `what's the battery like`, `how much battery do I have`, `check my battery`, `how much juice is left`, and `is my phone dying`. These all map to the same read-only battery-status operation. Regression coverage verifies each phrase routes to the same operation/tool/argument.
 
 This is intentionally a conservative first step: supported phrase variants execute deterministically without model startup; unsupported paraphrases do not guess and remain eligible for the existing lazy model fallback. Expand alias coverage through phrase examples and tests, while avoiding fuzzy matching that could accidentally route a mutation or privacy-sensitive request.
+
+
+### Phase 4C implementation update — factory failure normalization
+
+- Model-session factory calls now pass through a shared normalization function. Arbitrary injected-provider exceptions become typed optional-model initialization failures with original causes preserved; cancellation is rethrown unchanged and typed failures remain intact.
+- Tests were added for the injected-factory exception and cancellation cases; source-only review, not execution.
+- This tightens the optional-model boundary but does not prove runtime-level failure behavior or model-free routing. Those test cases, malformed model output/tool-policy/result-integrity tests, session cleanup and consolidated validation remain pending.
