@@ -103,6 +103,25 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesCommonDeviceAndAudioParaphrasesToTheirReadOnlyOperations() {
+    val cases = mapOf(
+      "what phone do i have" to "android.device.info",
+      "identify my phone" to "android.device.info",
+      "show volume status" to "android.device.volume_status",
+      "how loud is my phone" to "android.device.volume_status",
+      "what audio devices are connected" to "android.device.audio_devices",
+      "headphones connected" to "android.device.audio_devices",
+      "how bright is my screen" to "android.device.display_brightness",
+      "check my brightness" to "android.device.display_brightness",
+    )
+    cases.forEach { (prompt, expectedOperationId) ->
+      val resolution = resolver.resolve(prompt)
+      assertTrue("Expected deterministic routing for: $prompt", resolution is IntentResolution.Resolved)
+      assertEquals(expectedOperationId, (resolution as IntentResolution.Resolved).request.operationId)
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

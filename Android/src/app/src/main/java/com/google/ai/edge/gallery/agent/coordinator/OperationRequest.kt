@@ -112,19 +112,31 @@ class DeterministicIntentResolver(
         id = "android.device.info",
         toolName = "android_device_info",
         operation = "device_info",
-        aliases = setOf("device info", "device information", "phone info", "phone model", "what device is this"),
+        aliases = setOf(
+          "device info", "device information", "phone info", "phone model", "what device is this",
+          "show device info", "show phone info", "tell me my device", "what phone do i have",
+          "what is my phone", "identify my phone", "device details", "phone details",
+        ),
       ),
       DeterministicOperation(
         id = "android.device.volume_status",
         toolName = "android_device_info",
         operation = "volume_status",
-        aliases = setOf("volume status", "volume levels", "audio volume status"),
+        aliases = setOf(
+          "volume status", "volume levels", "audio volume status", "show volume", "show volume status",
+          "check volume", "check my volume", "what are my volume levels", "how loud is my phone",
+          "audio levels", "sound volume",
+        ),
       ),
       DeterministicOperation(
         id = "android.device.audio_devices",
         toolName = "android_device_info",
         operation = "audio_devices",
-        aliases = setOf("audio devices", "connected audio devices", "list audio devices"),
+        aliases = setOf(
+          "audio devices", "connected audio devices", "list audio devices", "show audio devices",
+          "what audio devices are connected", "what is connected to audio", "connected sound devices",
+          "headphones connected", "is audio connected",
+        ),
       ),
       DeterministicOperation(
         id = "android.device.wake_lock_status",
@@ -139,7 +151,11 @@ class DeterministicIntentResolver(
         id = "android.device.display_brightness",
         toolName = "android_device_info",
         operation = "display_brightness",
-        aliases = setOf("display brightness", "brightness status", "screen brightness level"),
+        aliases = setOf(
+          "display brightness", "brightness status", "screen brightness level", "show brightness",
+          "check brightness", "check my brightness", "what is my brightness", "how bright is my screen",
+          "screen brightness", "brightness level",
+        ),
       ),
     )
   }
