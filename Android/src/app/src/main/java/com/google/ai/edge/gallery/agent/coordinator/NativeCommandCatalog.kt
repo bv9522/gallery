@@ -80,6 +80,41 @@ object NativeCommandCatalog {
       prompt = "active downloads",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.battery_status",
+      label = "Termux battery status",
+      prompt = "termux battery status",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.volume_status",
+      label = "Termux volume status",
+      prompt = "termux volume status",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.set_volume",
+      label = "Set Termux music volume",
+      prompt = "termux set music volume to 5",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.flashlight_on",
+      label = "Termux flashlight on",
+      prompt = "termux flashlight on",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.flashlight_off",
+      label = "Termux flashlight off",
+      prompt = "termux flashlight off",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.nfc_read",
+      label = "Read NFC tag",
+      prompt = "termux read nfc tag",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.nfc_write",
+      label = "Write NFC text",
+      prompt = "termux write nfc tag with text Hello there",
+    ),
+    NativeCommandSuggestion(
       operationId = "termux_api.location_once",
       label = "Get my location",
       prompt = "get my location",
