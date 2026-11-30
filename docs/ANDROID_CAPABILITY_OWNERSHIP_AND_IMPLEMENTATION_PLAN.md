@@ -933,3 +933,9 @@ version compatibility must be verified on-device before an operation is marked i
 - Added fake-conversation regression source exercising the actual LiteRtLmAgentModel adapter through AgentCoordinator when the model emits native tool-call markers without a structured toolCalls entry. Expected behavior is an exception explicitly stating no tool was executed; the side-effect provider count remains zero.
 - Added channel-only output regression: empty content plus channel text without structured tool calls is rejected, and no provider executes.
 - This complements the existing marker-detection, response-shape, hidden-tool, authoritative-fidelity, and duplicate-dispatch coverage. Source tests remain unexecuted.
+
+
+### Phase 4C runtime-routing audit
+
+- Source review confirms `NativeAgentRuntimeExecutor.executeStream` resolves deterministic requests before `ensureAgentModel`; resolved and ambiguous routes return directly, while only unsupported requests (or attachment-bearing requests, which intentionally skip deterministic resolution) proceed toward model session creation.
+- Existing dispatcher tests demonstrate model-free operation execution, exact authoritative result capture, and unsupported/ambiguous no-dispatch. However, a direct runtime integration test that injects a counting model-session factory and proves zero factory invocations for a deterministic route is still outstanding. Constructor/tool-set dependencies make that a separate test-seam task; no claim of integration-test coverage is made.
