@@ -15,6 +15,16 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
+      operationId = "android.system.vibrate_short",
+      label = "Brief vibration",
+      prompt = "vibrate briefly",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.wake_lock_release",
+      label = "Release app wake lock",
+      prompt = "release app wake lock",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.system.flashlight_on",
       label = "Turn flashlight on",
       prompt = "turn on flashlight",

@@ -227,6 +227,35 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesVibrationWithFixedBoundedDuration() {
+    val prompts = listOf("vibrate briefly", "short vibration", "buzz once")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected vibration route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.vibrate_short", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("vibrate", request.arguments.get("operation").asString)
+      assertEquals(250L, request.arguments.get("duration_ms").asLong)
+    }
+  }
+
+  @Test
+  fun resolvesWakeLockReleaseAsExplicitFalseMutation() {
+    val prompts = listOf("release app wake lock", "release wake lock", "stop app wake lock")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected wake-lock release route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.wake_lock_release", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("set_wake_lock", request.arguments.get("operation").asString)
+      assertEquals(false, request.arguments.get("held").asBoolean)
+      assertEquals(2, request.arguments.size())
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

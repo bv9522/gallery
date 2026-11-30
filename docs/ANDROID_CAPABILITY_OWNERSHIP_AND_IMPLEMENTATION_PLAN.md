@@ -143,10 +143,10 @@ The finished system must have:
 5. **Phase 4 — Optional LLM adapter.** Put Gemma behind a narrow optional interface for request interpretation, clarification suggestions, explanations, and summaries. LLM unavailability or incorrect output must not block or corrupt deterministic operation. Compare model-assisted and model-free task success, latency, resource cost, and error rates.
 6. **Phase 5 — Consolidation and release acceptance.** Remove obsolete model-required paths only after equivalent native workflows and regression coverage exist. Complete S21 acceptance, performance/resource checks, documentation, and integration gates.
 
-### Phase 3 progress — safe read-only coverage and first approval-gated mutation slice
+### Phase 3 progress — safe read-only coverage and approval-gated mutation slices
 
 - [x] Exact-alias deterministic catalog and Agent Chat suggestions now cover read-only battery/device identity, volume, audio devices, brightness, Gallery wake-lock status, native provider/capability availability, active Gallery downloads, Termux:API availability, Termux:API sensor inventory, and camera-hardware information.
-- [x] First explicit mutation slice: flashlight on/off use typed boolean arguments; opening Wi-Fi settings launches Android settings UI and does not toggle Wi-Fi. Both route to existing Android system-control operations and retain their existing scoped approval checks.
+- [x] Explicit mutation slice: flashlight on/off use typed boolean arguments; brief vibration uses a fixed 250ms duration; app wake-lock release uses `held=false`; opening Wi-Fi settings launches Android settings UI and does not toggle Wi-Fi. These route to existing system-control operations and retain scoped approval/permission checks.
 - [x] Resolver regressions verify operation/tool/typed-argument mapping; catalog coverage verifies every visible prompt resolves to its declared operation.
 - [ ] Continue Phase 3: identify further low-risk operations, preserve operation-specific arguments and authorization, and complete provider-family deterministic routes only after their contracts are audited. Sensitive app/media/telephony/connectivity reads remain excluded from automatic aliases until explicit-request/approval/privacy boundaries are reviewed.
 - [ ] Updated-head unit tests, debug build, instrumentation compilation, and S21 acceptance remain deferred by owner direction until implementation phases are complete.

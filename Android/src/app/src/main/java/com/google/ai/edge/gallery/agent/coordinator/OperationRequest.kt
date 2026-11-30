@@ -104,6 +104,20 @@ class DeterministicIntentResolver(
   companion object {
     val DEFAULT_OPERATIONS = listOf(
       DeterministicOperation(
+        id = "android.system.vibrate_short",
+        toolName = "android_system_controls",
+        operation = "vibrate",
+        aliases = setOf("vibrate briefly", "short vibration", "buzz once", "make phone vibrate"),
+        operationArguments = JsonObject().apply { addProperty("duration_ms", 250L) },
+      ),
+      DeterministicOperation(
+        id = "android.system.wake_lock_release",
+        toolName = "android_system_controls",
+        operation = "set_wake_lock",
+        aliases = setOf("release app wake lock", "release wake lock", "stop app wake lock"),
+        operationArguments = JsonObject().apply { addProperty("held", false) },
+      ),
+      DeterministicOperation(
         id = "android.system.flashlight_on",
         toolName = "android_system_controls",
         operation = "set_flashlight",
