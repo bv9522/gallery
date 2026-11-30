@@ -80,6 +80,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -384,7 +386,9 @@ open class LlmChatViewModelBase(
             // Persist authoritative evidence immediately, before optional model commentary or the
             // rest of the turn can fail/cancel. Terminal/error/cancellation paths still save the
             // complete final snapshot; this intermediate write narrows the evidence-loss window.
-            persistCurrentSession(model = model, taskId = currentTaskId)
+            withContext(NonCancellable) {
+              persistCurrentSession(model = model, taskId = currentTaskId)
+            }
           }
           is AgentEvent.StreamToken -> {
             val lastMessage = getLastMessage(model = model)
