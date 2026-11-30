@@ -268,6 +268,9 @@ class AgentCoordinatorTest {
     assertEquals(0, providerExecutions)
     assertEquals(2, modelTurns)
     assertFalse(result.authoritativeToolResults.single().succeeded)
+    val boundedCallId = oversizedId.take(AgentToolExecutor.MAX_CALL_ID_LENGTH)
+    assertTrue(result.messages.filter { it.toolCallId != null }.all { it.toolCallId == boundedCallId })
+    assertEquals(boundedCallId, result.authoritativeToolResults.single().toolCallId)
   }
 
   @Test
