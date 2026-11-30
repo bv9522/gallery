@@ -127,6 +127,15 @@ class DeterministicIntentResolver(
         aliases = setOf("audio devices", "connected audio devices", "list audio devices"),
       ),
       DeterministicOperation(
+        id = "android.device.wake_lock_status",
+        toolName = "android_device_info",
+        operation = "wake_lock_status",
+        aliases = setOf(
+          "wake lock status", "wake lock", "is wake lock held",
+          "is a wake lock active", "check wake lock", "wake lock active",
+        ),
+      ),
+      DeterministicOperation(
         id = "android.device.display_brightness",
         toolName = "android_device_info",
         operation = "display_brightness",

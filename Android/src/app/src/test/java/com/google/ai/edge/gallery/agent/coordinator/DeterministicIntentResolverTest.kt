@@ -80,6 +80,19 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesWakeLockStatusAsReadOnlyNativeOperation() {
+    val prompts = listOf("wake lock status", "is wake lock held", "check wake lock")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected wake-lock routing for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.device.wake_lock_status", request.operationId)
+      assertEquals("android_device_info", request.toolName)
+      assertEquals("wake_lock_status", request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun resolvesDisplayBrightnessReadOnlyOperation() {
     val result = resolver.resolve("screen brightness level")
     assertTrue(result is IntentResolution.Resolved)

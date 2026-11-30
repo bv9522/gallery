@@ -35,6 +35,11 @@ object NativeCommandCatalog {
       prompt = "audio devices",
     ),
     NativeCommandSuggestion(
+      operationId = "android.device.wake_lock_status",
+      label = "App wake-lock status",
+      prompt = "wake lock status",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.device.display_brightness",
       label = "Brightness status",
       prompt = "display brightness",
