@@ -284,7 +284,9 @@ class AgentCoordinatorTest {
       if (modelTurn == 1) {
         AgentModelResponse.ToolCall("failure", JsonObject(), "failure-1")
       } else {
-        assertTrue(it.last().content.contains("simulated failure"))
+        assertTrue(it.last().content.contains("IllegalStateException"))
+        assertTrue(it.last().content.contains("Details were withheld"))
+        assertFalse(it.last().content.contains("simulated failure"))
         AgentModelResponse.FinalAnswer("Recovered.")
       }
     }
