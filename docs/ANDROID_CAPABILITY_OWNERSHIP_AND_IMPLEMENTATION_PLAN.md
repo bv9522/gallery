@@ -926,3 +926,10 @@ version compatibility must be verified on-device before an operation is marked i
 - `AgentToolExecutor` adds a dedicated missing-ID rejection record. Regression source covers both executor-level capture and coordinator behavior (no provider calls, rejection fed back to model).
 - Audit also found unexpected provider exceptions were interpolated with their raw message into model-visible tool output and authoritative results. These may contain sensitive paths, request data, or credentials. The executor now reports only the tool name, exception class, and a generic withheld-details note; the raw message is not exposed in result content. Added regression source with a sentinel secret string.
 - These tests are authored but unexecuted. This does not redact provider-supplied result content or permission/validation errors deliberately returned by providers; those are handled by their existing bounded-result and authorization contracts.
+
+
+### Phase 4D follow-up — malformed model protocol fails closed
+
+- Added fake-conversation regression source exercising the actual LiteRtLmAgentModel adapter through AgentCoordinator when the model emits native tool-call markers without a structured toolCalls entry. Expected behavior is an exception explicitly stating no tool was executed; the side-effect provider count remains zero.
+- Added channel-only output regression: empty content plus channel text without structured tool calls is rejected, and no provider executes.
+- This complements the existing marker-detection, response-shape, hidden-tool, authoritative-fidelity, and duplicate-dispatch coverage. Source tests remain unexecuted.
