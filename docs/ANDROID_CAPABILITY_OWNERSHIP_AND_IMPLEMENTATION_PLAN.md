@@ -150,6 +150,8 @@ The finished system must have:
 - [ ] Updated-head unit tests, debug build, instrumentation compilation, and S21 acceptance remain deferred by owner direction until implementation phases are complete.
 - [ ] Continue the complete capability ledger; these two operations are a bounded Phase 3 slice, not migration completion.
 
+**Phase 3 implementation slice (commit `20914c2c`):** deterministic aliases and Agent Chat suggestions now include read-only volume status and audio-device discovery. This is a narrow source change only; validation remains deferred. Capability migration preserves execution owners: artifact generation stays with `artifact_create` and its generators/destination adapters, SAF stays with document-tree APIs, shell stays on explicit transports, and MCP/skills/JS/intent tools retain provider-specific routes. Migration does not mean all work becomes an Android-native command.
+
 ### Phase 2 progress — native-first discovery and interaction
 
 - [x] Add visible **Native commands** discovery to the dedicated Agent Chat (the task wired to `NativeAgentRuntimeExecutor`) with exact battery-status and device-information prompts. Selection submits a normal user transaction through the existing result pipeline; the deterministic catalog, not model-generated tool syntax, resolves these commands. Keep standard Chat excluded because its runtime is not the deterministic native executor.

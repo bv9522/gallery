@@ -97,6 +97,18 @@ The active legacy names and collisions are runtime-dependent; they must be revie
 - **Gallery runtime services:** existing download repository/WorkManager, TTS service/playback controller, media library/index and Media3 playback, Firebase image-generation provider when configured, and Android action-channel approval/confirmation flows remain the existing service owners. They are not duplicated by the migration.
 - **Artifacts:** the single native generation engine and its PDF/DOCX/XLSX/PPTX/ZIP/image adapters, SAF/shell destination adapters, and ZIP extraction path remain intact.
 
+## Capability migration is not a native-runtime rewrite
+
+**Migration means preserving and exposing each capability through the deterministic request/dispatch and result lifecycle with its correct execution owner—not moving every operation into Android-native Kotlin.** Routing remains backend/provider-specific:
+
+- Android APIs use the existing native capability adapters and their permission/approval policies.
+- File/document operations use the SAF/document-tree owner and persisted user grants; shell file operations retain the explicitly selected unified-shell transport.
+- PDF/DOCX/XLSX/PPTX/ZIP generation and supported image creation use the existing structured `artifact_create` tool, generation engine, format adapters, approval, staging/verification, and SAF or shell destination adapters. They are not converted into generic Android-native commands or model-generated shell scripts. The image-generation subpath may require its configured provider/consent and is unavailable if not configured.
+- MCP, skills, JavaScript, and intent-based legacy tools retain their provider-specific dispatch paths. They are deterministic only where their contract and policy support it; model interpretation is not required for every operation.
+- Accessibility/UI automation remains its dedicated service and safety boundary; it is not flattened into native device commands.
+
+Each migrated entry must document the deterministic entry point, owner/provider, execution backend, argument contract, approvals/permissions, cancellation/timeout/failure semantics, authoritative result capture, and tests. Where deterministic routing is inappropriate or unavailable, the capability remains accounted for with an explicit UI-only, provider-driven, deferred, or unsupported disposition and reason.
+
 ## 7. Migration disposition and remaining deterministic work
 
 | Inventory slice | Current disposition | Deterministic migration status |
