@@ -183,6 +183,37 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun resetClearsDuplicateCallIdTrackingForNewConversation() = runBlocking {
+    var providerExecutions = 0
+    var modelTurns = 0
+    val tool = object : AgentTool {
+      override val name = "resettable"
+      override val description = "Reset test."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("executed")
+      }
+    }
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns % 2 == 1) {
+        AgentModelResponse.ToolCall("resettable", JsonObject(), "reused-id")
+      } else {
+        AgentModelResponse.FinalAnswer("Done.")
+      }
+    }
+    val coordinator = AgentCoordinator(model, AgentToolRegistry(listOf(tool)))
+
+    coordinator.run("Before reset.")
+    coordinator.reset()
+    val afterReset = coordinator.run("New conversation.")
+
+    assertEquals(AgentRunStatus.COMPLETED, afterReset.status)
+    assertEquals(1, providerExecutions)
+    assertTrue(afterReset.authoritativeToolResults.single().succeeded)
+  }
+
+  @Test
   fun unknownToolIsReturnedWithoutDumpingTheApplicationRegistry() = runBlocking {
     val internalTool = testTool("internal_only_capability")
     var modelTurn = 0
