@@ -153,7 +153,21 @@ The finished system must have:
 - [x] Phase 3 implementation exit reached for this bounded first-wave scope. This does **not** mean all capabilities are migrated or that runtime validation has passed.
 - [ ] Updated-head unit tests, debug build, instrumentation compilation, and S21 acceptance remain deferred by owner direction until implementation phases are complete.
 
-**Phase 3 exit:** deterministic first-wave coverage and explicit deferred dispositions are recorded. Phase 4 (optional LLM adapter boundary) is next; comprehensive validation remains a separate final gate.
+**Phase 3 exit:** deterministic first-wave coverage and explicit deferred dispositions are recorded. Phase 4 (optional LLM adapter boundary) has now started; comprehensive validation remains a separate final gate.
+
+### Phase 4 progress — optional model boundary (IN PROGRESS)
+
+- [x] Source audit confirms an existing model-neutral `AgentModel` interface and a LiteRT-LM implementation that returns structured `FinalAnswer` / `ToolCall` responses. The coordinator remains the only tool executor, and `AgentToolExecutor` enforces registry eligibility, argument handling, approvals, provider execution, and authoritative results.
+- [x] Deterministic resolution/dispatch runs before model initialization for supported requests. Model-engine initialization and conversation creation are lazy; a supported deterministic command does not need model weights or a conversation.
+- [x] Confirmed the remaining seam: `NativeAgentRuntimeExecutor` still constructs the concrete `LiteRtLmAgentModel` through `LlmChatModelHelper`, owns model-specific conversation/group-switch lifecycle, and routes unsupported requests to model inference. The existing `AgentModel` interface abstracts generation but is not yet a complete injectable optional-model provider/session boundary.
+- [ ] Introduce a narrow injectable optional-model/session factory and lifecycle contract so model availability, initialization, inference, cancellation, and teardown are replaceable without changing deterministic execution or provider ownership.
+- [ ] Keep model output advisory: it may clarify/interpret/summarize or request registered tools, but every tool call is revalidated and executed by the runtime; model text never authorizes, modifies, suppresses, or replaces authoritative source facts.
+- [ ] Define a truthful model-unavailable path for unsupported requests and multimodal/model-only tasks; it must not impact deterministic operations, retry into alternate execution identities, or silently claim task completion.
+- [ ] Add focused tests for deterministic success with the model provider absent/unavailable, model initialization/inference failures, malformed model responses, tool-call rejection/approval enforcement, cancellation/cleanup, and no result corruption/duplicate dispatch.
+- [ ] Establish a fixed model-assisted vs. model-free comparison protocol for task success, latency, resource cost, and error rates; execute it only in the later validation/evaluation gate.
+- [ ] Updated-head tests/build and device validation remain deferred by owner direction until all implementation phases are complete.
+
+**Phase 4 first slice:** boundary and gap audit recorded; no model/runtime code changed in this slice. Next implementation slice will formalize the injectable provider/session seam, then exercise its failure boundaries with source-level regressions (tests remain unrun until the consolidated validation pass).
 
 ### Phase 2 progress — native-first discovery and interaction
 
