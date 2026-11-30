@@ -252,3 +252,8 @@ This is intentionally a conservative first step: supported phrase variants execu
 
 - Runtime source places deterministic resolution/dispatch before `ensureAgentModel`; supported and ambiguous requests return before optional session construction. Existing dispatcher tests are model-free and cover no provider execution for unsupported/ambiguous input.
 - Direct runtime integration coverage with a counting injected model factory remains an explicit test-seam gap, not marked complete.
+
+
+### Tool call ID resource bounds
+
+- Call IDs are limited to 128 characters; blank or oversized IDs are rejected before provider dispatch. Invalid IDs are truncated in retained coordinator history and authoritative captures. Source regressions added; unexecuted.
