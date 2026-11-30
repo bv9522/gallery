@@ -147,6 +147,7 @@ The finished system must have:
 
 - [x] Add a visible **Native commands** section to the main Agent Chat empty state with exact battery-status and device-information prompts. Selection submits a normal user transaction through the existing result pipeline; the deterministic catalog, not model-generated tool syntax, resolves these commands.
 - [x] Add a focused catalog regression test asserting every visible prompt resolves to its declared stable operation ID.
+- [x] Add Compose instrumentation regressions for exact prompt callbacks and disabled-state behavior (not yet executed).
 - [ ] Compile and run the new catalog/UI slice after implementation; end-to-end model-absent behavior and transaction/history presentation remain unverified. Owner-directed sequencing defers broader validation until all implementation phases are complete.
 - [ ] Expand discovery/status coverage only after the full inventory parity work and safe operation parameter contracts are reconciled.
 
