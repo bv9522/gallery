@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 5 source-audit/test head:** `534908bbbcc2e201d0bb34627151f7aa1aadbb3d`  
+**Phase 5 source-audit/test head before this documentation update:** `534908bbbcc2e201d0bb34627151f7aa1aadbb3d`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -321,3 +321,11 @@ Source review traced the deterministic request lifecycle end-to-end:
 | Native commands panel | **UI discovery only, deterministic submission** | Selection sends a normal request; resolver owns route identity. The panel does not directly call providers or grant approval. |
 
 **No capability family is marked obsolete in 5C.** Removal is intentionally gated by 5D. Deterministic coverage is limited to the curated resolver/catalog routes; the 33 suggestion count is not a claim that 33 is the complete resolver/provider surface or that every capability is migrated.
+
+
+### 5C source-review exit
+
+- Reconciled all 33 catalog operation IDs against exact provider tool and operation discriminator in a new regression table (source only, not executed).
+- Reviewed provider boundary behavior: Android native mutation branches use the injected `NativeCapabilityAuthorizer`/existing approval channel; provider availability and Android permissions remain separate checks. Termux:API sensitive Wi-Fi/location/NFC/IR reads or writes and volume/flashlight mutations retain their operation-specific scoped authorizer. Catalog routes do not bypass the registered providers.
+- Confirmed remaining provider families have explicit retained dispositions above. Dynamic Gallery names/collisions cannot be enumerated statically and remain runtime-inventory acceptance; no legacy path was declared obsolete.
+- **5C source-review exit reached.** This is not test execution or runtime/device validation. Live provider inventory, updated-head tests, build, instrumentation and device acceptance remain pending.
