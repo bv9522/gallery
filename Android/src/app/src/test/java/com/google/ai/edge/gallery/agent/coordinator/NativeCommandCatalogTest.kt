@@ -57,10 +57,12 @@ class NativeCommandCatalogTest {
         else -> error("Unclassified deterministic operation ID: ${suggestion.operationId}")
       }
       assertEquals("Provider owner for ${suggestion.operationId}", expectedTool, request.toolName)
+      val operationArgument = request.arguments.get("operation")
       assertTrue(
         "Operation discriminator must exist for ${suggestion.operationId}",
-        request.arguments.get("operation")?.isJsonPrimitive == true &&
-          request.arguments.get("operation").asString.isNotBlank(),
+        operationArgument != null &&
+          operationArgument.isJsonPrimitive &&
+          operationArgument.asString.isNotBlank(),
       )
     }
   }
