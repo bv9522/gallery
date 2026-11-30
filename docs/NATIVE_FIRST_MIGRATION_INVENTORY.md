@@ -141,6 +141,24 @@ Each migrated entry must document the deterministic entry point, owner/provider,
 | Dynamic Gallery legacy providers | Retained via ToolManager snapshot/merged registry; collisions explicit | Deferred pending live provider inventory review and per-family policy mapping |
 | AICore fallback | Retained as a separate model runtime | Not migrated into the deterministic tool executor |
 
+## Phase 4 — Optional model adapter boundary (source audit)
+
+The model-assisted route is optional relative to the deterministic command path, but the current implementation is not yet fully provider-injectable:
+
+- `AgentModel` is already a model-neutral generation interface. Its structured response contract distinguishes final text, a single tool call, and a batch of tool calls.
+- `AgentCoordinator` consumes that interface and remains the sole model-loop tool executor. `AgentToolExecutor` checks registry/visible-schema eligibility and routes through the existing policy/provider execution path; tool results are captured authoritatively before they are returned to the model.
+- `LiteRtLmAgentModel` implements `AgentModel`, and its native-conversation adapter seam is already injectable for lifecycle tests. It also owns capability-group conversation replacement/replay and LiteRT-specific token accounting.
+- `NativeAgentRuntimeExecutor` is model-optional for exact deterministic resolver matches: these dispatch before engine initialization or conversation creation. Unsupported or ambiguous requests do not execute guessed operations; unsupported requests may fall through to the model, while ambiguous ones return a clarification.
+- Remaining coupling: the runtime executor constructs `LiteRtLmAgentModel` directly through `LlmChatModelHelper.createAgentModel`, retains concrete session/group-switch lifecycle APIs, and requires model inference for unresolved requests. The existing interface therefore isolates response generation but not provider selection, availability, construction, or session lifecycle.
+
+### Phase 4 required boundary and invariant
+
+The next implementation slice should introduce an injectable optional model provider/session contract that can report availability and initialization/inference failure, generate interpretations/clarifications/explanations/summaries, and close/cancel cleanly. Keep model-specific conversation/group-management behind that adapter. The deterministic resolver, dispatcher, provider registry, approvals, execution backends, and authoritative result lifecycle must remain independent and unchanged.
+
+**Safety rule:** a model may return structured requests to registered tools, but it cannot authorize them. Every request must be validated and executed by the runtime. Model-written commentary must remain separate from native source facts and cannot rewrite, suppress, or claim success for a failed/unavailable operation. If the model is unavailable, deterministic operations still work; unsupported/model-only requests must receive an honest unavailable/unsupported response, not a fabricated answer or silent backend substitution.
+
+**Validation disposition:** source audit only. No unit tests, Gradle build, instrumentation, or device acceptance were run for Phase 4. These remain owner-deferred until implementation phases are complete.
+
 ## 8. Completeness checks and known limitations
 
 Automated checks now cover:
