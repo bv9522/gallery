@@ -126,7 +126,7 @@ class AgentToolExecutorTest {
       }
     }
     val executor = AgentToolExecutor(AgentToolRegistry(listOf(tool)))
-    val rejected = executor.rejectMissingCallId(
+    val rejected = executor.rejectInvalidCallId(
       AgentToolInvocation("requires_id", JsonObject(), ""),
       sessionId = "session",
       userTurnId = "turn",
@@ -134,7 +134,7 @@ class AgentToolExecutorTest {
 
     assertEquals(0, executions)
     assertFalse(rejected.result.isSuccessful)
-    assertTrue(rejected.result.content.contains("call ID is blank or missing"))
+    assertTrue(rejected.result.content.contains("call ID is blank or exceeds the allowed length"))
     assertEquals("", rejected.authoritativeResult.toolCallId)
     assertEquals("session", rejected.authoritativeResult.sessionId)
     assertEquals("turn", rejected.authoritativeResult.userTurnId)
@@ -160,6 +160,29 @@ class AgentToolExecutorTest {
     assertTrue(execution.result.content.contains("Details were withheld"))
     assertFalse(execution.result.content.contains(secret))
     assertFalse(execution.authoritativeResult.rawContent.contains(secret))
+  }
+
+  @Test
+  fun oversizedCallIdIsRejectedWithoutProviderExecution() = runBlocking {
+    var executions = 0
+    val tool = object : AgentTool {
+      override val name = "requires_id"
+      override val description = "Test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("side effect")
+      }
+    }
+    val executor = AgentToolExecutor(AgentToolRegistry(listOf(tool)))
+    val oversized = "x".repeat(AgentCoordinator.MAX_TOOL_CALL_ID_LENGTH + 1)
+    val rejected = executor.rejectInvalidCallId(
+      AgentToolInvocation("requires_id", JsonObject(), oversized),
+    )
+
+    assertEquals(0, executions)
+    assertFalse(rejected.result.isSuccessful)
+    assertTrue(rejected.result.content.contains("allowed length"))
+    assertEquals(oversized, rejected.authoritativeResult.toolCallId)
   }
 
   @Test
