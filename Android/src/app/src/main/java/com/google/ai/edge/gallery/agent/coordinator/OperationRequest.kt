@@ -24,7 +24,7 @@ data class OperationRequest(
     AgentToolInvocation(toolName, arguments.deepCopy(), callId)
 }
 
-/** Exact-alias deterministic catalog currently limited to safe read-only device facts. */
+/** Deterministic catalog supports exact aliases and tightly bounded parameter patterns. */
 data class DeterministicParameterizedAlias(
   val pattern: Regex,
   val argumentMapper: (MatchResult) -> JsonObject?,
@@ -63,7 +63,8 @@ data class DeterministicOperation(
     requestedBackend = requestedBackend,
     sessionId = sessionId,
     userTurnId = userTurnId,
-  )
+    )
+  }
 }
 
 sealed interface IntentResolution {
@@ -79,7 +80,8 @@ sealed interface IntentResolution {
 class DeterministicIntentResolver(
   operations: List<DeterministicOperation> = DEFAULT_OPERATIONS,
 ) {
-  private val operationsById = operations.associateBy { it.id }
+  private val operations = operations.toList()
+  private val operationsById = this.operations.associateBy { it.id }
   private val aliases: Map<String, Set<String>>
 
   init {
