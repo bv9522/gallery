@@ -229,3 +229,8 @@ This is intentionally a conservative first step: supported phrase variants execu
 
 - Coordinator test source now covers provider cancellation: cancellation propagates, only one provider/model call occurs, and no completion is fabricated. Existing cancellation boundaries in AgentToolExecutor, AgentCoordinator, and NativeAgentRuntimeExecutor were source-reviewed.
 - Not executed; actual provider and Android lifecycle cancellation remain acceptance tasks.
+
+
+### Optional-model typed unavailable exception contract
+
+- The session factory normalization boundary now preserves the dedicated unavailable-provider exception instead of converting it into a generic initialization error. Regression-test source verifies the typed exception is unchanged. Not executed.
