@@ -161,7 +161,7 @@ class AgentCoordinator(
     calls.forEach { call ->
       messages += AgentMessage(
         role = AgentMessage.Role.ASSISTANT,
-        toolCallId = call.callId.take(AgentToolExecutor.MAX_CALL_ID_LENGTH),
+        toolCallId = retainedCallId(call.callId),
         toolName = call.name,
         toolArguments = call.arguments.deepCopy(),
       )
@@ -198,6 +198,9 @@ class AgentCoordinator(
       )
     }
   }
+
+  private fun retainedCallId(callId: String): String =
+    if (callId.isBlank() || callId.length > AgentToolExecutor.MAX_CALL_ID_LENGTH) "" else callId
 
   /** Erases image payloads from a failed/cancelled turn before rolling history back. */
   private fun rollbackTo(previousSize: Int) {
