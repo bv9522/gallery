@@ -153,12 +153,13 @@ private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessio
 }
 
 /**
- * Agent Chat runtime backed by one coordinator and one manually-driven LiteRT-LM conversation.
+ * Agent Chat runtime with an optional model session behind an injectable provider boundary.
  *
- * Existing Gallery tools are supplied to the same conversation ToolManager and adapted back into
- * AgentTools, so skills, MCP, JS, intents, and native shell all pass through AgentCoordinator.
- * AICore remains on the established executor because it does not expose the LiteRT-LM Conversation
- * API used by the manual structured-tool-call adapter.
+ * Deterministic operations dispatch before any model session is created. When interpretation is
+ * needed, the default LiteRT-LM adapter receives the model-visible schemas; skills, MCP, JS,
+ * intents, and native providers still pass through the single AgentCoordinator/AgentToolExecutor.
+ * AICore remains on the established fallback executor. The optional model never owns authorization,
+ * provider selection, execution, or authoritative result capture.
  */
 class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools,
