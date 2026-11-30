@@ -346,6 +346,24 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitTermuxWifiInformationToApprovalGatedOperations() {
+    val cases = mapOf(
+      "termux wifi connection info" to "wifi_connection_info",
+      "termux wifi details" to "wifi_connection_info",
+      "termux wifi scan results" to "wifi_last_scan",
+      "termux last wifi scan" to "wifi_last_scan",
+    )
+    cases.forEach { (prompt, operation) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected explicit Wi-Fi query route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.$operation", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals(operation, request.arguments.get("operation").asString)
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

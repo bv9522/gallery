@@ -65,6 +65,16 @@ object NativeCommandCatalog {
       prompt = "active downloads",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.wifi_connection_info",
+      label = "Termux Wi-Fi details",
+      prompt = "termux wifi connection info",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.wifi_last_scan",
+      label = "Termux Wi-Fi scan results",
+      prompt = "termux wifi scan results",
+    ),
+    NativeCommandSuggestion(
       operationId = "termux_api.infrared_frequencies",
       label = "IR frequency support",
       prompt = "infrared frequencies",

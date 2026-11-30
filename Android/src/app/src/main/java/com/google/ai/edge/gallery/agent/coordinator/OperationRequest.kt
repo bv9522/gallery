@@ -271,6 +271,18 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "termux_api.wifi_connection_info",
+        toolName = "termux_api",
+        operation = "wifi_connection_info",
+        aliases = setOf("termux wifi connection info", "termux wifi details", "read current wifi details via termux api"),
+      ),
+      DeterministicOperation(
+        id = "termux_api.wifi_last_scan",
+        toolName = "termux_api",
+        operation = "wifi_last_scan",
+        aliases = setOf("termux wifi scan results", "termux last wifi scan", "read wifi scan results via termux api"),
+      ),
+      DeterministicOperation(
         id = "termux_api.infrared_frequencies",
         toolName = "termux_api",
         operation = "infrared_frequencies",
