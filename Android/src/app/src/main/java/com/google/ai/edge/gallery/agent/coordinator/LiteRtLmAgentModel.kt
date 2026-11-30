@@ -392,18 +392,18 @@ class LiteRtLmAgentModel internal constructor(
   }
 
   /** Returns the native token count for the current prefetched conversation. */
-  suspend fun currentTokenCount(): Int = mutex.withLock { conversation.getTokenCount() }
+  override suspend fun currentTokenCount(): Int = mutex.withLock { conversation.getTokenCount() }
 
   /** Current model-visible names, including the always-registered Gallery legacy tools. */
-  fun visibleToolNames(): Set<String> = conversation.toolDescriptions.mapNotNull { entry ->
+  override fun visibleToolNames(): Set<String> = conversation.toolDescriptions.mapNotNull { entry ->
     entry.asJsonObject.getAsJsonObject("function")?.get("name")?.asString
   }.toSet()
 
   /** Machine-readable reason for the most recent failed group switch, if any. */
-  fun lastGroupSwitchFailureReason(): String? = groupSwitchFailureReason
+  override fun lastGroupSwitchFailureReason(): String? = groupSwitchFailureReason
 
   /** Deterministic routing selects one group; no match leaves the current projection unchanged. */
-  suspend fun selectGroup(groupId: String): Boolean = mutex.withLock {
+  override suspend fun selectGroup(groupId: String): Boolean = mutex.withLock {
     switchGroupsLocked(setOf(groupId))
   }
 
@@ -757,7 +757,7 @@ class LiteRtLmAgentModel internal constructor(
     }
 
   /** Interrupts native inference without closing the shared model engine. */
-  fun interrupt() {
+  override fun interrupt() {
     if (!closed && conversation.isAlive) {
       runCatching { conversation.cancelProcess() }
     }
