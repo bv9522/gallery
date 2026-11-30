@@ -246,3 +246,9 @@ This is intentionally a conservative first step: supported phrase variants execu
 ### Phase 4D protocol-hardening regression source
 
 - Fake LiteRT conversation tests exercise the adapter/coordinator path for unparsed native tool-call markers and channel-only output. Both assert fail-closed behavior and zero provider executions. Not executed.
+
+
+### Deterministic runtime bypass audit
+
+- Runtime source places deterministic resolution/dispatch before `ensureAgentModel`; supported and ambiguous requests return before optional session construction. Existing dispatcher tests are model-free and cover no provider execution for unsupported/ambiguous input.
+- Direct runtime integration coverage with a counting injected model factory remains an explicit test-seam gap, not marked complete.
