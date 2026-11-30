@@ -173,10 +173,10 @@ class AgentCoordinator(
         arguments = call.arguments.deepCopy(),
         callId = call.callId,
       )
-      val execution = if (call.callId.isNotBlank() && !observedToolCallIds.add(call.callId)) {
-        toolExecutor.rejectDuplicateCallId(invocation, sessionId, userTurnId)
-      } else {
-        toolExecutor.execute(
+      val execution = when {
+        call.callId.isBlank() -> toolExecutor.rejectMissingCallId(invocation, sessionId, userTurnId)
+        !observedToolCallIds.add(call.callId) -> toolExecutor.rejectDuplicateCallId(invocation, sessionId, userTurnId)
+        else -> toolExecutor.execute(
           invocation = invocation,
           sessionId = sessionId,
           userTurnId = userTurnId,
