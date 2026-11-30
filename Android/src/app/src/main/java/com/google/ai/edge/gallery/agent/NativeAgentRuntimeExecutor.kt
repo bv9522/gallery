@@ -204,7 +204,7 @@ class NativeAgentRuntimeExecutor(
       val job = currentCoroutineContext()[Job]
       activeJob.set(job)
       AgentExecutionDiagnostics.begin()
-      AgentExecutionDiagnostics.recordRuntimeStage("Conversation creation/prefill started")
+      AgentExecutionDiagnostics.recordRuntimeStage("Runtime request started")
       emit(AgentEvent.LoopInitiated(request))
       var coordinatorStarted = false
       var executionStage = "conversation creation/prefill"
@@ -408,7 +408,8 @@ class NativeAgentRuntimeExecutor(
     sessionId = null
     CoroutineScope(Dispatchers.IO).launch {
       runCatching { shellClient?.close() }
-      if (model == null) {
+      if (model == null || model.instance == null) {
+        // A deterministic-only session never initialized model weights; cleanup must still finish.
         onDone()
       } else {
         model.runtimeHelper.cleanUp(model, onDone)
