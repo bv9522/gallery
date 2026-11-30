@@ -142,6 +142,27 @@ class AgentToolExecutorTest {
   }
 
   @Test
+  fun providerExceptionDetailsAreWithheldFromModelAndAuthoritativeResult() = runBlocking {
+    val secret = "sensitive-provider-detail"
+    val tool = object : AgentTool {
+      override val name = "throwing_tool"
+      override val description = "Throws an exception."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        throw IllegalStateException(secret)
+      }
+    }
+    val execution = AgentToolExecutor(AgentToolRegistry(listOf(tool))).execute(
+      AgentToolInvocation("throwing_tool", JsonObject(), "exception-call"),
+    )
+
+    assertFalse(execution.result.isSuccessful)
+    assertTrue(execution.result.content.contains("IllegalStateException"))
+    assertTrue(execution.result.content.contains("Details were withheld"))
+    assertFalse(execution.result.content.contains(secret))
+    assertFalse(execution.authoritativeResult.rawContent.contains(secret))
+  }
+
+  @Test
   fun unknownOperationFailsClosedWithoutProviderExecution() = runBlocking {
     val executor = AgentToolExecutor(AgentToolRegistry(emptyList()))
     executor.resetBudget()
