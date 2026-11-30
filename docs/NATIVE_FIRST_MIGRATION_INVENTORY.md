@@ -216,3 +216,10 @@ This is intentionally a conservative first step: supported phrase variants execu
 - Model-session factory calls now pass through a shared normalization function. Arbitrary injected-provider exceptions become typed optional-model initialization failures with original causes preserved; cancellation is rethrown unchanged and typed failures remain intact.
 - Tests were added for the injected-factory exception and cancellation cases; source-only review, not execution.
 - This tightens the optional-model boundary but does not prove runtime-level failure behavior or model-free routing. Those test cases, malformed model output/tool-policy/result-integrity tests, session cleanup and consolidated validation remain pending.
+
+
+### Phase 4D safety update — repeated tool-call IDs
+
+- The coordinator now tracks non-empty call IDs for the lifetime of its conversation and rejects repeats before provider dispatch. The rejection flows through AgentToolExecutor and is retained as a failed authoritative tool result; reset clears the tracking state.
+- Regression test source covers repeated IDs in a model batch and proves the expected shape (one provider execution, one successful result, one rejected duplicate) by assertions. Not executed.
+- This prevents duplicate protocol IDs from repeating a side effect within a coordinator conversation. It does not provide idempotency for distinct IDs or retries outside this process/session.
