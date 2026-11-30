@@ -152,6 +152,38 @@ class DeterministicIntentResolver(
         operationArguments = JsonObject().apply { addProperty("held", false) },
       ),
       DeterministicOperation(
+        id = "android.system.set_volume",
+        toolName = "android_system_controls",
+        operation = "set_volume",
+        aliases = emptySet(),
+        parameterizedAliases = listOf(
+          DeterministicParameterizedAlias(Regex("^set (?:media|music) volume to ([0-9]{1,3})$")) { match ->
+            val level = match.groupValues[1].toIntOrNull()
+            if (level == null || level !in 0..100) null
+            else JsonObject().apply {
+              addProperty("stream", "MUSIC")
+              addProperty("volume", level)
+            }
+          },
+          DeterministicParameterizedAlias(Regex("^set notification volume to ([0-9]{1,3})$")) { match ->
+            val level = match.groupValues[1].toIntOrNull()
+            if (level == null || level !in 0..100) null
+            else JsonObject().apply {
+              addProperty("stream", "NOTIFICATION")
+              addProperty("volume", level)
+            }
+          },
+          DeterministicParameterizedAlias(Regex("^set alarm volume to ([0-9]{1,3})$")) { match ->
+            val level = match.groupValues[1].toIntOrNull()
+            if (level == null || level !in 0..100) null
+            else JsonObject().apply {
+              addProperty("stream", "ALARM")
+              addProperty("volume", level)
+            }
+          },
+        ),
+      ),
+      DeterministicOperation(
         id = "android.system.set_display_brightness",
         toolName = "android_system_controls",
         operation = "set_display_brightness",

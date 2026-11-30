@@ -296,6 +296,31 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitVolumeStreamAndLevelParameters() {
+    val cases = mapOf(
+      "set media volume to 5" to ("MUSIC" to 5),
+      "set music volume to 8" to ("MUSIC" to 8),
+      "set notification volume to 3" to ("NOTIFICATION" to 3),
+      "set alarm volume to 4" to ("ALARM" to 4),
+    )
+    cases.forEach { (prompt, expected) ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected volume mutation route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.set_volume", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("set_volume", request.arguments.get("operation").asString)
+      assertEquals(expected.first, request.arguments.get("stream").asString)
+      assertEquals(expected.second, request.arguments.get("volume").asInt)
+    }
+  }
+
+  @Test
+  fun outOfRangeVolumeDoesNotResolveParameterizedRoute() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("set media volume to 101"))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

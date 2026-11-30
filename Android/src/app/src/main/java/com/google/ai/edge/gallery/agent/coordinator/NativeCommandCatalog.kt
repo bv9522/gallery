@@ -15,6 +15,11 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
+      operationId = "android.system.set_volume",
+      label = "Set media volume",
+      prompt = "set media volume to 5",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.system.set_display_brightness",
       label = "Set brightness to 50%",
       prompt = "set brightness to 50 percent",
