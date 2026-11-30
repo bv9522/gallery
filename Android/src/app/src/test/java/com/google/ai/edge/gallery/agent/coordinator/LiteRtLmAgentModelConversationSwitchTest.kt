@@ -30,6 +30,84 @@ import org.junit.Test
 
 class LiteRtLmAgentModelConversationSwitchTest {
   @Test
+  fun unparsedNativeToolMarkersFailBeforeCoordinatorCanDispatch() = runBlocking {
+    var providerCalls = 0
+    val tool = object : AgentTool {
+      override val name = "dangerous"
+      override val description = "Side effect test."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerCalls++
+        return AgentToolResult("executed")
+      }
+    }
+    val registry = AgentToolRegistry(listOf(tool))
+    val core = AgentCapabilityGroups.project(registry, emptySet())
+    val response = Message.model(
+      Contents.of("""<|tool_call>call:dangerous{payload:<|"|>run<|"|>}<tool_call|>"""),
+      emptyList(),
+      emptyMap(),
+    )
+    val fake = FakeConversation(core.names(), responses = listOf(response))
+    val adapter = model(
+      original = fake,
+      fullRegistry = registry,
+      initialVisible = core,
+      groupedFactory = { _, _ -> error("No group switch expected.") },
+    )
+    val coordinator = AgentCoordinator(adapter, registry)
+
+    try {
+      coordinator.run("Execute the dangerous operation.")
+      throw AssertionError("Malformed protocol output should fail.")
+    } catch (error: IllegalStateException) {
+      assertTrue(error.message.orEmpty().contains("No tool was executed"))
+      assertTrue(error.message.orEmpty().contains("structured toolCalls entry"))
+    }
+
+    assertEquals(0, providerCalls)
+    assertTrue(fake.closed.not())
+    adapter.close()
+  }
+
+  @Test
+  fun channelOnlyModelOutputFailsClosedWithoutProviderDispatch() = runBlocking {
+    var providerCalls = 0
+    val tool = object : AgentTool {
+      override val name = "dangerous"
+      override val description = "Side effect test."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerCalls++
+        return AgentToolResult("executed")
+      }
+    }
+    val registry = AgentToolRegistry(listOf(tool))
+    val core = AgentCapabilityGroups.project(registry, emptySet())
+    val response = Message.model(
+      Contents.of(""),
+      emptyList(),
+      mapOf("thought" to "Only internal channel text was returned."),
+    )
+    val fake = FakeConversation(core.names(), responses = listOf(response))
+    val adapter = model(
+      original = fake,
+      fullRegistry = registry,
+      initialVisible = core,
+      groupedFactory = { _, _ -> error("No group switch expected.") },
+    )
+
+    try {
+      AgentCoordinator(adapter, registry).run("Execute the dangerous operation.")
+      throw AssertionError("Channel-only response should fail.")
+    } catch (error: IllegalStateException) {
+      assertTrue(error.message.orEmpty().contains("channel-only output"))
+      assertTrue(error.message.orEmpty().contains("No tool was executed"))
+    }
+
+    assertEquals(0, providerCalls)
+    adapter.close()
+  }
+
+  @Test
   fun successfulGroupSwitchReplaysHistoryAndClosesPreviousOnlyAfterCandidateValidation() = runBlocking {
     val fullRegistry = fullRegistry()
     val coreRegistry = AgentCapabilityGroups.project(fullRegistry, emptySet())
