@@ -132,7 +132,7 @@ This ledger now records the provider operation/schema/dispatch parity review for
 
 The main Agent Chat empty state now presents a small **Native commands** panel with exact prompts for battery status and device information. Tapping a suggestion submits it as a normal user message through the existing transaction/result presentation path. These prompts are listed in `NativeCommandCatalog` and a regression test asserts each resolves to its declared operation ID.
 
-This is a discoverability increment only. The catalog intentionally exposes no mutations and does not claim end-to-end model-free UI/device acceptance. The code is committed on the active PR branch; local validation is pending and comprehensive validation remains deferred until the implementation phases finish.
+This is a discoverability increment only. The catalog intentionally exposes no mutations and does not claim end-to-end model-free UI/device acceptance. Unit tests check catalog-to-resolver mapping, and Compose instrumentation tests check exact button callbacks and disabled state. The code is committed on the active PR branch; local validation is pending and comprehensive validation remains deferred until the implementation phases finish.
 
 ## 10. Provider operation and transport parity review
 
