@@ -262,6 +262,19 @@ class DeterministicIntentResolver(
         operationArguments = JsonObject().apply { addProperty("enabled", false) },
       ),
       DeterministicOperation(
+        id = "android.system.launch_app_by_package",
+        toolName = "android_system_controls",
+        operation = "launch_app",
+        aliases = emptySet(),
+        rawParameterizedAliases = listOf(
+          DeterministicRawParameterizedAlias(Regex("^(?:launch|open) app package ([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)+)$", RegexOption.IGNORE_CASE)) { match ->
+            val packageName = match.groupValues[1]
+            if (packageName.length > 255) null
+            else JsonObject().apply { addProperty("package_name", packageName) }
+          },
+        ),
+      ),
+      DeterministicOperation(
         id = "android.system.speak_text",
         toolName = "android_system_controls",
         operation = "speak_text",

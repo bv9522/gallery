@@ -421,6 +421,29 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitPackageLaunchToValidatedNativeOperation() {
+    val prompts = listOf(
+      "launch app package com.android.settings",
+      "open app package com.google.android.apps.maps",
+    )
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected package-launch route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.system.launch_app_by_package", request.operationId)
+      assertEquals("android_system_controls", request.toolName)
+      assertEquals("launch_app", request.arguments.get("operation").asString)
+      assertTrue(request.arguments.get("package_name").asString.contains("."))
+      assertEquals(2, request.arguments.size())
+    }
+  }
+
+  @Test
+  fun rejectsPackageLaunchWithoutQualifiedPackageName() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("launch app package calculator"))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

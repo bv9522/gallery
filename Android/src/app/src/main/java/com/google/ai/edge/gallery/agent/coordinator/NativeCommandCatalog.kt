@@ -15,6 +15,11 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
+      operationId = "android.system.launch_app_by_package",
+      label = "Launch app by package",
+      prompt = "launch app package com.android.settings",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.system.speak_text",
       label = "Speak text",
       prompt = "say Hello there",
