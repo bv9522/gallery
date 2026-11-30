@@ -65,6 +65,11 @@ object NativeCommandCatalog {
       prompt = "active downloads",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.location_once",
+      label = "Get my location",
+      prompt = "get my location",
+    ),
+    NativeCommandSuggestion(
       operationId = "termux_api.wifi_connection_info",
       label = "Termux Wi-Fi details",
       prompt = "termux wifi connection info",

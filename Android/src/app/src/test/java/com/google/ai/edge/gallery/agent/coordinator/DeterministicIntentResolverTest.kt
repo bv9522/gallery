@@ -364,6 +364,20 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitLocationRequestsToApprovalGatedTermuxOperation() {
+    val prompts = listOf("get my location", "current location", "where am i", "termux location")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt)
+      assertTrue("Expected explicit location route for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("termux_api.location_once", request.operationId)
+      assertEquals("termux_api", request.toolName)
+      assertEquals("location", request.arguments.get("operation").asString)
+      assertEquals(1, request.arguments.size())
+    }
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

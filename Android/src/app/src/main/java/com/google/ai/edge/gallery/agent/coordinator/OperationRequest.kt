@@ -271,6 +271,12 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "termux_api.location_once",
+        toolName = "termux_api",
+        operation = "location",
+        aliases = setOf("get my location", "current location", "where am i", "show my location", "termux location"),
+      ),
+      DeterministicOperation(
         id = "termux_api.wifi_connection_info",
         toolName = "termux_api",
         operation = "wifi_connection_info",
