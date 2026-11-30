@@ -191,7 +191,7 @@ class AgentCoordinator(
       messages += AgentMessage(
         role = AgentMessage.Role.TOOL,
         content = result.content,
-        toolCallId = call.callId.take(AgentToolExecutor.MAX_CALL_ID_LENGTH),
+        toolCallId = retainedCallId(call.callId),
         toolName = call.name,
         toolSucceeded = result.isSuccessful,
         toolImageBytes = result.imageBytes,
