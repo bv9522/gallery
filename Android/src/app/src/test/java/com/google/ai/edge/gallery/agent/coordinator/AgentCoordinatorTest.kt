@@ -183,6 +183,42 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun duplicateCallIdAfterFailedProviderExecutionIsStillRejected() = runBlocking {
+    var providerExecutions = 0
+    var modelTurn = 0
+    val tool = object : AgentTool {
+      override val name = "uncertain_side_effect"
+      override val description = "May fail after attempting an action."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("Provider failed.", isSuccessful = false)
+      }
+    }
+    val model = AgentModel { history ->
+      modelTurn++
+      when (modelTurn) {
+        1, 3 -> AgentModelResponse.ToolCall("uncertain_side_effect", JsonObject(), "possibly-executed")
+        2 -> {
+          assertTrue(history.last().content.contains("Provider failed"))
+          AgentModelResponse.FinalAnswer("First attempt failed.")
+        }
+        else -> {
+          assertTrue(history.last().content.contains("Duplicate tool call ID"))
+          AgentModelResponse.FinalAnswer("Retry blocked.")
+        }
+      }
+    }
+    val coordinator = AgentCoordinator(model, AgentToolRegistry(listOf(tool)))
+
+    coordinator.run("Attempt action.")
+    val retry = coordinator.run("Retry action.")
+
+    assertEquals(AgentRunStatus.COMPLETED, retry.status)
+    assertEquals(1, providerExecutions)
+    assertFalse(retry.authoritativeToolResults.single().succeeded)
+  }
+
+  @Test
   fun resetClearsDuplicateCallIdTrackingForNewConversation() = runBlocking {
     var providerExecutions = 0
     var modelTurns = 0
