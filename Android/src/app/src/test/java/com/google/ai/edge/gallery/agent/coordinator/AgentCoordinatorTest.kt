@@ -227,7 +227,7 @@ class AgentCoordinatorTest {
     }
     val model = AgentModel { history ->
       modelTurns++
-      if (modelTurns == 1) AgentModelResponse.ToolCall("requires_id", JsonObject(), "")
+      if (modelTurns == 1) AgentModelResponse.ToolCall("requires_id", JsonObject(), "   ")
       else {
         assertTrue(history.last().content.contains("call ID is blank or missing"))
         AgentModelResponse.FinalAnswer("Rejected safely.")
