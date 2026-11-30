@@ -565,3 +565,18 @@ Do not install a new APK yet. First locally validate the updated branch:
 6. Record PASS/FAIL and evidence for M6-01/M6-02. Stop and report any UI issue before expanding to the remaining M6 cases.
 
 The first local validation request is to compile the instrumentation test after the assertion fix. Suggested command from `Android/src`: `./gradlew.bat :app:assembleShizukuDebugAndroidTest`. Run one command at a time and report the final result.
+
+
+## Phase 5 consolidation acceptance addendum (planned; not executed)
+
+Keep these checks in the consolidated validation checkpoint after implementation freezes. They supplement the existing chunk matrix; they are not permission to start device acceptance early.
+
+- **P5-01 — Deterministic model bypass:** instrument/inject a counting optional-model factory and prove resolved catalog routes and ambiguous routes make zero factory calls; unsupported requests may reach model interpretation only through the documented lazy path.
+- **P5-02 — Route/provider parity:** run `NativeCommandCatalogTest` and confirm the exact 33 operation-ID → provider-tool/operation map, prompt resolution, and catalog uniqueness.
+- **P5-03 — Result durability:** execute a deterministic fake/native operation, confirm the authoritative ToolResult event precedes terminal response, and restore persisted history to verify call ID, tool, session, user-turn, outcome, structured facts and raw output remain exact.
+- **P5-04 — Interruption boundary:** exercise model failure/cancellation after successful provider execution; verify the immediately persisted tool result survives. Separately record the residual case where process death/cancellation occurs before the ToolResult event is consumed; current implementation has no operation journal.
+- **P5-05 — Provider-policy parity:** verify approved mutations/sensitive reads use their original scoped approval/permission path, denial/timeout does not execute, and backend/provider unavailable does not substitute another owner.
+- **P5-06 — Dynamic legacy inventory:** capture active MCP/skill/JS/intent tool names and collisions from runtime diagnostics; compare with merged registry coverage. Static tests must not claim an exhaustive live provider set.
+- **P5-07 — UI path retention:** confirm Native commands remains Agent Chat-only and routes through normal submission; Standard Chat/AICore and specialized SAF/Accessibility/media/share/artifact/management workflows remain available.
+
+Owner-directed sequencing remains: finish source implementation first, then execute the agreed local test/build/instrumentation and staged S21 acceptance. Do not uninstall, clear data, delete models, or reset Termux/Shizuku as a routine prerequisite.
