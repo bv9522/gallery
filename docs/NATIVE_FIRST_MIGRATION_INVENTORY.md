@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 5 source-audit/test head:** `86cab1c80155b167c4edbe64852b5856fdc03d69`  
+**Phase 5 source-audit/test head:** `534908bbbcc2e201d0bb34627151f7aa1aadbb3d`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -306,7 +306,7 @@ Source review traced the deterministic request lifecycle end-to-end:
 
 | Capability family / route | Current disposition | Why it is not silently removed or flattened |
 |---|---|---|
-| 33 NativeCommandCatalog suggestions | **Deterministic routed** | Every curated prompt is source-tested to resolve to its stable operation ID; a new source assertion also checks provider-owner prefix and a nonblank operation discriminator. The route still invokes the original provider and approval policy; this is a convenience surface, not a new permission. |
+| 33 NativeCommandCatalog suggestions | **Deterministic routed** | Every curated prompt is source-tested to resolve to its stable operation ID; a source assertion now maps all 33 operation IDs to the exact expected provider tool and operation discriminator. The route still invokes the original provider and approval policy; this is a convenience surface, not a new permission. |
 | Other fixed native operations (16-tool registry / 55 group operations) | **Retained model-assisted; selected specialized routes only** | Schemas and capability-group activation remain available. Exact parameter, handle, consent, Android permission and approval contracts make broad aliasing unsafe without per-operation contracts. |
 | Unified shell (TERMUX / SHIZUKU / TERMUX_RISH) | **Retained model-assisted, explicit backend** | Arbitrary command requests are not in the deterministic catalog. Backend identity, authorization, timeout, cancellation, output bounds and no-fallback policy remain owned by the shell router. |
 | SAF / document_tree | **Retained model-assisted + user-picker UI** | Persisted SAF grants and fresh document IDs are required. No generic filesystem-path substitution or broad deterministic mutation aliasing. |
