@@ -183,5 +183,5 @@ The finished system must have:
 
 **Phase 5 guardrails:** retain the deterministic exact-alias/parameter-pattern resolver (no fuzzy action routing); deterministic routes may dispatch only through the shared AgentToolExecutor and existing provider authorization; model narration never replaces authoritative facts; unsupported requests stay explicit; no backend fallback; no PR merge or device changes without approval.
 
-**Current Phase 5 state:** 5A complete; 5B source parity review complete but direct runtime integration and interruption durability boundary remain open; 5C disposition audit underway; 5D/5E not started. Source-only review; tests/build/APK/instrumentation/device acceptance not run during Phase 5.
+**Current Phase 5 state:** 5A and 5C source-review exits complete; 5B remains open for runtime counting-factory integration and interruption durability boundary; 5D/5E not started. Source-only review; tests/build/APK/instrumentation/device acceptance not run during Phase 5. Source-only review; tests/build/APK/instrumentation/device acceptance not run during Phase 5.
 
