@@ -624,7 +624,8 @@ class NativeAgentRuntimeExecutor(
           "nativeVisible=${visibleTools.all().size}, gallery=${toolSet.galleryToolProviders.size}, " +
           "initialGroups=${initialGroups.sorted()}",
       )
-      val created = optionalModelSessionFactory.create(
+      val created = createOptionalAgentModelSession(
+        optionalModelSessionFactory,
         OptionalAgentModelSessionRequest(
           runtimeConfig = config,
           nativeTools = toolSet.nativeTools,
