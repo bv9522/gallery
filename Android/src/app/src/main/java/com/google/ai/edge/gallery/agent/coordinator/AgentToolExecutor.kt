@@ -146,6 +146,9 @@ class AgentToolExecutor(
 
   private fun elapsedMs(startedAtNanos: Long): Long =
     ((System.nanoTime() - startedAtNanos) / 1_000_000).coerceAtLeast(0)
+  companion object {
+    const val MAX_CALL_ID_LENGTH = 128
+  }
 }
 
 data class AgentToolExecution(
