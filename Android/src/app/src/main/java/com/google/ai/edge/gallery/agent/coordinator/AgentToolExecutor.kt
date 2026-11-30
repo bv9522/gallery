@@ -30,6 +30,20 @@ class AgentToolExecutor(
 ) {
   fun resetBudget() = resultBudget.reset()
 
+  /** Reject a repeated non-empty model call ID without invoking its provider again. */
+  fun rejectDuplicateCallId(
+    invocation: AgentToolInvocation,
+    sessionId: String? = null,
+    userTurnId: String? = null,
+  ): AgentToolExecution = rejected(
+    invocation = invocation,
+    dispatchStatus = "rejected_duplicate_call_id",
+    message = "Duplicate tool call ID '" + invocation.callId + "' was rejected to prevent repeated execution.",
+    startedAtNanos = System.nanoTime(),
+    sessionId = sessionId,
+    userTurnId = userTurnId,
+  )
+
   suspend fun execute(
     invocation: AgentToolInvocation,
     sessionId: String? = null,
