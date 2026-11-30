@@ -1,7 +1,7 @@
 # Native-first migration inventory
 
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
-**Phase 4 source implementation exit:** `09a2298a0e63c0c65e96e9a571bec0db9969cf5d` (subsequent branch updates are documentation-only; current branch head `aa34a757014fc47ab78887da3e40224736b9e8ac`).  
+**Phase 5 audit head before this documentation commit:** `c2356fa0436e42fe53f6fa9570a2117fc2125947`  
 **Purpose:** Reconcile the existing tool-call surface, capability owners, execution backends/transports, and dynamic Gallery providers before deterministic routing expands.
 
 This is an implementation inventory, not a claim that every operation is already exposed through the new deterministic command resolver. The current native/model tool surface remains available; deterministic intent mapping is introduced incrementally and must not replace or silently narrow this inventory.
@@ -285,3 +285,39 @@ This is intentionally a conservative first step: supported phrase variants execu
 - This count describes the visible suggestion catalog, not the total deterministic resolver alias set or total capability surface.
 - No capability was removed, no provider owner/backend was changed, and no model-required path was deleted.
 - Phase 5 implementation and acceptance remain in progress; validation is intentionally deferred until implementation work is frozen.
+
+
+## Phase 5 consolidation audit (5B source review; 5C disposition pass)
+
+### 5B — transaction/result lifecycle review
+
+Source review traced the deterministic request lifecycle end-to-end:
+
+1. NativeCommandCatalog prompt is submitted as an ordinary AgentRequest by Agent Chat.
+2. NativeAgentRuntimeExecutor resolves before `ensureAgentModel`; resolved and ambiguous requests return without optional-model construction.
+3. DeterministicOperationDispatcher forwards the resolved OperationRequest through the shared AgentToolExecutor and registered provider (there is no alternate approval/execution path).
+4. The executor captures the bounded AuthoritativeToolResult with call ID, tool identity, session ID, user-turn ID, outcome, and source content.
+5. Runtime emits ToolResult before its final StreamToken and LoopTerminated. AgentChat UI maps the result event to ChatMessageToolResult; terminal, error, and cancellation paths persist the current conversation.
+6. ChatMessageMapper serializes/restores authoritative result fields and shell metadata. Existing ChatMessageToolResultMapperTest verifies transaction identity, raw content, structured value, outcome and shell metadata round-trip, and confirms tool-result evidence is not replayed as model-authored text.
+
+**5B status: source parity reviewed; runtime integration acceptance remains open.** Existing dispatcher, catalog, executor, mapper, and UI event-path test sources cover component behavior, but a direct NativeAgentRuntimeExecutor test with a counting OptionalAgentModelSessionFactory is still missing. This prevents claiming factory-bypass integration coverage. A second residual transaction risk is cancellation/process death after a provider side effect but before the ToolResult event is consumed/persisted: the current UI-history persistence is event-driven, not a durable operation journal. The acceptance plan must test the boundary and either document bounded residual risk or design durable journaling before any stronger atomicity claim. No tests/build/device checks were executed in this Phase 5 review.
+
+### 5C — disposition by capability family
+
+| Capability family / route | Current disposition | Why it is not silently removed or flattened |
+|---|---|---|
+| 33 NativeCommandCatalog suggestions | **Deterministic routed** | Every curated prompt is source-tested to resolve to its stable operation ID. The route still invokes the original provider and approval policy; this is a convenience surface, not a new permission. |
+| Other fixed native operations (16-tool registry / 55 group operations) | **Retained model-assisted; selected specialized routes only** | Schemas and capability-group activation remain available. Exact parameter, handle, consent, Android permission and approval contracts make broad aliasing unsafe without per-operation contracts. |
+| Unified shell (TERMUX / SHIZUKU / TERMUX_RISH) | **Retained model-assisted, explicit backend** | Arbitrary command requests are not in the deterministic catalog. Backend identity, authorization, timeout, cancellation, output bounds and no-fallback policy remain owned by the shell router. |
+| SAF / document_tree | **Retained model-assisted + user-picker UI** | Persisted SAF grants and fresh document IDs are required. No generic filesystem-path substitution or broad deterministic mutation aliasing. |
+| Accessibility / screen_inspect | **Retained specialized model-assisted UI workflow** | Window scoping, sensitive-screen exclusion, fresh one-use handles, revalidation, capture/API gates and scoped approval remain dedicated controls. |
+| Active media sessions | **Retained model-assisted / settings UI** | Notification-listener access, fresh action handles and bounded controls are not bypassed by command suggestions. |
+| Media library, playback, capture | **Retained provider/service workflows** | Media index/library and Media3/controller ownership remain intact; consent and handle-scoping are preserved. |
+| Share content | **Retained model-assisted + Android chooser** | SAF-backed file scope and chooser remain; app never selects a recipient or claims delivery. |
+| Artifact generation / ZIP extraction | **Retained structured native tool + approval UI** | Format generator, typed payload, destination adapter, staging, signature/hash verification and SAF/shell ownership are preserved. Remote image provider is optional and separately consented. |
+| Termux:API | **Retained bounded provider; selected deterministic routes** | Fixed allowlist and distinct owner remain. Location/NFC and mutations still use scoped approval; sensor streaming/IR transmit remain deferred; no native-owner fallback. |
+| Gallery MCP / skills / JavaScript / intent-backed providers | **Retained dynamic legacy provider surface** | ToolManager snapshot and native-precedence merge preserve active provider coverage. Live names/collisions are runtime-dependent; workflows and provider schemas are not replaced with generic deterministic aliases. |
+| AICore runtime | **Retained separate fallback** | Not merged into native executor; no backend substitution when model/runtime is unavailable. |
+| Native commands panel | **UI discovery only, deterministic submission** | Selection sends a normal request; resolver owns route identity. The panel does not directly call providers or grant approval. |
+
+**No capability family is marked obsolete in 5C.** Removal is intentionally gated by 5D. Deterministic coverage is limited to the curated resolver/catalog routes; the 33 suggestion count is not a claim that 33 is the complete resolver/provider surface or that every capability is migrated.
