@@ -36,7 +36,7 @@ class AgentToolExecutor(
     sessionId: String? = null,
     userTurnId: String? = null,
   ): AgentToolExecution = rejected(
-    invocation = invocation.copy(callId = invocation.callId.take(MAX_CALL_ID_LENGTH)),
+    invocation = invocation.copy(callId = ""),
     dispatchStatus = "rejected_invalid_call_id",
     message = "Tool call was rejected because its protocol call ID is blank or exceeds the allowed length.",
     startedAtNanos = System.nanoTime(),
