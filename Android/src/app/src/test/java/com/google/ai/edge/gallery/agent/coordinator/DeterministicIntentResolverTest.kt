@@ -404,6 +404,23 @@ class DeterministicIntentResolverTest {
   }
 
   @Test
+  fun resolvesExplicitSpeechTextWithLengthBound() {
+    val result = resolver.resolve("say Hello, Coco!")
+    assertTrue(result is IntentResolution.Resolved)
+    val request = (result as IntentResolution.Resolved).request
+    assertEquals("android.system.speak_text", request.operationId)
+    assertEquals("android_system_controls", request.toolName)
+    assertEquals("speak_text", request.arguments.get("operation").asString)
+    assertEquals("Hello, Coco!", request.arguments.get("speech_text").asString)
+    assertEquals(2, request.arguments.size())
+  }
+
+  @Test
+  fun speechTextOverLimitDoesNotResolve() {
+    assertEquals(IntentResolution.Unsupported, resolver.resolve("say " + "x".repeat(1001)))
+  }
+
+  @Test
   fun unknownPhrasingDoesNotGuessOrDispatch() {
     assertEquals(IntentResolution.Unsupported, resolver.resolve("tell me something interesting"))
   }

@@ -262,6 +262,19 @@ class DeterministicIntentResolver(
         operationArguments = JsonObject().apply { addProperty("enabled", false) },
       ),
       DeterministicOperation(
+        id = "android.system.speak_text",
+        toolName = "android_system_controls",
+        operation = "speak_text",
+        aliases = emptySet(),
+        rawParameterizedAliases = listOf(
+          DeterministicRawParameterizedAlias(Regex("^(?:say|speak|read aloud) (.+)$", RegexOption.IGNORE_CASE)) { match ->
+            val speech = match.groupValues[1].trim()
+            if (speech.isBlank() || speech.length > 1000) null
+            else JsonObject().apply { addProperty("speech_text", speech) }
+          },
+        ),
+      ),
+      DeterministicOperation(
         id = "android.system.open_url",
         toolName = "android_system_controls",
         operation = "open_url",

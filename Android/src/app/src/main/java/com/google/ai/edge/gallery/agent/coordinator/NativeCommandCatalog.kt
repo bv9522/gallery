@@ -15,6 +15,11 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
+      operationId = "android.system.speak_text",
+      label = "Speak text",
+      prompt = "say Hello there",
+    ),
+    NativeCommandSuggestion(
       operationId = "android.system.open_url",
       label = "Open a web URL",
       prompt = "open https://example.com",
