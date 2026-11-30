@@ -6,8 +6,10 @@
 package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -47,6 +49,24 @@ class NativeCommandSuggestionsInstrumentedTest {
     composeRule.onNodeWithText("Native commands (2)").performClick()
     composeRule.onNodeWithText("Battery status").assertExists()
     composeRule.onNodeWithText("Device information").assertExists()
+  }
+
+
+  @Test
+  fun panelCollapsesWhenFirstNativeCommandIsSubmitted() {
+    val expanded = mutableStateOf(true)
+    composeRule.setContent {
+      MaterialTheme {
+        NativeCommandSuggestions(
+          initiallyExpanded = expanded.value,
+          onCommandSelected = { expanded.value = false },
+        )
+      }
+    }
+
+    composeRule.onNodeWithText("Battery status").performClick()
+    composeRule.onNodeWithText("Native commands (2)").assertExists()
+    composeRule.onNodeWithText("Battery status").assertDoesNotExist()
   }
 
   @Test
