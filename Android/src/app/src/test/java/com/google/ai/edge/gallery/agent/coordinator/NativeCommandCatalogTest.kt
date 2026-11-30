@@ -30,7 +30,11 @@ class NativeCommandCatalogTest {
   @Test
   fun catalogIdentityAndDisplayFieldsAreUniqueAndNonBlank() {
     val suggestions = NativeCommandCatalog.suggestions
-    assertTrue(suggestions.all { it.operationId.isNotBlank() && it.label.isNotBlank() && it.prompt.isNotBlank() })
+    assertTrue(
+      suggestions.all {
+        it.operationId.isNotBlank() && it.label.isNotBlank() && it.prompt.isNotBlank()
+      }
+    )
     assertEquals(suggestions.size, suggestions.map { it.operationId }.toSet().size)
     assertEquals(suggestions.size, suggestions.map { it.label }.toSet().size)
   }
@@ -87,8 +91,11 @@ class NativeCommandCatalogTest {
       val request = (resolver.resolve(suggestion.prompt) as IntentResolution.Resolved).request
       val (expectedTool, expectedOperation) = expectedDispatch.getValue(suggestion.operationId)
       assertEquals("Provider for ${suggestion.operationId}", expectedTool, request.toolName)
-      assertEquals("Operation for ${suggestion.operationId}", expectedOperation,
-        request.arguments.get("operation")?.asString)
+      assertEquals(
+        "Operation for ${suggestion.operationId}",
+        expectedOperation,
+        request.arguments.get("operation")?.asString,
+      )
     }
   }
 }
