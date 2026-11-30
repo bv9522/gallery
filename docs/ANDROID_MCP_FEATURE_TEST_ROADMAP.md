@@ -580,3 +580,8 @@ Keep these checks in the consolidated validation checkpoint after implementation
 - **P5-07 — UI path retention:** confirm Native commands remains Agent Chat-only and routes through normal submission; Standard Chat/AICore and specialized SAF/Accessibility/media/share/artifact/management workflows remain available.
 
 Owner-directed sequencing remains: finish source implementation first, then execute the agreed local test/build/instrumentation and staged S21 acceptance. Do not uninstall, clear data, delete models, or reset Termux/Shizuku as a routine prerequisite.
+
+
+## Phase 5 implementation exit handoff
+
+Source implementation and review for Phase 5 is complete enough to hand off to validation. The acceptance addendum remains **not executed**. Specifically, runtime counting-factory integration for deterministic/ambiguous model bypass remains an acceptance gap, and immediate ToolResult history persistence narrows but does not eliminate process-death risk before event delivery. Run the addendum during the separately authorized local validation/device acceptance phase; do not claim pass status in advance.
