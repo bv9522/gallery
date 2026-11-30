@@ -234,3 +234,10 @@ This is intentionally a conservative first step: supported phrase variants execu
 ### Optional-model typed unavailable exception contract
 
 - The session factory normalization boundary now preserves the dedicated unavailable-provider exception instead of converting it into a generic initialization error. Regression-test source verifies the typed exception is unchanged. Not executed.
+
+
+### Phase 4D additional safety hardening
+
+- Blank/whitespace model tool-call IDs are now rejected before provider dispatch and retained as failed authoritative results; source regression tests added.
+- Unexpected provider exceptions no longer pass their raw exception message into model-visible or authoritative result text. Result includes operation name, exception class, and generic withheld-details text. Regression source checks a sentinel secret is absent.
+- Tests not executed. Provider-returned content and explicit provider denial/validation messages remain governed by existing bounded-output and authorization paths.
