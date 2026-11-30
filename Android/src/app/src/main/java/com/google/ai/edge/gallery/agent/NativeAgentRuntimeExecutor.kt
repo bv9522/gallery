@@ -33,7 +33,10 @@ import com.google.ai.edge.gallery.agent.coordinator.AgentRunResult
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolRegistry
 import com.google.ai.edge.gallery.agent.coordinator.AgentNativeToolInventory
 import com.google.ai.edge.gallery.agent.coordinator.ChannelShellExecutionApprovalPolicy
-import com.google.ai.edge.gallery.agent.coordinator.LiteRtLmAgentModel
+import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSession
+import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionFactory
+import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionRequest
+import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelInitializationException
 import com.google.ai.edge.gallery.agent.coordinator.LegacyGalleryToolDispatcher
 import com.google.ai.edge.gallery.agent.coordinator.ShizukuShellTransport
 import com.google.ai.edge.gallery.agent.coordinator.ShellExecutionBackend
