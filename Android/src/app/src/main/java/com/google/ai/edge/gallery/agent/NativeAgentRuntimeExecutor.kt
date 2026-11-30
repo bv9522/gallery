@@ -20,6 +20,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import com.google.ai.edge.gallery.agent.coordinator.AgentToolExecutor
+import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
+import com.google.ai.edge.gallery.agent.coordinator.DeterministicOperationDispatcher
+import com.google.ai.edge.gallery.agent.coordinator.DeterministicDispatchResult
+import com.google.ai.edge.gallery.agent.coordinator.IntentResolution
 import com.google.ai.edge.gallery.agent.coordinator.AgentCoordinator
 import com.google.ai.edge.gallery.agent.coordinator.AgentCapabilityGroups
 import com.google.ai.edge.gallery.agent.coordinator.DiscoverCapabilityGroupsTool
@@ -140,6 +145,8 @@ class NativeAgentRuntimeExecutor(
   @Volatile private var agentModel: LiteRtLmAgentModel? = null
   @Volatile private var coordinator: AgentCoordinator? = null
   @Volatile private var shellRouter: ShellExecutionRouter? = null
+  @Volatile private var agentToolSet: AgentRuntimeToolSet? = null
+  private val modelInitializationMutex = kotlinx.coroutines.sync.Mutex()
   @Volatile private var shizukuClient: ShizukuShellClient? = null
   @Volatile private var usingFallback = false
   @Volatile private var sessionId: String? = null
@@ -178,20 +185,14 @@ class NativeAgentRuntimeExecutor(
       )
     )
 
-    // Initialize the shared engine only. The agent gets its own manual-tool-calling conversation
-    // after initialization, leaving Gallery's ordinary conversation and MCP client intact.
-    config.model.runtimeHelper.initialize(
-      context = context.applicationContext,
-      model = config.model,
-      taskId = config.taskId,
-      supportImage = config.supportImage,
-      supportAudio = config.supportAudio,
-      onDone = onDone,
-      systemInstruction = config.systemInstruction?.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
-      tools = emptyList(),
-      enableConversationConstrainedDecoding = false,
-      initialMessages = emptyList(),
-    )
+    // Build native providers and deterministic execution dependencies without loading model weights.
+    try {
+      synchronized(stateLock) { agentToolSet = null }
+      ensureAgentToolSet(config)
+      onDone("")
+    } catch (error: Exception) {
+      onDone(error.message ?: error.javaClass.simpleName)
+    }
   }
 
   override fun executeStream(
@@ -213,6 +214,61 @@ class NativeAgentRuntimeExecutor(
         if (!requestedSessionId.isNullOrBlank() && requestedSessionId != sessionId) {
           sessionId = requestedSessionId
           discardAgentConversation()
+        }
+        val userTurnId = UUID.randomUUID().toString()
+        if (request.attachments.isEmpty()) {
+          when (val resolution = DeterministicIntentResolver().resolve(request.query, sessionId, userTurnId)) {
+            is IntentResolution.Resolved -> {
+              executionStage = "deterministic operation dispatch"
+              AgentExecutionDiagnostics.recordRuntimeStage("Deterministic operation resolved", resolution.request.operationId)
+              val toolSet = ensureAgentToolSet(currentConfig)
+              val dispatch = DeterministicOperationDispatcher(
+                resolver = DeterministicIntentResolver(),
+                executor = AgentToolExecutor(toolSet.completeTools),
+              ).dispatch(
+                request = resolution.request,
+                callId = "deterministic-$userTurnId",
+              )
+              when (dispatch) {
+                is DeterministicDispatchResult.Executed -> {
+                  emit(AgentEvent.ToolResult(dispatch.execution.authoritativeResult))
+                  val toolResult = dispatch.execution.result
+                  val response = if (toolResult.isSuccessful) {
+                    "Operation completed: ${dispatch.request.operationId}\n\n${toolResult.content}"
+                  } else {
+                    "Operation failed: ${dispatch.request.operationId}\n\n${toolResult.content}"
+                  }
+                  val assembled = AuthoritativeAgentResponseAssembler.assemble(
+                    response,
+                    listOf(dispatch.execution.authoritativeResult),
+                  ).text
+                  AgentExecutionDiagnostics.recordDeliveredResponse(assembled)
+                  AgentExecutionDiagnostics.finish(if (toolResult.isSuccessful) "deterministic_completed" else "deterministic_tool_failed")
+                  emit(AgentEvent.StreamToken(token = assembled, done = true))
+                  emit(AgentEvent.LoopTerminated(assembled))
+                  return@flow
+                }
+                is DeterministicDispatchResult.Ambiguous -> {
+                  val response = "I couldn't safely distinguish between these operations. Please clarify your request."
+                  AgentExecutionDiagnostics.recordDeliveredResponse(response)
+                  AgentExecutionDiagnostics.finish("deterministic_ambiguous")
+                  emit(AgentEvent.StreamToken(token = response, done = true))
+                  emit(AgentEvent.LoopTerminated(response))
+                  return@flow
+                }
+                DeterministicDispatchResult.Unsupported -> Unit
+              }
+            }
+            is IntentResolution.Ambiguous -> {
+              val response = "I couldn't safely distinguish between these operations. Please clarify your request."
+              AgentExecutionDiagnostics.recordDeliveredResponse(response)
+              AgentExecutionDiagnostics.finish("deterministic_ambiguous")
+              emit(AgentEvent.StreamToken(token = response, done = true))
+              emit(AgentEvent.LoopTerminated(response))
+              return@flow
+            }
+            IntentResolution.Unsupported -> Unit
+          }
         }
         val currentContext = checkNotNull(this@NativeAgentRuntimeExecutor.context)
         val contents = withContext(Dispatchers.IO) { buildUserContents(currentContext, request) }
@@ -238,7 +294,6 @@ class NativeAgentRuntimeExecutor(
         val extraContext = request.metadata[AgentRequest.LITERTLM_EXTRA_CONTEXT] as? Map<String, Any>
           ?: emptyMap()
         AgentExecutionDiagnostics.recordRuntimeStage("Coordinator started")
-        val userTurnId = UUID.randomUUID().toString()
         val result: AgentRunResult =
           currentCoordinator.run(
             request.query,
@@ -331,6 +386,7 @@ class NativeAgentRuntimeExecutor(
           previousConfig?.enableConversationConstrainedDecoding == true,
     )
     this.config = effectiveConfig
+    synchronized(stateLock) { agentToolSet = null }
     sessionId = effectiveConfig.sessionId.ifBlank { sessionId ?: UUID.randomUUID().toString() }
     attachLegacyToolContext(effectiveConfig)
     discardAgentConversation()
@@ -347,6 +403,7 @@ class NativeAgentRuntimeExecutor(
     discardAgentConversation()
     shizukuClient = null
     shellRouter = null
+    agentToolSet = null
     config = null
     sessionId = null
     CoroutineScope(Dispatchers.IO).launch {
@@ -369,195 +426,225 @@ class NativeAgentRuntimeExecutor(
     )
   }
 
+  private fun ensureAgentToolSet(config: AgentRuntimeConfig): AgentRuntimeToolSet =
+    synchronized(stateLock) {
+      agentToolSet?.let { return@synchronized it }
+      val router = checkNotNull(shellRouter) { "Shell execution backends are not initialized." }
+      val actionChannel = config.actionChannel ?: agentTools.sendActionChannel
+      val approval = ChannelShellExecutionApprovalPolicy(actionChannel)
+      val mediaOperations = GalleryMediaLibraryOperations(
+        context = checkNotNull(this@NativeAgentRuntimeExecutor.context),
+        modelsProvider = {
+          runCatching { agentTools.modelManagerViewModel.getAllModels() }.getOrDefault(emptyList())
+        },
+        authorizer = ChannelNativeCapabilityAuthorizer(actionChannel),
+      )
+      val artifactContext = checkNotNull(context) { "Agent application context is unavailable." }
+      val artifactApprovalRequester = ChannelArtifactGenerationApprovalRequester(actionChannel)
+      val remoteImageProviders = if (FirebaseApp.getApps(artifactContext).isNotEmpty()) {
+        listOf(FirebaseAiLogicImageGenerationProvider(artifactContext))
+      } else {
+        emptyList()
+      }
+      val imageGenerationDispatcher = GuardedImageGenerationDispatcher(
+        providers = ImageGenerationProviderRegistry(remoteImageProviders),
+        remoteConsent = ChannelRemoteImageGenerationConsentRequester(actionChannel),
+      )
+      val artifactEngine = DefaultArtifactGenerationEngine(
+        generators = ArtifactGeneratorRegistry(
+          listOf(PdfArtifactGenerator(artifactContext), DocxArtifactGenerator(artifactContext), XlsxArtifactGenerator(), PptxArtifactGenerator(artifactContext), ZipArtifactGenerator(), ImageArtifactGenerator(artifactContext, imageGenerationDispatcher)),
+        ),
+        destinations = ArtifactDestinationRegistry(
+          listOf(
+            SafArtifactDestinationAdapter(artifactContext),
+            ShellArtifactDestinationAdapter(
+              stagingDirectory = File(artifactContext.cacheDir, "artifact-staging"),
+              termux = TermuxRunCommandClient(artifactContext),
+              shizuku = checkNotNull(shizukuClient) { "Shizuku shell client is unavailable." },
+            ),
+          ),
+        ),
+        approvalRequester = artifactApprovalRequester,
+      )
+      val zipExtractionHandler = SafZipExtractionHandler(artifactContext, artifactApprovalRequester)
+      val runtimeTools = AgentToolRegistry(
+        listOf(
+          UnifiedShellTool(router, approval),
+          DiscoverCapabilityGroupsTool(),
+          ActivateCapabilityGroupTool(),
+          *AgentCapabilityGroups.androidNativeGroups.map { group ->
+            AndroidNativeCapabilityTool(
+              context = checkNotNull(context) { "Agent application context is unavailable." },
+              actionChannel = actionChannel,
+              downloadOperations = downloadRepository.takeIf { group.id == AgentCapabilityGroups.ANDROID_DOWNLOADS },
+              mediaOperations = mediaOperations.takeIf { group.id == AgentCapabilityGroups.ANDROID_MEDIA },
+              allowedOperations = group.operationNames,
+              toolName = group.id,
+            )
+          }.toTypedArray(),
+          ActiveMediaSessionCapabilityTool(
+            context = checkNotNull(context) { "Agent application context is unavailable." },
+            actionChannel = actionChannel,
+          ),
+          AccessibilityScreenInspectionTool(
+            context = checkNotNull(context) { "Agent application context is unavailable." },
+            actionChannel = actionChannel,
+            imageInputSupported = config.supportImage && config.model.supportImage,
+          ),
+          ShareContentCapabilityTool(
+            context = checkNotNull(context) { "Agent application context is unavailable." },
+            actionChannel = actionChannel,
+          ),
+          DocumentTreeCapabilityTool(
+            context = checkNotNull(context) { "Agent application context is unavailable." },
+            actionChannel = actionChannel,
+          ),
+          TermuxApiCapabilityTool(
+            context = checkNotNull(context) { "Agent application context is unavailable." },
+            actionChannel = actionChannel,
+            client = TermuxRunCommandClient(checkNotNull(context)),
+          ),
+          ArtifactGenerationTool(
+            engine = artifactEngine,
+            supportedFormats = setOf(ArtifactFormat.PDF, ArtifactFormat.DOCX, ArtifactFormat.XLSX, ArtifactFormat.PPTX, ArtifactFormat.ZIP, ArtifactFormat.IMAGE),
+            supportedDestinations = setOf(DestinationType.SAF, DestinationType.SHELL),
+            zipExtractionHandler = zipExtractionHandler,
+          ),
+        )
+      )
+      val galleryToolProviders = agentTools.getLiteRtToolProviders()
+      // Keep the full legacy dispatcher app-side, independent of conversation tool schemas.
+      val legacyDispatcher = LegacyGalleryToolDispatcher(galleryToolProviders)
+      val completeToolRegistry = legacyDispatcher.registry(runtimeTools)
+      AgentNativeToolInventory.validateMergedRegistry(
+        nativeTools = runtimeTools,
+        completeTools = completeToolRegistry,
+        legacyToolNames = legacyDispatcher.toolNames(),
+      )
+      Log.i(
+        TAG,
+        "Agent migration inventory: nativeTools=${runtimeTools.names().sorted().joinToString(",")}, " +
+          "legacyTools=${legacyDispatcher.toolNames().sorted().joinToString(",")}, " +
+          "nativePrecedenceCollisions=${legacyDispatcher.shadowedToolNames(runtimeTools).sorted().joinToString(",")}, " +
+          "mergedTools=${completeToolRegistry.names().sorted().joinToString(",")}",
+      )
+      val created = AgentRuntimeToolSet(
+        nativeTools = runtimeTools,
+        completeTools = completeToolRegistry,
+        galleryToolProviders = galleryToolProviders,
+      )
+      agentToolSet = created
+      created
+    }
+
+  private suspend fun ensureLiteRtEngineInitialized(config: AgentRuntimeConfig) {
+    modelInitializationMutex.lock()
+    try {
+      if (config.model.instance != null) return
+      kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
+        config.model.runtimeHelper.initialize(
+          context = checkNotNull(this@NativeAgentRuntimeExecutor.context),
+          model = config.model,
+          taskId = config.taskId,
+          supportImage = config.supportImage,
+          supportAudio = config.supportAudio,
+          onDone = { errorMsg ->
+            if (continuation.isActive) {
+              continuation.resumeWith(
+                if (errorMsg.isEmpty()) Result.success(Unit)
+                else Result.failure(IllegalStateException(errorMsg))
+              )
+            }
+          },
+          systemInstruction = config.systemInstruction?.takeIf { it.isNotBlank() }?.let { Contents.of(it) },
+          tools = emptyList(),
+          enableConversationConstrainedDecoding = false,
+          initialMessages = emptyList(),
+        )
+      }
+    } finally {
+      modelInitializationMutex.unlock()
+    }
+  }
+
   private suspend fun ensureAgentModel(
     config: AgentRuntimeConfig,
     initialGroupId: String? = null,
-  ): LiteRtLmAgentModel =
-    withContext(Dispatchers.IO) {
-      var createdNow = false
-      val model = synchronized(stateLock) {
-        agentModel?.let { return@synchronized it }
-        val router = checkNotNull(shellRouter) { "Shell execution backends are not initialized." }
-        val actionChannel = config.actionChannel ?: agentTools.sendActionChannel
-        val approval = ChannelShellExecutionApprovalPolicy(actionChannel)
-        val mediaOperations = GalleryMediaLibraryOperations(
-          context = checkNotNull(this@NativeAgentRuntimeExecutor.context),
-          modelsProvider = {
-            runCatching { agentTools.modelManagerViewModel.getAllModels() }.getOrDefault(emptyList())
-          },
-          authorizer = ChannelNativeCapabilityAuthorizer(actionChannel),
-        )
-        val artifactContext = checkNotNull(context) { "Agent application context is unavailable." }
-        val artifactApprovalRequester = ChannelArtifactGenerationApprovalRequester(actionChannel)
-        val remoteImageProviders = if (FirebaseApp.getApps(artifactContext).isNotEmpty()) {
-          listOf(FirebaseAiLogicImageGenerationProvider(artifactContext))
-        } else {
-          emptyList()
-        }
-        val imageGenerationDispatcher = GuardedImageGenerationDispatcher(
-          providers = ImageGenerationProviderRegistry(remoteImageProviders),
-          remoteConsent = ChannelRemoteImageGenerationConsentRequester(actionChannel),
-        )
-        val artifactEngine = DefaultArtifactGenerationEngine(
-          generators = ArtifactGeneratorRegistry(
-            listOf(PdfArtifactGenerator(artifactContext), DocxArtifactGenerator(artifactContext), XlsxArtifactGenerator(), PptxArtifactGenerator(artifactContext), ZipArtifactGenerator(), ImageArtifactGenerator(artifactContext, imageGenerationDispatcher)),
-          ),
-          destinations = ArtifactDestinationRegistry(
-            listOf(
-              SafArtifactDestinationAdapter(artifactContext),
-              ShellArtifactDestinationAdapter(
-                stagingDirectory = File(artifactContext.cacheDir, "artifact-staging"),
-                termux = TermuxRunCommandClient(artifactContext),
-                shizuku = checkNotNull(shizukuClient) { "Shizuku shell client is unavailable." },
-              ),
-            ),
-          ),
-          approvalRequester = artifactApprovalRequester,
-        )
-        val zipExtractionHandler = SafZipExtractionHandler(artifactContext, artifactApprovalRequester)
-        val runtimeTools = AgentToolRegistry(
-          listOf(
-            UnifiedShellTool(router, approval),
-            DiscoverCapabilityGroupsTool(),
-            ActivateCapabilityGroupTool(),
-            *AgentCapabilityGroups.androidNativeGroups.map { group ->
-              AndroidNativeCapabilityTool(
-                context = checkNotNull(context) { "Agent application context is unavailable." },
-                actionChannel = actionChannel,
-                downloadOperations = downloadRepository.takeIf { group.id == AgentCapabilityGroups.ANDROID_DOWNLOADS },
-                mediaOperations = mediaOperations.takeIf { group.id == AgentCapabilityGroups.ANDROID_MEDIA },
-                allowedOperations = group.operationNames,
-                toolName = group.id,
-              )
-            }.toTypedArray(),
-            ActiveMediaSessionCapabilityTool(
-              context = checkNotNull(context) { "Agent application context is unavailable." },
-              actionChannel = actionChannel,
-            ),
-            AccessibilityScreenInspectionTool(
-              context = checkNotNull(context) { "Agent application context is unavailable." },
-              actionChannel = actionChannel,
-              imageInputSupported = config.supportImage && config.model.supportImage,
-            ),
-            ShareContentCapabilityTool(
-              context = checkNotNull(context) { "Agent application context is unavailable." },
-              actionChannel = actionChannel,
-            ),
-            DocumentTreeCapabilityTool(
-              context = checkNotNull(context) { "Agent application context is unavailable." },
-              actionChannel = actionChannel,
-            ),
-            TermuxApiCapabilityTool(
-              context = checkNotNull(context) { "Agent application context is unavailable." },
-              actionChannel = actionChannel,
-              client = TermuxRunCommandClient(checkNotNull(context)),
-            ),
-            ArtifactGenerationTool(
-              engine = artifactEngine,
-              supportedFormats = setOf(ArtifactFormat.PDF, ArtifactFormat.DOCX, ArtifactFormat.XLSX, ArtifactFormat.PPTX, ArtifactFormat.ZIP, ArtifactFormat.IMAGE),
-              supportedDestinations = setOf(DestinationType.SAF, DestinationType.SHELL),
-              zipExtractionHandler = zipExtractionHandler,
-            ),
-          )
-        )
-        val safetyPolicy = buildAgentSystemInstruction(null)
-        val systemInstruction = buildAgentSystemInstruction(config.systemInstruction)
-        Log.i(
-          TAG,
-          "Agent prompt sizes: gallerySystemInstructionChars=${config.systemInstruction?.length ?: 0}, " +
-            "safetyPolicyChars=${safetyPolicy.length}, combinedSystemChars=${systemInstruction.length}, " +
-            "initialMessageCount=${config.initialMessages.size}",
-        )
-        config.promptComponentSizes.forEach { component ->
-          Log.i(
-            TAG,
-            "Agent prompt component: name=${component.name}, chars=${component.characterCount}, " +
-              "utf8Bytes=${component.utf8ByteCount}",
-          )
-        }
-        val initialMessageSizes = config.promptComponentSizes.filter {
-          it.name.startsWith("initial_message_")
-        }
-        Log.i(
-          TAG,
-          "Agent initial message sizes: count=${initialMessageSizes.size}, " +
-            "chars=${initialMessageSizes.sumOf { it.characterCount }}, " +
-            "utf8Bytes=${initialMessageSizes.sumOf { it.utf8ByteCount }}",
-        )
-        AgentNativeToolInventory.validateNativeRegistry(runtimeTools)
-        val galleryToolProviders = agentTools.getLiteRtToolProviders()
-        // Keep the full legacy dispatcher app-side, independent of conversation tool schemas.
-        val legacyDispatcher = LegacyGalleryToolDispatcher(galleryToolProviders)
-        val completeToolRegistry = legacyDispatcher.registry(runtimeTools)
-        AgentNativeToolInventory.validateMergedRegistry(
-          nativeTools = runtimeTools,
-          completeTools = completeToolRegistry,
-          legacyToolNames = legacyDispatcher.toolNames(),
-        )
-        Log.i(
-          TAG,
-          "Agent migration inventory: nativeTools=${runtimeTools.names().sorted().joinToString(",")}, " +
-            "legacyTools=${legacyDispatcher.toolNames().sorted().joinToString(",")}, " +
-            "nativePrecedenceCollisions=${legacyDispatcher.shadowedToolNames(runtimeTools).sorted().joinToString(",")}, " +
-            "mergedTools=${completeToolRegistry.names().sorted().joinToString(",")}",
-        )
-        val initialGroups = initialGroupId?.let { setOf(it) } ?: emptySet()
-        val visibleTools = AgentCapabilityGroups.project(runtimeTools, initialGroups)
-        Log.i(
-          TAG,
-          "Agent tool provider counts: nativeFull=${runtimeTools.all().size}, " +
-            "nativeVisible=${visibleTools.all().size}, gallery=${galleryToolProviders.size}, " +
-            "initialGroups=${initialGroups.sorted()}",
-        )
-        val created = try {
-          com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper.createAgentModel(
-            model = config.model,
-            tools = runtimeTools,
-            visibleTools = visibleTools,
-            initialGroupIds = initialGroups,
-            systemInstruction = systemInstruction,
-            additionalToolProviders = galleryToolProviders,
-            initialMessages = config.initialMessages,
-            enableConversationConstrainedDecoding = config.enableConversationConstrainedDecoding,
-          )
-        } catch (error: Exception) {
-          Log.e(
-            TAG,
-            "LiteRT-LM conversation creation/prefill failed before first inference. " +
-              "initialMessageCount=${config.initialMessages.size}, " +
-              "systemChars=${systemInstruction.length}, " +
-              "nativeToolCount=${runtimeTools.all().size}, " +
-              "galleryToolProviderCount=${galleryToolProviders.size}, " +
-              "errorType=${error.javaClass.simpleName}",
-          )
-          throw error
-        }
-        agentModel = created
-        coordinator = AgentCoordinator(
-          model = created,
-          tools = completeToolRegistry,
-          visibleToolNames = created::visibleToolNames,
-        )
-        createdNow = true
-        created
+  ): LiteRtLmAgentModel = withContext(Dispatchers.IO) {
+    val toolSet = ensureAgentToolSet(config)
+    ensureLiteRtEngineInitialized(config)
+    var createdNow = false
+    val model = synchronized(stateLock) {
+      agentModel?.let { return@synchronized it }
+      val initialGroups = initialGroupId?.let { setOf(it) } ?: emptySet()
+      val visibleTools = AgentCapabilityGroups.project(toolSet.nativeTools, initialGroups)
+      val systemInstruction = buildAgentSystemInstruction(config.systemInstruction)
+      Log.i(
+        TAG,
+        "Agent prompt sizes: gallerySystemInstructionChars=${config.systemInstruction?.length ?: 0}, " +
+          "combinedSystemChars=${systemInstruction.length}, initialMessageCount=${config.initialMessages.size}",
+      )
+      config.promptComponentSizes.forEach { component ->
+        Log.i(TAG, "Agent prompt component: name=${component.name}, chars=${component.characterCount}, utf8Bytes=${component.utf8ByteCount}")
       }
-      if (createdNow) {
-        val initialTokenCount = try {
-          model.currentTokenCount()
-        } catch (error: Exception) {
-          Log.w(TAG, "Unable to read initial native context token count (${error.javaClass.simpleName}).")
-          null
-        }
-        Log.i(
-          TAG,
-          "Agent conversation created: model=${config.model.name}, " +
-            "accelerator=${config.model.currentAccelerator}, " +
-            "constrainedDecoding=${config.enableConversationConstrainedDecoding}, " +
-            "initialTokenCount=${initialTokenCount ?: "unavailable"}",
+      val initialMessageSizes = config.promptComponentSizes.filter { it.name.startsWith("initial_message_") }
+      Log.i(
+        TAG,
+        "Agent initial message sizes: count=${initialMessageSizes.size}, " +
+          "chars=${initialMessageSizes.sumOf { it.characterCount }}, " +
+          "utf8Bytes=${initialMessageSizes.sumOf { it.utf8ByteCount }}",
+      )
+      Log.i(
+        TAG,
+        "Agent tool provider counts: nativeFull=${toolSet.nativeTools.all().size}, " +
+          "nativeVisible=${visibleTools.all().size}, gallery=${toolSet.galleryToolProviders.size}, " +
+          "initialGroups=${initialGroups.sorted()}",
+      )
+      val created = try {
+        com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper.createAgentModel(
+          model = config.model,
+          tools = toolSet.nativeTools,
+          visibleTools = visibleTools,
+          initialGroupIds = initialGroups,
+          systemInstruction = systemInstruction,
+          additionalToolProviders = toolSet.galleryToolProviders,
+          initialMessages = config.initialMessages,
+          enableConversationConstrainedDecoding = config.enableConversationConstrainedDecoding,
         )
+      } catch (error: Exception) {
+        Log.e(
+          TAG,
+          "LiteRT-LM conversation creation/prefill failed before first inference. " +
+            "initialMessageCount=${config.initialMessages.size}, systemChars=${systemInstruction.length}, " +
+            "nativeToolCount=${toolSet.nativeTools.all().size}, galleryToolProviderCount=${toolSet.galleryToolProviders.size}, " +
+            "errorType=${error.javaClass.simpleName}",
+        )
+        throw error
       }
-      model
+      agentModel = created
+      coordinator = AgentCoordinator(
+        model = created,
+        tools = toolSet.completeTools,
+        visibleToolNames = created::visibleToolNames,
+      )
+      createdNow = true
+      created
     }
+    if (createdNow) {
+      val initialTokenCount = try {
+        model.currentTokenCount()
+      } catch (error: Exception) {
+        Log.w(TAG, "Unable to read initial native context token count (${error.javaClass.simpleName}).")
+        null
+      }
+      Log.i(
+        TAG,
+        "Agent conversation created: model=${config.model.name}, accelerator=${config.model.currentAccelerator}, " +
+          "constrainedDecoding=${config.enableConversationConstrainedDecoding}, initialTokenCount=${initialTokenCount ?: "unavailable"}",
+      )
+    }
+    model
+  }
 
   private fun discardAgentConversation() {
     synchronized(stateLock) {
@@ -640,6 +727,12 @@ class NativeAgentRuntimeExecutor(
     compress(Bitmap.CompressFormat.PNG, 100, stream)
     return stream.toByteArray()
   }
+
+  private data class AgentRuntimeToolSet(
+    val nativeTools: AgentToolRegistry,
+    val completeTools: AgentToolRegistry,
+    val galleryToolProviders: List<com.google.ai.litertlm.ToolProvider>,
+  )
 
   private companion object {
     const val TAG = "NativeAgentRuntime"

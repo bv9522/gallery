@@ -32,21 +32,23 @@ class DeterministicOperationDispatcher(
     sessionId: String? = null,
     userTurnId: String? = null,
     callId: String = "deterministic-$userTurnId",
-  ): DeterministicDispatchResult {
-    return when (val resolution = resolver.resolve(userText, sessionId, userTurnId)) {
+  ): DeterministicDispatchResult =
+    when (val resolution = resolver.resolve(userText, sessionId, userTurnId)) {
       is IntentResolution.Unsupported -> DeterministicDispatchResult.Unsupported
-      is IntentResolution.Ambiguous ->
-        DeterministicDispatchResult.Ambiguous(resolution.operationIds)
-      is IntentResolution.Resolved -> {
-        val request = resolution.request
-        val execution = executor.execute(
-          invocation = request.toToolInvocation(callId),
-          sessionId = request.sessionId,
-          userTurnId = request.userTurnId,
-        )
-        DeterministicDispatchResult.Executed(request, execution)
-      }
+      is IntentResolution.Ambiguous -> DeterministicDispatchResult.Ambiguous(resolution.operationIds)
+      is IntentResolution.Resolved -> dispatch(resolution.request, callId)
     }
+
+  suspend fun dispatch(
+    request: OperationRequest,
+    callId: String,
+  ): DeterministicDispatchResult.Executed {
+    val execution = executor.execute(
+      invocation = request.toToolInvocation(callId),
+      sessionId = request.sessionId,
+      userTurnId = request.userTurnId,
+    )
+    return DeterministicDispatchResult.Executed(request, execution)
   }
 }
 

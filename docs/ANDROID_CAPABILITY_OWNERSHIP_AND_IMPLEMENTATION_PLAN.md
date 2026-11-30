@@ -153,8 +153,12 @@ The finished system must have:
 - [ ] Add stronger automated schema-to-dispatch parity assertions where operation catalogs are not already exposed as stable metadata, and keep all focused provider regression suites green.
 - [ ] Complete live legacy provider review for each enabled configuration and classify every operation as routed, UI-only, deferred, or unsupported with rationale.
 - [x] Add model-independent `OperationRequest` and an exact-alias resolver prototype for read-only battery status and device identity, including unknown/ambiguous handling and tests; execution is not wired yet.
-- [x] Add a model-independent `DeterministicOperationDispatcher` that resolves the pilot and executes through the existing `AgentToolExecutor`; unit tests verify battery dispatch, authoritative result capture, unsupported/ambiguous no-dispatch, and denied-result integrity. This seam has no model dependency but is not yet connected to `NativeAgentRuntimeExecutor` or chat UI.
-- [ ] Extract native registry/provider construction from `ensureAgentModel`, initialize the LiteRT runtime/conversation lazily, and connect deterministic requests to the existing `AgentEvent.ToolResult`/native result transaction without requiring model initialization.
+- [x] Add a model-independent `DeterministicOperationDispatcher` and direct pre-resolved request dispatch through the existing `AgentToolExecutor`; tests cover battery dispatch, authoritative result capture, unsupported/ambiguous no-dispatch, denied-result integrity, and request identity.
+- [x] Extract native/legacy registry construction into a model-independent provider setup seam. `NativeAgentRuntimeExecutor.initialize` now builds providers and shell routing without loading LiteRT model weights.
+- [x] Make LiteRT engine/conversation initialization lazy and downstream of non-deterministic requests.
+- [x] Wire exact-alias deterministic battery/device-info requests into `NativeAgentRuntimeExecutor.executeStream`; emit existing authoritative `AgentEvent.ToolResult` and terminal events without inference. Ambiguous input fails safely; unsupported input retains the existing model path.
+- [ ] Local validation on updated head, including focused dispatcher/runtime tests and full unit suite as appropriate. Confirm deterministic route with model instance absent; confirm non-deterministic fallback still initializes model.
+- [ ] UI/device acceptance of the model-free request/result transaction; verify result card/history persistence and error/denial cases.
 
 ### Phase exit gates
 

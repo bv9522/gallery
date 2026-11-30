@@ -66,6 +66,18 @@ class DeterministicOperationDispatcherTest {
   }
 
   @Test
+  fun preResolvedRequestExecutesDirectlyThroughSharedExecutor() = runBlocking {
+    val tool = RecordingTool()
+    val request = DeterministicIntentResolver().resolve("battery status", "session-x", "turn-x")
+      as IntentResolution.Resolved
+    val result = dispatcher(tool).dispatch(request.request, "call-x")
+
+    assertEquals("android.device.battery_status", result.request.operationId)
+    assertEquals("call-x", result.execution.authoritativeResult.toolCallId)
+    assertEquals(1, tool.calls)
+  }
+
+  @Test
   fun unsupportedPhraseDoesNotCallProvider() = runBlocking {
     val tool = RecordingTool()
     assertEquals(DeterministicDispatchResult.Unsupported, dispatcher(tool).dispatch("tell me a joke"))
