@@ -34,6 +34,7 @@ class DeterministicIntentResolverTest {
     val prompts = listOf(
       "show battery",
       "What's the battery like?",
+      "What is the battery like?",
       "How much battery do I have?",
       "Check my battery",
       "How much juice is left?",
@@ -325,7 +326,9 @@ class DeterministicIntentResolverTest {
     val cases = mapOf(
       "keep phone awake for 1 second" to 1_000L,
       "keep the phone awake for 30 seconds" to 30_000L,
+      "keep device awake for 15 seconds" to 15_000L,
       "hold wake lock for 300 seconds" to 300_000L,
+      "hold app wake lock for 45 seconds" to 45_000L,
     )
     cases.forEach { (prompt, durationMs) ->
       val result = resolver.resolve(prompt)
