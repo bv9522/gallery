@@ -66,4 +66,39 @@ class AuthoritativeToolResultFactFormatterTest {
       AuthoritativeToolResultFactFormatter.copyText(rows),
     )
   }
+  @Test
+  fun boundsLongStringFactsAndPreservesTruncationLabel() {
+    val rows = AuthoritativeToolResultFactFormatter.rows(
+      JsonParser.parseString("""{"long":"${"x".repeat(600)}"}""")
+    )
+
+    assertEquals(1, rows.size)
+    assertEquals(AuthoritativeToolResultFactFormatter.MAX_STRING_VALUE_CHARS + 1, rows.single().value.length)
+    assertEquals("string (truncated)", rows.single().type)
+    assertTrue(rows.single().value.endsWith("…"))
+  }
+
+  @Test
+  fun capsFactRowsAndAddsAnExplicitOmissionRow() {
+    val values = (0 until 200).joinToString(",")
+    val rows = AuthoritativeToolResultFactFormatter.rows(JsonParser.parseString("[$values]"))
+
+    assertEquals(AuthoritativeToolResultFactFormatter.MAX_FACT_ROWS, rows.size)
+    assertEquals("truncated", rows.last().type)
+    assertTrue(rows.last().value.contains("omitted"))
+  }
+
+  @Test
+  fun capsNestedObjectFactDepth() {
+    var nested = JsonParser.parseString("1")
+    repeat(AuthoritativeToolResultFactFormatter.MAX_NESTING_DEPTH + 2) {
+      nested = com.google.gson.JsonObject().apply { add("child", nested) }
+    }
+
+    val rows = AuthoritativeToolResultFactFormatter.rows(nested)
+
+    assertTrue(rows.any { it.type == "truncated" && it.value.contains("depth limit") })
+    assertTrue(rows.size <= AuthoritativeToolResultFactFormatter.MAX_FACT_ROWS)
+  }
+
 }
