@@ -61,6 +61,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -798,25 +799,24 @@ fun AgentChatScreen(
             }
           }
         }
+        if (showNativeCommandsSheet) {
+          ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
+            NativeCommandSuggestions(
+              enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
+              onCommandSelected = { prompt ->
+                sendMessageTrigger = SendMessageTrigger(
+                  model = model,
+                  messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
+                )
+                showNativeCommandsSheet = false
+              },
+            )
+          }
+        }
       }
     },
     sendMessageTrigger = sendMessageTrigger,
   )
-
-  if (showNativeCommandsSheet) {
-    ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
-      NativeCommandSuggestions(
-        enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
-        onCommandSelected = { prompt ->
-          sendMessageTrigger = SendMessageTrigger(
-            model = model,
-            messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
-          )
-          showNativeCommandsSheet = false
-        },
-      )
-    }
-  }
 
   if (showAskInfoDialog && currentAskInfoAction != null) {
     val action = currentAskInfoAction!!
