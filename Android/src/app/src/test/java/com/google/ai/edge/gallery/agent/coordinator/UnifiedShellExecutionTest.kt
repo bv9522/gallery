@@ -336,6 +336,32 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
+  fun unsupportedBackendStringIsRejectedBeforeApprovalOrTransport() = runBlocking {
+    var approvals = 0
+    val executions = mutableListOf<ShellExecutionBackend>()
+    val router = ShellExecutionRouter(
+      ShellExecutionBackend.entries.associateWith { backend ->
+        ShellExecutionTransport { request ->
+          executions += backend
+          success(request.backend)
+        }
+      }
+    )
+    val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy {
+      approvals++
+      true
+    })
+
+    val result = tool.execute(arguments("UNAVAILABLE_TEST", "id"))
+
+    assertFalse(result.isSuccessful)
+    assertEquals(AgentToolOutcome.FAILED, result.outcome)
+    assertTrue(result.content.contains("unsupported backend 'UNAVAILABLE_TEST'"))
+    assertEquals(0, approvals)
+    assertTrue("Unsupported backend reached a transport: $executions", executions.isEmpty())
+  }
+
+  @Test
   fun malformedArgumentsAreRejectedBeforeApproval() = runBlocking {
     var approvals = 0
     val router = ShellExecutionRouter(
