@@ -585,3 +585,13 @@ Owner-directed sequencing remains: finish source implementation first, then exec
 ## Phase 5 implementation exit handoff
 
 Source implementation and review for Phase 5 is complete enough to hand off to validation. The acceptance addendum remains **not executed**. Specifically, runtime counting-factory integration for deterministic/ambiguous model bypass remains an acceptance gap, and immediate ToolResult history persistence narrows but does not eliminate process-death risk before event delivery. Run the addendum during the separately authorized local validation/device acceptance phase; do not claim pass status in advance.
+
+
+## Current-head source audit remediation (2026-11-30)
+
+A code review of the current stacked implementation PR (#65) covered its 35 changed files across deterministic routing/execution, model-session boundary, native/legacy inventory, authoritative-result UI/persistence, tests, and phase documentation. The audit was source-only; no current-head build, test, APK, instrumentation, or device run was performed.
+
+- **UI instrumentation stale assumptions fixed:** the native command panel now has 33 catalog entries, while two tests hard-coded the old count of 2. Both assertions now use the catalog size. The callback test now reopens the panel after its first selection because selection collapses it. The test imports the catalog symbol explicitly.
+- **Fact-renderer resilience added:** authoritative structured-fact display is capped at 128 rows, 12 nesting levels, and 512 characters per string/path. It emits explicit omission markers and preserves numeric lexemes. Regression tests cover row, depth, and string limits.
+- **Still required:** compile/run these edits; rerun the full unit-test suite and instrumentation APK compile. Earlier local test evidence on a previous code head included conversation-switch test failures involving Android `Log` mocking and `Dispatchers.Unconfined`; those are not considered resolved until retested on the current head.
+- **Acceptance gap retained:** runtime integration evidence using a counting optional-model factory to prove deterministic and ambiguous requests make zero model-factory calls is still pending. The documented provider/event-to-persistence interruption window is not a durable operation journal.
