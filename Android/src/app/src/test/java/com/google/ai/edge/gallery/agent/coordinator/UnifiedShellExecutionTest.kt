@@ -74,6 +74,33 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
+  fun commandWithQuotesUnicodeAndShellMetacharactersIsPreservedExactly() = runBlocking {
+    val command = "printf '%s\\n' 'space \"quoted\" apostrophe " + "'\\''" +
+      " Unicode café 雪; \\$HOME | > *'"
+    var approvedRequest: ShellExecutionRequest? = null
+    var transportedRequest: ShellExecutionRequest? = null
+    val router = ShellExecutionRouter(
+      mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport { request ->
+        transportedRequest = request
+        ShellExecutionResult(request.backend, "literal payload", "", 0)
+      })
+    )
+    val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy {
+      approvedRequest = it
+      true
+    })
+
+    val result = tool.execute(arguments("TERMUX", command))
+
+    assertTrue(result.isSuccessful)
+    assertTrue("Metacharacter-bearing command should require approval.",
+      ShellCommandApprovalClassifier.requiresApproval(command))
+    assertEquals(command, approvedRequest?.command)
+    assertEquals(command, transportedRequest?.command)
+    assertEquals(approvedRequest, transportedRequest)
+  }
+
+  @Test
   fun commonReadOnlyCommandsDoNotRequireApproval() {
     listOf(
       "printf '555'",
