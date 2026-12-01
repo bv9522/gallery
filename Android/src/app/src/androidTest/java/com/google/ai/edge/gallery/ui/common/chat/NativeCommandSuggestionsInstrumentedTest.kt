@@ -32,6 +32,8 @@ class NativeCommandSuggestionsInstrumentedTest {
     }
 
     composeRule.onNodeWithText("Battery status").performClick()
+    // Selection collapses the panel; reopen it before selecting a second command.
+    composeRule.onNodeWithText("Native commands (${NativeCommandCatalog.suggestions.size}").performClick()
     composeRule.onNodeWithText("Device information").performClick()
 
     assertEquals(listOf("battery status", "device info"), selectedPrompts)
