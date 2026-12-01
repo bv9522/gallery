@@ -168,7 +168,7 @@ class DeterministicIntentResolver(
         operation = "set_wake_lock",
         aliases = emptySet(),
         parameterizedAliases = listOf(
-          DeterministicParameterizedAlias(Regex("^keep (?:the )?phone awake for ([0-9]{1,3}) seconds$")) { match ->
+          DeterministicParameterizedAlias(Regex("^keep (?:the )?(?:phone|device) awake for ([0-9]{1,3}) seconds$")) { match ->
             val seconds = match.groupValues[1].toIntOrNull()
             if (seconds == null || seconds !in 1..300) null
             else JsonObject().apply {
@@ -176,7 +176,7 @@ class DeterministicIntentResolver(
               addProperty("duration_ms", seconds * 1000L)
             }
           },
-          DeterministicParameterizedAlias(Regex("^hold (?:the )?wake lock for ([0-9]{1,3}) seconds$")) { match ->
+          DeterministicParameterizedAlias(Regex("^hold (?:the )?(?:app )?wake lock for ([0-9]{1,3}) seconds$")) { match ->
             val seconds = match.groupValues[1].toIntOrNull()
             if (seconds == null || seconds !in 1..300) null
             else JsonObject().apply {
