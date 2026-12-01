@@ -168,7 +168,7 @@ class DeterministicIntentResolver(
         operation = "set_wake_lock",
         aliases = emptySet(),
         parameterizedAliases = listOf(
-          DeterministicParameterizedAlias(Regex("^keep (?:the )?(?:phone|device) awake for ([0-9]{1,3}) seconds$")) { match ->
+          DeterministicParameterizedAlias(Regex("^keep (?:the )?(?:phone|device) awake for ([0-9]{1,3}) second(?:s)?$")) { match ->
             val seconds = match.groupValues[1].toIntOrNull()
             if (seconds == null || seconds !in 1..300) null
             else JsonObject().apply {
@@ -176,7 +176,7 @@ class DeterministicIntentResolver(
               addProperty("duration_ms", seconds * 1000L)
             }
           },
-          DeterministicParameterizedAlias(Regex("^hold (?:the )?(?:app )?wake lock for ([0-9]{1,3}) seconds$")) { match ->
+          DeterministicParameterizedAlias(Regex("^hold (?:the )?(?:app )?wake lock for ([0-9]{1,3}) second(?:s)?$")) { match ->
             val seconds = match.groupValues[1].toIntOrNull()
             if (seconds == null || seconds !in 1..300) null
             else JsonObject().apply {
@@ -450,7 +450,7 @@ class DeterministicIntentResolver(
         aliases = setOf(
           "battery", "battery status", "battery level", "battery percentage",
           "show battery", "show battery status", "check battery", "check my battery",
-          "whats my battery like", "what is my battery like", "how is my battery",
+          "whats my battery like", "what is my battery like", "whats the battery like", "what is the battery like", "how is my battery",
           "how is my battery doing", "how much battery", "how much battery do i have",
           "how much battery is left", "how much juice", "how much juice is left",
           "battery percent", "battery remaining", "is my phone dying",
