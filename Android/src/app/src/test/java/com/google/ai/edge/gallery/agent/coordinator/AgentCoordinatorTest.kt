@@ -609,7 +609,7 @@ class AgentCoordinatorTest {
       if (turns == 1) {
         AgentModelResponse.ToolCall("hidden_capability", JsonObject(), "hidden-1")
       } else {
-        assertTrue(history.last().content.contains("not currently exposed"))
+        assertTrue(history.last().content.contains("not currently allowed for this request"))
         AgentModelResponse.FinalAnswer("The inactive capability was safely rejected.")
       }
     }
