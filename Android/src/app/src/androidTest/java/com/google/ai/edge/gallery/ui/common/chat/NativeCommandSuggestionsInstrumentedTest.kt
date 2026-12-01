@@ -6,7 +6,6 @@
 package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -24,7 +23,7 @@ class NativeCommandSuggestionsInstrumentedTest {
   val composeRule = createComposeRule()
 
   @Test
-  fun clickingSuggestionsEmitsTheirExactDeterministicPrompts() {
+  fun clickingSuggestionEmitsExactDeterministicPrompt() {
     val selectedPrompts = mutableListOf<String>()
     composeRule.setContent {
       MaterialTheme {
@@ -33,40 +32,23 @@ class NativeCommandSuggestionsInstrumentedTest {
     }
 
     composeRule.onNodeWithText("Battery status").performClick()
-    // Selection collapses the panel; reopen it before selecting a second command.
-    composeRule.onNodeWithText("Native commands (${NativeCommandCatalog.suggestions.size})").performClick()
-    composeRule.onNodeWithText("Device information").performClick()
-
-    assertEquals(listOf("battery status", "device info"), selectedPrompts)
+    assertEquals(listOf("battery status"), selectedPrompts)
   }
 
   @Test
-  fun collapsedPanelKeepsNativeCommandsDiscoverableAndCanExpand() {
+  fun commandListShowsItsDeterministicRoutingExplanation() {
     composeRule.setContent {
       MaterialTheme {
-        NativeCommandSuggestions(initiallyExpanded = false, onCommandSelected = {})
+        NativeCommandSuggestions(onCommandSelected = {})
       }
     }
 
-    composeRule.onNodeWithText("Native commands (${NativeCommandCatalog.suggestions.size})").performClick()
+    composeRule.onNodeWithText(
+      "Choose a native command. These are routed deterministically without model interpretation."
+    ).assertExists()
     composeRule.onNodeWithText("Battery status").assertExists()
     composeRule.onNodeWithText("Device information").assertExists()
-  }
-
-
-  @Test
-  fun panelCollapsesImmediatelyAfterSelectionWithoutParentStateChanges() {
-    val selectedPrompts = mutableListOf<String>()
-    composeRule.setContent {
-      MaterialTheme {
-        NativeCommandSuggestions(onCommandSelected = { selectedPrompts.add(it) })
-      }
-    }
-
-    composeRule.onNodeWithText("Battery status").performClick()
-    composeRule.onNodeWithText("Native commands (${NativeCommandCatalog.suggestions.size})").assertExists()
-    composeRule.onNodeWithText("Battery status").assertDoesNotExist()
-    assertEquals(listOf("battery status"), selectedPrompts)
+    assertEquals(33, NativeCommandCatalog.suggestions.size)
   }
 
   @Test
