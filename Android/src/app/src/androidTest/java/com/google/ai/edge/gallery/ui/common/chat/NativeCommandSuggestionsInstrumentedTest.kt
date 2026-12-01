@@ -5,14 +5,14 @@
  */
 package com.google.ai.edge.gallery.ui.common.chat
 
-import com.google.ai.edge.gallery.agent.coordinator.NativeCommandCatalog
 import androidx.compose.material3.MaterialTheme
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.ai.edge.gallery.agent.coordinator.NativeCommandCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
