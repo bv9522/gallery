@@ -791,22 +791,6 @@ fun ChatPanel(
         if (messages.isEmpty() && pickedImagesCount == 0 && pickedAudioClipsCount == 0) {
           emptyStateComposable(selectedModel)
         }
-        // Keep native command discovery available in an ongoing chat, collapsed after the first turn.
-        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-          NativeCommandSuggestions(
-            enabled = !uiState.inProgress && !uiState.isResettingSession,
-            initiallyExpanded = messages.isEmpty(),
-            onCommandSelected = { prompt ->
-              viewModel.dismissLiveMetricsPrompt()
-              ttsController?.stop()
-              onSendMessage(
-                selectedModel,
-                listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
-              )
-              focusManager.clearFocus()
-            },
-          )
-        }
         // Loading screen when model is initialized for that first time.
         val isFirstInitializing =
           modelInitStatus is Model.InitializationStatus.Initializing &&
