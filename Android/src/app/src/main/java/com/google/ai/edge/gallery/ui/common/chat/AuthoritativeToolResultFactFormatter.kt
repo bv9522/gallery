@@ -44,19 +44,19 @@ object AuthoritativeToolResultFactFormatter {
     if (rows.size >= MAX_FACT_ROWS) return
     val boundedPath = boundPath(path)
     if (depth >= MAX_NESTING_DEPTH && (value is JsonObject || value is JsonArray)) {
-      rows += AuthoritativeToolFactRow(boundedPath, "Nested value omitted (depth limit).", "truncated")
+      addFact(rows, AuthoritativeToolFactRow(boundedPath, "Nested value omitted (depth limit).", "truncated"))
       return
     }
     when (value) {
       is JsonObject -> {
-        if (value.size() == 0) rows += AuthoritativeToolFactRow(boundedPath, "{}", "object")
+        if (value.size() == 0) addFact(rows, AuthoritativeToolFactRow(boundedPath, "{}", "object"))
         value.entrySet().forEach { (key, child) ->
           if (rows.size >= MAX_FACT_ROWS) return
           appendRows(rows, if (path == "value") key else "$path.$key", child, depth + 1)
         }
       }
       is JsonArray -> {
-        if (value.size() == 0) rows += AuthoritativeToolFactRow(boundedPath, "[]", "array")
+        if (value.size() == 0) addFact(rows, AuthoritativeToolFactRow(boundedPath, "[]", "array"))
         value.forEachIndexed { index, child ->
           if (rows.size >= MAX_FACT_ROWS) return
           appendRows(rows, "$path[$index]", child, depth + 1)
@@ -66,18 +66,26 @@ object AuthoritativeToolResultFactFormatter {
         value.isString -> {
           val raw = value.asString
           val truncated = raw.length > MAX_STRING_VALUE_CHARS
-          rows += AuthoritativeToolFactRow(
+          addFact(rows, AuthoritativeToolFactRow(
             boundedPath,
             if (truncated) raw.take(MAX_STRING_VALUE_CHARS) + "…" else raw,
             if (truncated) "string (truncated)" else "string",
-          )
+          ))
         }
-        value.isBoolean -> rows += AuthoritativeToolFactRow(boundedPath, value.asBoolean.toString(), "boolean")
-        value.isNumber -> rows += AuthoritativeToolFactRow(boundedPath, value.toString(), "number")
-        else -> rows += AuthoritativeToolFactRow(boundedPath, value.toString(), "primitive")
+        value.isBoolean -> addFact(rows, AuthoritativeToolFactRow(boundedPath, value.asBoolean.toString(), "boolean"))
+        value.isNumber -> addFact(rows, AuthoritativeToolFactRow(boundedPath, value.toString(), "number"))
+        else -> addFact(rows, AuthoritativeToolFactRow(boundedPath, value.toString(), "primitive"))
       }
-      is JsonNull -> rows += AuthoritativeToolFactRow(boundedPath, "null", "null")
-      else -> rows += AuthoritativeToolFactRow(boundedPath, value.toString(), "value")
+      is JsonNull -> addFact(rows, AuthoritativeToolFactRow(boundedPath, "null", "null"))
+      else -> addFact(rows, AuthoritativeToolFactRow(boundedPath, value.toString(), "value"))
+    }
+  }
+
+  private fun addFact(rows: MutableList<AuthoritativeToolFactRow>, fact: AuthoritativeToolFactRow) {
+    if (rows.size < MAX_FACT_ROWS - 1) {
+      rows += fact
+    } else if (rows.size == MAX_FACT_ROWS - 1) {
+      rows += AuthoritativeToolFactRow("…", "Additional facts omitted (row limit).", "truncated")
     }
   }
 
