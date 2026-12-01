@@ -80,7 +80,7 @@ class LiteRtLmAgentModelConversationSwitchTest {
         return AgentToolResult("executed")
       }
     }
-    val registry = AgentToolRegistry(listOf(tool))
+    val registry = AgentToolRegistry(fullRegistry().all() + tool)
     val core = AgentCapabilityGroups.project(registry, emptySet())
     val response = Message.model(
       Contents.of(""),
