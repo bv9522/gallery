@@ -605,13 +605,20 @@ Source inspection found that `NativeAgentRuntimeExecutor.executeStream` delegate
 
 ## Current local test failures — remediation tracker (2026-11-30)
 
-**Status:** Open. Current local run: 496 tests, 6 failures. These are tracked independently of Native Commands UI validation; do not treat the test gate as green until fixed and rerun.
+**Status:** Source remediations committed; local validation remains pending. Initial failing run: 496 tests, 6 failures. This is separate from Native Commands UI acceptance.
 
-- [ ] **R1 — Built-in instruction prompt budget:** built-in instruction measured 2,829 chars against the 2,500-char test ceiling. Reduce redundancy without weakening any required safety/approval/provider/identity/privacy constraints; retain assertions for critical boundaries and run prompt-budget tests.
-- [ ] **R2 — Hidden-tool enforcement regression test:** inspect current registry projection/allowlist semantics and make the test exercise rejection before provider dispatch. Preserve full-registry isolation and no tool leakage.
-- [ ] **R3 — Deterministic wake-lock acquisition route:** fix bounded duration parsing (seconds → milliseconds) for supported natural phrasing, including Native Commands chooser prompt; reject zero/out-of-range and ambiguous inputs.
-- [ ] **R4 — Deterministic battery aliases:** expand or correct read-only battery phrasing aliases so expected natural prompts map to the same typed battery operation. Do not make broad/ambiguous language dispatch.
-- [ ] **R5 — Malformed native tool-marker fixture:** conversation-switch test fixture must register mandatory core tools (execute_shell, discover_capability_groups, activate_capability_group) before capability-group projection; retain malformed-marker fail-closed and zero-provider-dispatch assertions.
-- [ ] **R6 — Channel-only output fixture:** likewise supply complete core tool fixture; retain channel-only response rejection and zero-provider-dispatch assertion.
+- [x] **R1 — Built-in instruction prompt budget:** compacted redundant wording while preserving all critical boundary assertions. Simulated trimIndent measurement is 2,417 characters (limit 2,500); unit test still must be run locally.
+- [x] **R2 — Hidden-tool enforcement test:** updated the test assertion to match the executor's actual rejection message ("not currently allowed for this request"). It continues to verify hidden provider execution count is zero; no authorization code was weakened.
+- [x] **R3 — Deterministic wake-lock acquisition:** broadened bounded parameterized patterns to accept device/phone and app-wake-lock phrasing. Duration remains 1–300 seconds converted to milliseconds. Added regression cases; local test pending.
+- [x] **R4 — Deterministic battery aliases:** added normalized "what is the battery like" phrase. Added regression coverage; local test pending.
+- [x] **R5 — Malformed native tool-marker fixture:** registered the mandatory core tools in the full test registry and projected the core schemas; retained malformed-marker rejection and zero-provider-dispatch assertions.
+- [x] **R6 — Channel-only output fixture:** likewise supplied the required core registry and core visibility; retained channel-only output rejection and zero-provider-dispatch assertion.
 
-**Execution order:** establish precise failure causes and regression coverage; fix R5/R6 fixtures; R2 security behavior/test; R3/R4 resolver; R1 prompt compaction. Run targeted tests, then full :app:testShizukuDebugUnitTest. Only after the suite passes, assemble the debug APK and resume Native Commands device validation. Do not weaken safety checks or mark device acceptance based on JVM results.
+**Validation gate (not yet passed):** run the targeted tests for R1–R6, then the complete :app:testShizukuDebugUnitTest. If failures remain, extract XML failure details and fix causes rather than weakening checks. After all tests pass, assemble the Shizuku debug APK and resume the Native Commands chooser device checks. No device acceptance is claimed.
+
+**Remediation commits on this branch:**
+- Roadmap tracking: 654f083ca9566da6081590fae9bd639b0dea6a29
+- Fixture core registry: 51617d5453948b6801842fb5e4d4334af879cc83; 6d62050a8aab2cc6577ff4b4784aaaeac06be1b9
+- Hidden-tool test contract: 8cab6b814da3bbff2e777342ecb9740ed1d28f8d
+- Resolver aliases + tests: bc11490edb9e64566b528a735195cf05229c70b1; 3a25a5412413c1ab415c8ec0700654fb6891d451
+- Prompt compaction: 32ec11ceed84920ac6961e9222552ff84b860876; 192542411d1b2614d9f38154744cea0fa069b9fc; d915f62dcd62d5fb069511b3dd177767ae44ae40; 42c05db48cc820e9aabf93965d440b400f14a3e3; bbb66a3e22bbd1cc30d474ad5db5765465f50bc8
