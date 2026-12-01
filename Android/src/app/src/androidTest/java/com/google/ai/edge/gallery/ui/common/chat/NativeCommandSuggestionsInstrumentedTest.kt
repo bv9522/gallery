@@ -45,7 +45,7 @@ class NativeCommandSuggestionsInstrumentedTest {
       }
     }
 
-    composeRule.onNodeWithText("Native commands (2)").performClick()
+    composeRule.onNodeWithText("Native commands (${NativeCommandCatalog.suggestions.size})").performClick()
     composeRule.onNodeWithText("Battery status").assertExists()
     composeRule.onNodeWithText("Device information").assertExists()
   }
@@ -61,7 +61,7 @@ class NativeCommandSuggestionsInstrumentedTest {
     }
 
     composeRule.onNodeWithText("Battery status").performClick()
-    composeRule.onNodeWithText("Native commands (2)").assertExists()
+    composeRule.onNodeWithText("Native commands (${NativeCommandCatalog.suggestions.size})").assertExists()
     composeRule.onNodeWithText("Battery status").assertDoesNotExist()
     assertEquals(listOf("battery status"), selectedPrompts)
   }
