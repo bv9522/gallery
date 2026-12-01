@@ -5,6 +5,7 @@
  */
 package com.google.ai.edge.gallery.ui.common.chat
 
+import com.google.ai.edge.gallery.agent.coordinator.NativeCommandCatalog
 import androidx.compose.material3.MaterialTheme
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.assertIsNotEnabled
