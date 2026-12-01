@@ -51,7 +51,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -141,6 +144,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.LogMessage
 import com.google.ai.edge.gallery.ui.common.chat.LogMessageLevel
 import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
+import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
 import com.google.ai.edge.gallery.ui.common.chat.convertToLitertMessage
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatScreen
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
@@ -181,6 +185,7 @@ fun AgentChatScreen(
   val density = LocalDensity.current
   val windowInfo = LocalWindowInfo.current
   val screenWidthDp = remember { with(density) { windowInfo.containerSize.width.toDp() } }
+  var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showSkillManagerBottomSheet by remember { mutableStateOf(false) }
   var showMcpManagerBottomSheet by remember { mutableStateOf(false) }
   var showAskInfoDialog by remember { mutableStateOf(false) }
@@ -744,6 +749,15 @@ fun AgentChatScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          FilledTonalButton(
+            enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
+            onClick = { showNativeCommandsSheet = true },
+            contentPadding = PaddingValues(horizontal = 12.dp),
+          ) {
+            Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Native Commands")
+          }
           for (promptChip in getTryOutChips(LocalContext.current)) {
             if (
               promptChip.skillName == "learn-something-new" &&
@@ -789,6 +803,21 @@ fun AgentChatScreen(
     },
     sendMessageTrigger = sendMessageTrigger,
   )
+
+  if (showNativeCommandsSheet) {
+    ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
+      NativeCommandSuggestions(
+        enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
+        onCommandSelected = { prompt ->
+          sendMessageTrigger = SendMessageTrigger(
+            model = model,
+            messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
+          )
+          showNativeCommandsSheet = false
+        },
+      )
+    }
+  }
 
   if (showAskInfoDialog && currentAskInfoAction != null) {
     val action = currentAskInfoAction!!
