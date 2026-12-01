@@ -1,19 +1,8 @@
 /*
  * Copyright 2026 Google LLC
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     https://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Licensed under the Apache License, Version 2.0.
  */
-
 package com.google.ai.edge.gallery.ui.common.chat
 
 import com.google.gson.JsonArray
@@ -31,10 +20,15 @@ data class AuthoritativeToolFactRow(
 
 /** Deterministic, presentation-only flattening of source-backed structured values. */
 object AuthoritativeToolResultFactFormatter {
+  const val MAX_FACT_ROWS = 128
+  const val MAX_NESTING_DEPTH = 12
+  const val MAX_STRING_VALUE_CHARS = 512
+  private const val MAX_FACT_PATH_CHARS = 512
+
   fun rows(value: JsonElement?): List<AuthoritativeToolFactRow> {
     if (value == null) return emptyList()
     val result = mutableListOf<AuthoritativeToolFactRow>()
-    appendRows(result, "value", value)
+    appendRows(result, "value", value, depth = 0)
     return result
   }
 
@@ -45,26 +39,49 @@ object AuthoritativeToolResultFactFormatter {
     rows: MutableList<AuthoritativeToolFactRow>,
     path: String,
     value: JsonElement,
+    depth: Int,
   ) {
+    if (rows.size >= MAX_FACT_ROWS) return
+    val boundedPath = boundPath(path)
+    if (depth >= MAX_NESTING_DEPTH && (value is JsonObject || value is JsonArray)) {
+      rows += AuthoritativeToolFactRow(boundedPath, "Nested value omitted (depth limit).", "truncated")
+      return
+    }
     when (value) {
       is JsonObject -> {
-        if (value.size() == 0) rows += AuthoritativeToolFactRow(path, "{}", "object")
+        if (value.size() == 0) rows += AuthoritativeToolFactRow(boundedPath, "{}", "object")
         value.entrySet().forEach { (key, child) ->
-          appendRows(rows, if (path == "value") key else "$path.$key", child)
+          if (rows.size >= MAX_FACT_ROWS) return
+          appendRows(rows, if (path == "value") key else "$path.$key", child, depth + 1)
         }
       }
       is JsonArray -> {
-        if (value.size() == 0) rows += AuthoritativeToolFactRow(path, "[]", "array")
-        value.forEachIndexed { index, child -> appendRows(rows, "$path[$index]", child) }
+        if (value.size() == 0) rows += AuthoritativeToolFactRow(boundedPath, "[]", "array")
+        value.forEachIndexed { index, child ->
+          if (rows.size >= MAX_FACT_ROWS) return
+          appendRows(rows, "$path[$index]", child, depth + 1)
+        }
       }
       is JsonPrimitive -> when {
-        value.isString -> rows += AuthoritativeToolFactRow(path, value.asString, "string")
-        value.isBoolean -> rows += AuthoritativeToolFactRow(path, value.asBoolean.toString(), "boolean")
-        value.isNumber -> rows += AuthoritativeToolFactRow(path, value.toString(), "number")
-        else -> rows += AuthoritativeToolFactRow(path, value.toString(), "primitive")
+        value.isString -> {
+          val raw = value.asString
+          val truncated = raw.length > MAX_STRING_VALUE_CHARS
+          rows += AuthoritativeToolFactRow(
+            boundedPath,
+            if (truncated) raw.take(MAX_STRING_VALUE_CHARS) + "…" else raw,
+            if (truncated) "string (truncated)" else "string",
+          )
+        }
+        value.isBoolean -> rows += AuthoritativeToolFactRow(boundedPath, value.asBoolean.toString(), "boolean")
+        value.isNumber -> rows += AuthoritativeToolFactRow(boundedPath, value.toString(), "number")
+        else -> rows += AuthoritativeToolFactRow(boundedPath, value.toString(), "primitive")
       }
-      is JsonNull -> rows += AuthoritativeToolFactRow(path, "null", "null")
-      else -> rows += AuthoritativeToolFactRow(path, value.toString(), "value")
+      is JsonNull -> rows += AuthoritativeToolFactRow(boundedPath, "null", "null")
+      else -> rows += AuthoritativeToolFactRow(boundedPath, value.toString(), "value")
     }
   }
+
+  private fun boundPath(path: String): String =
+    if (path.length <= MAX_FACT_PATH_CHARS) path
+    else path.take(MAX_FACT_PATH_CHARS - 1) + "…"
 }
