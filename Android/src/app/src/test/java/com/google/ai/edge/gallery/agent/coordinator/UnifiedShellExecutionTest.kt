@@ -76,7 +76,7 @@ class UnifiedShellExecutionTest {
   @Test
   fun commandWithQuotesUnicodeAndShellMetacharactersIsPreservedExactly() = runBlocking {
     val command = "printf '%s\\n' 'space \"quoted\" apostrophe " + "'\\''" +
-      " Unicode café 雪; \\$HOME | > *'"
+      " Unicode café 雪; \$HOME | > *'"
     var approvedRequest: ShellExecutionRequest? = null
     var transportedRequest: ShellExecutionRequest? = null
     val router = ShellExecutionRouter(
