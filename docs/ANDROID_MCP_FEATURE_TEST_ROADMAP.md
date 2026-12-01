@@ -621,6 +621,7 @@ Source inspection found that `NativeAgentRuntimeExecutor.executeStream` delegate
 - Fixture core registry: 51617d5453948b6801842fb5e4d4334af879cc83; 6d62050a8aab2cc6577ff4b4784aaaeac06be1b9
 - Hidden-tool test contract: 8cab6b814da3bbff2e777342ecb9740ed1d28f8d
 - Resolver aliases + tests: bc11490edb9e64566b528a735195cf05229c70b1; 3a25a5412413c1ab415c8ec0700654fb6891d451
+- Resolver natural-language boundary correction: f6b6fa63cc368bf733ff0dc93e42cd39a0b1678e; 02eddaf411eb1c206ff4d7701d81a7125865ff80; 37705267c212d5df3f81686adbf2ef6b73a9fdcf
 - Prompt compaction: 32ec11ceed84920ac6961e9222552ff84b860876; 192542411d1b2614d9f38154744cea0fa069b9fc; d915f62dcd62d5fb069511b3dd177767ae44ae40; 42c05db48cc820e9aabf93965d440b400f14a3e3; bbb66a3e22bbd1cc30d474ad5db5765465f50bc8
 
 
