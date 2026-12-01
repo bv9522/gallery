@@ -601,3 +601,17 @@ A code review of the current stacked implementation PR (#65) covered its 35 chan
 ### AICore fallback routing audit note (2026-11-30)
 
 Source inspection found that `NativeAgentRuntimeExecutor.executeStream` delegates immediately to the legacy fallback when `usingFallback` is true, before deterministic intent resolution. The native command panel is rendered for Agent Chat without model-backend gating. Therefore, **if an AICore model is selectable in Agent Chat**, suggestion prompts will not take the deterministic dispatcher and may instead be interpreted by the fallback model. Approval/provider protections remain in that fallback path, but the panel's deterministic guarantee is not met. This is an unresolved architecture/UX compatibility gap: consolidated acceptance must verify model eligibility and either route deterministic dispatch before the fallback branch or clearly disable/hide deterministic suggestions for AICore. Do not assume AICore is excluded without checking the model picker/runtime.
+
+
+## Current local test failures — remediation tracker (2026-11-30)
+
+**Status:** Open. Current local run: 496 tests, 6 failures. These are tracked independently of Native Commands UI validation; do not treat the test gate as green until fixed and rerun.
+
+- [ ] **R1 — Built-in instruction prompt budget:** built-in instruction measured 2,829 chars against the 2,500-char test ceiling. Reduce redundancy without weakening any required safety/approval/provider/identity/privacy constraints; retain assertions for critical boundaries and run prompt-budget tests.
+- [ ] **R2 — Hidden-tool enforcement regression test:** inspect current registry projection/allowlist semantics and make the test exercise rejection before provider dispatch. Preserve full-registry isolation and no tool leakage.
+- [ ] **R3 — Deterministic wake-lock acquisition route:** fix bounded duration parsing (seconds → milliseconds) for supported natural phrasing, including Native Commands chooser prompt; reject zero/out-of-range and ambiguous inputs.
+- [ ] **R4 — Deterministic battery aliases:** expand or correct read-only battery phrasing aliases so expected natural prompts map to the same typed battery operation. Do not make broad/ambiguous language dispatch.
+- [ ] **R5 — Malformed native tool-marker fixture:** conversation-switch test fixture must register mandatory core tools (execute_shell, discover_capability_groups, activate_capability_group) before capability-group projection; retain malformed-marker fail-closed and zero-provider-dispatch assertions.
+- [ ] **R6 — Channel-only output fixture:** likewise supply complete core tool fixture; retain channel-only response rejection and zero-provider-dispatch assertion.
+
+**Execution order:** establish precise failure causes and regression coverage; fix R5/R6 fixtures; R2 security behavior/test; R3/R4 resolver; R1 prompt compaction. Run targeted tests, then full :app:testShizukuDebugUnitTest. Only after the suite passes, assemble the debug APK and resume Native Commands device validation. Do not weaken safety checks or mark device acceptance based on JVM results.
