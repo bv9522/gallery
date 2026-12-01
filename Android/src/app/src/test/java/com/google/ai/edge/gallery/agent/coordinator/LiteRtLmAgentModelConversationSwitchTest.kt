@@ -40,7 +40,7 @@ class LiteRtLmAgentModelConversationSwitchTest {
         return AgentToolResult("executed")
       }
     }
-    val registry = AgentToolRegistry(listOf(tool))
+    val registry = AgentToolRegistry(fullRegistry().all() + tool)
     val core = AgentCapabilityGroups.project(registry, emptySet())
     val response = Message.model(
       Contents.of("""<|tool_call>call:dangerous{payload:<|"|>run<|"|>}<tool_call|>"""),
@@ -54,7 +54,7 @@ class LiteRtLmAgentModelConversationSwitchTest {
       initialVisible = core,
       groupedFactory = { _, _ -> error("No group switch expected.") },
     )
-    val coordinator = AgentCoordinator(adapter, registry)
+    val coordinator = AgentCoordinator(adapter, registry, visibleToolNames = { core.names() })
 
     try {
       coordinator.run("Execute the dangerous operation.")
@@ -96,7 +96,7 @@ class LiteRtLmAgentModelConversationSwitchTest {
     )
 
     try {
-      AgentCoordinator(adapter, registry).run("Execute the dangerous operation.")
+      AgentCoordinator(adapter, registry, visibleToolNames = { core.names() }).run("Execute the dangerous operation.")
       throw AssertionError("Channel-only response should fail.")
     } catch (error: IllegalStateException) {
       assertTrue(error.message.orEmpty().contains("channel-only output"))
