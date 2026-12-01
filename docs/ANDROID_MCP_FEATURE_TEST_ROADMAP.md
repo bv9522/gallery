@@ -610,7 +610,7 @@ Source inspection found that `NativeAgentRuntimeExecutor.executeStream` delegate
 - [x] **R1 — Built-in instruction prompt budget:** compacted redundant wording while preserving all critical boundary assertions. Simulated trimIndent measurement is 2,417 characters (limit 2,500); unit test still must be run locally.
 - [x] **R2 — Hidden-tool enforcement test:** updated the test assertion to match the executor's actual rejection message ("not currently allowed for this request"). It continues to verify hidden provider execution count is zero; no authorization code was weakened.
 - [x] **R3 — Deterministic wake-lock acquisition:** broadened bounded parameterized patterns to accept device/phone and app-wake-lock phrasing. Duration remains 1–300 seconds converted to milliseconds. Added regression cases; local test pending.
-- [x] **R4 — Deterministic battery aliases:** added normalized "what is the battery like" phrase. Added regression coverage; local test pending.
+- [x] **R4 — Resolver architecture correction:** removed phrase-specific battery paraphrases from deterministic routing. Canonical battery commands remain; conversational paraphrases return Unsupported for model interpretation. Regression coverage was updated; local test pending.
 - [x] **R5 — Malformed native tool-marker fixture:** registered the mandatory core tools in the full test registry and projected the core schemas; retained malformed-marker rejection and zero-provider-dispatch assertions.
 - [x] **R6 — Channel-only output fixture:** likewise supplied the required core registry and core visibility; retained channel-only output rejection and zero-provider-dispatch assertion.
 
@@ -622,3 +622,12 @@ Source inspection found that `NativeAgentRuntimeExecutor.executeStream` delegate
 - Hidden-tool test contract: 8cab6b814da3bbff2e777342ecb9740ed1d28f8d
 - Resolver aliases + tests: bc11490edb9e64566b528a735195cf05229c70b1; 3a25a5412413c1ab415c8ec0700654fb6891d451
 - Prompt compaction: 32ec11ceed84920ac6961e9222552ff84b860876; 192542411d1b2614d9f38154744cea0fa069b9fc; d915f62dcd62d5fb069511b3dd177767ae44ae40; 42c05db48cc820e9aabf93965d440b400f14a3e3; bbb66a3e22bbd1cc30d474ad5db5765465f50bc8
+
+
+## Natural-language resolver boundary (2026-11-30)
+
+- Do not grow the deterministic resolver into a phrasebook of conversational paraphrases. Exact aliases are limited to canonical commands/labels; natural-language variations and contextual intent belong to the model.
+- Deterministic code validates operation identity, argument types, bounds, permissions/approval, and fail-closed behavior. Bounded parameter extraction may remain for narrowly defined command forms where needed to validate a value (for example, a duration with a hard range); it must not be mistaken for general language understanding.
+- For battery status, keep only canonical aliases (battery, battery status, battery level, battery percentage). Conversational variations such as “What’s the battery like?” and “How much juice is left?” must not be added as resolver aliases; they remain eligible for model interpretation.
+- Tests should validate canonical dispatch, parameter bounds, and that conversational paraphrases are unsupported by the deterministic resolver—not maintain a growing list of phrases the resolver must recognize.
+- This is an architectural policy, not a claim that every conversational request has already been proven to route successfully through the model. Local tests and device behavior still need validation.
