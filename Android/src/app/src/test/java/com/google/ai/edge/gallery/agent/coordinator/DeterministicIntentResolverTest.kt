@@ -14,25 +14,27 @@ class DeterministicIntentResolverTest {
   private val resolver = DeterministicIntentResolver()
 
   @Test
-  fun resolvesBatteryAliasesToTypedNativeInvocation() {
-    val result = resolver.resolve("What's my battery percentage?", "session-1", "turn-2")
-    assertTrue(result is IntentResolution.Resolved)
-    val request = (result as IntentResolution.Resolved).request
-    assertEquals("android.device.battery_status", request.operationId)
-    assertEquals("android_device_info", request.toolName)
-    assertEquals("battery_status", request.arguments.get("operation").asString)
-    assertEquals("session-1", request.sessionId)
-    assertEquals("turn-2", request.userTurnId)
-    assertEquals(
-      AgentToolInvocation("android_device_info", JsonObject().apply { addProperty("operation", "battery_status") }, "call-1"),
-      request.toToolInvocation("call-1"),
-    )
+  fun resolvesCanonicalBatteryCommandsToTypedNativeInvocation() {
+    val prompts = listOf("battery", "battery status", "battery level", "battery percentage")
+    prompts.forEach { prompt ->
+      val result = resolver.resolve(prompt, "session-1", "turn-2")
+      assertTrue("Expected canonical battery routing for: $prompt", result is IntentResolution.Resolved)
+      val request = (result as IntentResolution.Resolved).request
+      assertEquals("android.device.battery_status", request.operationId)
+      assertEquals("android_device_info", request.toolName)
+      assertEquals("battery_status", request.arguments.get("operation").asString)
+      assertEquals("session-1", request.sessionId)
+      assertEquals("turn-2", request.userTurnId)
+      assertEquals(
+        AgentToolInvocation("android_device_info", JsonObject().apply { addProperty("operation", "battery_status") }, "call-1"),
+        request.toToolInvocation("call-1"),
+      )
+    }
   }
 
   @Test
-  fun resolvesNaturalBatteryPhrasingsToSameReadOnlyOperation() {
+  fun conversationalBatteryParaphrasesAreLeftForModelInterpretation() {
     val prompts = listOf(
-      "show battery",
       "What's the battery like?",
       "What is the battery like?",
       "How much battery do I have?",
@@ -41,12 +43,7 @@ class DeterministicIntentResolverTest {
       "Is my phone dying?",
     )
     prompts.forEach { prompt ->
-      val result = resolver.resolve(prompt)
-      assertTrue("Expected battery routing for: $prompt", result is IntentResolution.Resolved)
-      val request = (result as IntentResolution.Resolved).request
-      assertEquals("android.device.battery_status", request.operationId)
-      assertEquals("android_device_info", request.toolName)
-      assertEquals("battery_status", request.arguments.get("operation").asString)
+      assertEquals("Expected model interpretation for: $prompt", IntentResolution.Unsupported, resolver.resolve(prompt))
     }
   }
 
