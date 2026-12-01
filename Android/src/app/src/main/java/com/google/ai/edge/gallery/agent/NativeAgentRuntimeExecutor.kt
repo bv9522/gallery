@@ -36,6 +36,7 @@ import com.google.ai.edge.gallery.agent.coordinator.ChannelShellExecutionApprova
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSession
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionFactory
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionRequest
+import com.google.ai.edge.gallery.agent.coordinator.createOptionalAgentModelSession
 import com.google.ai.edge.gallery.agent.coordinator.closeOptionalAgentModelSessionSafely
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelInitializationException
 import com.google.ai.edge.gallery.agent.coordinator.LegacyGalleryToolDispatcher
