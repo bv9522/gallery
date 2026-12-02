@@ -98,4 +98,10 @@ class NativeCommandCatalogTest {
       )
     }
   }
+
+  @Test
+  fun suggestionsAreSortedAlphabeticallyByVisibleLabel() {
+    val labels = NativeCommandCatalog.suggestions.map { it.label }
+    assertEquals(labels.sortedBy { it.lowercase() }, labels)
+  }
 }
