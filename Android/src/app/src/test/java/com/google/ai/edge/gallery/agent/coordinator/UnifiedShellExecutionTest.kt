@@ -307,6 +307,38 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
+  fun explicitTwoSecondTimeoutReachesSelectedTransportAndReturnsTimedOutOutcome() = runBlocking {
+    var transportedRequest: ShellExecutionRequest? = null
+    val router = ShellExecutionRouter(
+      mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport { request ->
+        transportedRequest = request
+        ShellExecutionResult(
+          backend = request.backend,
+          stdout = "",
+          stderr = "",
+          exitCode = -1,
+          timedOut = true,
+          error = "Termux command exceeded the 2000ms deadline.",
+          processMayStillBeRunning = false,
+        )
+      })
+    )
+    val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy { true })
+
+    val result = tool.execute(arguments("TERMUX", "sleep 5").apply {
+      addProperty("timeout_ms", 2_000)
+      addProperty("max_output_chars", 2_048)
+    })
+
+    assertEquals(2_000L, transportedRequest?.timeoutMs)
+    assertEquals(ShellExecutionBackend.TERMUX, transportedRequest?.backend)
+    assertEquals(AgentToolOutcome.TIMED_OUT, result.outcome)
+    assertFalse(result.isSuccessful)
+    assertTrue(result.shellDetails?.timedOut == true)
+    assertFalse(result.shellDetails?.processMayStillBeRunning == true)
+  }
+
+  @Test
   fun unconfirmedProcessTerminationIsNeverReportedAsSuccess() = runBlocking {
     val router = ShellExecutionRouter(
       mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport {
