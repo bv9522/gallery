@@ -59,7 +59,11 @@ class UnifiedShellExecutionTest {
   @Test
   fun shellToolSchemaDeclaresNumericBoundsAndOptionalDefaults() {
     val tool = UnifiedShellTool(
-      ShellExecutionRouter(emptyMap()),
+      ShellExecutionRouter(
+        mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport {
+          error("Schema inspection must not execute a shell command.")
+        })
+      ),
       ShellExecutionApprovalPolicy { true },
     )
     val schema = tool.parametersSchema
@@ -78,8 +82,14 @@ class UnifiedShellExecutionTest {
     assertEquals(32_768L, output.get("default").asLong)
 
     val required = schema.getAsJsonArray("required").map { it.asString }
-    assertFalse("Timeout must remain optional to preserve the application default.", required.contains("timeout_ms"))
-    assertFalse("Output limit must remain optional to preserve the application default.", required.contains("max_output_chars"))
+    assertFalse(
+      "Timeout must remain optional to preserve the application default.",
+      required.contains("timeout_ms"),
+    )
+    assertFalse(
+      "Output limit must remain optional to preserve the application default.",
+      required.contains("max_output_chars"),
+    )
   }
 
   @Test
