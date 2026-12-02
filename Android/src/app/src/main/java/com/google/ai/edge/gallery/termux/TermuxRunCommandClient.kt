@@ -41,9 +41,9 @@ import kotlinx.coroutines.ensureActive
  *
  * RUN_COMMAND has no cancellation handle. The runner therefore creates a dedicated session with
  * setsid, records its process-group ID, captures output in files, and exposes a status file.
- * Cancellation and timeout send TERM followed by KILL to that process group from a second
- * RUN_COMMAND invocation. GNU timeout is a final safety net if Android MCP is killed before it can
- * issue cleanup.
+ * GNU timeout creates a second process group for the command; cancellation and timeout terminate
+ * both groups from a second RUN_COMMAND invocation. GNU timeout remains a final safety net if
+ * Android MCP is killed before it can issue cleanup.
  */
 interface TermuxBinaryArtifactWriter {
   suspend fun appendBinaryFileChunk(
