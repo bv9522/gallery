@@ -150,7 +150,16 @@ internal object AgentExecutionDiagnostics {
     val safeName = synchronized(lock) {
       if (toolName in currentVisibleTools) toolName else "unrecognized_tool"
     }
-    val backend = safeArgument(arguments, "backend")?.takeIf { it in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") }
+    val backendText = arguments.get("backend")
+      ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+      ?.asString
+    val backendSelection = when {
+      !arguments.has("backend") -> "missing"
+      backendText == null -> "invalid_type"
+      backendText in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") -> "valid:$backendText"
+      else -> "unsupported_value"
+    }
+    val backend = backendText?.takeIf { it in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") }
     val operation = safeArgument(arguments, "operation")?.takeIf { it in nativeOperations }
     val safeKeys = arguments.keySet().mapNotNull(::safeIdentifier).distinct().sorted().take(20)
     val failureCategory = if (succeeded) null else classifyFailure(failureText.orEmpty())
@@ -159,6 +168,7 @@ internal object AgentExecutionDiagnostics {
       if (route == "ANDROID_NATIVE") add("identity=GALLERY_APP_UID")
       add("args=[${safeKeys.joinToString()}]")
       if (route == "SHELL_ROUTER") {
+        add("backend_selection=$backendSelection")
         val timeoutValue = safeIntegerArgument(arguments, "timeout_ms")
         add(
           when {
