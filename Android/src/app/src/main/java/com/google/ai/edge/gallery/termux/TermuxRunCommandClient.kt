@@ -55,6 +55,35 @@ interface TermuxBinaryArtifactWriter {
   suspend fun runBinaryTransferCommand(command: String, timeoutMs: Long = 15_000L): String
 }
 
+/**
+ * Builds bounded cleanup for both process groups used by GNU timeout supervision.
+ *
+ * GNU timeout creates a separate process group for its managed command. The supervisor PID alone
+ * therefore cannot identify or terminate the command group. Signal the timeout group first and
+ * leave its configured --kill-after=2s handler time to finish before the final KILL fallback.
+ */
+internal fun buildTermuxSupervisorTerminationCommand(directory: String): String {
+  val quotedDirectory = "'" + directory.replace("'", "'\\''") + "'"
+  return "pid=\$(cat $quotedDirectory/pid 2>/dev/null || true); " +
+    "case \"\$pid\" in ''|*[!0-9]*) printf UNKNOWN; exit 0 ;; esac; " +
+    "timeout_pid=\$(cat $quotedDirectory/timeout_pid 2>/dev/null || true); " +
+    "case \"\$timeout_pid\" in ''|*[!0-9]*) timeout_pid= ;; esac; " +
+    "if [ -n \"\$timeout_pid\" ]; then kill -TERM -- \"-\$timeout_pid\" 2>/dev/null || true; fi; " +
+    "kill -TERM -- \"-\$pid\" 2>/dev/null || true; " +
+    "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do " +
+    "timeout_running=0; supervisor_running=0; " +
+    "if [ -n \"\$timeout_pid\" ] && kill -0 -- \"-\$timeout_pid\" 2>/dev/null; then timeout_running=1; fi; " +
+    "if kill -0 -- \"-\$pid\" 2>/dev/null; then supervisor_running=1; fi; " +
+    "if [ \"\$timeout_running\" -eq 0 ] && [ \"\$supervisor_running\" -eq 0 ]; then break; fi; " +
+    "sleep 0.1; done; " +
+    "if [ -n \"\$timeout_pid\" ]; then kill -KILL -- \"-\$timeout_pid\" 2>/dev/null || true; fi; " +
+    "kill -KILL -- \"-\$pid\" 2>/dev/null || true; " +
+    "sleep 0.25; " +
+    "if { kill -0 -- \"-\$pid\" 2>/dev/null || " +
+    "[ -n \"\$timeout_pid\" ] && kill -0 -- \"-\$timeout_pid\" 2>/dev/null; }; " +
+    "then printf RUNNING; else printf STOPPED; fi"
+}
+
 class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBinaryArtifactWriter {
   private val appContext = context.applicationContext
 
@@ -303,17 +332,7 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
   }
 
   private suspend fun terminateSupervisor(directory: String): Boolean {
-    val quotedDirectory = shellQuote(directory)
-    // pid is the process-group leader created by setsid. Killing only this group avoids ever
-    // signalling an unrelated process if a stale PID is reused.
-    val command =
-      "pid=\$(cat $quotedDirectory/pid 2>/dev/null || true); " +
-        "case \"\$pid\" in ''|*[!0-9]*) printf UNKNOWN; exit 0 ;; esac; " +
-        "kill -TERM -- \"-\$pid\" 2>/dev/null || true; " +
-        "sleep 0.25; " +
-        "kill -KILL -- \"-\$pid\" 2>/dev/null || true; " +
-        "sleep 0.25; " +
-        "if kill -0 -- \"-\$pid\" 2>/dev/null; then printf RUNNING; else printf STOPPED; fi"
+    val command = buildTermuxSupervisorTerminationCommand(directory)
     val result = invokeTermux(command, DEFAULT_TERMUX_WORKDIR, CLEANUP_TIMEOUT_MS, MIN_OUTPUT_CHARS)
     return result.succeeded && result.stdout.trim() == "STOPPED"
   }
