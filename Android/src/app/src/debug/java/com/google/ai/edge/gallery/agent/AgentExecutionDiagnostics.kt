@@ -152,7 +152,7 @@ internal object AgentExecutionDiagnostics {
     }
     val backend = safeArgument(arguments, "backend")?.takeIf { it in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") }
     val operation = safeArgument(arguments, "operation")?.takeIf { it in nativeOperations }
-    val safeKeys = arguments.keySet().mapNotNull(::safeIdentifier).distinct().take(20)
+    val safeKeys = arguments.keySet().mapNotNull(::safeIdentifier).distinct().sorted().take(20)
     val failureCategory = if (succeeded) null else classifyFailure(failureText.orEmpty())
     val details = buildList {
       add("route=$route")
