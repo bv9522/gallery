@@ -179,5 +179,5 @@ object NativeCommandCatalog {
       label = "Brightness status",
       prompt = "display brightness",
     ),
-   ).sortedBy { it.label.lowercase() }
+  ).sortedBy { it.label.lowercase() }
 }
