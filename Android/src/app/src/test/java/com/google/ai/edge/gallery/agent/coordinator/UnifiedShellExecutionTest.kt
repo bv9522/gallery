@@ -57,6 +57,32 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
+  fun shellToolSchemaDeclaresNumericBoundsAndOptionalDefaults() {
+    val tool = UnifiedShellTool(
+      ShellExecutionRouter(emptyMap()),
+      ShellExecutionApprovalPolicy { true },
+    )
+    val schema = tool.parametersSchema
+    val properties = schema.getAsJsonObject("properties")
+    val timeout = properties.getAsJsonObject("timeout_ms")
+    val output = properties.getAsJsonObject("max_output_chars")
+
+    assertEquals("integer", timeout.get("type").asString)
+    assertEquals(100L, timeout.get("minimum").asLong)
+    assertEquals(120_000L, timeout.get("maximum").asLong)
+    assertEquals(30_000L, timeout.get("default").asLong)
+
+    assertEquals("integer", output.get("type").asString)
+    assertEquals(1_024L, output.get("minimum").asLong)
+    assertEquals(98_304L, output.get("maximum").asLong)
+    assertEquals(32_768L, output.get("default").asLong)
+
+    val required = schema.getAsJsonArray("required").map { it.asString }
+    assertFalse("Timeout must remain optional to preserve the application default.", required.contains("timeout_ms"))
+    assertFalse("Output limit must remain optional to preserve the application default.", required.contains("max_output_chars"))
+  }
+
+  @Test
   fun mutatingAndUnclassifiedCommandsStillRequireApproval() {
     listOf(
       "touch /tmp/file",
