@@ -57,7 +57,7 @@ class TermuxSupervisorTerminationCommandTest {
   fun supervisorDirectoryIsQuotedForShellSafety() {
     val command = buildTermuxSupervisorTerminationCommand("/tmp/run's directory")
 
-    assertTrue(command.contains("'/tmp/run'\\''s directory/pid'"))
-    assertTrue(command.contains("'/tmp/run'\\''s directory/timeout_pid'"))
+    assertTrue(command.contains("'/tmp/run'\''s directory/pid'"))
+    assertTrue(command.contains("'/tmp/run'\''s directory/timeout_pid'"))
   }
 }
