@@ -341,11 +341,23 @@ class UnifiedShellTool(
         })
         add("timeout_ms", JsonObject().apply {
           addProperty("type", "integer")
-          addProperty("description", "Timeout in milliseconds (100-120000).")
+          addProperty("minimum", ShellExecutionRequest.MIN_TIMEOUT_MS)
+          addProperty("maximum", ShellExecutionRequest.MAX_TIMEOUT_MS)
+          addProperty("default", ShellExecutionRequest.DEFAULT_TIMEOUT_MS)
+          addProperty(
+            "description",
+            "Optional execution timeout in milliseconds. Defaults to 30000 ms when omitted.",
+          )
         })
         add("max_output_chars", JsonObject().apply {
           addProperty("type", "integer")
-          addProperty("description", "Combined stdout/stderr limit (1024-98304).")
+          addProperty("minimum", ShellExecutionRequest.MIN_OUTPUT_CHARS)
+          addProperty("maximum", ShellExecutionRequest.MAX_OUTPUT_CHARS)
+          addProperty("default", ShellExecutionRequest.DEFAULT_OUTPUT_CHARS)
+          addProperty(
+            "description",
+            "Optional combined stdout/stderr character limit. Defaults to 32768 characters when omitted.",
+          )
         })
       })
       add("required", com.google.gson.JsonArray().apply {
