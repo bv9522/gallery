@@ -656,6 +656,10 @@ class LiteRtLmAgentModel internal constructor(
             "The model emitted native tool-call markers, but LiteRT-LM did not return a structured " +
               "toolCalls entry. No tool was executed. Protocol diagnostics: $responseSummary. " +
               "Registered tool schemas: ${registeredToolSummaries.joinToString(prefix = "[", postfix = "]")}."
+          AgentExecutionDiagnostics.recordRuntimeStage(
+            "Native response protocol rejected",
+            "$responseSummary, registeredToolSchemas=${registeredToolSummaries.joinToString(prefix = "[", postfix = "]")}",
+          )
           logger.error(failure)
           throw IllegalStateException(failure)
         }
