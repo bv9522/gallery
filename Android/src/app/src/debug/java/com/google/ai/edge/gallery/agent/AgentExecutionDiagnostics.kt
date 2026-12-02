@@ -158,6 +158,16 @@ internal object AgentExecutionDiagnostics {
       add("route=$route")
       if (route == "ANDROID_NATIVE") add("identity=GALLERY_APP_UID")
       add("args=[${safeKeys.joinToString()}]")
+      if (route == "SHELL_ROUTER") {
+        val timeoutValue = safeIntegerArgument(arguments, "timeout_ms")
+        add(
+          when {
+            !arguments.has("timeout_ms") -> "timeout_ms=omitted(default=30000)"
+            timeoutValue != null -> "timeout_ms=$timeoutValue"
+            else -> "timeout_ms=invalid"
+          }
+        )
+      }
       backend?.let { add("backend=$it") }
       operation?.let { add("operation=$it") }
       add("state=$dispatchState")
@@ -207,6 +217,16 @@ internal object AgentExecutionDiagnostics {
 
   private fun add(level: LogMessageLevel, source: String, message: String) {
     synchronized(lock) { activeEntries?.add(Entry(level, source, message)) }
+  }
+
+  private fun safeIntegerArgument(arguments: JsonObject, name: String): Long? {
+    val value = arguments.get(name) ?: return null
+    if (!value.isJsonPrimitive || !value.asJsonPrimitive.isNumber) return null
+    return runCatching {
+      val number = value.asDouble
+      val integer = value.asLong
+      integer.takeIf { number.isFinite() && number == integer.toDouble() }
+    }.getOrNull()
   }
 
   private fun safeArgument(arguments: JsonObject, name: String): String? {
