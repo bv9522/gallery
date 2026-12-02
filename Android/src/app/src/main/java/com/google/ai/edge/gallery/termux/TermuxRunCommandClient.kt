@@ -63,10 +63,12 @@ interface TermuxBinaryArtifactWriter {
  * leave its configured --kill-after=2s handler time to finish before the final KILL fallback.
  */
 internal fun buildTermuxSupervisorTerminationCommand(directory: String): String {
-  val quotedDirectory = "'" + directory.replace("'", "'\\''") + "'"
-  return "pid=\$(cat $quotedDirectory/pid 2>/dev/null || true); " +
+  fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+  val quotedPidPath = shellQuote("$directory/pid")
+  val quotedTimeoutPidPath = shellQuote("$directory/timeout_pid")
+  return "pid=\$(cat $quotedPidPath 2>/dev/null || true); " +
     "case \"\$pid\" in ''|*[!0-9]*) printf UNKNOWN; exit 0 ;; esac; " +
-    "timeout_pid=\$(cat $quotedDirectory/timeout_pid 2>/dev/null || true); " +
+    "timeout_pid=\$(cat $quotedTimeoutPidPath 2>/dev/null || true); " +
     "case \"\$timeout_pid\" in ''|*[!0-9]*) timeout_pid= ;; esac; " +
     "if [ -n \"\$timeout_pid\" ]; then kill -TERM -- \"-\$timeout_pid\" 2>/dev/null || true; fi; " +
     "kill -TERM -- \"-\$pid\" 2>/dev/null || true; " +
