@@ -307,13 +307,17 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
-  fun explicitTwoSecondTimeoutReachesSelectedTransportAndReturnsTimedOutOutcome() = runBlocking {
-    var transportedRequest: ShellExecutionRequest? = null
-    val router = ShellExecutionRouter(
-      mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport { request ->
-        transportedRequest = request
-        ShellExecutionResult(
-          backend = request.backend,
+  fun explicitTwoSecondTimeoutReachesTermuxExecutorAndReturnsTimedOutOutcome() = runBlocking {
+    var receivedTimeoutMs: Long? = null
+    val executor = object : TermuxShellExecutor {
+      override suspend fun execute(
+        command: String,
+        workingDirectory: String,
+        timeoutMs: Long,
+        maxOutputChars: Int,
+      ): TermuxShellResult {
+        receivedTimeoutMs = timeoutMs
+        return TermuxShellResult(
           stdout = "",
           stderr = "",
           exitCode = -1,
@@ -321,7 +325,10 @@ class UnifiedShellExecutionTest {
           error = "Termux command exceeded the 2000ms deadline.",
           processMayStillBeRunning = false,
         )
-      })
+      }
+    }
+    val router = ShellExecutionRouter(
+      mapOf(ShellExecutionBackend.TERMUX to TermuxShellTransport(executor))
     )
     val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy { true })
 
@@ -330,8 +337,7 @@ class UnifiedShellExecutionTest {
       addProperty("max_output_chars", 2_048)
     })
 
-    assertEquals(2_000L, transportedRequest?.timeoutMs)
-    assertEquals(ShellExecutionBackend.TERMUX, transportedRequest?.backend)
+    assertEquals(2_000L, receivedTimeoutMs)
     assertEquals(AgentToolOutcome.TIMED_OUT, result.outcome)
     assertFalse(result.isSuccessful)
     assertTrue(result.shellDetails?.timedOut == true)
