@@ -72,7 +72,7 @@ class TermuxShellRuntimeInstrumentedTest {
         AgentToolInvocation(
           toolName = "execute_shell",
           arguments = arguments,
-          callId = "t07-device-\u0024{UUID.randomUUID()}",
+          callId = "t07-device-" + UUID.randomUUID().toString(),
         ),
         sessionId = "t07-model-free-device-test",
         userTurnId = "t07-timeout-2000ms",
