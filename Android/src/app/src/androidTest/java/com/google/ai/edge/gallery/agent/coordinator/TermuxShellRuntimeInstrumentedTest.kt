@@ -16,7 +16,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -82,8 +81,7 @@ class TermuxShellRuntimeInstrumentedTest {
     try {
       // Wait for this exact run's timeout process group to appear in the Termux supervisor files.
       val captureCommand =
-        "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 " +
-          "26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 50 60 70 80; do " +
+        "for n in {1..80}; do " +
           "target=\$(cat '$markerPath' 2>/dev/null || true); " +
           "if [ -n \"\$target\" ]; then " +
           "for d in '$RUN_DIRECTORY_ROOT'/*; do " +
@@ -98,17 +96,17 @@ class TermuxShellRuntimeInstrumentedTest {
       assertEquals("Expected directory and both process-group IDs; got: $observation", 3, fields.size)
       val supervisorDirectory = fields[0]
       val supervisorPid = fields[1].toLongOrNull()
+        ?: throw AssertionError("Supervisor PID was not numeric: ${fields[1]}")
       val timeoutPid = fields[2].toLongOrNull()
-      assertNotNull("Supervisor PID was not numeric.", supervisorPid)
-      assertNotNull("GNU timeout PID was not numeric.", timeoutPid)
+        ?: throw AssertionError("GNU timeout PID was not numeric: ${fields[2]}")
       assertTrue("Supervisor and command process groups must be distinct.", supervisorPid != timeoutPid)
 
       val result = execution.await().result
       assertEquals(AgentToolOutcome.TIMED_OUT, result.outcome)
       assertFalse("A timed-out command must never be reported as successful.", result.isSuccessful)
       val details = result.shellDetails
-      assertNotNull("The shell tool must retain structured execution details.", details)
-      assertEquals("TERMUX", details!!.backend)
+        ?: throw AssertionError("The shell tool did not retain structured execution details.")
+      assertEquals("TERMUX", details.backend)
       assertTrue("The runtime must report the 2,000 ms deadline as a timeout.", details.timedOut)
       assertFalse(
         "The runtime must not claim cleanup succeeded when termination is uncertain.",
