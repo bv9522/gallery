@@ -76,9 +76,26 @@ function Import-Manifest {
             ($c.supplementary -and $c.id -notmatch '^[A-Z][A-Z0-9-]+$') -or
             (-not $c.supplementary -and $c.id -cnotmatch ('^T' + $c.chunk + '-\d{2}[a-z]?$')) -or
             $c.coverage -notin @('Automated','Hybrid','Partial','Manual','Unmapped') -or
+            $c.automationClass -notin @('AUTOMATED','HYBRID','NOT IMPLEMENTED') -or
+            [string]::IsNullOrWhiteSpace($c.completionGate) -or
             ($c.humanAcceptance -ne ($c.coverage -in @('Hybrid','Manual'))) -or
             (($c.tests.Count -gt 0) -ne ($c.coverage -in @('Automated','Hybrid','Partial')))) {
             throw "Invalid case: $($c.id)"
+        }
+        $expectedAutomationClass = switch ($c.coverage) {
+            'Automated' { 'AUTOMATED' }
+            'Hybrid' { 'HYBRID' }
+            default { 'NOT IMPLEMENTED' }
+        }
+        $expectedCompletionGate = switch ($c.coverage) {
+            'Automated' { 'ALL_MAPPED_METHODS_PASS' }
+            'Hybrid' { 'ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE' }
+            'Partial' { 'COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS' }
+            'Manual' { 'OWNER_ACCEPTANCE_RECORDED' }
+            'Unmapped' { 'TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS' }
+        }
+        if ($c.automationClass -cne $expectedAutomationClass -or $c.completionGate -cne $expectedCompletionGate) {
+            throw "Automation classification/completion gate mismatch: $($c.id)"
         }
         $ids.Add($c.id, $c)
         $seen = @{}
@@ -116,10 +133,10 @@ function Get-CaseStatus($Case, $Results) {
     foreach ($state in @('FAIL','BLOCKED','SKIPPED','NOT EXECUTED')) {
         if ($state -in $states) { return $state }
     }
-    switch ($Case.coverage) {
-        'Hybrid' { return 'HYBRID ACCEPTANCE REQUIRED' }
-        'Partial' { return 'NOT IMPLEMENTED' }
-        default { return 'PASS' }
+    switch ($Case.automationClass) {
+        'AUTOMATED' { return 'AUTOMATED' }
+        'HYBRID' { return 'HYBRID' }
+        default { return 'NOT IMPLEMENTED' }
     }
 }
 
@@ -606,7 +623,7 @@ function Get-CaseLine($Case, $TestResults, [switch]$Plan) {
     $owner = if ($Case.humanAcceptance) { ' | owner acceptance' } else { '' }
     $model = if ($Case.realGemma) { ' | real Gemma acceptance (not run)' } else { '' }
     $pending = if ($Case.PSObject.Properties['devicePending'] -and $Case.devicePending) { ' | S21 evidence pending' } else { '' }
-    "$($Case.id) $($Case.title) - $($Case.status) | $mapped$gap$owner$model$pending"
+    "$($Case.id) $($Case.title) - $($Case.status) | automation=$($Case.automationClass) | completionGate=$($Case.completionGate) | $mapped$gap$owner$model$pending"
 }
 
 function Save-SummaryFile([string]$Name, [scriptblock]$Write) {
@@ -630,7 +647,7 @@ try {
         foreach ($group in $numbered | Group-Object chunk) { "Chunk $($group.Name): $($group.Count) cases" }
         foreach ($c in $manifest.data.cases | Sort-Object supplementary, chunk, id) {
             $prefix = if ($c.supplementary) { 'Supplementary/' }
-            "$prefix$($c.chunk) $($c.id) $($c.title) [$($c.coverage); owner=$($c.humanAcceptance); Gemma=$($c.realGemma)]"
+            "$prefix$($c.chunk) $($c.id) $($c.title) [automation=$($c.automationClass); gate=$($c.completionGate); owner=$($c.humanAcceptance); Gemma=$($c.realGemma)]"
             "  Acceptance: $($c.acceptance)"
             "  Device suitability [$($c.deviceSuitability)]: $($c.suitabilityReason)"
             "  Device prerequisites: $($c.devicePrerequisites)"
@@ -759,7 +776,7 @@ try {
 
     foreach ($c in $cases) { $c.status = Get-CaseStatus $c $results }
     $failed = 'FAIL' -in $cases.status
-    $incomplete = @($cases | Where-Object status -ne 'PASS').Count -gt 0
+    $incomplete = @($cases | Where-Object { $_.status -notin @('AUTOMATED','OWNER ACCEPTED') }).Count -gt 0
     $executionIncomplete = @($rows | Where-Object { $_.selected -and $_.status -in @('BLOCKED','SKIPPED','NOT EXECUTED') }).Count -gt 0
     function Get-RunExitCode {
         if ($runnerErrors.Count -or $evidenceErrors.Count) { return 3 }
