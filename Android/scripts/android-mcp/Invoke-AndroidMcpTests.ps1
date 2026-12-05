@@ -593,6 +593,7 @@ function Get-CaseLine($Case, $TestResults, [switch]$Plan) {
     $items = @($Case.tests | ForEach-Object {
         $t = $TestResults[$_]
         $state = if ($Plan -and $t.selected) { 'PLANNED' } else { $t.status }
+        if (-not $Plan -and $t.reason -like 'Imported and revalidated exact-method evidence*') { $state += ' (prior evidence)' }
         $timing = if ($null -ne $t.seconds) { ", $($t.seconds)s" } else { '' }
         $why = if ($t.status -in @('BLOCKED','NOT EXECUTED') -and -not $Plan) { ": $($t.reason)" } else { '' }
         "$($t.key) [$($t.tier): $state$timing$why]"
@@ -688,6 +689,7 @@ try {
     if ($DryRun) {
         "--- ANDROID MCP DRY RUN | $scope | tier=$Tier ---"
         'No Gradle, ADB/device probes, evidence writes or tests. Prerequisites are conditional, not yet evaluated.'
+        if ($PriorRunDirectory) { "Prior evidence: $($PriorRunDirectory.Count) directory(s) supplied; validation occurs only during a real run." }
         if ($PendingDevice) { 'Selection filter: only cases with devicePending=true; previously accepted device coverage is excluded.' }
         if ($pc.Count) {
             "PC: one $pcTask batch ($($pc.Count) unique methods; exact Gradle test filters via generated init script)."
