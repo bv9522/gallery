@@ -4,6 +4,10 @@
 **2026-11-30 UI follow-up:** Native Commands was relocated from the non-scrollable chat-content tail into the Agent Skills empty-state sample-prompt chip row as the first chip. It opens a scrollable bottom sheet; selecting a command submits its exact deterministic prompt. The old inline panel was removed. GitHub changes are committed but device/build validation is pending; confirm chip order, sheet scrolling, selection routing, and dismissal on-device before marking accepted.
 **Owner workflow:** Review and execute one chunk at a time with Brian. Do not run the entire device matrix in one session.  
 
+Implementation baseline:** Stage 10A–10I onboarding is implemented on the current stacked branch. GitHub Actions workflow #130 passed unit tests, Shizuku debug build, signing-certificate verification, release build, and artifact upload on PR #60 head `e839f0a6ed612820ee44d550a1606e81de828604`. Workflow #118 remains historical CI evidence (308 unit tests). CI is not proof of device acceptance or exhaustive feature coverage.  
+**Target:** unrooted Samsung Galaxy S21 SM-G991U, Android 15 / One UI 7, package `com.google.aiedge.gallery.shizuku`. Keep Knox intact.  
+**Related authority:** [Master project roadmap and progress ledger](ANDROID_CAPABILITY_OWNERSHIP_AND_IMPLEMENTATION_PLAN.md), [provider matrix](ANDROID_CAPABILITY_PROVIDER_MATRIX.md).
+
 ## Architecture research — Mika-derived deterministic Android automation (2026-12-05)
 
 **Decision requested / proposed direction:** Reuse Mika as the implementation source for the Android execution runtime rather than reimplementing its phone-control stack. Keep Gallery's existing local-model/chat work separate. The new automation execution path must be deterministic and **must not call Gemma E2B, any other LLM, model-based vision planner, or model-generated tool selection**. Gemma may remain available for ordinary chat only; it must have no authority to create, modify, approve, sequence, or execute automation actions.
@@ -66,9 +70,7 @@ Mika already supplies the locally hosted equivalents most relevant to this proje
 
 **Status:** research and architecture recommendation recorded; no Mika source has been imported, no Gallery implementation has been changed, no APK has been built, and no S21/device test has been run. This section is a proposed architecture gate, not a claim of implementation or device compatibility.
 
-**Implementation baseline:** Stage 10A–10I onboarding is implemented on the current stacked branch. GitHub Actions workflow #130 passed unit tests, Shizuku debug build, signing-certificate verification, release build, and artifact upload on PR #60 head `e839f0a6ed612820ee44d550a1606e81de828604`. Workflow #118 remains historical CI evidence (308 unit tests). CI is not proof of device acceptance or exhaustive feature coverage.  
-**Target:** unrooted Samsung Galaxy S21 SM-G991U, Android 15 / One UI 7, package `com.google.aiedge.gallery.shizuku`. Keep Knox intact.  
-**Related authority:** [Master project roadmap and progress ledger](ANDROID_CAPABILITY_OWNERSHIP_AND_IMPLEMENTATION_PLAN.md), [provider matrix](ANDROID_CAPABILITY_PROVIDER_MATRIX.md).
+**
 
 ## 1. How this suite is executed
 
