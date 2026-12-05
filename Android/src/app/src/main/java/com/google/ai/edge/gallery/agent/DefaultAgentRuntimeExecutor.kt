@@ -116,7 +116,7 @@ open class DefaultAgentRuntimeExecutor(
       onDone = { error ->
         if (
           !wasModelInitialized &&
-            config.model.initStatusFlow.value is Model.InitializationStatus.Initialized
+            localModel.initStatusFlow.value is Model.InitializationStatus.Initialized
         ) {
           llmSessionManager.setSessionConfig(sessionId = effectiveSessionId, config = sessionConfig)
         }
@@ -260,7 +260,7 @@ open class DefaultAgentRuntimeExecutor(
       if (!config.systemInstruction.isNullOrEmpty()) Contents.of(config.systemInstruction) else null
     val sessionConfig =
       SessionConfig(
-        model = config.model,
+        model = localModel,
         taskId = config.taskId,
         supportImage = config.supportImage,
         supportAudio = config.supportAudio,
