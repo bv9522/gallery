@@ -42,6 +42,7 @@ class CloudAgentModelAdapter(
   private val inferenceSource: CloudInferenceSource,
   private val visibleTools: () -> AgentToolRegistry,
   private val paidOrUnknownAcknowledged: Boolean,
+  private val systemInstruction: String? = null,
   private val maxOutputTokens: Int? = null,
 ) : AgentModel {
   private val turnSequence = AtomicLong(0)
@@ -51,7 +52,12 @@ class CloudAgentModelAdapter(
       "The selected cloud model does not support function calling."
     }
 
-    val cloudMessages = toCloudMessages(messages)
+    val cloudMessages = buildList {
+      systemInstruction?.takeIf { it.isNotBlank() }?.let {
+        add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
+      }
+      addAll(toCloudMessages(messages))
+    }
     val toolDefinitions = visibleTools().all().map { tool ->
       CloudToolDefinition(
         name = tool.name,
