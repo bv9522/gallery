@@ -157,7 +157,14 @@ class CloudAgentModelAdapterTest {
     )
 
     adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "First question.")))
-    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Second question.")))
+    // AgentCoordinator passes the accumulated in-memory transcript on the next turn.
+    adapter.generate(
+      listOf(
+        AgentMessage(AgentMessage.Role.USER, "First question."),
+        AgentMessage(AgentMessage.Role.ASSISTANT, "First answer."),
+        AgentMessage(AgentMessage.Role.USER, "Second question."),
+      )
+    )
 
     assertEquals("First question.", requests[1].messages[0].content)
     assertEquals("First answer.", requests[1].messages[1].content)
