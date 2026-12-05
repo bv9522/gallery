@@ -532,7 +532,8 @@ function Get-CaseLine($Case, $TestResults, [switch]$Plan) {
     $gap = if ($Case.coverage -ne 'Automated') { " | $($Case.remaining)" } else { '' }
     $owner = if ($Case.humanAcceptance) { ' | owner acceptance' } else { '' }
     $model = if ($Case.realGemma) { ' | real Gemma acceptance (not run)' } else { '' }
-    "$($Case.id) $($Case.title) - $($Case.status) | $mapped$gap$owner$model"
+    $pending = if ($Case.PSObject.Properties['devicePending'] -and $Case.devicePending) { ' | S21 evidence pending' } else { '' }
+    "$($Case.id) $($Case.title) - $($Case.status) | $mapped$gap$owner$model$pending"
 }
 
 function Save-SummaryFile([string]$Name, [scriptblock]$Write) {
@@ -560,6 +561,7 @@ try {
             "  Acceptance: $($c.acceptance)"
             "  Device suitability [$($c.deviceSuitability)]: $($c.suitabilityReason)"
             "  Device prerequisites: $($c.devicePrerequisites)"
+            if ($c.PSObject.Properties['devicePending'] -and $c.devicePending) { "  Device evidence: PENDING (eligible for -PendingDevice)." }
             "  Coverage: $($c.remaining)"
             foreach ($key in $c.tests) {
                 $t = $manifest.tests[$key]
