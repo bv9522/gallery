@@ -916,3 +916,20 @@ A read-only source audit of `Android/scripts/android-mcp/Invoke-AndroidMcpTests.
 - Evidence directory: `Android/build/reports/android-mcp-runs/20261204-221612-chunk-02-f9625d28` (local absolute path: `C:\\Users\\bvell\\Downloads\\gallery\\Android\\build\\reports\\android-mcp-runs\\20261204-221612-chunk-02-f9625d28`). The run directory contains `pc.init.gradle`; inspect/retain the run's `summary.json` and per-method `pc-xml/TEST-*.xml` as the authoritative detailed evidence if further case-level mapping is needed.
 
 **Disposition:** Record the 31 PC/JVM method results as PASS only. Chunk 02 remains OPEN. The six hybrid cases still require their specified device/model/owner acceptance, and the nine NOT IMPLEMENTED cases require the missing test or an explicit, evidence-backed N/A/limitation decision. Do not interpret this PC-only batch as Gemma or device acceptance.
+
+
+### Chunk 02 — PC-first execution reconciliation (2026-12-05)
+
+**Agreed execution order:** complete all PowerShell/PC-compatible methods for the current chunk before any S21 instrumentation or real-Gemma acceptance. The owner manually confirms S21/model results; the roadmap is updated with the exact confirmation and evidence. Do not repeat methods that already have valid exact-method evidence.
+
+**Manifest completion gates:** every case now carries an explicit `automationClass` and `completionGate`. `AUTOMATED` requires all mapped PC/instrumentation methods to pass; `HYBRID` requires those passes plus owner-confirmed real-device/model acceptance; `NOT IMPLEMENTED` means mapped coverage is absent or incomplete. `BLOCKED` is a runtime prerequisite outcome. `OWNER ACCEPTED` is never inferred by the runner; it is recorded only after Brian explicitly confirms the remaining acceptance. Method-level PASS/FAIL remains distinct from case-level completion.
+
+**Chunk 02 PC inventory:** the 15 core cases contain 31 unique PC/JVM methods. The recorded run `20261204-221612-chunk-02-f9625d28` passed all 31/31 at commit `1e007321868e9a9f815914beeac6ddfdd7955ec2`. The current branch is 11 commits ahead; the intervening diff changes the runner, roadmap, and two Termux-specific files, but no mapped Chunk 02 PC test source. Preserve the 31 exact-method PASS results and do not rerun them solely to refresh the commit.
+
+The 20 supplementary Chunk 02 cases add **16 unique PC/JVM methods** not covered by that 31-method run. Run these nine supplementary case IDs in the PC tier; explicit `-TestId` selection includes supplementary cases without `-IncludeSupplementary`:
+
+```powershell
+.\\scripts\\android-mcp\\Invoke-AndroidMcpTests.ps1 -TestId P5-01,P5-02,P5-03,P5-05,M6-06,M6-07,M6-08,GEMMA-TOKEN-BUDGET,AGENT-COMPACTION -Tier PC -DryRun
+```
+
+After reviewing the exact 16-method plan, execute the same command without `-DryRun`. Retain its run ID, commit, per-method JUnit XML, and summary. Once those 16 pass, all 47 unique Chunk 02 PC/JVM methods (core plus supplementary) have PC evidence. Only then begin Chunk 02 S21 instrumentation and real-Gemma/owner acceptance. No S21 test is authorized by this PC-only step.
