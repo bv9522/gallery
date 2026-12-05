@@ -8,6 +8,7 @@ param(
     [ValidateSet('All','PC','Device')][string]$Tier = 'All',
     [switch]$DryRun,
     [switch]$IncludeSupplementary,
+    [switch]$PendingDevice,
     [string]$OutputDirectory,
     [ValidatePattern('^[a-zA-Z0-9_.:\[\]-]+$')][string]$DeviceSerial,
     [switch]$AllowIncomplete,
@@ -65,6 +66,9 @@ function Import-Manifest {
             [string]::IsNullOrWhiteSpace($c.title) -or [string]::IsNullOrWhiteSpace($c.remaining) -or
             [string]::IsNullOrWhiteSpace($c.acceptance) -or $c.tests -isnot [array] -or
             $c.deviceSuitability -notin @('ExistingDeviceMethod','AndroidInstrumentationCandidate','PCJVMOnly','ModelMediated','OwnerManual','ConditionalHardwareOrPermission','UnmappedRequiresDesign') -or
+            ($c.PSObject.Properties['devicePending'] -and $c.PSObject.Properties['devicePending'].Value -isnot [bool]) -or
+            ($c.PSObject.Properties['devicePending'] -and $c.PSObject.Properties['devicePending'].Value -and
+                (@($c.tests | Where-Object { $index[$_].tier -eq 'Device' }).Count -eq 0 -or $c.deviceSuitability -ne 'ExistingDeviceMethod')) -or
             [string]::IsNullOrWhiteSpace($c.suitabilityReason) -or [string]::IsNullOrWhiteSpace($c.devicePrerequisites) -or
             (@($c.tests | Where-Object { $index.ContainsKey($_) -and $index[$_].tier -eq 'Device' }).Count -gt 0 -and $c.deviceSuitability -ne 'ExistingDeviceMethod') -or
             ($c.realGemma -and $c.deviceSuitability -ne 'ModelMediated' -and $c.deviceSuitability -ne 'ExistingDeviceMethod') -or
@@ -538,6 +542,7 @@ function Save-SummaryFile([string]$Name, [scriptblock]$Write) {
 
 try {
     $manifest = Import-Manifest
+    if ($PendingDevice -and $Tier -ne 'Device') { throw '-PendingDevice requires -Tier Device.' }
     $selection = $PSCmdlet.ParameterSetName
     if ($selection -eq 'List') {
         if ($DryRun) { throw '-DryRun requires -Chunk, -TestId or -All.' }
@@ -580,10 +585,13 @@ try {
         foreach ($id in $TestId) { if (-not $manifest.cases.ContainsKey($id)) { throw "Unknown roadmap ID: $id" } }
     }
     $selectedCases = @($manifest.data.cases | Where-Object {
-        if ($selection -eq 'Test') { $_.id -in $TestId }
-        else { ($selection -eq 'All' -or $_.chunk -eq $Chunk) -and ($IncludeSupplementary -or -not $_.supplementary) }
+        $inScope = if ($selection -eq 'Test') { $_.id -in $TestId }
+            else { ($selection -eq 'All' -or $_.chunk -eq $Chunk) -and ($IncludeSupplementary -or -not $_.supplementary) }
+        $pendingMatch = -not $PendingDevice -or ($_.PSObject.Properties['devicePending'] -and $_.devicePending)
+        $inScope -and $pendingMatch
     } | Sort-Object supplementary, chunk, id)
     $scope = switch ($selection) { 'Chunk' { "chunk-$Chunk" }; 'Test' { 'test-id' }; default { 'all' } }
+    if ($PendingDevice) { $scope += '-pending-device' }
     $results = @{}
     foreach ($c in $selectedCases) {
         foreach ($key in $c.tests) {
@@ -607,6 +615,7 @@ try {
     if ($DryRun) {
         "--- ANDROID MCP DRY RUN | $scope | tier=$Tier ---"
         'No Gradle, ADB/device probes, evidence writes or tests. Prerequisites are conditional, not yet evaluated.'
+        if ($PendingDevice) { 'Selection filter: only cases with devicePending=true; previously accepted device coverage is excluded.' }
         if ($pc.Count) {
             "PC: one $pcTask batch ($($pc.Count) unique methods; exact Gradle test filters via generated init script)."
             foreach ($t in $pc) { "  $($t.className).$($t.method) <- $($t.caseIds)" }
@@ -723,7 +732,7 @@ try {
         param($file)
         [ordered]@{
             schemaVersion=1; runId=$runId; start=$start.ToString('o'); end=[DateTimeOffset]::Now.ToString('o')
-            scope=$scope; tier=$Tier; variant=$variant; invocation=$invocation; invocationDirectory=(Get-Location).Path
+            scope=$scope; tier=$Tier; pendingDeviceOnly=[bool]$PendingDevice; variant=$variant; invocation=$invocation; invocationDirectory=(Get-Location).Path
             gradleDirectory=$gradleRoot; git=$git; device=$device; apks=$apks.ToArray(); prerequisites=$checks.ToArray()
             commands=$commands.ToArray(); cases=$cases; tests=$rows; unexpectedTests=$unexpected.ToArray()
             runnerErrors=$runnerErrors.ToArray(); evidenceErrors=$evidenceErrors.ToArray(); allowIncomplete=[bool]$AllowIncomplete
