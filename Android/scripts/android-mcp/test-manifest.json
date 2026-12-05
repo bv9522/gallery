@@ -1793,7 +1793,9 @@
       "acceptance": "verify workflow run, commit SHA, debug APK artifact, package ID, version name/code, APK SHA-256, and signing certificate. Confirm debug and release APKs are distinct expected outputs.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T00-02",
@@ -1808,7 +1810,9 @@
       "acceptance": "attempt update with the expected signing identity. If Android reports signature incompatibility, stop; do not uninstall or clear data as a workaround.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T00-03",
@@ -1823,7 +1827,9 @@
       "acceptance": "cold launch, foreground/background, rotate if supported, return from system picker/settings, and relaunch. No crash, blank screen, or stuck loading overlay.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T00-04",
@@ -1838,7 +1844,9 @@
       "acceptance": "verify Gemma 4 E2B remains installed, selects and loads, and returns to chat without a white screen or stale spinner. Verify manual unload/reload only if the app exposes a user-facing unload control; otherwise record that subtest as NOT APPLICABLE.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T00-05",
@@ -1853,7 +1861,9 @@
       "acceptance": "open/close Agent Skills, select the model, navigate back, reopen chat, and verify content remains rendered.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T00-06",
@@ -1868,7 +1878,9 @@
       "acceptance": "verify app settings and persisted SAF grants survive ordinary process death/relaunch; do not infer persistence after uninstall.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T00-07",
@@ -1883,7 +1895,9 @@
       "acceptance": "open provider status/discovery for every capability family and verify no Android runtime permission or special-access prompt appears merely from discovery.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T00-08",
@@ -1898,7 +1912,9 @@
       "acceptance": "record free storage, installed APK size, model storage, idle RAM/process state, battery percentage/temperature, and initial thermal state.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T01-01",
@@ -1915,7 +1931,9 @@
       "acceptance": "run a harmless identity command and verify backend metadata and UID correspond to the Termux app-shell identity.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T01-02",
@@ -1932,7 +1950,9 @@
       "acceptance": "run the same command and verify shell UID/backend metadata through Shizuku UserService.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T01-03",
@@ -1950,7 +1970,9 @@
       "acceptance": "verify Rish succeeds only when its manager/application identity and bridge are available; missing manager, timeout, or unavailable bridge returns an explicit failure.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T01-04",
@@ -1969,7 +1991,9 @@
       "acceptance": "force one backend unavailable and confirm the request does not silently execute through another backend.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T01-05",
@@ -1989,7 +2013,9 @@
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
       "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
-      "devicePending": true
+      "devicePending": true,
+      "automationClass": "AUTOMATED",
+      "completionGate": "ALL_MAPPED_METHODS_PASS"
     },
     {
       "id": "T01-06",
@@ -2011,7 +2037,9 @@
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
       "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
-      "devicePending": true
+      "devicePending": true,
+      "automationClass": "AUTOMATED",
+      "completionGate": "ALL_MAPPED_METHODS_PASS"
     },
     {
       "id": "T01-07",
@@ -2032,7 +2060,9 @@
       "acceptance": "execute a bounded long-running harmless command; verify deadline, termination, and timeout result.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "AUTOMATED",
+      "completionGate": "ALL_MAPPED_METHODS_PASS"
     },
     {
       "id": "T01-08",
@@ -2051,7 +2081,9 @@
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
       "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
-      "devicePending": true
+      "devicePending": true,
+      "automationClass": "AUTOMATED",
+      "completionGate": "ALL_MAPPED_METHODS_PASS"
     },
     {
       "id": "T01-09",
@@ -2070,7 +2102,9 @@
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
       "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
-      "devicePending": true
+      "devicePending": true,
+      "automationClass": "AUTOMATED",
+      "completionGate": "ALL_MAPPED_METHODS_PASS"
     },
     {
       "id": "T01-10",
@@ -2089,7 +2123,9 @@
       "acceptance": "revoke/deny RUN_COMMAND permission or disable external apps in a controlled test; verify clear unavailable/permission failure and recovery after restoring setup.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T01-11",
@@ -2106,7 +2142,9 @@
       "acceptance": "stop/revoke Shizuku service during a request; verify binder death is surfaced and a later fresh request can recover.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T01-12",
@@ -2125,7 +2163,9 @@
       "acceptance": "test unset application ID, wrong manager identity, timeout, and unavailable manager without a fallback.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-01",
@@ -2140,7 +2180,9 @@
       "acceptance": "ask Gemma 4 E2B for a harmless read-only device capability; verify structured tool call, registry dispatch, actual provider result, and final model response.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T02-02",
@@ -2160,7 +2202,9 @@
       "acceptance": "exercise malformed JSON, literal JSON in assistant text, incomplete tool-call markers, and recoverable protocol output; ensure no accidental execution.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T02-03",
@@ -2179,7 +2223,9 @@
       "acceptance": "unknown tool, unknown argument, wrong type, missing required field, oversized values, and invalid enum all fail before provider invocation.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T02-04",
@@ -2196,7 +2242,9 @@
       "acceptance": "request two independent harmless operations; verify intended ordering, distinct results, and no cross-contamination.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-05",
@@ -2215,7 +2263,9 @@
       "acceptance": "simulate repeated/duplicated tool-call IDs and verify a mutation is not dispatched twice.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T02-06",
@@ -2235,7 +2285,9 @@
       "acceptance": "verify model narration cannot rewrite a provider failure into success or fabricate a value absent from the tool result.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-07",
@@ -2252,7 +2304,9 @@
       "acceptance": "inspect approval title/summary for exact capability, target, value, destination, and consequence. Approve once and verify only that operation proceeds.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-08",
@@ -2270,7 +2324,9 @@
       "acceptance": "deny and dismiss; verify provider is never invoked and no permission prompt appears afterward.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-09",
@@ -2288,7 +2344,9 @@
       "acceptance": "close chat or remove the action collector during approval; verify fail-closed behavior.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T02-10",
@@ -2306,7 +2364,9 @@
       "acceptance": "cancel while awaiting approval and while provider is running; verify no late mutation or duplicate continuation.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T02-11",
@@ -2323,7 +2383,9 @@
       "acceptance": "return large bounded provider output and verify truncation/budget handling preserves authoritative fields and does not exhaust model context.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-12",
@@ -2341,7 +2403,9 @@
       "acceptance": "provoke repeated tool requests; verify loop limits, cancellation, and clear termination.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T02-13",
@@ -2356,7 +2420,9 @@
       "acceptance": "background/foreground chat during model generation, approval, and tool result delivery; verify no lost approval or stale response.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T02-14",
@@ -2375,7 +2441,9 @@
       "acceptance": "approved screenshot bytes reach Gemma as a multimodal tool result; verify correct image dimensions/encoding, bounded payload, no path/URI leakage, and byte/reference cleanup after the turn.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T02-15",
@@ -2394,7 +2462,9 @@
       "acceptance": "verify a selected group replaces only the model-visible schema projection; complete prior user/assistant/tool transactions are replayed in order; candidate token validation precedes swap; the prior conversation remains active and is not closed on factory/token-validation failure; rejected candidates are closed; no tool side effect is duplicated.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-01",
@@ -2411,7 +2481,9 @@
       "acceptance": "manufacturer/model/Android/API/security patch fields are accurate and omit identifiers not in the contract.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-02",
@@ -2430,7 +2502,9 @@
       "acceptance": "percentage, charging/plugged state, temperature, and voltage units are plausible and bounded; unavailable fields are omitted/typed unavailable.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-03",
@@ -2448,7 +2522,9 @@
       "acceptance": "read each supported stream; set a valid value only after approval; reject out-of-range values; denial leaves volume unchanged.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-04",
@@ -2463,7 +2539,9 @@
       "acceptance": "availability discovery does not prompt; permission is requested only after approval; verify on/off, missing camera permission, no flash hardware, and camera-in-use failure.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-05",
@@ -2478,7 +2556,9 @@
       "acceptance": "read current setting/mode; verify special access required only after approval; confirm mode side effect is disclosed; denial/revocation fails closed.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-06",
@@ -2493,7 +2573,9 @@
       "acceptance": "verify approval, maximum one-second pulse, unsupported vibrator state, cancellation, and no persistent vibration.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-07",
@@ -2508,7 +2590,9 @@
       "acceptance": "verify approval, bounded duration (maximum five minutes), automatic release on timeout/cancellation/process lifecycle, and no indefinite hold.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-08",
@@ -2523,7 +2607,9 @@
       "acceptance": "only launcher-visible apps are listed; launch accepts only a listed package and requires approval; invalid package and missing app fail safely.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-09",
@@ -2538,7 +2624,9 @@
       "acceptance": "only absolute HTTP(S) URLs with host accepted; mutation requires approval; invalid schemes/host rejected.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-10",
@@ -2555,7 +2643,9 @@
       "acceptance": "companion app and each command binary are reported separately; status does not assume permission/hardware availability.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-11",
@@ -2573,7 +2663,9 @@
       "acceptance": "list available sensors; finite reads enforce 1–10 samples, 100–5000 ms delay, and 8 KiB output; reject unknown sensor names and continuous streaming.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-12",
@@ -2591,7 +2683,9 @@
       "acceptance": "once/last only; approval precedes location access; test granted, denied, provider disabled, timeout, stale/unavailable fix, and bounded output.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-13",
@@ -2608,7 +2702,9 @@
       "acceptance": "connection and last-scan reads require scoped approval; test no Wi-Fi, disabled Wi-Fi, empty/stale scan, and redaction/bounds.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-14",
@@ -2626,7 +2722,9 @@
       "acceptance": "frequency discovery is read-only; transmit validates frequency/pattern and requires approval; no IR hardware returns unavailable; cancellation stops operation.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-15",
@@ -2645,7 +2743,9 @@
       "acceptance": "full NDEF read and text-only write; exact text/replacement warning in approval; test no tag, incompatible tag, existing content, denial, cancellation, and UI dismissal.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-16",
@@ -2663,7 +2763,9 @@
       "acceptance": "fixed metadata query only; no image capture or camera stream; test no camera and multiple camera IDs.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-17",
@@ -2680,7 +2782,9 @@
       "acceptance": "explicit approval before launching the user-mediated camera activity; verify Gallery-owned pending MediaStore URI is published only after successful capture and deleted on cancel/failure; no unnecessary CAMERA permission prompt.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T03-18",
@@ -2695,7 +2799,9 @@
       "acceptance": "accept only Gallery-readable image content URIs and SYSTEM/LOCK/BOTH targets; exact one-time approval; reject arbitrary paths, URLs, unsupported MIME, revoked grants, and denial without changing wallpaper.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-19",
@@ -2710,7 +2816,9 @@
       "acceptance": "approval before RECORD_AUDIO permission; enforce 1–30 seconds; verify AAC/MPEG-4 MediaStore output, stop/release on cancel/background, delete unpublished row on failure, and no automatic upload/transcription or background recording.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-20",
@@ -2725,7 +2833,9 @@
       "acceptance": "list at most 24 input/output endpoints with bounded metadata; test wired/Bluetooth route changes, disconnect, no devices, and no sensitive identifiers.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T03-21",
@@ -2743,7 +2853,9 @@
       "acceptance": "verify each catalog capability resolves to exactly one provider and legacy Termux battery/volume/torch probes remain diagnostic-only.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T04-01",
@@ -2758,7 +2870,9 @@
       "acceptance": "permission-required state is observable without prompting; approval then permission; bounded list; empty list and Bluetooth-off states.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T04-02",
@@ -2773,7 +2887,9 @@
       "acceptance": "scan duration stays within 1–10 seconds and low-power mode; result count is bounded; cancellation always stops scan; test permission denial and Bluetooth disabled.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T04-03",
@@ -2790,7 +2906,9 @@
       "acceptance": "connect to a known test peripheral; list bounded services/characteristics; handle unsupported/duplicate UUIDs, connection timeout, and disconnect.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T04-04",
@@ -2807,7 +2925,9 @@
       "acceptance": "exact UUID and one-shot approval; verify value length and type; test unreadable characteristic, stale connection, timeout, and disconnect cleanup.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T04-05",
@@ -2824,7 +2944,9 @@
       "acceptance": "exact payload and target shown in approval; 512-byte cap; denial causes no write; unsupported write properties rejected; verify post-write value only where peripheral supports it.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T04-06",
@@ -2841,7 +2963,9 @@
       "acceptance": "approval precedes opening Settings Panel; fallback to Wi-Fi settings if panel unavailable; Gallery does not toggle Wi-Fi; user cancellation returns cleanly.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T04-07",
@@ -2858,7 +2982,9 @@
       "acceptance": "connect a supported USB host device; enumerate bounded device/configuration/interface/endpoint descriptors; no serial number leakage.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T04-08",
@@ -2873,7 +2999,9 @@
       "acceptance": "per-device Android permission prompt only after explicit approval; denial and timeout return unavailable; permission is not reused for another device.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T04-09",
@@ -2890,7 +3018,9 @@
       "acceptance": "fresh one-shot handle expires within 30 seconds and is consumed on use; reject stale/replayed/foreign handles.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T04-10",
@@ -2905,7 +3035,9 @@
       "acceptance": "unplug during permission or descriptor read; close connection, clear raw descriptor bytes, and report disconnect.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T04-11",
@@ -2920,7 +3052,9 @@
       "acceptance": "verify no arbitrary control/bulk/interrupt/isochronous endpoint transfer or write is exposed.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T04-12",
@@ -2935,7 +3069,9 @@
       "acceptance": "files are accessed through the SAF picker/grant path, not UsbManager raw endpoints.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T05-01",
@@ -2953,7 +3089,9 @@
       "acceptance": "choose a folder using the system picker; persist only the returned grant; verify displayed tree identity and allowed read/write flags.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-02",
@@ -2968,7 +3106,9 @@
       "acceptance": "close/relaunch/process death; verify valid grant remains usable.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T05-03",
@@ -2983,7 +3123,9 @@
       "acceptance": "revoke access externally or remove media; verify permission-required/unavailable result and no fallback to shell.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T05-04",
@@ -2998,7 +3140,9 @@
       "acceptance": "try a document ID from another tree and a fabricated ID; reject both.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T05-05",
@@ -3015,7 +3159,9 @@
       "acceptance": "list up to 100 children and bounded metadata; handle provider omissions, duplicate names, empty folder, and inaccessible entries.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-06",
@@ -3032,7 +3178,9 @@
       "acceptance": "UTF-8 round trip up to 256 KiB; reject oversized/invalid encodings and verify private reads require approval.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-07",
@@ -3049,7 +3197,9 @@
       "acceptance": "exact name/parent in approval; validate safe names and allowed MIME types; handle collision and provider failure.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-08",
@@ -3066,7 +3216,9 @@
       "acceptance": "exact target approval; deny without mutation; test unsupported provider operations and name collision.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-09",
@@ -3083,7 +3235,9 @@
       "acceptance": "provider capability flags respected; verify content hash; source deletion only after successful move.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-10",
@@ -3100,7 +3254,9 @@
       "acceptance": "name-only search, maximum 500 visited entries/depth 4/50 results; verify truncation indication and no content search.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-11",
@@ -3118,7 +3274,9 @@
       "acceptance": "independently granted source/destination; stream in chunks; enforce 100 MiB cap even if size metadata is absent; verify SHA-256.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-12",
@@ -3135,7 +3293,9 @@
       "acceptance": "source remains until destination copy verifies; cancellation/failure leaves source intact; destination partial output is cleaned or cleanup failure reported.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-13",
@@ -3150,7 +3310,9 @@
       "acceptance": "repeat core grant/list/read/write/copy tests on SD and USB mass storage where available; test unplug/replug and provider remount.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T05-14",
@@ -3168,7 +3330,9 @@
       "acceptance": "Gallery SAF grant cannot be used by Termux; shell access does not imply SAF access; no arbitrary filesystem path accepted by SAF tool.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T05-15",
@@ -3183,7 +3347,9 @@
       "acceptance": "null metadata, incorrect MIME/size, exceptions, zero-byte streams, short writes, and provider death fail safely.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T06-01",
@@ -3198,7 +3364,9 @@
       "acceptance": "filename-only search, bounded results, no content/URI/path disclosure.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T06-02",
@@ -3215,7 +3383,9 @@
       "acceptance": "combine filename and available visual index; handle index absent/stale without claiming visual success.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-03",
@@ -3232,7 +3402,9 @@
       "acceptance": "semantic query returns only permitted indexed media; test no index, empty results, and index failure.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-04",
@@ -3247,7 +3419,9 @@
       "acceptance": "one-time approval; only MediaStore/photo-picker/previously granted SAF content; depth 8/10,000 visited nodes/1,000 discovered SAF media per pass; repeated run skips indexed URIs.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T06-05",
@@ -3262,7 +3436,9 @@
       "acceptance": "verify embeddings remain on device, no source upload, bounded database growth, and cleanup of revoked-source entries where supported.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T06-06",
@@ -3279,7 +3455,9 @@
       "acceptance": "fresh search handle and approval; open in Gallery Media3 player; reject stale/replayed handle and inaccessible media.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-07",
@@ -3296,7 +3474,9 @@
       "acceptance": "list at most 20 active Gallery-tagged downloads; labels come from allowlist; no URLs/tokens/WorkManager IDs/paths.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-08",
@@ -3314,7 +3494,9 @@
       "acceptance": "fresh one-use handle, exact job revalidation, approval, cancel only selected UUID; reject stale/replayed/foreign/completed job.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-09",
@@ -3329,7 +3511,9 @@
       "acceptance": "queued/running/paused/succeeded/failed/cancelled snapshots, process restart, progress bounds, unknown imported jobs generic label.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T06-10",
@@ -3347,7 +3531,9 @@
       "acceptance": "only after manually enabled notification-listener access and per-read approval; maximum 10; bounded metadata; no notification history/callback persistence.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-11",
@@ -3366,7 +3552,9 @@
       "acceptance": "only advertised PLAY/PAUSE/NEXT/PREVIOUS/SEEK; exact approval; seek requires known duration/in-range position; refresh/consume opaque handle and reject changed session.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-12",
@@ -3381,7 +3569,9 @@
       "acceptance": "explicit settings request opens Android settings but does not grant access; disabled listener returns permission-required.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T06-13",
@@ -3398,7 +3588,9 @@
       "acceptance": "exact content and receiver chooser; denial does not launch; cancel chooser and successful handoff both return truthful state.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-14",
@@ -3415,7 +3607,9 @@
       "acceptance": "only file ID from Gallery-granted SAF tree, known size <=25 MiB; temporary read grant; reject arbitrary URI/path, oversized/unknown-size file, and inaccessible source.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T06-15",
@@ -3430,7 +3624,9 @@
       "acceptance": "temporary URI permission is scoped; no silent send or direct receiver targeting; no persistent copied duplicate.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T07-01",
@@ -3447,7 +3643,9 @@
       "acceptance": "approval precedes READ_CONTACTS prompt; return at most 20 bounded name/phone/email fields; test denial, empty database, missing fields, and revoked permission.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-02",
@@ -3464,7 +3662,9 @@
       "acceptance": "foreground-only plain-text snapshot, maximum five items/8,192 characters; test background, sensitive/empty clipboard, Android access restrictions, and no history collection.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-03",
@@ -3481,7 +3681,9 @@
       "acceptance": "exact content shown before approval, maximum 2,048 characters; denial leaves clipboard unchanged; verify no background write.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-04",
@@ -3498,7 +3700,9 @@
       "acceptance": "explicit user request plus one-time NOTIFICATION_READ approval and manually enabled listener; at most 20 active entries; app label fallback; private/empty content; no history/callback capture/storage.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-05",
@@ -3515,7 +3719,9 @@
       "acceptance": "disabled, revoked, disconnected, reconnecting, and enabled states reported honestly; settings launch never enables it.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-05a",
@@ -3533,7 +3739,9 @@
       "acceptance": "posting requires POST_NOTIFICATIONS permission/global notifications enabled and exact approval; test denied permission, disabled app notifications, channel disabled, bounded listing/dismissal, and no false posted state.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-05b",
@@ -3550,7 +3758,9 @@
       "acceptance": "list bounded channels, create only allowlisted/bounded channels with approval, and verify users retain control of channel settings.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-05c",
@@ -3569,7 +3779,9 @@
       "acceptance": "schedule/list/cancel through Gallery's existing AlarmManager/DataStore scheduler; verify exact local wall-clock time, reboot recovery, daylight/time-zone changes, cancellation, duplicate requests, and 50-reminder cap.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-06",
@@ -3586,7 +3798,9 @@
       "acceptance": "approval before READ_CALL_LOG prompt; maximum 20 recent entries; order, type, timestamp, duration, cached contact names; installer/Android eligibility restrictions fail closed.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-07",
@@ -3601,7 +3815,9 @@
       "acceptance": "denied/revoked permission, empty log, private/blocked number, malformed fields, truncation, and no background read.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T07-08",
@@ -3618,7 +3834,9 @@
       "acceptance": "approval before READ_SMS prompt; maximum 20 received inbox entries; bounded previews, sender, timestamp, read state; no sending or role change.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-09",
@@ -3633,7 +3851,9 @@
       "acceptance": "installer/default-SMS-role eligibility, denied permission, empty/private sender, long body truncation, empty inbox, and no background read.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T07-10",
@@ -3650,7 +3870,9 @@
       "acceptance": "report only non-identifying phone/SIM state; test no SIM, locked/absent SIM, unsupported telephony, and dual-SIM ambiguity.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-11",
@@ -3669,7 +3891,9 @@
       "acceptance": "ACTION_DIAL only; verify number validation and that Gallery never places a call itself.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-12",
@@ -3686,7 +3910,9 @@
       "acceptance": "ACTION_SENDTO only; verify recipient/body prefill and user must press Send; Gallery never transmits silently.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T07-13",
@@ -3703,7 +3929,9 @@
       "acceptance": "inspect logs, model context, crash reports, and app storage for unintended persistence of contacts, clipboard, notifications, call logs, or SMS content.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T08-01",
@@ -3718,7 +3946,9 @@
       "acceptance": "microphone starts only from explicit user gesture; verify supported engines/languages, empty result, recognition error, cancellation, and release on background.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T08-02",
@@ -3733,7 +3963,9 @@
       "acceptance": "no model-triggered microphone activation; no recording after UI release/cancel; permission denied is explicit.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T08-03",
@@ -3748,7 +3980,9 @@
       "acceptance": "enumerate configured engines/voices/languages; selected settings persist across process restart.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T08-04",
@@ -3766,7 +4000,9 @@
       "acceptance": "exact text (1–1,000 chars) appears in one-time approval; denial produces no audible output; approve and verify selected voice/language.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T08-05",
@@ -3783,7 +4019,9 @@
       "acceptance": "stop playback, background app, missing engine, engine crash, and audio route change; state remains truthful.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T08-06",
@@ -3801,7 +4039,9 @@
       "acceptance": "strong biometric requirement, foreground host, success/cancel/failure/lockout/no-enrollment/no-hardware states; boolean result only.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T08-07",
@@ -3818,7 +4058,9 @@
       "acceptance": "app-namespaced non-exportable AES-256/GCM key; verify alias isolation and no key bytes returned.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T08-08",
@@ -3833,7 +4075,9 @@
       "acceptance": "fresh strong biometric required for each operation; ciphertext round-trip and authentication-tag failure.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T08-09",
@@ -3848,7 +4092,9 @@
       "acceptance": "add/remove biometric enrollment; verify invalidated key fails closed and recovery instructions are clear.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T08-10",
@@ -3863,7 +4109,9 @@
       "acceptance": "delete key, verify old ciphertext cannot be decrypted, and ensure no hidden backup/export path exists.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T09-01",
@@ -3878,7 +4126,9 @@
       "acceptance": "provider discovery reports permission-required until user enables service; disable/revoke and verify operations stop immediately.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T09-02",
@@ -3893,7 +4143,9 @@
       "acceptance": "bounded node count/depth/text; stable opaque handles; no raw node object or unbounded hierarchy.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T09-03",
@@ -3912,7 +4164,9 @@
       "acceptance": "password/secure/payment/credential screens and explicitly sensitive nodes are rejected or redacted according to policy.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-04",
@@ -3927,7 +4181,9 @@
       "acceptance": "split-screen/multiple windows; verify target package/window is explicit and no cross-window action.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T09-05",
@@ -3944,7 +4200,9 @@
       "acceptance": "only supported API 34+ window-scoped capture; enforce size/dimension/byte bounds; deny unsupported full-display capture.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-06",
@@ -3959,7 +4217,9 @@
       "acceptance": "exact target/window and purpose shown; denial means no capture; no hidden background capture.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T09-07",
@@ -3976,7 +4236,9 @@
       "acceptance": "approved screenshot reaches Gemma as image bytes in tool result; verify visual reasoning uses that image rather than a stale/other window image.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-08",
@@ -3994,7 +4256,9 @@
       "acceptance": "clear byte arrays/temporary references after tool turn, cancellation, model failure, and chat close; no screenshot persisted by default.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-09",
@@ -4011,7 +4275,9 @@
       "acceptance": "each action requires scoped approval; target handle revalidated immediately before dispatch; verify action bounds and result.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-10",
@@ -4028,7 +4294,9 @@
       "acceptance": "only empty ordinary single-line text fields; TEXT_INPUT approval; current field content is never read back; reject password, multiline, contenteditable, and non-empty fields.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-11",
@@ -4045,7 +4313,9 @@
       "acceptance": "bounded selection range and exact target; fresh node revalidation; reject stale/foreign handles.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-12",
@@ -4062,7 +4332,9 @@
       "acceptance": "change screen/tree after inspection; old handles must fail rather than target a new node.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "T09-13",
@@ -4077,7 +4349,9 @@
       "acceptance": "stop action and release nodes/screenshots on cancellation, service disconnect, app background, and process death.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T09-14",
@@ -4092,7 +4366,9 @@
       "acceptance": "coordinate gesture fallback is not silently used; it remains a separate explicitly requested/authorized shell action.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-01",
@@ -4109,7 +4385,9 @@
       "acceptance": "exactly one generator for each registered format; missing/duplicate/unknown generator fails before output.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-02",
@@ -4129,7 +4407,9 @@
       "acceptance": "reject unknown keys, wrong types, missing fields, mixed destination identity, extension mismatch, unsafe names, relative/dot-segment paths, excessive JSON bytes/depth/nodes.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-03",
@@ -4146,7 +4426,9 @@
       "acceptance": "exact format/name/destination/backend/overwrite and estimated size; denial/dismissal/timeout creates no output.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-04",
@@ -4161,7 +4443,9 @@
       "acceptance": "cancellation at validation, generation, streaming, and finalization; enforce 120-second deadline; clean partial output and report uncertain cleanup.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-05",
@@ -4180,7 +4464,9 @@
       "acceptance": "byte count, SHA-256, MIME, extension, and actual signature/package structure agree; no raw binary payload enters model context.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-06",
@@ -4195,7 +4481,9 @@
       "acceptance": "default false; exact replacement approval; provider collision/unknown state fails closed.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-07",
@@ -4210,7 +4498,9 @@
       "acceptance": "paragraphs, headings, bullets, tables, pagination, and multi-page output open in Android PDF viewer and desktop reader.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-08",
@@ -4229,7 +4519,9 @@
       "acceptance": "page/character/output-byte limits; malformed blocks, unsupported content, zero content, and oversized strings rejected.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-09",
@@ -4244,7 +4536,9 @@
       "acceptance": "up to eight images/document; image orientation, aspect ratio, alpha behavior, image bounds, and image ordering verified.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-10",
@@ -4259,7 +4553,9 @@
       "acceptance": "low storage, provider write failure, cancellation, and partial-document cleanup.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-11",
@@ -4276,7 +4572,9 @@
       "acceptance": "paragraphs, heading styles, bullets, tables, page layout, optional headers/footers open in Word-compatible reader and remain editable.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-12",
@@ -4294,7 +4592,9 @@
       "acceptance": "required content types/relationships/media entries present; all XML is well-formed; relationship targets resolve.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-13",
@@ -4309,7 +4609,9 @@
       "acceptance": "up to four embedded images; drawing relationships resolve; image is embedded, not externally linked.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-14",
@@ -4327,7 +4629,9 @@
       "acceptance": "XML-invalid characters, injection-like text, malformed payloads, and output limits fail safely.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-15",
@@ -4344,7 +4648,9 @@
       "acceptance": "multiple named sheets, string/numeric/boolean/blank cells, styles, column widths, header styling, and filters open in spreadsheet reader.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-16",
@@ -4362,7 +4668,9 @@
       "acceptance": "20 sheets, 500 rows/sheet, 32 columns/row, 10,000 cells, 100,000 text chars, 15 significant numeric digits, 20 MiB output.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-17",
@@ -4379,7 +4687,9 @@
       "acceptance": "values beginning with =, +, -, or @ remain inert text where specified; no formula/macro execution or macro parts.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-18",
@@ -4397,7 +4707,9 @@
       "acceptance": "workbook/sheet/style relationships resolve and all XML parses.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-19",
@@ -4414,7 +4726,9 @@
       "acceptance": "16:9 deck with title/body text, paragraphs, bullets, multiple slides opens in PowerPoint-compatible reader and remains editable.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-20",
@@ -4432,7 +4746,9 @@
       "acceptance": "presentation, slide, master, layout, theme, relationships, and content types resolve; all XML parses.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-21",
@@ -4447,7 +4763,9 @@
       "acceptance": "one image per slide, four per presentation; embedded picture shapes and media relationships resolve.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-22",
@@ -4465,7 +4783,9 @@
       "acceptance": "slide/block/text/output limits and malformed layout data rejected.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-23",
@@ -4485,7 +4805,9 @@
       "acceptance": "up to 100 UTF-8 entries, per-entry/total limits, safe nested paths, duplicate/case collisions, file-directory collisions, and valid archive integrity.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-24",
@@ -4506,7 +4828,9 @@
       "acceptance": "traversal, absolute paths, drive prefixes, backslashes, control chars, reserved names, empty/dot segments, and duplicate targets rejected.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-25",
@@ -4521,7 +4845,9 @@
       "acceptance": "500-entry, 50 MiB compressed/expanded, 10 MiB per-file, and 100:1 ratio limits; unknown sizes and malformed central directory handled safely.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-26",
@@ -4536,7 +4862,9 @@
       "acceptance": "hash archive before approval and verify unchanged after approval; changed source aborts.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-27",
@@ -4551,7 +4879,9 @@
       "acceptance": "separate source/destination SAF grants; existing target rejection; no symlink creation/following; cancellation and reverse-order partial-tree cleanup.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-28",
@@ -4566,7 +4896,9 @@
       "acceptance": "PNG/JPEG/WebP input/output; verify actual MIME and file signature.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-29",
@@ -4585,7 +4917,9 @@
       "acceptance": "resize, crop, 0/90/180/270 rotation, quality bounds, dimensions, and pixel content.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-30",
@@ -4600,7 +4934,9 @@
       "acceptance": "all orientation values including mirrored/rotated cases normalize pixels correctly; verify portrait/landscape output.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-31",
@@ -4617,7 +4953,9 @@
       "acceptance": "20 MiB compressed source, 8,192 px side, 20 MP source, 8 MP decode sample, 4,096 px output side, 16 MP output, 20 MiB output; oversized/invalid decode and OOM fail safely.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-32",
@@ -4635,7 +4973,9 @@
       "acceptance": "source count, source grants/document IDs, labels/alt text, annotation bounds, and ordering validated.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-33",
@@ -4653,7 +4993,9 @@
       "acceptance": "only current document IDs under selected persisted Gallery tree; arbitrary URI/path, foreign tree, revoked grant, and missing consent label rejected before provider invocation.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-34",
@@ -4668,7 +5010,9 @@
       "acceptance": "PNG alpha preserved; JPEG transparency flattened to white; verify actual pixels.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-35",
@@ -4688,7 +5032,9 @@
       "acceptance": "PDF eight/document, DOCX four/document, PPTX one/slide and four/presentation; overflow rejected.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-36",
@@ -4703,7 +5049,9 @@
       "acceptance": "provider appears only when Firebase is configured; absent configuration reports unavailable without retry loops.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-37",
@@ -4720,7 +5068,9 @@
       "acceptance": "exact provider ID, prompt, output MIME, source count, and visible label for every source are shown before upload.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-38",
@@ -4739,7 +5089,9 @@
       "acceptance": "deny/dismiss/timeout/missing label/missing grant prevents provider invocation and any network upload.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-39",
@@ -4754,7 +5106,9 @@
       "acceptance": "per-source 8 MiB, aggregate 12 MiB, output 4 MiB; offline, timeout, provider error, malformed output, and cancellation fail safely.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-40",
@@ -4769,7 +5123,9 @@
       "acceptance": "persisted grant and parent tree identity, stream close/finalize, provider MIME, hash, cancellation cleanup, and overwrite behavior.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-41",
@@ -4792,7 +5148,9 @@
       "acceptance": "APP_SHELL stdin chunk bounds (96 KiB raw chunks / <=128 KiB base64 text), multiple chunks, byte count/hash, exact TERMUX identity, same-directory finalization, cancellation, and .part cleanup.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-42",
@@ -4811,7 +5169,9 @@
       "acceptance": "one-shot PFD pipe, shell UID, 50 MiB ceiling, deadline, byte count/hash, close on cancellation, staging cleanup, and atomic rename.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-43",
@@ -4829,7 +5189,9 @@
       "acceptance": "TERMUX_RISH is rejected before creating output; no hidden fallback.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-44",
@@ -4844,7 +5206,9 @@
       "acceptance": "open each generated format in at least one independent compatible reader. ZIP is independently extracted and inspected. Verify embedded images remain present and editable formats are editable.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T10-45",
@@ -4859,7 +5223,9 @@
       "acceptance": "representative small/large artifact and image tasks; record peak memory, generation time, CPU, storage, battery, and thermal state.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-01",
@@ -4876,7 +5242,9 @@
       "acceptance": "Termux app/package missing, Shizuku stopped, notification listener disabled, unsupported hardware, Firebase unconfigured, and model unavailable; each returns a precise availability state.",
       "deviceSuitability": "ConditionalHardwareOrPermission",
       "suitabilityReason": "The acceptance depends on the stated hardware, companion, runtime permission or special-access state; do not enable/change it automatically. Use a bounded unavailable result when unavailable.",
-      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data."
+      "devicePrerequisites": "Case-specific fixture/accessory/permission or companion state described by the acceptance. Existing state only; never alter settings, grant permissions, or use personal data.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-02",
@@ -4893,7 +5261,9 @@
       "acceptance": "revoke runtime permission/special access between discovery, approval, and operation; verify fresh permission check and no mutation.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-03",
@@ -4908,7 +5278,9 @@
       "acceptance": "background app, kill process, force-stop companion, or disconnect provider during operation; verify cancellation and cleanup.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-04",
@@ -4923,7 +5295,9 @@
       "acceptance": "run bounded output with insufficient free space; no corrupt final file, staging leak, or false success.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-05",
@@ -4940,7 +5314,9 @@
       "acceptance": "concurrent identical requests, stale handles, reused approval, repeated callbacks, and late provider responses; one operation at most.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-06",
@@ -4958,7 +5334,9 @@
       "acceptance": "malformed Unicode, deeply nested JSON, huge arrays/strings, invalid IDs, path traversal, malformed XML/ZIP/image payloads, and integer overflow boundaries.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-07",
@@ -4976,7 +5354,9 @@
       "acceptance": "inspect logs, crash diagnostics, persistent storage, model context, and temp directories for access tokens, raw notification/clipboard/contact/SMS data, screenshot bytes, or image uploads beyond explicit consent.",
       "deviceSuitability": "AndroidInstrumentationCandidate",
       "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-08",
@@ -4991,7 +5371,9 @@
       "acceptance": "verify no root requirement, no bootloader/system modification, no Knox-sensitive change, no arbitrary generated-code execution, and no unapproved shell fallback.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-09",
@@ -5006,7 +5388,9 @@
       "acceptance": "representative 10–15 minute agent and image/artifact sessions; record battery delta, temperature, thermal throttling, and recovery to idle.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "T11-10",
@@ -5021,7 +5405,9 @@
       "acceptance": "model loaded/unloaded, repeated screenshots/images, repeated artifact creation, cancellation, and idle; verify bounded memory and no leaked processes/services/descriptors.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-11",
@@ -5036,7 +5422,9 @@
       "acceptance": "repeated generation/indexing/download tasks; verify bounded caches, cleanup, and no unexplained persistent growth.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-12",
@@ -5051,7 +5439,9 @@
       "acceptance": "repeat critical cases after app restart and after device reboot; compare outputs/status and ensure no hidden one-time state dependency.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-13",
@@ -5066,7 +5456,9 @@
       "acceptance": "update from the previous installed build using same signing identity; preserve user model/settings/grants where Android permits; verify migration and launch.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-14",
@@ -5081,7 +5473,9 @@
       "acceptance": "compare debug and release behavior for package configuration, permissions, manifest declarations, min/target SDK, and feature registration.",
       "deviceSuitability": "UnmappedRequiresDesign",
       "suitabilityReason": "No exact runnable method is mapped. Design and source review are needed before deciding between PC policy coverage, safe Android instrumentation, model-mediated acceptance or owner procedure.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "TEST_DESIGNED_MAPPED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "T11-15",
@@ -5096,7 +5490,9 @@
       "acceptance": "rerun complete `:app:testShizukuDebugUnitTest`, `:app:assembleShizukuDebug`, and `:app:assembleRelease` on the final integration head; archive logs, APK hashes, signing fingerprint, and device acceptance report.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "P5-01",
@@ -5113,7 +5509,9 @@
       "acceptance": "instrument/inject a counting optional-model factory and prove resolved catalog routes and ambiguous routes make zero factory calls; unsupported requests may reach model interpretation only through the documented lazy path.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "COVERAGE_GAP_RESOLVED_AND_REQUIRED_TESTS_PASS"
     },
     {
       "id": "P5-02",
@@ -5133,7 +5531,9 @@
       "acceptance": "run `NativeCommandCatalogTest` and confirm the exact 33 operation-ID → provider-tool/operation map, prompt resolution, and catalog uniqueness.",
       "deviceSuitability": "PCJVMOnly",
       "suitabilityReason": "Current requirement/mapping is deterministic parsing, bounds, registry/policy or model protocol logic with no framework behavior established by the mapped JVM source.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "AUTOMATED",
+      "completionGate": "ALL_MAPPED_METHODS_PASS"
     },
     {
       "id": "P5-03",
@@ -5151,7 +5551,9 @@
       "acceptance": "execute a deterministic fake/native operation, confirm the authoritative ToolResult event precedes terminal response, and restore persisted history to verify call ID, tool, session, user-turn, outcome, structured facts and raw output remain exact.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "P5-04",
@@ -5168,7 +5570,9 @@
       "acceptance": "exercise model failure/cancellation after successful provider execution; verify the immediately persisted tool result survives. Separately record the residual case where process death/cancellation occurs before the ToolResult event is consumed; current implementation has no operation journal.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "P5-05",
@@ -5186,7 +5590,9 @@
       "acceptance": "verify approved mutations/sensitive reads use their original scoped approval/permission path, denial/timeout does not execute, and backend/provider unavailable does not substitute another owner.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "P5-06",
@@ -5201,7 +5607,9 @@
       "acceptance": "capture active MCP/skill/JS/intent tool names and collisions from runtime diagnostics; compare with merged registry coverage. Static tests must not claim an exhaustive live provider set.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "P5-07",
@@ -5219,7 +5627,9 @@
       "acceptance": "confirm Native commands remains Agent Chat-only and routes through normal submission; Standard Chat/AICore and specialized SAF/Accessibility/media/share/artifact/management workflows remain available.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-01",
@@ -5237,7 +5647,9 @@
       "acceptance": "Verify a successful tool result appears as a native result card/transaction before or independently of the model final response; exact bounded values and provenance come from retained runtime result.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-02",
@@ -5255,7 +5667,9 @@
       "acceptance": "Verify malformed, contradictory, numerically corrupted, empty, refused, or absent model commentary cannot mutate, obscure, or suppress the result.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-03",
@@ -5272,7 +5686,9 @@
       "acceptance": "Verify raw-output view/copy fidelity for whitespace, Unicode, blank lines, delimiters, empty stdout, stderr-only, mixed streams, and nonzero exit.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-04",
@@ -5289,7 +5705,9 @@
       "acceptance": "Verify typed success/failure/denied/cancelled/timed-out/unavailable outcomes and shell backend/exit code/truncation metadata are explicit.",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-05",
@@ -5304,7 +5722,9 @@
       "acceptance": "Verify bounded long output expansion/copy and explicit truncation; do not imply omitted content is complete.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "M6-06",
@@ -5322,7 +5742,9 @@
       "acceptance": "Verify multiple calls remain separate and ordered, with correct session/turn/tool-call identity, after chat recreation; no side-effect replay.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-07",
@@ -5339,7 +5761,9 @@
       "acceptance": "Verify privacy-sensitive results remain subject to existing approvals and are not exposed in diagnostics/history beyond the current policy.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "M6-08",
@@ -5357,7 +5781,9 @@
       "acceptance": "Verify source-result identity/fidelity from coordinator capture through persisted message and displayed native UI (safe fingerprint/length tests; no raw sensitive logging).",
       "deviceSuitability": "ExistingDeviceMethod",
       "suitabilityReason": "Exact source-backed androidTest methods are mapped. Their methods still need an owner-approved wireless execution; compilation is not device evidence.",
-      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent."
+      "devicePrerequisites": "Review the exact test method and manifest gate. Use only the S21/API/installed target constraints and pre-existing provider state; skip/block if absent.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "GEMMA-TOKEN-BUDGET",
@@ -5376,7 +5802,9 @@
       "acceptance": "Repeated short real Gemma turns and tool round trip without native overflow.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "AGENT-COMPACTION",
@@ -5396,7 +5824,9 @@
       "acceptance": "Real Gemma KV-cache compaction, whole tool transactions and oversized input.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "HYBRID",
+      "completionGate": "ALL_MAPPED_METHODS_PASS_AND_OWNER_ACCEPTANCE"
     },
     {
       "id": "GEMMA-E2B-BASELINE",
@@ -5411,7 +5841,9 @@
       "acceptance": "Fixed prompts and scoring rubrics in section 10, repeatability and resource metrics.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "S21-NATIVE-COMMANDS",
@@ -5426,7 +5858,9 @@
       "acceptance": "Verify chip order, scrolling, routing and dismissal.",
       "deviceSuitability": "OwnerManual",
       "suitabilityReason": "Visual, accessory, release, real-world or owner-scored acceptance has no safe, deterministic app-local automation mapping.",
-      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution."
+      "devicePrerequisites": "No S21 test precondition is approved by this classification; consult the documented case procedure before proposing execution.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "S21-SHELL-ARG-FIDELITY",
@@ -5441,7 +5875,9 @@
       "acceptance": "Compare requested 2,000 ms with actual raw structured timeout_ms; distinct from T01-07.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     },
     {
       "id": "S21-AUTHORITATIVE-MODEL-CONTROLS",
@@ -5456,7 +5892,9 @@
       "acceptance": "Repeat identity, newline, delimiter and literal-count controls on E2B; E4B is a separately sequenced comparison.",
       "deviceSuitability": "ModelMediated",
       "suitabilityReason": "Roadmap requires actual model inference/tool loop or behavioral scoring; a deterministic instrumentation fake cannot satisfy this acceptance.",
-      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner."
+      "devicePrerequisites": "Owner-approved real model/session and prompt/rubric; not executable by the deterministic instrumentation runner.",
+      "automationClass": "NOT IMPLEMENTED",
+      "completionGate": "OWNER_ACCEPTANCE_RECORDED"
     }
   ]
 }
