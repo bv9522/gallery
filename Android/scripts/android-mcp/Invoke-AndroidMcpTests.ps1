@@ -594,6 +594,7 @@ try {
                     key=$key; className=$t.className; method=$t.method; tier=$t.tier; sourceSet=$t.sourceSet
                     gate=$t.gate; selected=$selected; status='NOT EXECUTED'; evidence=$null; seconds=$null
                     reason= $(if ($selected) { 'No fresh exact-method result.' } else { "Excluded by -Tier $Tier." })
+                    durationSource=$null
                     caseIds=(@($selectedCases | Where-Object { $key -in $_.tests } | ForEach-Object id) -join ';')
                 }
             }
