@@ -664,3 +664,41 @@ Source inspection found that `NativeAgentRuntimeExecutor.executeStream` delegate
 - For battery status, keep only canonical aliases (battery, battery status, battery level, battery percentage). Conversational variations such as “What’s the battery like?” and “How much juice is left?” must not be added as resolver aliases; they remain eligible for model interpretation.
 - Tests should validate canonical dispatch, parameter bounds, and that conversational paraphrases are unsupported by the deterministic resolver—not maintain a growing list of phrases the resolver must recognize.
 - This is an architectural policy, not a claim that every conversational request has already been proven to route successfully through the model. Local tests and device behavior still need validation.
+
+## Local coding-agent and Gradle validation workflow (2026-12-04)
+
+**Owner-directed collaboration:** Cocochat is the task lead/reviewer. Brian relays bounded prompts and command requests to the local DeepAI Code agent and pastes its complete outputs back into this conversation. Cocochat supplies the next exact prompt/command, interprets results, checks scope and diffs, and updates this roadmap. DeepAI Code is the local execution environment, not the source of truth for acceptance. Do not ask Brian to independently devise agent instructions.
+
+**Change-control rules:**
+- Start with read-only inspection/reproduction. Do not edit production code, Gradle configuration, tests, or roadmap without an explicit scoped instruction from Cocochat.
+- For any proposed edit, report exact files and rationale first; preserve approval/security/provider boundaries and existing user data. No broad refactors or unrelated cleanup.
+- Run one Gradle command at a time and return the full command, working directory, exit code, and relevant complete output. Do not infer success from partial logs.
+- After an edit, show the complete diff and run only the narrowest relevant Gradle regression first. Expand to the agreed suite only after that passes.
+- Keep local Gradle/device validation distinct from CI and from model-mediated behavior. A test APK compile is not an instrumentation execution; a JVM fake-transport test is not live process cleanup acceptance.
+- The Android MCP repository's validation scope is Gradle/Android: targeted JVM unit tests, broader JVM unit tests at agreed checkpoints, Android instrumentation APK compilation, connected instrumentation tests on the S21, and debug APK assembly/install/device acceptance as appropriate. **Pester tests in the separate Wintainium repository are out of scope for this Android MCP workstream** and must not be included in its test gate unless a future explicit cross-repository dependency is identified.
+
+### Protobuf/AGP 9 investigation (2026-12-04)
+
+**Reported local configuration:** AGP 9.0.1, Kotlin 2.4.0, Protobuf Gradle plugin 0.10.1 in `Android/src/gradle/libs.versions.toml`; app applies the version-catalog alias. The earlier exception originated in `app/build.gradle.kts` while applying Protobuf and reported `No such property: sourceSets for class: java.lang.String`, with stack at `ProtobufAndroidSupport.configure`.
+
+**DeepAI Code read-only findings relayed by Brian (not yet independently reproduced in this conversation):**
+- The current `:app:buildEnvironment` resolves Protobuf plugin 0.10.1, not 0.10.0.
+- `:app:help` succeeds in that environment.
+- Protobuf 0.10.0's Android support accesses `project.android.sourceSets`; 0.10.1 uses `CommonExtension.sourceSets`, avoiding the dynamic Android extension lookup implicated by the exception.
+- The local Gradle cache containing 0.10.0 does not prove that Gradle selected it.
+- No source/configuration changes were made during that read-only investigation.
+- `android.newDsl=false` is a documented AGP 9 migration opt-out and was discussed as a temporary A/B diagnostic only. **Do not add it to project configuration unless the exact failure is reproduced and the experiment is explicitly approved.**
+
+**Next diagnostic gate:** From `C:\Users\bvell\Downloads\gallery\Android\src`, run one command at a time:
+1. `.\gradlew.bat --stop`
+2. `.\gradlew.bat :app:buildEnvironment :app:help --stacktrace --info`
+Capture the resolved Protobuf version and both task outcomes. If these pass with 0.10.1, retry the original connected instrumentation task using a quoted PowerShell project property:
+`.\gradlew.bat :app:connectedShizukuDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest"`
+Do not change Gradle configuration merely because a prior invocation failed. If the exact connected task still fails during plugin application, capture the full stack and resolved classpath before considering any A/B configuration experiment.
+
+### Test-scope decision
+- Android MCP: **Gradle tests/builds only** for repository-level validation, plus explicitly planned Android/S21 acceptance. Keep the focused test command narrow and run one command at a time.
+- Wintainium: Pester tests belong to that separate PowerShell project and are not part of this Android MCP roadmap or its pass criteria.
+
+### T01-07 timeout status clarification
+The 2026-12-04 Gemma-mediated attempt requested `timeout_ms=2000`, but the structured tool call contained `timeout_ms=200`. This is evidence of model-generated argument fidelity failure, not evidence that the app/runtime shortened a supplied 2,000 ms timeout. The app-side JVM test already verifies exact 2,000 ms propagation through the tool and Termux transport adapter using a fake executor. The new model-free Android instrumentation test is compiled but has not yet been run on the S21; T01-07 remains **PARTIAL / NOT VALIDATED** until the live TERMUX process-group and supervisor cleanup assertions pass on-device. Keep model argument-generation evaluation separate from runtime timeout acceptance.
