@@ -1199,3 +1199,19 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Current remaining blockers:** provider-neutral chat history/persistence and lifecycle; shared pre-chat picker integration; first-use Paid/Unknown acknowledgement UI; legacy skills/MCP schema projection for cloud sessions; provider streaming; multimodal/extra-context support; OpenRouter quota display; and compile/JVM/instrumented verification.
 
 **Verification status remains unchanged:** no Gradle build, tests, CI, provider network calls, credentials setup, or S21/device operations have been performed.
+
+
+### Provider-neutral conversation identity and persistence foundation (2026-12-05)
+
+**Implemented source groundwork:**
+- Added `ChatModelIdentity(provider, modelId, displayName)` and a `ChatModelSelection.identity` conversion. Local models map to the reserved `local` provider key and existing Gallery model name; cloud models retain their exact provider key and canonical provider model ID. In-memory keys are provider-qualified (`provider:modelId`) to prevent same-ID collisions across providers.
+- Extended `ChatSessionProto` compatibly with `model_provider` and `model_id` fields (new field numbers 7 and 8; existing fields unchanged). Legacy records remain readable and their original `original_model` field remains intact for display compatibility.
+- Extended `LlmSessionManager.saveSessionHistory` with optional provider/model identity parameters. Existing callers remain source-compatible; the default manager preserves existing metadata when omitted and derives `local` identity from legacy local session configs when available.
+- Added provider-neutral overloads to `ChatViewModel` for adding, reading, restoring, clearing, and removing messages by `ChatModelIdentity`, plus a persistence overload that writes provider and canonical model ID. Existing `Model`-based APIs remain intact for local Gallery tasks.
+- Added `ChatModelIdentityTest` covering cloud identity mapping, provider-qualified key collision avoidance, and invalid blank identifiers.
+
+**Not yet integrated into the live cloud chat lifecycle:** the current `LlmChatViewModelBase.generateResponse/resetSession/restoreSession` pipeline still accepts `Model`, uses LiteRT `Message` for stopped-turn seeding, and invokes model-specific context compaction/token-limit methods. `ChatView` still reads the selected local `Model` from `ModelManagerViewModel` and initializes/download-checks it. The new identity and persistence overloads are groundwork only; cloud requests are not yet launched through them and no cloud selector is exposed.
+
+**Next implementation slice:** introduce a provider-neutral chat runtime/session interface for start/reset/restore/interrupt/stream events; adapt the current native executor to that contract while retaining LiteRT-specific session management behind the local implementation; route shared chat message state and history restore through `ChatModelIdentity`; then carry `ChatModelSelection` through the shared pre-chat launch contract. Context compaction and metrics must be capability-aware and unavailable for providers that do not expose those facilities, rather than faked.
+
+**Verification:** source commits are on `phase-10j-authoritative-ui-and-model-baseline`. No Gradle compile, proto generation/build, JVM tests, instrumented tests, CI, provider network calls, API-key setup, or S21/device operations have been performed. These changes are not yet build-verified.
