@@ -21,6 +21,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolExecutor
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicOperationDispatcher
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicDispatchResult
@@ -384,6 +385,9 @@ class NativeAgentRuntimeExecutor(
     }
     return AgentResponse(output, success)
   }
+
+  override fun cloudConversationHistory(): List<CloudChatMessage>? =
+    agentModel?.conversationHistory()
 
   override fun interrupt() {
     if (usingFallback) {
