@@ -1138,3 +1138,17 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 5. Implement true streaming/cancellation/error normalization and multimodal compatibility before declaring provider inference complete. The current Gemini/OpenRouter adapters explicitly reject streaming and must not be presented as production-complete.
 
 **Status at audit:** No runtime/UI code changed in this audit. No build, tests, live provider requests, API-key setup, S21 install, permissions, or device operations were performed. C3/runtime integration remains NOT IMPLEMENTED until the above path is connected and tested.
+
+### Cloud Agent adapter implementation checkpoint (2026-12-05)
+
+**Implemented in source (PC/JVM verification pending):** Added CloudAgentModelAdapter, which implements the existing model-neutral AgentModel interface over CloudInferenceSource. It converts the visible AgentToolRegistry projection into provider function schemas, carries the Agent system instruction, maps prior assistant tool-call batches and tool results back into provider message history, parses returned arguments as JSON objects, and returns structured AgentModelResponse calls. It explicitly rejects unsupported function calling, malformed/non-object arguments, and multimodal/extra-context inputs that this first adapter cannot safely serialize; it does not silently drop those inputs.
+
+**Safety/integration test coverage added (not yet executed):** CloudAgentModelAdapterTest covers (1) structured cloud tool requests are returned without executing a tool inside the adapter, (2) prior tool-call IDs and tool results are preserved in the next provider request, and (3) AgentCoordinator executes a cloud-requested operation exactly once through the supplied AgentToolRegistry and feeds its result back to the provider. These tests exercise the model-neutral coordinator contract; they do not yet prove the full NativeAgentRuntimeExecutor, Standard Chat, or Agent Chat wiring.
+
+**Provider correction:** Gemini function-call IDs are now made unique per response part so two calls to the same function in one provider response do not collide solely because the function names match.
+
+**Still blocking end-to-end use:** CloudAgentModelAdapter is not yet injected into NativeAgentRuntimeExecutor. AgentRuntimeConfig still requires a local Model and the current NativeAgentRuntimeExecutor initialization/cleanup path assumes LiteRT lifecycle. Do not use a placeholder/synthetic Model to bridge this gap. The next code stage is a real provider-neutral runtime selection/lifecycle contract, then explicit local-vs-cloud session construction in NativeAgentRuntimeExecutor, followed by shared pre-chat selection and Standard/Agent wiring.
+
+**Known adapter limitations:** Gemini/OpenRouter transport still rejects streaming; cloud multimodal attachments and the existing runtime extraContext are fail-closed; provider quota/status display and first-use UI acknowledgement are not wired. These remain open and must not be marked complete.
+
+**Verification:** No Gradle compile, JVM test, CI run, live API request, API-key setup, S21 install, permission change, or device operation was performed for this checkpoint. The new adapter and tests are source changes only. Local Gemma behavior has not been modified by this adapter commit.
