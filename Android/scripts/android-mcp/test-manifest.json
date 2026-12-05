@@ -1745,6 +1745,38 @@
       "tier": "Device",
       "realGemma": false,
       "gate": "None"
+    },
+    "TermuxShellRuntimeInstrumentedTest#modelFreeArgumentQuotingAndEmptyArgumentRoundTripsThroughTermux": {
+      "className": "com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest",
+      "method": "modelFreeArgumentQuotingAndEmptyArgumentRoundTripsThroughTermux",
+      "sourceSet": "androidTest",
+      "tier": "Device",
+      "realGemma": false,
+      "gate": "Termux"
+    },
+    "TermuxShellRuntimeInstrumentedTest#modelFreeOutputContractPreservesStreamsExitCodeAndCombinedBudget": {
+      "className": "com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest",
+      "method": "modelFreeOutputContractPreservesStreamsExitCodeAndCombinedBudget",
+      "sourceSet": "androidTest",
+      "tier": "Device",
+      "realGemma": false,
+      "gate": "Termux"
+    },
+    "TermuxShellRuntimeInstrumentedTest#modelFreeCancellationStopsBothProcessGroupsAndRemovesSupervisorDirectory": {
+      "className": "com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest",
+      "method": "modelFreeCancellationStopsBothProcessGroupsAndRemovesSupervisorDirectory",
+      "sourceSet": "androidTest",
+      "tier": "Device",
+      "realGemma": false,
+      "gate": "Termux"
+    },
+    "TermuxShellRuntimeInstrumentedTest#modelFreeRepeatedExecutionCleansProcessesDescriptorsAndSupervisorDirectories": {
+      "className": "com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest",
+      "method": "modelFreeRepeatedExecutionCleansProcessesDescriptorsAndSupervisorDirectories",
+      "sourceSet": "androidTest",
+      "tier": "Device",
+      "realGemma": false,
+      "gate": "Termux"
     }
   },
   "cases": [
@@ -1944,38 +1976,42 @@
       "chunk": "01",
       "title": "Argument/quoting safety",
       "supplementary": false,
-      "coverage": "Partial",
+      "coverage": "Automated",
       "humanAcceptance": false,
       "realGemma": false,
       "tests": [
         "UnifiedShellExecutionTest#commandWithQuotesUnicodeAndShellMetacharactersIsPreservedExactly",
-        "UnifiedShellExecutionTest#malformedArgumentsAreRejectedBeforeApproval"
+        "UnifiedShellExecutionTest#malformedArgumentsAreRejectedBeforeApproval",
+        "TermuxShellRuntimeInstrumentedTest#modelFreeArgumentQuotingAndEmptyArgumentRoundTripsThroughTermux"
       ],
-      "remaining": "JVM preservation and rejection only; empty-argument and live transport matrix not automated.",
+      "remaining": "No open coverage gap; targeted S21 execution is pending.",
       "acceptance": "exercise spaces, quotes, Unicode, shell metacharacters, empty arguments, and rejected malformed requests; confirm arguments cannot escape their intended boundary.",
-      "deviceSuitability": "AndroidInstrumentationCandidate",
-      "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "deviceSuitability": "ExistingDeviceMethod",
+      "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
+      "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
+      "devicePending": true
     },
     {
       "id": "T01-06",
       "chunk": "01",
       "title": "Output contract",
       "supplementary": false,
-      "coverage": "Partial",
+      "coverage": "Automated",
       "humanAcceptance": false,
       "realGemma": false,
       "tests": [
         "UnifiedShellExecutionTest#shellToolReportsBackendTruncationExplicitly",
         "UnifiedShellExecutionTest#shellResultRetainsExactStreamsAndTypedOutcome",
         "TermuxShellResultTest#outputTruncationDoesNotChangeExitStatus",
-        "TermuxShellResultTest#successfulResultRequiresZeroExitAndNoTermuxError"
+        "TermuxShellResultTest#successfulResultRequiresZeroExitAndNoTermuxError",
+        "TermuxShellRuntimeInstrumentedTest#modelFreeOutputContractPreservesStreamsExitCodeAndCombinedBudget"
       ],
-      "remaining": "JVM result-contract checks only; no live stream/output-budget matrix.",
+      "remaining": "No open coverage gap; targeted S21 execution is pending.",
       "acceptance": "verify stdout/stderr separation, exit code, truncation marker, maximum output, and stable result formatting.",
-      "deviceSuitability": "AndroidInstrumentationCandidate",
-      "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "deviceSuitability": "ExistingDeviceMethod",
+      "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
+      "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
+      "devicePending": true
     },
     {
       "id": "T01-07",
@@ -2003,34 +2039,38 @@
       "chunk": "01",
       "title": "Cancellation",
       "supplementary": false,
-      "coverage": "Partial",
+      "coverage": "Automated",
       "humanAcceptance": false,
       "realGemma": false,
       "tests": [
-        "UnifiedShellExecutionTest#transportCancellationPropagatesWithoutTryingAnotherBackend"
+        "UnifiedShellExecutionTest#transportCancellationPropagatesWithoutTryingAnotherBackend",
+        "TermuxShellRuntimeInstrumentedTest#modelFreeCancellationStopsBothProcessGroupsAndRemovesSupervisorDirectory"
       ],
-      "remaining": "No live cancellation and confirmed process termination instrumentation.",
+      "remaining": "No open coverage gap; targeted S21 execution is pending.",
       "acceptance": "cancel during execution; verify prompt cancellation, process termination, and no false success.",
-      "deviceSuitability": "AndroidInstrumentationCandidate",
-      "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "deviceSuitability": "ExistingDeviceMethod",
+      "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
+      "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
+      "devicePending": true
     },
     {
       "id": "T01-09",
       "chunk": "01",
       "title": "Process cleanup",
       "supplementary": false,
-      "coverage": "Partial",
+      "coverage": "Automated",
       "humanAcceptance": false,
       "realGemma": false,
       "tests": [
-        "TermuxSupervisorTerminationCommandTest#terminationTargetsTimeoutAndSupervisorProcessGroups"
+        "TermuxSupervisorTerminationCommandTest#terminationTargetsTimeoutAndSupervisorProcessGroups",
+        "TermuxShellRuntimeInstrumentedTest#modelFreeRepeatedExecutionCleansProcessesDescriptorsAndSupervisorDirectories"
       ],
-      "remaining": "No live repeated success/failure/cancellation and descriptor cleanup matrix.",
+      "remaining": "No open coverage gap; targeted S21 execution is pending.",
       "acceptance": "repeat success/failure/cancellation and verify no orphan processes or retained descriptors.",
-      "deviceSuitability": "AndroidInstrumentationCandidate",
-      "suitabilityReason": "Current mappings are JVM-only; Android APIs/lifecycle/provider boundaries are plausible deterministic instrumentation targets, but test-local synthetic fixtures and permission/data safety require class-level review before conversion.",
-      "devicePrerequisites": "Candidate only: implement test-local synthetic fixtures; no real contacts/messages, personal storage, permission grant, setting change, Gemma, provider restart, or destructive operation."
+      "deviceSuitability": "ExistingDeviceMethod",
+      "suitabilityReason": "Exact model-free Termux instrumentation method is mapped; execute only through the serial-pinned Android MCP runner and retain per-method device evidence.",
+      "devicePrerequisites": "Termux com.termux and Gallery RUN_COMMAND permission must already be present; test uses synthetic command strings and unique temporary marker files in Termux home, removes its markers, and changes no permission, setting, provider configuration, or personal data.",
+      "devicePending": true
     },
     {
       "id": "T01-10",
