@@ -1,6 +1,6 @@
 # Android MCP — Feature-by-Feature Test Roadmap
 
-**Status:** Chunk 00 is closed following device validation and evidence review; T00-07 was determined to be a stale provider-discovery UI test description (no dedicated provider-status screen exists in the current UI). Chunk 01 device validation remains open. T01-01 TERMUX, T01-02 SHIZUKU, T01-03 TERMUX_RISH identity, and T01-04 backend isolation/no-fallback acceptance are PASS; T01-07 model-free timeout instrumentation is PASS. On 2026-12-04, the four additional model-free S21 instrumentation methods for T01-05, T01-06, T01-08, and T01-09 all reported PASS in the Android MCP Device-tier runner. The runner completed instrumentation successfully, but its overall assessment remains coverage-incomplete because PC/JVM methods and numbered case aggregation were not executed in this Device-tier run; raw XML review and remaining chunk coverage are still required. Do not close Chunk 01. The 2026-12-04 model-mediated TERMUX call supplied `timeout_ms=200` instead of the requested 2,000; this remains Chunk 02 model/tool-argument fidelity evidence, not a T01-07 runtime failure. Preserve the existing 12-chunk sequence and do not advance until the current chunk's exit criteria are evidenced.
+**Status:** Chunk 00 is closed following device validation and evidence review. Chunk 01 remains OPEN, but its test execution coverage is substantially further along than the latest Device-tier summary alone suggests: the 2026-12-04 PC-tier run passed all 23 selected PC/JVM methods, and the 2026-12-04 23:04 S21 Device-tier run reported PASS for all four targeted model-free instrumentation methods (T01-05, T01-06, T01-08, T01-09). The PC/JVM and S21 layers for those four cases are therefore both reported PASS; the Device-tier runner's `Numbered cases: NOT EXECUTED=4` is a case-aggregation/coverage-reporting gap, not evidence that those methods were never run. The PC-tier run separately classified seven cases as HYBRID ACCEPTANCE REQUIRED (T01-01–T01-04, T01-10–T01-12), one as NOT EXECUTED (T01-07 in the PC tier; its S21 instrumentation PASS is recorded below), and four as NOT IMPLEMENTED at that earlier point (T01-05, T01-06, T01-08, T01-09; now superseded by the subsequent PC+S21 method PASS evidence). Chunk 01 must not be closed until the four-case aggregation is reconciled, raw S21 XML is reviewed/retained, and the seven hybrid cases receive their required owner/device acceptance. The 2026-12-04 model-mediated TERMUX call supplied `timeout_ms=200` instead of the requested 2,000; this remains a separate Chunk 02 model/tool-argument fidelity issue, not a T01-07 runtime failure. Preserve the existing 12-chunk sequence.
 **2026-11-30 UI follow-up:** Native Commands was relocated from the non-scrollable chat-content tail into the Agent Skills empty-state sample-prompt chip row as the first chip. It opens a scrollable bottom sheet; selecting a command submits its exact deterministic prompt. The old inline panel was removed. GitHub changes are committed but device/build validation is pending; confirm chip order, sheet scrolling, selection routing, and dismissal on-device before marking accepted.
 **Owner workflow:** Review and execute one chunk at a time with Brian. Do not run the entire device matrix in one session.  
 **Implementation baseline:** Stage 10A–10I onboarding is implemented on the current stacked branch. GitHub Actions workflow #130 passed unit tests, Shizuku debug build, signing-certificate verification, release build, and artifact upload on PR #60 head `e839f0a6ed612820ee44d550a1606e81de828604`. Workflow #118 remains historical CI evidence (308 unit tests). CI is not proof of device acceptance or exhaustive feature coverage.  
@@ -135,12 +135,13 @@ For every executed case record:
 **Note:** TERMUX_RISH remains a supported shell execution transport for ordinary commands where validated; its binary artifact-output path is intentionally rejected and tested separately in Chunk 10.
 **T02 model/tool-argument fidelity follow-up (2026-12-04) — OPEN:** A fresh Gemma-mediated `execute_shell` request explicitly asked for `command="sleep 5"` and `timeout_ms=2000`. The structured call contained all expected keys and routed to TERMUX, but the privacy-safe dispatch diagnostic recorded `timeout_ms=200`, with `durationMs=4473`, `success=false`, and a timeout result/exit code `-1`. This confirms the mismatch is present in the model-generated structured arguments before the application execution path; the schema accepts 200 as a valid value, so runtime validation correctly did not reject it. The previous malformed-command attempt (`sleep5`, timeout 20,000 ms) is not valid timeout evidence. Keep this as a separate model/schema/tool-call fidelity investigation; do not alter runtime timeout enforcement or relax validation to mask it. The model-free T01-07 instrumentation test deliberately bypasses model inference and supplies the exact fixed request.
 
-**T01-05/06/08/09 model-free S21 instrumentation mapping (2026-12-05) — IMPLEMENTED; local compilation and device execution pending:**
+**T01-05/06/08/09 model-free S21 instrumentation mapping (2026-12-05) — IMPLEMENTED; PC/JVM and S21 method-level execution PASS:**
 
 - `TermuxShellRuntimeInstrumentedTest.modelFreeArgumentQuotingAndEmptyArgumentRoundTripsThroughTermux` (T01-05) sends a synthetic set of shell arguments containing spaces, quotes, apostrophes, Unicode, an empty value, and shell metacharacters; it checks exact output and verifies a NUL-containing command is rejected before RUN_COMMAND dispatch.
 - `TermuxShellRuntimeInstrumentedTest.modelFreeOutputContractPreservesStreamsExitCodeAndCombinedBudget` (T01-06) verifies distinct stdout/stderr, a nonzero exit code, bounded combined output, and the truncation flag through the live Termux client.
 - `TermuxShellRuntimeInstrumentedTest.modelFreeCancellationStopsBothProcessGroupsAndRemovesSupervisorDirectory` (T01-08) cancels an in-flight live Termux request, then independently checks both process groups, the supervisor directory, and process file-descriptor entries.
 - `TermuxShellRuntimeInstrumentedTest.modelFreeRepeatedExecutionCleansProcessesDescriptorsAndSupervisorDirectories` (T01-09) repeats successful, failing, and cancelled executions and checks process-group, descriptor, and supervisor-directory cleanup after each.
+- PC/JVM coverage subsequently passed in run `20261204-214346-chunk-01-f7a6826c` (23/23 selected methods PASS); this includes the mapped JVM tests for all four cases (T01-05: 2 methods; T01-06: 4; T01-08: 1; T01-09: 1). The later S21 Device-tier run `20261204-230432-chunk-01-pending-device-5658d386` reported all four instrumented methods PASS. These later results supersede the earlier 'local compilation and device execution pending' status for these methods. See the detailed PC and S21 run records below.
 - All four tests call `TermuxRunCommandClient` directly; they do not start Gemma, use real user data, or modify production approval behavior. They require Termux and the existing Gallery RUN_COMMAND grant. The runner only observes these prerequisites; it never grants permissions or changes Termux settings. Each test uses unique synthetic marker files in Termux home and removes them in cleanup.
 - The manifest marks these four cases `devicePending: true`. Use `Invoke-AndroidMcpTests.ps1 -Chunk 01 -Tier Device -PendingDevice -DryRun` to review only these four pending methods. This deliberately excludes T01-07, whose S21 instrumentation result is already PASS. Clear a pending flag only after reviewing fresh terminal per-method instrumentation evidence; APK assembly or PC/JVM results do not satisfy that gate.
 
@@ -850,3 +851,44 @@ Working directory: `Android/src`.
 **Overall runner assessment:** coverage incomplete; do not close the roadmap chunk. Runner exit code 2; `AllowIncomplete=False`.
 
 **Disposition:** Record the four reported S21 instrumentation methods as PASS at the runner-summary level. Keep Chunk 01 OPEN. Next, inspect the run's raw instrumentation XML and per-method evidence, then execute the omitted PC/JVM and numbered-case coverage through their appropriate runner tier(s). Do not conflate Device-tier exclusions with failures, and do not claim full Chunk 01 acceptance until all exit criteria are met.
+
+
+### Chunk 01 — PC/JVM tier run and numbered-case reconciliation (2026-12-04)
+
+**Run ID:** `20261204-214346-chunk-01-f7a6826c`  
+**Timestamp:** 2026-12-04 21:43:46 -0500  
+**Branch / commit:** `phase-10j-authoritative-ui-and-model-baseline` / `f529e666e9423e0c3ff67a75ddf106b69b1f2090`  
+**Result:** 23/23 selected PC methods **PASS**; Gradle exit 0 (6.688s); no ADB/device instrumentation was run in this tier. Runner overall exit 2 because coverage was intentionally incomplete (`AllowIncomplete=False`), not because the 23 PC methods failed. The summary reported zero runner errors, evidence errors, and unexpected tests. Every selected method had fresh JUnit XML PASS evidence under the run's `pc-xml/TEST-*.xml` directory.
+
+**Relevant per-case PC/JVM coverage:**
+
+| Case | PC/JVM method coverage | Result |
+|---|---:|---|
+| T01-05 | 2 methods | PASS |
+| T01-06 | 4 methods | PASS |
+| T01-08 | 1 method: `UnifiedShellExecutionTest#transportCancellationPropagatesWithoutTryingAnotherBackend` | PASS |
+| T01-09 | 1 method: `TermuxSupervisorTerminationCommandTest#terminationTargetsTimeoutAndSupervisorProcessGroups` | PASS |
+
+The PC run also executed the remaining selected methods for the other Chunk 01 shell cases; all 23 selected methods passed. The shared method `approvedRequestRoutesOnlyToTheSelectedBackend` was executed once and mapped to both T01-01 and T01-02. T01-07's Android instrumentation method was excluded by the PC tier, as expected.
+
+**Numbered-case classification in that PC run (historical classification at that time):** 7 cases HYBRID ACCEPTANCE REQUIRED (T01-01–T01-04 and T01-10–T01-12); 1 case NOT EXECUTED in PC tier (T01-07, whose device-specific test was handled separately); 4 cases NOT IMPLEMENTED at that time (T01-05, T01-06, T01-08, T01-09). The four NOT IMPLEMENTED classifications are now superseded by the PC/JVM PASS above plus the later S21 instrumentation PASS in run `20261204-230432-chunk-01-pending-device-5658d386`.
+
+**Evidence directory:** `Android/build/reports/android-mcp-runs/20261204-214346-chunk-01-f7a6826c`. The user-provided summary JSON and per-class JUnit XML were reviewed in the prior conversation; all 23 selected methods reported PASS. No S21 tests were selected or run in this PC-tier invocation.
+
+### Chunk 01 — Earlier S21 attempt superseded by subsequent passing run (2026-12-04 22:36:44 -0500)
+
+**Run ID:** `20261204-223644-chunk-01-pending-device-94d7292f`  
+**Commit:** `1e007321868e9a9f815914beeac6ddfdd7955ec2`  
+**Device:** Samsung Galaxy S21 `SM-G991U`, Android 15 / API 35, `arm64-v8a`.
+
+- S21 instrumentation: 3 PASS, 1 FAIL. T01-05 failed in `TermuxShellRuntimeInstrumentedTest.modelFreeArgumentQuotingAndEmptyArgumentRoundTripsThroughTermux`; T01-06, T01-08, and T01-09 passed.
+- Failure was limited to the UTF-8 output-truncation assertion: implementation compared Kotlin UTF-16 `String.length` against a byte budget. Argument quoting assertions passed. This exposed a Unicode byte-counting defect, not an argument-escaping failure.
+- Fix committed as `8675405d97faabb2980b09703f6bf4b3bd51dfe0`: truncation detection now compares UTF-8 encoded byte counts for stdout/stderr. Follow-up assertion clarity commit: `52d8c25b6b58f905836c05befb856203201bd65e`.
+- This failed attempt is historical and superseded by the later 23:04 S21 run, which reports T01-05 PASS along with the other three methods. Do not count this as a current failure, but retain it as the regression that motivated the Unicode fix.
+- Evidence directory: `Android/build/reports/android-mcp-runs/20261204-223644-chunk-01-pending-device-94d7292f`. Instrumentation exit 0; overall runner exit 1 due the single failed test.
+
+### Chunk 01 — Current method-level coverage and remaining runner gap (reconciled 2026-12-05)
+
+For T01-05, T01-06, T01-08, and T01-09, the evidence now comprises both PC/JVM PASS and S21 model-free instrumentation PASS. Do **not** rerun those same methods merely because the 23:04 Device-tier runner reports `Numbered cases: NOT EXECUTED=4`: the Device-tier summary explicitly says it excluded the PC methods, and the earlier PC-tier run already executed them. The remaining work is to reconcile the runner's numbered-case projection/aggregation so it recognizes the existing per-method evidence, inspect and retain the exact raw S21 instrumentation XML for the 23:04 run, and perform the owner/device acceptance still required for the seven hybrid cases. T01-07 has its own S21 model-free instrumentation PASS recorded above; it is not a missing PC-side runtime test.
+
+**Important distinction:** method execution coverage and numbered-case acceptance status are separate layers. The 23 PC/JVM methods and four S21 methods have passed at their respective layers; that does not automatically close all 12 numbered acceptance cases, because seven still require hybrid/owner acceptance and the runner's numbered-case aggregation must be corrected/reconciled. Keep Chunk 01 OPEN until those remaining conditions are satisfied.
