@@ -272,6 +272,8 @@ constructor(
     messages: List<ChatMessageProto>,
     originalModel: String?,
     taskId: String?,
+    modelProvider: String?,
+    modelId: String?,
   ): Unit =
     withContext(ioDispatcher) {
       val existingSessions = chatSessionRepository.getAllChatSessions()
@@ -281,6 +283,16 @@ constructor(
           ?: sessionConfigs[sessionId]?.model?.name?.ifEmpty { null }
           ?: existing?.originalModel?.ifEmpty { null }
           ?: ""
+      val resolvedModelProvider =
+        modelProvider?.ifEmpty { null }
+          ?: existing?.modelProvider?.ifEmpty { null }
+          ?: sessionConfigs[sessionId]?.model?.let { "local" }
+          ?: ""
+      val resolvedModelId =
+        modelId?.ifEmpty { null }
+          ?: existing?.modelId?.ifEmpty { null }
+          ?: sessionConfigs[sessionId]?.model?.name?.ifEmpty { null }
+          ?: resolvedOriginalModel
       val resolvedTaskId =
         taskId?.ifEmpty { null }
           ?: sessionConfigs[sessionId]?.taskId?.ifEmpty { null }
@@ -302,6 +314,8 @@ constructor(
           .setTitle(title)
           .setTimestampMs(System.currentTimeMillis())
           .setOriginalModel(resolvedOriginalModel)
+          .setModelProvider(resolvedModelProvider)
+          .setModelId(resolvedModelId)
           .setTaskId(resolvedTaskId)
           .addAllMessages(messages)
           .build()
