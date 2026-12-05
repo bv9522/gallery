@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController
 
 /**
@@ -31,13 +32,14 @@ fun SharedChatMessageBody(
   inProgress: Boolean,
   onCopyClicked: (String) -> Unit = {},
   ttsController: TtsPlaybackController? = null,
-  capabilityName: String = "",
+  horizontalPadding: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
   when (message) {
     is ChatMessageText ->
       MessageBodyText(
         message = message,
         inProgress = inProgress,
+        horizontalPadding = horizontalPadding,
         onCopyClicked = onCopyClicked,
         ttsController = ttsController,
       )
