@@ -33,6 +33,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
+import com.google.ai.edge.gallery.customtasks.agentchat.AgentChatViewModel
+import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
+import com.google.ai.edge.gallery.ui.llmchat.CloudChatScreen
+import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
+import com.google.ai.edge.gallery.data.BuiltInTaskId
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -98,6 +109,8 @@ private const val TAG = "AGGalleryNavGraph"
 private const val ROUTE_HOMESCREEN = "homepage"
 private const val ROUTE_MODEL_LIST = "model_list"
 private const val ROUTE_MODEL = "route_model"
+private const val ROUTE_CLOUD_MODEL_PICKER = "cloud_model_picker"
+private const val ROUTE_CLOUD_CHAT = "cloud_chat"
 private const val ROUTE_BENCHMARK = "benchmark"
 private const val ROUTE_MODEL_MANAGER = "model_manager"
 private const val ARG_IMPORT_URL = "import_url"
@@ -241,42 +254,127 @@ fun GalleryNavHost(
           modelManagerViewModel.getCustomTaskByTaskId(it.id)?.modelSelectionConfig
         if (selectionConfig != null) {
           // Tasks that need several models picked together get the sectioned selection screen.
-          SectionedModelSelectionScreen(
-            task = it,
-            config = selectionConfig,
-            modelManagerViewModel = modelManagerViewModel,
-            enableAnimation = enableModelListAnimation,
-            navigateUp = {
-              enableHomeScreenAnimation = false
-              navController.navigateUp()
-            },
-            onLaunch = { model ->
-              modelManagerViewModel.selectModel(model)
-              navController.navigate("$ROUTE_MODEL/${it.id}/${model.name}")
-            },
-            expandTarget = modelSelectionTargetToExpand,
-            onExpandTargetHandled = { modelSelectionTargetToExpand = null },
+          Box(modifier = Modifier.fillMaxSize()) {
+            SectionedModelSelectionScreen(
+              task = it,
+              config = selectionConfig,
+              modelManagerViewModel = modelManagerViewModel,
+              enableAnimation = enableModelListAnimation,
+              navigateUp = {
+                enableHomeScreenAnimation = false
+                navController.navigateUp()
+              },
+              onLaunch = { model ->
+                modelManagerViewModel.selectModel(model)
+                navController.navigate("$ROUTE_MODEL/${it.id}/${model.name}")
+              },
+              expandTarget = modelSelectionTargetToExpand,
+              onExpandTargetHandled = { modelSelectionTargetToExpand = null },
+              modifier = Modifier.fillMaxSize(),
+            )
+            if (it.id == BuiltInTaskId.LLM_CHAT || it.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+              Button(
+                onClick = { navController.navigate("$ROUTE_CLOUD_MODEL_PICKER/${it.id}") },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 16.dp),
+              ) { Text("Cloud models") }
+            }
+          }
+        } else {
+          Box(modifier = Modifier.fillMaxSize()) {
+            ModelManager(
+              viewModel = modelManagerViewModel,
+              task = it,
+              enableAnimation = enableModelListAnimation,
+              onModelClicked = { model ->
+                modelManagerViewModel.selectModel(model)
+                navController.navigate("$ROUTE_MODEL/${it.id}/${model.name}")
+              },
+              onBenchmarkClicked = { model ->
+                firebaseAnalytics?.logEvent(
+                  GalleryEvent.CAPABILITY_SELECT.id,
+                  Bundle().apply { putString("capability_name", "benchmark_${model.name}") },
+                )
+                navController.navigate("$ROUTE_BENCHMARK/${model.name}")
+              },
+              navigateUp = {
+                enableHomeScreenAnimation = false
+                navController.navigateUp()
+              },
+              modifier = Modifier.fillMaxSize(),
+            )
+            if (it.id == BuiltInTaskId.LLM_CHAT || it.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+              Button(
+                onClick = { navController.navigate("$ROUTE_CLOUD_MODEL_PICKER/${it.id}") },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 16.dp),
+              ) { Text("Cloud models") }
+            }
+          }
+        }
+      }
+    }
+
+    // Provider-native cloud model picker, reached before chat launch.
+    composable(route = "$ROUTE_CLOUD_MODEL_PICKER/{taskId}") { entry ->
+      val taskId = entry.arguments?.getString("taskId").orEmpty()
+      CloudModelPickerScreen(
+        onBack = { navController.navigateUp() },
+        onModelSelected = { model, acknowledged ->
+          val provider = model.provider.name
+          val modelId = Uri.encode(model.id)
+          navController.navigate(
+            "$ROUTE_CLOUD_CHAT/$taskId?provider=$provider&modelId=$modelId&ack=$acknowledged"
+          )
+        },
+      )
+    }
+
+    // Cloud chat is a separate route so cloud models never enter ModelManager's local Model path.
+    composable(
+      route = "$ROUTE_CLOUD_CHAT/{taskId}?provider={provider}&modelId={modelId}&ack={ack}",
+      arguments = listOf(
+        navArgument("taskId") { type = NavType.StringType },
+        navArgument("provider") { type = NavType.StringType },
+        navArgument("modelId") { type = NavType.StringType },
+        navArgument("ack") { type = NavType.BoolType; defaultValue = false },
+      ),
+    ) { entry ->
+      val taskId = entry.arguments?.getString("taskId").orEmpty()
+      val providerName = entry.arguments?.getString("provider").orEmpty()
+      val modelId = entry.arguments?.getString("modelId").orEmpty()
+      val acknowledged = entry.arguments?.getBoolean("ack") ?: false
+      val provider = runCatching { CloudProvider.valueOf(providerName) }.getOrNull()
+      val catalogViewModel: CloudModelCatalogViewModel = hiltViewModel()
+      val catalogState by catalogViewModel.uiState.collectAsState()
+      val task = modelManagerUiState.tasks.firstOrNull { it.id == taskId }
+      LaunchedEffect(provider) {
+        if (provider != null && catalogState.snapshots[provider] == null) {
+          catalogViewModel.refresh(provider)
+        }
+      }
+      val model = provider?.let { catalogState.snapshots[it]?.models?.firstOrNull { candidate -> candidate.id == modelId } }
+      if (task == null || provider == null) {
+        androidx.compose.material3.Text("The requested cloud chat could not be opened.")
+      } else if (model == null) {
+        androidx.compose.material3.Text(
+          catalogState.errors[provider] ?: "Loading cloud model details…"
+        )
+      } else {
+        val selection = com.google.ai.edge.gallery.data.cloud.ChatModelSelection.Cloud(model)
+        if (taskId == BuiltInTaskId.LLM_AGENT_CHAT) {
+          CloudChatScreen(
+            task = task,
+            selection = selection,
+            viewModel = hiltViewModel<AgentChatViewModel>(),
+            paidOrUnknownCostAcknowledged = acknowledged,
+            onBack = { navController.navigateUp() },
           )
         } else {
-          ModelManager(
-            viewModel = modelManagerViewModel,
-            task = it,
-            enableAnimation = enableModelListAnimation,
-            onModelClicked = { model ->
-              modelManagerViewModel.selectModel(model)
-              navController.navigate("$ROUTE_MODEL/${it.id}/${model.name}")
-            },
-            onBenchmarkClicked = { model ->
-              firebaseAnalytics?.logEvent(
-                GalleryEvent.CAPABILITY_SELECT.id,
-                Bundle().apply { putString("capability_name", "benchmark_${model.name}") },
-              )
-              navController.navigate("$ROUTE_BENCHMARK/${model.name}")
-            },
-            navigateUp = {
-              enableHomeScreenAnimation = false
-              navController.navigateUp()
-            },
+          CloudChatScreen(
+            task = task,
+            selection = selection,
+            viewModel = hiltViewModel<LlmChatViewModel>(),
+            paidOrUnknownCostAcknowledged = acknowledged,
+            onBack = { navController.navigateUp() },
           )
         }
       }
