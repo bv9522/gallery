@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -30,7 +29,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -56,10 +54,12 @@ class GeminiDeveloperInferenceSource @Inject constructor(
             put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
             putJsonArray("parts") {
               if (message.role == CloudMessageRole.TOOL) {
-                putJsonObject("functionResponse") {
-                  put("name", message.toolName ?: message.toolCallId ?: "tool")
-                  put("response", Json.parseToJsonElement(message.content))
-                }
+                add(buildJsonObject {
+                  putJsonObject("functionResponse") {
+                    put("name", message.toolName ?: message.toolCallId ?: "tool")
+                    put("response", Json.parseToJsonElement(message.content))
+                  }
+                })
               } else {
                 if (message.content.isNotEmpty()) {
                   add(buildJsonObject { put("text", message.content) })
@@ -217,7 +217,7 @@ class OpenRouterInferenceSource @Inject constructor(
       header("HTTP-Referer", "https://github.com/bv9522/gallery")
       header("X-Title", "Google AI Edge Gallery")
       contentType(ContentType.Application.Json)
-      setBody(body)
+      setBody(body.toString())
     }
     val responseText = response.bodyAsText()
     if (!response.status.isSuccess()) {
