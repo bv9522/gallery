@@ -114,6 +114,51 @@ class CloudAgentModelAdapterTest {
     assertEquals("call-42", history[2].toolCallId)
   }
 
+  @Test
+  fun coordinatorExecutesCloudRequestedToolAndFeedsAuthoritativeResultBack() = runBlocking {
+    var executions = 0
+    val providerRequests = mutableListOf<CloudInferenceRequest>()
+    val tool = object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read device status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("""{"status":"ready","battery_percent":80}""")
+      }
+    }
+    val registry = AgentToolRegistry(listOf(tool))
+    val source = com.google.ai.edge.gallery.data.cloud.CloudInferenceSource { request ->
+      providerRequests += request
+      if (providerRequests.size == 1) {
+        CloudInferenceResult(
+          toolCalls = listOf(CloudToolCall("native-call-1", "read_device_status", "{}")),
+          finishReason = CloudFinishReason.TOOL_CALLS,
+        )
+      } else {
+        CloudInferenceResult(text = "The device is ready.")
+      }
+    }
+    val model = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = source,
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    val result = AgentCoordinator(model, registry).run("Check device status.")
+
+    assertTrue(result.isSuccessful)
+    assertEquals(1, executions)
+    assertEquals(1, result.toolCalls)
+    assertTrue(providerRequests[1].messages.any {
+      it.role == com.google.ai.edge.gallery.data.cloud.CloudMessageRole.TOOL &&
+        it.toolCallId == "native-call-1" &&
+        it.content.contains("battery_percent")
+    })
+    assertEquals("The device is ready.", result.finalText)
+  }
+
   private fun freeToolModel() = CloudModel(
     provider = CloudProvider.OPENROUTER,
     id = "test-model:free",
