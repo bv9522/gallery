@@ -138,7 +138,9 @@ private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessio
   ): OptionalAgentModelSession {
     try {
       return com.google.ai.edge.gallery.ui.llmchat.LlmChatModelHelper.createAgentModel(
-        model = request.runtimeConfig.model,
+        model = requireNotNull(request.runtimeConfig.model) {
+          "The LiteRT session factory requires a local model selection."
+        },
         tools = request.nativeTools,
         visibleTools = request.visibleTools,
         initialGroupIds = request.initialGroupIds,
@@ -170,6 +172,7 @@ class NativeAgentRuntimeExecutor(
   private val fallbackExecutor: AgentRuntimeExecutor,
   private val downloadRepository: DownloadRepository? = null,
   private val optionalModelSessionFactory: OptionalAgentModelSessionFactory = LiteRtOptionalAgentModelSessionFactory,
+  private val cloudOptionalModelSessionFactory: OptionalAgentModelSessionFactory? = null,
 ) : AgentRuntimeExecutor {
 
   private val stateLock = Any()
@@ -197,7 +200,7 @@ class NativeAgentRuntimeExecutor(
     this.config = config
     sessionId = config.sessionId.ifBlank { UUID.randomUUID().toString() }
 
-    if (config.model.isAiCore) {
+    if (config.model?.isAiCore == true) {
       usingFallback = true
       fallbackExecutor.initialize(context, config, onDone)
       return
@@ -511,7 +514,11 @@ class NativeAgentRuntimeExecutor(
           AccessibilityScreenInspectionTool(
             context = checkNotNull(context) { "Agent application context is unavailable." },
             actionChannel = actionChannel,
-            imageInputSupported = config.supportImage && config.model.supportImage,
+            imageInputSupported = config.supportImage &&
+              (config.model?.supportImage == true ||
+                config.cloudModel?.capabilities?.inputModalities?.contains(
+                  com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE
+                ) == true),
           ),
           ShareContentCapabilityTool(
             context = checkNotNull(context) { "Agent application context is unavailable." },
@@ -562,11 +569,14 @@ class NativeAgentRuntimeExecutor(
   private suspend fun ensureLiteRtEngineInitialized(config: AgentRuntimeConfig) {
     modelInitializationMutex.lock()
     try {
-      if (config.model.instance != null) return
+      val localModel = requireNotNull(config.model) {
+        "LiteRT initialization was requested for a cloud model."
+      }
+      if (localModel.instance != null) return
       kotlinx.coroutines.suspendCancellableCoroutine<Unit> { continuation ->
-        config.model.runtimeHelper.initialize(
+        localModel.runtimeHelper.initialize(
           context = checkNotNull(this@NativeAgentRuntimeExecutor.context),
-          model = config.model,
+          model = localModel,
           taskId = config.taskId,
           supportImage = config.supportImage,
           supportAudio = config.supportAudio,
@@ -594,8 +604,18 @@ class NativeAgentRuntimeExecutor(
     initialGroupId: String? = null,
   ): OptionalAgentModelSession = withContext(Dispatchers.IO) {
     val toolSet = ensureAgentToolSet(config)
-    try {
+    val selectedFactory = if (config.cloudModel != null) {
+      cloudOptionalModelSessionFactory
+        ?: throw OptionalAgentModelUnavailableException(
+          "Cloud inference is selected, but no cloud agent session factory is configured."
+        )
+    } else {
       ensureLiteRtEngineInitialized(config)
+      optionalModelSessionFactory
+    }
+    try {
+      // Local weights are initialized only by the LiteRT branch above. Cloud sessions use the
+      // same native registry and coordinator without touching Model.runtimeHelper or LiteRT.
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (error: Exception) {
@@ -629,7 +649,7 @@ class NativeAgentRuntimeExecutor(
           "initialGroups=${initialGroups.sorted()}",
       )
       val created = createOptionalAgentModelSession(
-        optionalModelSessionFactory,
+        selectedFactory,
         OptionalAgentModelSessionRequest(
           runtimeConfig = config,
           nativeTools = toolSet.nativeTools,
@@ -657,7 +677,8 @@ class NativeAgentRuntimeExecutor(
       }
       Log.i(
         TAG,
-        "Agent conversation created: model=${config.model.name}, accelerator=${config.model.currentAccelerator}, " +
+        "Agent conversation created: model=${config.model?.name ?: config.cloudModel?.displayName}, " +
+          "accelerator=${config.model?.currentAccelerator ?: "cloud"}, " +
           "constrainedDecoding=${config.enableConversationConstrainedDecoding}, initialTokenCount=${initialTokenCount ?: "unavailable"}",
       )
     }
