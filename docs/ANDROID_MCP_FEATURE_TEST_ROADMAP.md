@@ -1215,3 +1215,20 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Next implementation slice:** introduce a provider-neutral chat runtime/session interface for start/reset/restore/interrupt/stream events; adapt the current native executor to that contract while retaining LiteRT-specific session management behind the local implementation; route shared chat message state and history restore through `ChatModelIdentity`; then carry `ChatModelSelection` through the shared pre-chat launch contract. Context compaction and metrics must be capability-aware and unavailable for providers that do not expose those facilities, rather than faked.
 
 **Verification:** source commits are on `phase-10j-authoritative-ui-and-model-baseline`. No Gradle compile, proto generation/build, JVM tests, instrumented tests, CI, provider network calls, API-key setup, or S21/device operations have been performed. These changes are not yet build-verified.
+
+
+### Structured cloud transcript round-trip groundwork (2026-12-05)
+
+**Implemented source work:**
+- Extended chat-history protobuf with structured cloud transcript messages and tool-call records. Existing UI message history and session fields remain unchanged; the new transcript is a separate repeated field.
+- Added `CloudConversationHistoryMapper` to round-trip role, content, tool-call ID/name, and structured assistant tool calls.
+- Extended `LlmSessionManager.saveSessionHistory` and its default implementation to persist optional cloud transcript snapshots while preserving an existing transcript when older callers omit the field.
+- Added `initialCloudMessages` to `AgentRuntimeConfig`, separate from LiteRT's `initialMessages: List<Message>`; validation prevents using cloud transcript history in a local-only config.
+- Added an optional transcript snapshot method to `OptionalAgentModelSession` and `AgentRuntimeExecutor`. The native executor delegates to the active optional model session.
+- Updated `CloudAgentModelAdapter` to prepend restored structured history to each provider request and retain a snapshot including assistant tool-call payloads, tool results, and final assistant text. The snapshot excludes the system instruction so task prompt changes are not frozen into historical transcript data.
+- The provider-neutral `ChatViewModel.persistCurrentSession(ChatModelIdentity, ...)` path now writes both the display/UI message history and the active cloud runtime transcript.
+- Added mapper round-trip tests and adapter tests for restored history and transcript snapshots.
+
+**Remaining lifecycle integration:** No live cloud chat UI currently calls the new identity-based persistence overload. The shared chat screen still expects a local `Model`, and `LlmChatViewModelBase` still has only Model-based generation/reset/restore entry points. A cloud restore entry point must deserialize `ChatSessionProto.cloud_conversation_messages` into `AgentRuntimeConfig.initialCloudMessages`, initialize the native executor without LiteRT, and seed the provider-qualified UI message bucket. A cloud send path must then persist snapshots on completion, cancellation, and tool-result boundaries. This work does not yet expose cloud model selection in the pre-chat picker.
+
+**Verification:** Added JVM test source only; no Gradle/proto generation/build, JVM test, instrumented test, CI, provider network call, credentials setup, or device operation has been run. Generated protobuf accessors and Kotlin changes remain build-unverified.
