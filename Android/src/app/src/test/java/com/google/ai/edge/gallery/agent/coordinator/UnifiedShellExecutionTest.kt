@@ -57,6 +57,42 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
+  fun shellToolSchemaDeclaresNumericBoundsAndOptionalDefaults() {
+    val tool = UnifiedShellTool(
+      ShellExecutionRouter(
+        mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport {
+          error("Schema inspection must not execute a shell command.")
+        })
+      ),
+      ShellExecutionApprovalPolicy { true },
+    )
+    val schema = tool.parametersSchema
+    val properties = schema.getAsJsonObject("properties")
+    val timeout = properties.getAsJsonObject("timeout_ms")
+    val output = properties.getAsJsonObject("max_output_chars")
+
+    assertEquals("integer", timeout.get("type").asString)
+    assertEquals(100L, timeout.get("minimum").asLong)
+    assertEquals(120_000L, timeout.get("maximum").asLong)
+    assertEquals(30_000L, timeout.get("default").asLong)
+
+    assertEquals("integer", output.get("type").asString)
+    assertEquals(1_024L, output.get("minimum").asLong)
+    assertEquals(98_304L, output.get("maximum").asLong)
+    assertEquals(32_768L, output.get("default").asLong)
+
+    val required = schema.getAsJsonArray("required").map { it.asString }
+    assertFalse(
+      "Timeout must remain optional to preserve the application default.",
+      required.contains("timeout_ms"),
+    )
+    assertFalse(
+      "Output limit must remain optional to preserve the application default.",
+      required.contains("max_output_chars"),
+    )
+  }
+
+  @Test
   fun mutatingAndUnclassifiedCommandsStillRequireApproval() {
     listOf(
       "touch /tmp/file",
@@ -71,6 +107,33 @@ class UnifiedShellExecutionTest {
     ).forEach { command ->
       assertTrue("Expected approval for: $command", ShellCommandApprovalClassifier.requiresApproval(command))
     }
+  }
+
+  @Test
+  fun commandWithQuotesUnicodeAndShellMetacharactersIsPreservedExactly() = runBlocking {
+    val command = "printf '%s\\n' 'space \"quoted\" apostrophe " + "'\\''" +
+      " Unicode café 雪; \$HOME | > *'"
+    var approvedRequest: ShellExecutionRequest? = null
+    var transportedRequest: ShellExecutionRequest? = null
+    val router = ShellExecutionRouter(
+      mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport { request ->
+        transportedRequest = request
+        ShellExecutionResult(request.backend, "literal payload", "", 0)
+      })
+    )
+    val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy {
+      approvedRequest = it
+      true
+    })
+
+    val result = tool.execute(arguments("TERMUX", command))
+
+    assertTrue(result.isSuccessful)
+    assertTrue("Metacharacter-bearing command should require approval.",
+      ShellCommandApprovalClassifier.requiresApproval(command))
+    assertEquals(command, approvedRequest?.command)
+    assertEquals(command, transportedRequest?.command)
+    assertEquals(approvedRequest, transportedRequest)
   }
 
   @Test
@@ -244,6 +307,44 @@ class UnifiedShellExecutionTest {
   }
 
   @Test
+  fun explicitTwoSecondTimeoutReachesTermuxExecutorAndReturnsTimedOutOutcome() = runBlocking {
+    var receivedTimeoutMs: Long? = null
+    val executor = object : TermuxShellExecutor {
+      override suspend fun execute(
+        command: String,
+        workingDirectory: String,
+        timeoutMs: Long,
+        maxOutputChars: Int,
+      ): TermuxShellResult {
+        receivedTimeoutMs = timeoutMs
+        return TermuxShellResult(
+          stdout = "",
+          stderr = "",
+          exitCode = -1,
+          timedOut = true,
+          error = "Termux command exceeded the 2000ms deadline.",
+          processMayStillBeRunning = false,
+        )
+      }
+    }
+    val router = ShellExecutionRouter(
+      mapOf(ShellExecutionBackend.TERMUX to TermuxShellTransport(executor))
+    )
+    val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy { true })
+
+    val result = tool.execute(arguments("TERMUX", "sleep 5").apply {
+      addProperty("timeout_ms", 2_000)
+      addProperty("max_output_chars", 2_048)
+    })
+
+    assertEquals(2_000L, receivedTimeoutMs)
+    assertEquals(AgentToolOutcome.TIMED_OUT, result.outcome)
+    assertFalse(result.isSuccessful)
+    assertTrue(result.shellDetails?.timedOut == true)
+    assertFalse(result.shellDetails?.processMayStillBeRunning == true)
+  }
+
+  @Test
   fun unconfirmedProcessTerminationIsNeverReportedAsSuccess() = runBlocking {
     val router = ShellExecutionRouter(
       mapOf(ShellExecutionBackend.TERMUX to ShellExecutionTransport {
@@ -333,6 +434,32 @@ class UnifiedShellExecutionTest {
     assertFalse(result.succeeded)
     assertTrue(result.error.orEmpty().contains("not configured"))
     assertTrue(calls.isEmpty())
+  }
+
+  @Test
+  fun unsupportedBackendStringIsRejectedBeforeApprovalOrTransport() = runBlocking {
+    var approvals = 0
+    val executions = mutableListOf<ShellExecutionBackend>()
+    val router = ShellExecutionRouter(
+      ShellExecutionBackend.entries.associateWith { backend ->
+        ShellExecutionTransport { request ->
+          executions += backend
+          success(request.backend)
+        }
+      }
+    )
+    val tool = UnifiedShellTool(router, ShellExecutionApprovalPolicy {
+      approvals++
+      true
+    })
+
+    val result = tool.execute(arguments("UNAVAILABLE_TEST", "id"))
+
+    assertFalse(result.isSuccessful)
+    assertEquals(AgentToolOutcome.FAILED, result.outcome)
+    assertTrue(result.content.contains("unsupported backend 'UNAVAILABLE_TEST'"))
+    assertEquals(0, approvals)
+    assertTrue("Unsupported backend reached a transport: $executions", executions.isEmpty())
   }
 
   @Test

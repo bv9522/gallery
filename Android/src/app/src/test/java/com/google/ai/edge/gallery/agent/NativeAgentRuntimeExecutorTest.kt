@@ -34,10 +34,12 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("android_security"))
     assertTrue(instruction.contains("android_media"))
     assertTrue(instruction.contains("android_downloads"))
-    assertTrue(instruction.contains("termux_api: allowlist only"))
+    assertTrue(instruction.contains("termux_api is allowlist-only"))
     assertTrue(instruction.contains("Preserve TERMUX/SHIZUKU/TERMUX_RISH identity"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
-    assertTrue(instruction.contains("provider errors fail closed"))
+    assertTrue(instruction.contains("fail closed on denial, dismissal, timeout, cancellation, stale handles, or provider errors"))
+    assertTrue(instruction.contains("Claim completion only with this turn's successful authoritative result for that operation"))
+    assertTrue(instruction.contains("Otherwise state not completed; never infer success or rely on earlier turns"))
   }
 
   @Test

@@ -105,6 +105,210 @@ class AgentCoordinatorTest {
   }
 
   @Test
+  fun duplicateCallIdInOneBatchExecutesOnlyFirstAndReturnsCapturedRejection() = runBlocking {
+    var providerExecutions = 0
+    val tool = object : AgentTool {
+      override val name = "side_effect"
+      override val description = "Test side effect."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("executed")
+      }
+    }
+    var modelTurns = 0
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns == 1) {
+        AgentModelResponse.ToolCalls(
+          listOf(
+            AgentModelResponse.ToolCall("side_effect", JsonObject(), "duplicate-id"),
+            AgentModelResponse.ToolCall("side_effect", JsonObject(), "duplicate-id"),
+          )
+        )
+      } else {
+        val toolResults = history.filter { it.role == AgentMessage.Role.TOOL }
+        assertEquals(2, toolResults.size)
+        assertEquals("executed", toolResults[0].content)
+        assertTrue(toolResults[1].content.contains("Duplicate tool call ID"))
+        AgentModelResponse.FinalAnswer("The duplicate was rejected.")
+      }
+    }
+
+    val result = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Perform the action.")
+
+    assertEquals(AgentRunStatus.COMPLETED, result.status)
+    assertEquals(2, result.toolCalls)
+    assertEquals(1, providerExecutions)
+    assertEquals(2, result.authoritativeToolResults.size)
+    assertTrue(result.authoritativeToolResults[0].succeeded)
+    assertFalse(result.authoritativeToolResults[1].succeeded)
+    assertEquals("duplicate-id", result.authoritativeToolResults[1].toolCallId)
+  }
+
+  @Test
+  fun duplicateCallIdAcrossUserTurnsDoesNotRepeatProviderSideEffect() = runBlocking {
+    var providerExecutions = 0
+    val tool = object : AgentTool {
+      override val name = "once"
+      override val description = "One-shot test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("executed")
+      }
+    }
+    var modelTurn = 0
+    val model = AgentModel { history ->
+      modelTurn++
+      when (modelTurn) {
+        1, 3 -> AgentModelResponse.ToolCall("once", JsonObject(), "conversation-call-id")
+        else -> {
+          if (modelTurn == 2) {
+            assertEquals("executed", history.last().content)
+          } else {
+            assertTrue(history.last().content.contains("Duplicate tool call ID"))
+          }
+          AgentModelResponse.FinalAnswer("Finished.")
+        }
+      }
+    }
+    val coordinator = AgentCoordinator(model, AgentToolRegistry(listOf(tool)))
+
+    coordinator.run("First turn.")
+    val second = coordinator.run("Second turn.")
+
+    assertEquals(AgentRunStatus.COMPLETED, second.status)
+    assertEquals(1, providerExecutions)
+    assertFalse(second.authoritativeToolResults.single().succeeded)
+    assertEquals("conversation-call-id", second.authoritativeToolResults.single().toolCallId)
+  }
+
+  @Test
+  fun duplicateCallIdAfterFailedProviderExecutionIsStillRejected() = runBlocking {
+    var providerExecutions = 0
+    var modelTurn = 0
+    val tool = object : AgentTool {
+      override val name = "uncertain_side_effect"
+      override val description = "May fail after attempting an action."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("Provider failed.", isSuccessful = false)
+      }
+    }
+    val model = AgentModel { history ->
+      modelTurn++
+      when (modelTurn) {
+        1, 3 -> AgentModelResponse.ToolCall("uncertain_side_effect", JsonObject(), "possibly-executed")
+        2 -> {
+          assertTrue(history.last().content.contains("Provider failed"))
+          AgentModelResponse.FinalAnswer("First attempt failed.")
+        }
+        else -> {
+          assertTrue(history.last().content.contains("Duplicate tool call ID"))
+          AgentModelResponse.FinalAnswer("Retry blocked.")
+        }
+      }
+    }
+    val coordinator = AgentCoordinator(model, AgentToolRegistry(listOf(tool)))
+
+    coordinator.run("Attempt action.")
+    val retry = coordinator.run("Retry action.")
+
+    assertEquals(AgentRunStatus.COMPLETED, retry.status)
+    assertEquals(1, providerExecutions)
+    assertFalse(retry.authoritativeToolResults.single().succeeded)
+  }
+
+  @Test
+  fun resetClearsDuplicateCallIdTrackingForNewConversation() = runBlocking {
+    var providerExecutions = 0
+    var modelTurns = 0
+    val tool = object : AgentTool {
+      override val name = "resettable"
+      override val description = "Reset test."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("executed")
+      }
+    }
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns % 2 == 1) {
+        AgentModelResponse.ToolCall("resettable", JsonObject(), "reused-id")
+      } else {
+        AgentModelResponse.FinalAnswer("Done.")
+      }
+    }
+    val coordinator = AgentCoordinator(model, AgentToolRegistry(listOf(tool)))
+
+    coordinator.run("Before reset.")
+    coordinator.reset()
+    val afterReset = coordinator.run("New conversation.")
+
+    assertEquals(AgentRunStatus.COMPLETED, afterReset.status)
+    assertEquals(2, providerExecutions)
+    assertTrue(afterReset.authoritativeToolResults.single().succeeded)
+  }
+
+  @Test
+  fun blankCallIdFailsClosedBeforeProviderExecution() = runBlocking {
+    var providerExecutions = 0
+    var modelTurns = 0
+    val tool = object : AgentTool {
+      override val name = "requires_id"
+      override val description = "Test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("side effect")
+      }
+    }
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns == 1) AgentModelResponse.ToolCall("requires_id", JsonObject(), "   ")
+      else {
+        assertTrue(history.last().content.contains("call ID is blank or exceeds the allowed length"))
+        AgentModelResponse.FinalAnswer("Rejected safely.")
+      }
+    }
+    val result = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Try it")
+
+    assertEquals(AgentRunStatus.COMPLETED, result.status)
+    assertEquals(0, providerExecutions)
+    assertEquals(2, modelTurns)
+    assertFalse(result.authoritativeToolResults.single().succeeded)
+  }
+
+  @Test
+  fun oversizedCallIdFailsClosedBeforeProviderExecution() = runBlocking {
+    var providerExecutions = 0
+    var modelTurns = 0
+    val tool = object : AgentTool {
+      override val name = "requires_id"
+      override val description = "Test operation."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        return AgentToolResult("side effect")
+      }
+    }
+    val oversizedId = "x".repeat(AgentToolExecutor.MAX_CALL_ID_LENGTH + 1)
+    val model = AgentModel { history ->
+      modelTurns++
+      if (modelTurns == 1) AgentModelResponse.ToolCall("requires_id", JsonObject(), oversizedId)
+      else {
+        assertTrue(history.last().content.contains("allowed length"))
+        AgentModelResponse.FinalAnswer("Rejected safely.")
+      }
+    }
+    val result = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Try it")
+
+    assertEquals(AgentRunStatus.COMPLETED, result.status)
+    assertEquals(0, providerExecutions)
+    assertEquals(2, modelTurns)
+    assertFalse(result.authoritativeToolResults.single().succeeded)
+    assertTrue(result.messages.filter { it.toolCallId != null }.all { it.toolCallId == "" })
+    assertEquals("", result.authoritativeToolResults.single().toolCallId)
+  }
+
+  @Test
   fun unknownToolIsReturnedWithoutDumpingTheApplicationRegistry() = runBlocking {
     val internalTool = testTool("internal_only_capability")
     var modelTurn = 0
@@ -147,7 +351,9 @@ class AgentCoordinatorTest {
       if (modelTurn == 1) {
         AgentModelResponse.ToolCall("failure", JsonObject(), "failure-1")
       } else {
-        assertTrue(it.last().content.contains("simulated failure"))
+        assertTrue(it.last().content.contains("IllegalStateException"))
+        assertTrue(it.last().content.contains("Details were withheld"))
+        assertFalse(it.last().content.contains("simulated failure"))
         AgentModelResponse.FinalAnswer("Recovered.")
       }
     }
@@ -185,6 +391,34 @@ class AgentCoordinatorTest {
     } catch (_: CancellationException) {
       assertTrue(true)
     }
+  }
+
+  @Test
+  fun providerCancellationPropagatesAndStopsCoordinatorLoop() = runBlocking {
+    var providerExecutions = 0
+    var modelCalls = 0
+    val tool = object : AgentTool {
+      override val name = "cancelled_provider"
+      override val description = "Cancels execution."
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        providerExecutions++
+        throw CancellationException("provider cancelled")
+      }
+    }
+    val model = AgentModel {
+      modelCalls++
+      AgentModelResponse.ToolCall("cancelled_provider", JsonObject(), "cancelled-call")
+    }
+
+    try {
+      AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run("Run the cancellation test.")
+      throw AssertionError("Expected provider cancellation to propagate.")
+    } catch (cancelled: CancellationException) {
+      assertEquals("provider cancelled", cancelled.message)
+    }
+
+    assertEquals(1, providerExecutions)
+    assertEquals(1, modelCalls)
   }
 
   @Test
@@ -375,7 +609,7 @@ class AgentCoordinatorTest {
       if (turns == 1) {
         AgentModelResponse.ToolCall("hidden_capability", JsonObject(), "hidden-1")
       } else {
-        assertTrue(history.last().content.contains("not currently exposed"))
+        assertTrue(history.last().content.contains("not currently allowed for this request"))
         AgentModelResponse.FinalAnswer("The inactive capability was safely rejected.")
       }
     }
@@ -389,6 +623,73 @@ class AgentCoordinatorTest {
 
     assertTrue(result.isSuccessful)
     assertEquals(0, hiddenExecutions)
+  }
+
+  @Test
+  fun authoritativeToolResultCallbackPrecedesModelCommentaryAndKeepsSourceValues() = runBlocking {
+    val tool = object : AgentTool {
+      override val name = "android_device_info"
+      override val description = "Returns deterministic device facts."
+      override suspend fun execute(arguments: JsonObject) =
+        AgentToolResult("""{"battery_percent":51,"temperature_celsius":25.7}""")
+    }
+    val sequence = mutableListOf<String>()
+    var callbackResult: AuthoritativeToolResult? = null
+    var turns = 0
+    val model = AgentModel {
+      turns++
+      if (turns == 1) {
+        AgentModelResponse.ToolCall("android_device_info", JsonObject(), "device-call-1")
+      } else {
+        assertEquals(listOf("native-result"), sequence)
+        sequence += "model-commentary"
+        AgentModelResponse.FinalAnswer("The temperature is 2.7 degrees.")
+      }
+    }
+
+    val run = AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run(
+      userInput = "Read device telemetry.",
+      sessionId = "session-m6",
+      userTurnId = "turn-m6",
+      onToolResult = { result ->
+        sequence += "native-result"
+        callbackResult = result
+      },
+    )
+
+    assertEquals(listOf("native-result", "model-commentary"), sequence)
+    assertEquals(AgentRunStatus.COMPLETED, run.status)
+    assertEquals("session-m6", callbackResult?.sessionId)
+    assertEquals("turn-m6", callbackResult?.userTurnId)
+    assertEquals("device-call-1", callbackResult?.toolCallId)
+    assertEquals("""{"battery_percent":51,"temperature_celsius":25.7}""", callbackResult?.rawContent)
+    assertEquals(callbackResult, run.authoritativeToolResults.single())
+    assertTrue(run.finalText.contains("2.7"))
+  }
+
+  @Test
+  fun authoritativeToolResultCallbackRemainsDeliveredWhenFollowingModelTurnFails() = runBlocking {
+    val tool = testTool("read_fact")
+    var delivered: AuthoritativeToolResult? = null
+    var turns = 0
+    val model = AgentModel {
+      turns++
+      if (turns == 1) AgentModelResponse.ToolCall("read_fact", JsonObject(), "fact-call")
+      else throw IllegalStateException("model failed after tool execution")
+    }
+
+    try {
+      AgentCoordinator(model, AgentToolRegistry(listOf(tool))).run(
+        userInput = "Read the fact.",
+        onToolResult = { delivered = it },
+      )
+      throw AssertionError("Expected the model turn to fail.")
+    } catch (expected: IllegalStateException) {
+      assertEquals("model failed after tool execution", expected.message)
+      assertEquals("fact-call", delivered?.toolCallId)
+      assertEquals("ok", delivered?.rawContent)
+      assertTrue(delivered?.succeeded == true)
+    }
   }
 
   private fun testTool(toolName: String) = object : AgentTool {
