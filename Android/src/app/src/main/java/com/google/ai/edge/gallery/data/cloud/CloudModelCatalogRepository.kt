@@ -161,8 +161,16 @@ class OpenRouterCatalogSource @Inject constructor(
           classification = priceClass,
           inputUsdPerMillionTokens = promptPrice?.times(1_000_000.0),
           outputUsdPerMillionTokens = completionPrice?.times(1_000_000.0),
-          notes = if (priceClass == PricingClass.UNKNOWN) "Provider pricing metadata was incomplete." else null,
+          notes = when {
+            priceClass == PricingClass.UNKNOWN -> "Provider pricing metadata was incomplete."
+            priceClass == PricingClass.FREE && id.endsWith(":free") ->
+              "Zero-priced free variant; the provider's daily free-variant quota applies."
+            priceClass == PricingClass.FREE ->
+              "Zero model price. OpenRouter notes that some $0 endpoints without the :free suffix may require a funded account."
+            else -> null
+          },
           sourceUrl = "https://openrouter.ai/models",
+          requiresFundedAccount = if (id.endsWith(":free")) false else null,
         ),
         capabilities = CloudModelCapabilities(
           inputModalities = inputModalities,
