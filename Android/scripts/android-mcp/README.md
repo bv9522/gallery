@@ -9,6 +9,7 @@ From the `Android` directory, in Windows PowerShell 5.1 or PowerShell 7:
 .\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -Chunk 00
 .\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -Chunk 01
 .\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -Chunk 02 -Tier PC
+.\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -Chunk 01 -AggregateOnly -PriorRunDirectory '<PC-run-directory>','<S21-run-directory>'
 .\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -TestId T01-07
 .\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -TestId T07-05a,T07-05b,T07-05c
 .\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -All
@@ -24,6 +25,8 @@ From the `Android` directory, in Windows PowerShell 5.1 or PowerShell 7:
 - **Deployment:** One Gradle invocation assembles the Shizuku target and instrumentation APKs. The runner verifies the installed app APK is byte-identical to that target before deployment; if it isn't, use the separate owner-approved signed in-place Gallery update. The runner **never updates, uninstalls or clears Gallery**. Only the matching test APK may be installed in place (`-r -t`, no grant/downgrade); it is reused when its hash already matches. The runner verifies identities again before dispatch and uses `adb -s` on every device command. This intentionally avoids potential installer/cleanup behavior in the broad `connected…AndroidTest` task. The existing AndroidJUnitRunner receives one comma-delimited list of exact `class#method` filters. No packages, permissions, Android settings, Termux configuration, Shizuku state or special access are changed to satisfy prerequisites. Use only synthetic test fixtures; no personal data is needed.
 
 A failed or blocked batch does not prevent independent results from being collected. No switch skips preflight. Do not run another deployment/test tool on the same S21 while this runner is using it.
+
+**Cross-run aggregation:** `-PriorRunDirectory` imports exact-method results from earlier run folders and re-reads the original JUnit XML or AndroidJUnitRunner stream. Normal execution imports only methods excluded by the current `-Tier`, then runs the selected tier. To combine two already-completed tiers without rerunning either one, use `-Tier All` (the default) with `-AggregateOnly` and pass each prior run directory. Aggregate-only mode performs no Gradle, ADB, APK, or phone operation; any required method without validated prior evidence remains `NOT EXECUTED`, so the result stays incomplete. Every source run and the current checkout must have the same branch, exact commit, clean worktree, schema and variant. Duplicate method evidence, missing raw files, summary/raw-result mismatches, or differing commits are rejected. Do not relax commit matching: a changed production implementation can invalidate an earlier test result.
 
 ## Case classification and completion gates
 
