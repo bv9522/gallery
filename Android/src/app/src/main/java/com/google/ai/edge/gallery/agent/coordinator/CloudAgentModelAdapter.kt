@@ -113,7 +113,13 @@ class CloudAgentModelAdapter(
       latestConversationHistory = transcript + CloudChatMessage(
         role = CloudMessageRole.ASSISTANT,
         content = "",
-        toolCalls = response.toolCalls,
+        toolCalls = calls.map { call ->
+          CloudToolCall(
+            id = call.callId,
+            name = call.name,
+            argumentsJson = call.arguments.toString(),
+          )
+        },
       )
       return if (calls.size == 1) {
         val call = calls.single()
