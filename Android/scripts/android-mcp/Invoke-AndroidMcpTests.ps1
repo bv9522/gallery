@@ -544,6 +544,7 @@ try {
     $manifest = Import-Manifest
     if ($PendingDevice -and $Tier -ne 'Device') { throw '-PendingDevice requires -Tier Device.' }
     $selection = $PSCmdlet.ParameterSetName
+    if ($PendingDevice -and $selection -eq 'List') { throw '-PendingDevice requires -Chunk, -TestId or -All.' }
     if ($selection -eq 'List') {
         if ($DryRun) { throw '-DryRun requires -Chunk, -TestId or -All.' }
         $numbered = @($manifest.data.cases | Where-Object { -not $_.supplementary })
