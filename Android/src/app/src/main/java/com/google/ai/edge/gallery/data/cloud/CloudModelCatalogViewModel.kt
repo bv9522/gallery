@@ -66,6 +66,8 @@ class CloudModelCatalogViewModel @Inject constructor(
         configuredProviders = state.configuredProviders - provider,
         snapshots = state.snapshots - provider,
         errors = state.errors - provider,
+        openRouterUsage = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsage,
+        openRouterUsageError = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsageError,
       )
     }
   }
