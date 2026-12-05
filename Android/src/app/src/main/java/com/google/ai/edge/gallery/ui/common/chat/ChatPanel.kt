@@ -606,10 +606,14 @@ fun ChatPanel(
 
               // Message body.
               when (message) {
-                is ChatMessageToolResult ->
-                  MessageBodyToolResult(message = message, onCopyClicked = copyToClipboard)
-                // Loading.
-                is ChatMessageLoading -> MessageBodyLoading(message = message)
+                is ChatMessageToolResult, is ChatMessageLoading ->
+                  SharedChatMessageBody(
+                    message = message,
+                    inProgress = uiState.inProgress,
+                    onCopyClicked = copyToClipboard,
+                    ttsController = ttsController,
+                    capabilityName = task.id,
+                  )
 
                 // Info.
                 is ChatMessageInfo -> MessageBodyInfo(message = message)
@@ -618,7 +622,14 @@ fun ChatPanel(
                 is ChatMessageWarning -> MessageBodyWarning(message = message)
 
                 // Error
-                is ChatMessageError -> MessageBodyError(message = message)
+                is ChatMessageError ->
+                  SharedChatMessageBody(
+                    message = message,
+                    inProgress = uiState.inProgress,
+                    onCopyClicked = copyToClipboard,
+                    ttsController = ttsController,
+                    capabilityName = task.id,
+                  )
 
                 // Config values change.
                 is ChatMessageConfigValuesChange -> MessageBodyConfigUpdate(message = message)
@@ -666,18 +677,13 @@ fun ChatPanel(
                   Box(modifier = messageBubbleModifier) {
                     when (message) {
                       // Text
-                      is ChatMessageText ->
-                        MessageBodyText(
+                      is ChatMessageText, is ChatMessageThinking ->
+                        SharedChatMessageBody(
                           message = message,
                           inProgress = uiState.inProgress,
-                          horizontalPadding =
-                            if (isAgentResponseText) {
-                              0.dp
-                            } else {
-                              12.dp
-                            },
                           onCopyClicked = copyToClipboard,
                           ttsController = ttsController,
+                          capabilityName = task.id,
                         )
 
                       // Image
@@ -714,12 +720,6 @@ fun ChatPanel(
                         MessageBodyCollapsableProgressPanel(message = message)
 
                       // Thinking
-                      is ChatMessageThinking ->
-                        MessageBodyThinking(
-                          thinkingText = message.content,
-                          inProgress = message.inProgress,
-                          onCopyClicked = copyToClipboard,
-                        )
 
                       else -> {}
                     }
