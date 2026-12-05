@@ -25,6 +25,7 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.agent.AgentChatExecutor
 import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
 import com.google.ai.edge.gallery.agent.AgentRuntimeExecutor
+import com.google.ai.edge.gallery.agent.coordinator.CloudOptionalAgentModelSessionFactory
 import com.google.ai.edge.gallery.agent.DefaultAgentRuntimeExecutor
 import com.google.ai.edge.gallery.agent.PromptExpander
 import com.google.ai.edge.gallery.agent.sessions.LlmSessionManager
@@ -276,6 +277,7 @@ internal object AgentChatTaskModule {
     agentTools: AgentTools,
     llmSessionManager: LlmSessionManager,
     downloadRepository: DownloadRepository,
+    cloudOptionalModelSessionFactory: CloudOptionalAgentModelSessionFactory,
   ): AgentRuntimeExecutor {
     val fallbackExecutor =
       DefaultAgentRuntimeExecutor(
@@ -288,6 +290,7 @@ internal object AgentChatTaskModule {
       agentTools = agentTools,
       fallbackExecutor = fallbackExecutor,
       downloadRepository = downloadRepository,
+      cloudOptionalModelSessionFactory = cloudOptionalModelSessionFactory,
     )
   }
 
