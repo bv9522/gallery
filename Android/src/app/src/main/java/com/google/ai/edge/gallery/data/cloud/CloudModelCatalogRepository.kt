@@ -57,7 +57,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
     do {
       val response = httpClient.get("https://generativelanguage.googleapis.com/v1beta/models") {
         parameter("key", apiKey)
-        parameter("pageSize", 1000)
+        parameter("pageSize", 100)
         pageToken?.let { parameter("pageToken", it) }
       }
       if (!response.status.isSuccess()) {
@@ -72,6 +72,13 @@ class GeminiDeveloperCatalogSource @Inject constructor(
       pageToken = root.string("nextPageToken")
       pageCount++
     } while (!pageToken.isNullOrBlank() && pageCount < 10)
+    if (!pageToken.isNullOrBlank()) {
+      throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER,
+        null,
+        "Gemini model catalog exceeded the safe pagination limit; refresh again later.",
+      )
+    }
 
     return discovered.mapNotNull { element ->
       val item = element.jsonObject
