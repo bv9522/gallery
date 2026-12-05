@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.sessions.LlmSessionManager
+import com.google.ai.edge.gallery.agent.coordinator.CloudOptionalAgentModelSessionFactory
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
 import com.google.ai.edge.gallery.data.DownloadRepository
 import com.google.ai.edge.gallery.skills.SkillManager
@@ -38,7 +39,7 @@ internal object AgentExecutorModule {
     agentTools: AgentTools,
     llmSessionManager: LlmSessionManager,
     downloadRepository: DownloadRepository,
-    cloudOptionalModelSessionFactory: com.google.ai.edge.gallery.agent.coordinator.CloudOptionalAgentModelSessionFactory,
+    cloudOptionalModelSessionFactory: CloudOptionalAgentModelSessionFactory,
   ): AgentRuntimeExecutor {
     val fallbackExecutor =
       DefaultAgentRuntimeExecutor(
