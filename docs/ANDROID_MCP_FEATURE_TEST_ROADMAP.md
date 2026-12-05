@@ -1152,3 +1152,19 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Known adapter limitations:** Gemini/OpenRouter transport still rejects streaming; cloud multimodal attachments and the existing runtime extraContext are fail-closed; provider quota/status display and first-use UI acknowledgement are not wired. These remain open and must not be marked complete.
 
 **Verification:** No Gradle compile, JVM test, CI run, live API request, API-key setup, S21 install, permission change, or device operation was performed for this checkpoint. The new adapter and tests are source changes only. Local Gemma behavior has not been modified by this adapter commit.
+
+### Cloud-compatible Agent executor — implementation checkpoint (2026-12-05)
+
+**Implemented in source; compile and integration verification pending:**
+- AgentRuntimeConfig now supports exactly one selected runtime identity: a local Model or a provider-native CloudModel. The existing local Model positional parameter and taskId ordering were preserved for source compatibility. It also carries an explicit Paid/Unknown first-use acknowledgement bit.
+- NativeAgentRuntimeExecutor now has distinct local and cloud lifecycle branches. The local branch continues to initialize LiteRT through Model.runtimeHelper. The cloud branch deliberately skips LiteRT initialization and never fabricates a local Model. Both branches still build the same native AgentRuntimeToolSet and use the same AgentCoordinator with the complete app-side AgentToolRegistry.
+- The cloud session factory seam is explicit on NativeAgentRuntimeExecutor. A CloudOptionalAgentModelSessionFactory now selects Gemini Developer or OpenRouter inference sources and returns a lifecycle-capable CloudAgentModelAdapter session.
+- CloudAgentModelAdapter now implements OptionalAgentModelSession. It exposes only the active projected native tool schemas, supports capability-group expansion through AgentCapabilityGroups, preserves the existing AgentCoordinator tool-call/result round trip, and leaves execution to AgentToolExecutor. Session close does not close application-scoped HTTP clients or credentials; coroutine cancellation is owned by the executor.
+- Cloud capability schema projection is based on the same native registry built by NativeAgentRuntimeExecutor. Capability activation only changes model-visible schemas; it does not grant Android permissions or approve operations.
+- Cloud first-use pricing acknowledgement is passed from AgentRuntimeConfig into the provider request. Paid/Unknown requests remain blocked by the inference adapter unless that explicit flag is true.
+
+**Important remaining integration blocker:** NativeAgentRuntimeExecutor currently accepts the cloud session factory as an optional constructor dependency, but its production construction/binding site has not yet been located and wired. Until that is done, the default executor path reports that no cloud agent session factory is configured. This checkpoint is therefore an executor architecture/lifecycle implementation, not proof that a selected cloud model can yet run on-device.
+
+**Still outstanding:** Locate and update the production executor binding; update every AgentRuntimeConfig.model consumer for nullable local selection; connect cloud selection into the shared pre-chat model selector for Standard and Agent Chat; ensure Standard Chat uses the same native capability executor (not only Agent Chat); add cancellation, group activation, deterministic dispatch, native approval, and provider failure integration tests; implement true streaming and multimodal/extra-context serialization; add quota/pricing acknowledgement UI.
+
+**Verification:** No Gradle compile, unit/instrumented tests, CI run, live provider request, API-key setup, S21 install, permission change, or device operation was performed for this checkpoint. Source changes must be treated as unverified until the PC test runner/build confirms them.
