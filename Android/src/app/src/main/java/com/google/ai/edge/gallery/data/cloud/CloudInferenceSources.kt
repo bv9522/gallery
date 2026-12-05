@@ -222,7 +222,7 @@ class OpenRouterInferenceSource @Inject constructor(
   }
 }
 
-private fun requirePricingAcknowledgement(request: CloudInferenceRequest) {
+internal fun requirePricingAcknowledgement(request: CloudInferenceRequest) {
   if (request.model.pricing.classification != PricingClass.FREE &&
     !request.paidOrUnknownAcknowledged
   ) {
