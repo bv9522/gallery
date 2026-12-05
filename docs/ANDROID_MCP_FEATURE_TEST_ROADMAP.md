@@ -702,3 +702,26 @@ Do not change Gradle configuration merely because a prior invocation failed. If 
 
 ### T01-07 timeout status clarification
 The 2026-12-04 Gemma-mediated attempt requested `timeout_ms=2000`, but the structured tool call contained `timeout_ms=200`. This is evidence of model-generated argument fidelity failure, not evidence that the app/runtime shortened a supplied 2,000 ms timeout. The app-side JVM test already verifies exact 2,000 ms propagation through the tool and Termux transport adapter using a fake executor. The new model-free Android instrumentation test is compiled but has not yet been run on the S21; T01-07 remains **PARTIAL / NOT VALIDATED** until the live TERMUX process-group and supervisor cleanup assertions pass on-device. Keep model argument-generation evaluation separate from runtime timeout acceptance.
+
+
+### DeepAI local Gradle diagnostic — Protobuf resolution (2026-12-04)
+
+**Status: diagnostic PASS; original failure not reproduced.** Brian relayed a read-only DeepAI Code run from local repository `C:\\Users\\bvell\\Downloads\\gallery`, Gradle project `Android\\src`.
+
+- Branch: `phase-10j-authoritative-ui-and-model-baseline`
+- Local HEAD: `287b5bb4a6224a13313b7a9efb33e878991c80d5`
+- Local working tree: clean; DeepAI reports local branch is one commit ahead of its tracking branch.
+- Version catalog: AGP 9.0.1, Kotlin 2.4.0, Protobuf Gradle plugin 0.10.1.
+- Wrapper: Gradle 9.2.1; runtime JDK: JetBrains JDK 25.0.4.
+- `.\gradlew.bat --stop`: exit 0; one daemon stopped.
+- `.\gradlew.bat :app:buildEnvironment :app:help --stacktrace --info`: exit 0; BUILD SUCCESSFUL in 13s; 2 actionable tasks executed.
+- Plugin resolution explicitly selected `com.google.protobuf:0.10.1`; build environment resolved `com.google.protobuf:protobuf-gradle-plugin:0.10.1`.
+- `protobuf-java:4.34.0` appeared as a separate OSS-license/runtime dependency and is not the Gradle plugin version.
+- No Protobuf exception or stack trace occurred. Only Java restricted-native-access warnings were reported.
+- DeepAI confirms no project files were changed. Gradle daemon was stopped and then restarted normally by the subsequent build.
+
+**Interpretation:** the previously reported `No such property: sourceSets for class: java.lang.String` failure is not reproducible in this checkout with the currently resolved plugin. Do not add `android.newDsl=false`, downgrade/upgrade plugin versions, or otherwise alter Gradle configuration on this evidence.
+
+**Next test:** retry the focused S21 connected instrumentation task from `Android/src`, passing the test-class project property as one quoted PowerShell argument:
+`.\gradlew.bat :app:connectedShizukuDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest"`
+Capture the full command, exit code, task output, and any complete exception. This is the first actual connected execution attempt for the new T01-07 model-free runtime timeout instrumentation test; APK assembly alone is not device execution. If the plugin failure recurs, retain the full stack and inspect the resolved plugin classpath before considering a configuration experiment. Do not modify source/configuration pre-emptively.
