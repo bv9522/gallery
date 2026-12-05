@@ -43,10 +43,14 @@ class CloudAgentModelAdapter(
   private val visibleTools: () -> AgentToolRegistry,
   private val paidOrUnknownAcknowledged: Boolean,
   private val systemInstruction: String? = null,
+  private val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   private val maxOutputTokens: Int? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
 ) : OptionalAgentModelSession {
   private val turnSequence = AtomicLong(0)
+  @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
+
+  override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
   override fun visibleToolNames(): Set<String> = visibleTools().names()
 
@@ -70,11 +74,12 @@ class CloudAgentModelAdapter(
       "The selected cloud model does not support function calling."
     }
 
+    val transcript = initialCloudMessages + toCloudMessages(messages)
     val cloudMessages = buildList {
       systemInstruction?.takeIf { it.isNotBlank() }?.let {
         add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
       }
-      addAll(toCloudMessages(messages))
+      addAll(transcript)
     }
     val toolDefinitions = visibleTools().all().map { tool ->
       CloudToolDefinition(
@@ -105,6 +110,11 @@ class CloudAgentModelAdapter(
           callId = call.id.ifBlank { "cloud-$turnId-$index" },
         )
       }
+      latestConversationHistory = transcript + CloudChatMessage(
+        role = CloudMessageRole.ASSISTANT,
+        content = "",
+        toolCalls = response.toolCalls,
+      )
       return if (calls.size == 1) {
         val call = calls.single()
         AgentModelResponse.ToolCall(call.name, call.arguments, call.callId)
@@ -116,6 +126,9 @@ class CloudAgentModelAdapter(
     if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
       error("Provider reported tool calls but returned no structured tool-call payload.")
     }
+    latestConversationHistory =
+      if (response.text.isNotEmpty()) transcript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
+      else transcript
     return AgentModelResponse.FinalAnswer(response.text)
   }
 
