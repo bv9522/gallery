@@ -76,6 +76,7 @@ open class DefaultAgentRuntimeExecutor(
     config: AgentRuntimeConfig,
     onDone: (String) -> Unit,
   ) {
+    val localModel = requireNotNull(config.model) { "The default LiteRT executor requires a local model selection." }
     val effectiveSessionId =
       config.sessionId.ifEmpty { llmSessionManager.activeSessionId ?: generateSessionId() }
     val effectiveSystemInstruction =
@@ -85,7 +86,7 @@ open class DefaultAgentRuntimeExecutor(
 
     val sessionConfig =
       SessionConfig(
-        model = config.model,
+        model = localModel,
         taskId = config.taskId,
         supportImage = config.supportImage,
         supportAudio = config.supportAudio,
@@ -104,11 +105,11 @@ open class DefaultAgentRuntimeExecutor(
     )
 
     val wasModelInitialized =
-      config.model.initStatusFlow.value is Model.InitializationStatus.Initialized
+      localModel.initStatusFlow.value is Model.InitializationStatus.Initialized
 
-    config.model.runtimeHelper.initialize(
+    localModel.runtimeHelper.initialize(
       context = context,
-      model = config.model,
+      model = localModel,
       taskId = config.taskId,
       supportImage = config.supportImage,
       supportAudio = config.supportAudio,
@@ -249,6 +250,7 @@ open class DefaultAgentRuntimeExecutor(
   }
 
   override suspend fun resetSession(config: AgentRuntimeConfig) {
+    val localModel = requireNotNull(config.model) { "The default LiteRT executor requires a local model selection." }
     val effectiveSessionId =
       config.sessionId.ifEmpty { llmSessionManager.activeSessionId ?: generateSessionId() }
     val executionContext =
