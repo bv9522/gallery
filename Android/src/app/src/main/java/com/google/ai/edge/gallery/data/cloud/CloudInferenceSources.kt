@@ -1,0 +1,239 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class GeminiDeveloperInferenceSource @Inject constructor(
+  private val httpClient: HttpClient,
+  private val credentials: CloudCredentialStore,
+) : CloudInferenceSource {
+  override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+    require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
+    requirePricingAcknowledgement(request)
+    val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
+      ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
+    val body = buildJsonObject {
+      putJsonArray("contents") {
+        request.messages.filter { it.role != CloudMessageRole.SYSTEM }.forEach { message ->
+          add(buildJsonObject {
+            put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
+            putJsonArray("parts") {
+              add(buildJsonObject { put("text", message.content) })
+            }
+          })
+        }
+      }
+      request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
+        putJsonObject("systemInstruction") {
+          putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
+        }
+      }
+      request.maxOutputTokens?.let { max ->
+        putJsonObject("generationConfig") { put("maxOutputTokens", max) }
+      }
+      if (request.tools.isNotEmpty()) {
+        putJsonArray("tools") {
+          add(buildJsonObject {
+            putJsonArray("functionDeclarations") {
+              request.tools.forEach { tool ->
+                add(buildJsonObject {
+                  put("name", tool.name)
+                  put("description", tool.description)
+                  put("parameters", Json.parseToJsonElement(tool.jsonSchema))
+                })
+              }
+            }
+          })
+        }
+      }
+    }
+    val response = httpClient.post(
+      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:generateContent?key=$apiKey"
+    ) {
+      contentType(ContentType.Application.Json)
+      setBody(body)
+    }
+    val responseText = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+      throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER,
+        response.status.value,
+        "Gemini inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+      )
+    }
+    val root = Json.parseToJsonElement(responseText) as JsonObject
+    val candidate = root["candidates"]?.let { (it as JsonArray).firstOrNull() as? JsonObject }
+    val parts = candidate?.get("content")?.let { it as? JsonObject }
+      ?.get("parts")?.let { it as? JsonArray }.orEmpty()
+    val text = parts.mapNotNull { (it as? JsonObject)?.string("text") }.joinToString("")
+    val toolCalls = parts.mapNotNull { part ->
+      val functionCall = (part as? JsonObject)?.get("functionCall") as? JsonObject ?: return@mapNotNull null
+      CloudToolCall(
+        id = functionCall.string("name") ?: "gemini-tool-call",
+        name = functionCall.string("name") ?: return@mapNotNull null,
+        argumentsJson = functionCall["args"]?.toString() ?: "{}",
+      )
+    }
+    val usage = root["usageMetadata"] as? JsonObject
+    return CloudInferenceResult(
+      text = text,
+      toolCalls = toolCalls,
+      usage = CloudTokenUsage(
+        inputTokens = usage?.long("promptTokenCount"),
+        outputTokens = usage?.long("candidatesTokenCount"),
+        totalTokens = usage?.long("totalTokenCount"),
+      ),
+      finishReason = when (candidate?.string("finishReason")) {
+        "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
+        "MAX_TOKENS" -> CloudFinishReason.LENGTH
+        "SAFETY" -> CloudFinishReason.CONTENT_FILTER
+        else -> CloudFinishReason.UNKNOWN
+      },
+    )
+  }
+}
+
+@Singleton
+class OpenRouterInferenceSource @Inject constructor(
+  private val httpClient: HttpClient,
+  private val credentials: CloudCredentialStore,
+) : CloudInferenceSource {
+  override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+    require(request.model.provider == CloudProvider.OPENROUTER)
+    requirePricingAcknowledgement(request)
+    val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
+      ?: throw CloudProviderException(CloudProvider.OPENROUTER, null, "OpenRouter API key is not configured.")
+    val body = buildJsonObject {
+      put("model", request.model.id)
+      put("stream", false)
+      request.temperature?.let { put("temperature", it) }
+      request.maxOutputTokens?.let { put("max_tokens", it) }
+      putJsonArray("messages") {
+        request.messages.forEach { message ->
+          add(buildJsonObject {
+            put("role", when (message.role) {
+              CloudMessageRole.SYSTEM -> "system"
+              CloudMessageRole.USER -> "user"
+              CloudMessageRole.ASSISTANT -> "assistant"
+              CloudMessageRole.TOOL -> "tool"
+            })
+            put("content", message.content)
+            message.toolCallId?.let { put("tool_call_id", it) }
+          })
+        }
+      }
+      if (request.tools.isNotEmpty()) {
+        putJsonArray("tools") {
+          request.tools.forEach { tool ->
+            add(buildJsonObject {
+              put("type", "function")
+              putJsonObject("function") {
+                put("name", tool.name)
+                put("description", tool.description)
+                put("parameters", Json.parseToJsonElement(tool.jsonSchema))
+              }
+            })
+          }
+        }
+      }
+    }
+    val response = httpClient.post("https://openrouter.ai/api/v1/chat/completions") {
+      header(HttpHeaders.Authorization, "Bearer $apiKey")
+      header("HTTP-Referer", "https://github.com/bv9522/gallery")
+      header("X-Title", "Google AI Edge Gallery")
+      contentType(ContentType.Application.Json)
+      setBody(body)
+    }
+    val responseText = response.bodyAsText()
+    if (!response.status.isSuccess()) {
+      throw CloudProviderException(
+        CloudProvider.OPENROUTER,
+        response.status.value,
+        "OpenRouter inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+      )
+    }
+    val root = Json.parseToJsonElement(responseText) as JsonObject
+    val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val message = choice?.get("message") as? JsonObject
+    val toolCalls = (message?.get("tool_calls") as? JsonArray).orEmpty().mapNotNull { element ->
+      val call = element as? JsonObject ?: return@mapNotNull null
+      val function = call["function"] as? JsonObject ?: return@mapNotNull null
+      val name = function.string("name") ?: return@mapNotNull null
+      CloudToolCall(
+        id = call.string("id") ?: name,
+        name = name,
+        argumentsJson = function.string("arguments") ?: "{}",
+      )
+    }
+    val usage = root["usage"] as? JsonObject
+    return CloudInferenceResult(
+      text = message?.string("content").orEmpty(),
+      toolCalls = toolCalls,
+      usage = CloudTokenUsage(
+        inputTokens = usage?.long("prompt_tokens"),
+        outputTokens = usage?.long("completion_tokens"),
+        totalTokens = usage?.long("total_tokens"),
+      ),
+      finishReason = when (choice?.string("finish_reason")) {
+        "stop" -> CloudFinishReason.STOP
+        "length" -> CloudFinishReason.LENGTH
+        "tool_calls" -> CloudFinishReason.TOOL_CALLS
+        "content_filter" -> CloudFinishReason.CONTENT_FILTER
+        else -> CloudFinishReason.UNKNOWN
+      },
+      providerRequestId = root.string("id"),
+    )
+  }
+}
+
+private fun requirePricingAcknowledgement(request: CloudInferenceRequest) {
+  if (request.model.pricing.classification != PricingClass.FREE &&
+    !request.paidOrUnknownAcknowledged
+  ) {
+    throw IllegalStateException(
+      "First-use cost acknowledgement is required for ${request.model.pricing.classification} models."
+    )
+  }
+}
+
+private fun JsonObject.string(name: String): String? =
+  (this[name] as? JsonPrimitive)?.content
+
+private fun JsonObject.long(name: String): Long? =
+  (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
