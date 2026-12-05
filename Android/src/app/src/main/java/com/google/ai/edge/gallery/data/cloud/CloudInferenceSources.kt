@@ -61,7 +61,19 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                   put("response", Json.parseToJsonElement(message.content))
                 }
               } else {
-                add(buildJsonObject { put("text", message.content) })
+                if (message.content.isNotEmpty()) {
+                  add(buildJsonObject { put("text", message.content) })
+                }
+                if (message.role == CloudMessageRole.ASSISTANT) {
+                  message.toolCalls.forEach { call ->
+                    add(buildJsonObject {
+                      putJsonObject("functionCall") {
+                        put("name", call.name)
+                        put("args", Json.parseToJsonElement(call.argumentsJson))
+                      }
+                    })
+                  }
+                }
               }
             }
           })
