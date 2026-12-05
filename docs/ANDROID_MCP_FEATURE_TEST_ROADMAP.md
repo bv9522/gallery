@@ -401,6 +401,45 @@ For every executed case record:
 
 ---
 
+## 2A. Instrumentation inventory reconciliation and runner execution plan (2026-12-04)
+
+**Local source reconciliation:** at HEAD `287b5bb4a6224a13313b7a9efb33e878991c80d5`, all five `androidTest` Kotlin source files contain 14 unique `@Test` methods: eight pre-existing and six newly added in `AndroidFrameworkReadOnlyInstrumentedTest`. `test-manifest.json` maps 13 unique Device methods; there are no mapped methods missing from source and no duplicate method definitions/test keys. The sole existing source method not mapped is `com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestionsInstrumentedTest.suggestionsAreDisabledWhileNativeSubmissionIsUnavailable`; it remains unselected by this runner. There are 8 numbered roadmap cases with a Device mapping and 6 supplementary cases with Device mappings (14 mapped cases total). Multi-case references reuse one unique method and are not counted multiple times.
+
+| Fully qualified source method | Roadmap IDs | Provenance / mapping |
+|---|---|---|
+| `com.google.ai.edge.gallery.agent.artifact.ShellBinaryTransportInstrumentedTest.termuxAppShellStdinTransfersMultipleChunksAndVerifiesHash` | T10-41 | Existing; mapped |
+| `com.google.ai.edge.gallery.agent.artifact.ShellBinaryTransportInstrumentedTest.shizukuPipeTransfersToShellIdentityAndVerifiesHash` | T10-42 | Existing; mapped |
+| `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest.buildAndPackageManagerExposeCurrentAndroidIdentity` | T03-01 | New; mapped |
+| `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest.batteryManagerAndStickyBatteryBroadcastReturnBoundedPlatformFacts` | T03-02 | New; mapped |
+| `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest.androidControlArgumentValidationRunsAgainstDeviceAndroidRuntime` | T07-11 | New; mapped |
+| `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest.cameraManagerEnumeratesMetadataWithoutOpeningCameraOrRequestingPermission` | T03-16 | New; mapped |
+| `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest.usbManagerEnumeratesOnlyBoundedDeviceMetadataWithoutReadingSerials` | T04-07 | New; mapped |
+| `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest.parcelFileDescriptorPipeTransfersSyntheticBytesAndClosesCleanly` | T10-42 | New; mapped; distinct from the existing T10-42 method above |
+| `com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest.modelFreeTwoSecondTimeoutStopsBothProcessGroupsAndRemovesSupervisorDirectory` | T01-07 | Existing; mapped |
+| `com.google.ai.edge.gallery.ui.common.chat.MessageBodyToolResultInstrumentedTest.rendersShellFailureMetadataAndCopiesExactStreams` | M6-03, M6-04 | Existing; one method reused for two IDs |
+| `com.google.ai.edge.gallery.ui.common.chat.MessageBodyToolResultInstrumentedTest.rendersSourceBackedFactsAndCopiesThemWithoutModelCommentary` | M6-01, M6-02, M6-08 | Existing; one method reused for three IDs |
+| `com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestionsInstrumentedTest.clickingSuggestionEmitsExactDeterministicPrompt` | P5-07 | Existing; mapped |
+| `com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestionsInstrumentedTest.commandListShowsItsDeterministicRoutingExplanation` | P5-07 | Existing; second distinct method for P5-07 |
+| `com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestionsInstrumentedTest.suggestionsAreDisabledWhileNativeSubmissionIsUnavailable` | None | Existing; source-only, not mapped or selected |
+
+Thus the exact counts are **14 source methods = 8 existing + 6 new**, **13 unique mapped Device methods = 7 existing + 6 new**, and **8 numbered + 6 supplementary roadmap cases with Device mappings**. Nothing was removed from the manifest as part of this update; the previous “8 existing + 6 added = 14” total counted source methods, while “13 S21 methods” correctly counted only mapped methods. The unmapped pre-existing UI method explains the difference.
+
+**Chunk 03 plan and safety, statically inspected only:** `-Chunk 03 -Tier Device` selects exactly these three methods:
+
+- `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest#batteryManagerAndStickyBatteryBroadcastReturnBoundedPlatformFacts`
+- `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest#buildAndPackageManagerExposeCurrentAndroidIdentity`
+- `com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest#cameraManagerEnumeratesMetadataWithoutOpeningCameraOrRequestingPermission`
+
+From `Android/src`, the build invocation is `:app:assembleShizukuDebug :app:assembleShizukuDebugAndroidTest --console=plain --no-configuration-cache`; these are assembly tasks, not connected-device tasks. The runner then constructs this serial-pinned AndroidJUnitRunner call, with the displayed filters as the `class` value (sorted by manifest key):
+
+```text
+adb -s SERIAL shell am instrument --user 0 -w -r -e class com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest#batteryManagerAndStickyBatteryBroadcastReturnBoundedPlatformFacts,com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest#buildAndPackageManagerExposeCurrentAndroidIdentity,com.google.ai.edge.gallery.agent.capability.AndroidFrameworkReadOnlyInstrumentedTest#cameraManagerEnumeratesMetadataWithoutOpeningCameraOrRequestingPermission -e timeout_msec 180000 com.google.ai.edge.gallery.shizuku.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The source path checks for exactly one online, non-emulator Samsung SM-G991U, API >=35, ABI `arm64-v8a`, foreground user 0, and an already-installed single base APK for `com.google.aiedge.gallery.shizuku`. Following assembly, it rechecks device/user identity and compares the installed Gallery base APK SHA-256 with the built Shizuku debug APK. A missing package, wrong device/API/ABI/user, changed device, or missing/mismatched/unreadable APK hash blocks before test-APK installation or instrumentation. The only install call is `adb -s SERIAL install --user 0 -r -t <test-apk-path>` for the `.test` package, and only if that test APK is absent or its hash differs; an already matching test APK is reused. Both base and test APK hashes are checked again before instrumentation. The runner contains no main Gallery install, replace, uninstall, or data-clear command. This is static source inspection only: **no tests, Gradle, ADB commands, device probes, or phone modifications were performed for this reconciliation**.
+
+---
+
 ## 3. Recommended review and execution order
 
 Run chunks in this order, one at a time:
