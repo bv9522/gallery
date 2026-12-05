@@ -129,11 +129,7 @@ class OpenRouterCatalogSource @Inject constructor(
       val pricingObject = item["pricing"] as? JsonObject
       val promptPrice = pricingObject?.decimal("prompt")
       val completionPrice = pricingObject?.decimal("completion")
-      val priceClass = when {
-        promptPrice == null || completionPrice == null -> PricingClass.UNKNOWN
-        promptPrice == 0.0 && completionPrice == 0.0 -> PricingClass.FREE
-        else -> PricingClass.PAID
-      }
+      val priceClass = classifyOpenRouterPricing(promptPrice, completionPrice)
       val architecture = item["architecture"] as? JsonObject
       val inputModalities = architecture?.get("input_modalities").stringSet()
         .mapNotNull { modality ->
@@ -212,3 +208,11 @@ private fun JsonElement?.stringSet(): Set<String> =
   (this as? JsonArray)?.mapNotNull {
     (it as? JsonPrimitive)?.contentOrNull
   }?.toSet().orEmpty()
+
+/** Conservative pricing classification: missing or invalid rates are Unknown, never Free. */
+internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?): PricingClass {
+  if (inputPrice == null || outputPrice == null || inputPrice < 0.0 || outputPrice < 0.0) {
+    return PricingClass.UNKNOWN
+  }
+  return if (inputPrice == 0.0 && outputPrice == 0.0) PricingClass.FREE else PricingClass.PAID
+}
