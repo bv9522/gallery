@@ -166,7 +166,7 @@ class OpenRouterCatalogSource @Inject constructor(
             priceClass == PricingClass.FREE && id.endsWith(":free") ->
               "Zero-priced free variant; the provider's daily free-variant quota applies."
             priceClass == PricingClass.FREE ->
-              "Zero model price. OpenRouter notes that some $0 endpoints without the :free suffix may require a funded account."
+              "Zero model price. OpenRouter notes that some \$0 endpoints without the :free suffix may require a funded account."
             else -> null
           },
           sourceUrl = "https://openrouter.ai/models",
