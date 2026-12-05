@@ -1290,3 +1290,6 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 - Catalog key setup and provider quota display are implemented, but provider credential lifecycle/error UX needs full device validation.
 
 **Verification:** Source and regression-test changes are committed on `phase-10j-authoritative-ui-and-model-baseline`. No Gradle compile, generated-protobuf build, JVM tests, instrumented tests, CI, live Gemini/OpenRouter API calls, credential entry, or S21/device operation has been performed. This checkpoint is implementation-complete only for the picker/navigation and minimal text-only cloud chat path; it is not build-verified or full feature parity.
+
+
+**UI safety disclosure added:** the Agent cloud chat surface now explicitly tells the user that Agent skills and MCP selection are not yet available there. The cloud route is intentionally not represented as full Agent Chat parity.
