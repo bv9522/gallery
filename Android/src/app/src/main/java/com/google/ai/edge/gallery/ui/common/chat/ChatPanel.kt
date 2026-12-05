@@ -611,7 +611,6 @@ fun ChatPanel(
                     inProgress = uiState.inProgress,
                     onCopyClicked = copyToClipboard,
                     ttsController = ttsController,
-                    capabilityName = task.id,
                   )
 
                 // Info.
@@ -682,7 +681,6 @@ fun ChatPanel(
                           inProgress = uiState.inProgress,
                           onCopyClicked = copyToClipboard,
                           ttsController = ttsController,
-                          capabilityName = task.id,
                         )
 
                       // Image
