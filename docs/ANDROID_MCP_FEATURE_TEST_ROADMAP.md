@@ -1120,3 +1120,21 @@ The 20 supplementary Chunk 02 cases add **16 unique PC/JVM methods** not covered
 ```
 
 After reviewing the exact 16-method plan, execute the same command without `-DryRun`. Retain its run ID, commit, per-method JUnit XML, and summary. Once those 16 pass, all 47 unique Chunk 02 PC/JVM methods (core plus supplementary) have PC evidence. Only then begin Chunk 02 S21 instrumentation and real-Gemma/owner acceptance. No S21 test is authorized by this PC-only step.
+
+
+### Cloud provider runtime integration — architecture audit (2026-12-05)
+
+**Current finding:** Cloud catalog and inference contracts/adapters exist, but no cloud model is yet wired into Gallery's chat or Agent runtime. The current adapters return structured tool calls only; this is not equivalent to Android MCP access and must not be reported as integrated.
+
+**Verified native execution path:** NativeAgentRuntimeExecutor already builds the authoritative AgentRuntimeToolSet (native capability groups, shell router, Termux API, media/accessibility, document tree, artifact generation, and legacy Gallery tool providers). It passes the complete registry to AgentCoordinator, whose model-neutral AgentModel interface returns structured requests while AgentToolExecutor is the sole tool executor. The coordinator validates call IDs, rejects duplicates, dispatches through the registry, records authoritative results, and feeds tool results back to the model. Deterministic intent dispatch occurs before model inference. This is the correct shared path for Gemma and cloud models; preserve it rather than creating cloud-specific Android APIs or dispatchers.
+
+**Blocking type/lifecycle boundary:** AgentRuntimeConfig.model is currently a non-null local Model; NativeAgentRuntimeExecutor.initialize, cleanup, and ensureAgentModel assume local model lifecycle, including LiteRT initialization. LlmChatViewModel and ChatView also pass local Model through response generation, while Agent Chat subclasses the same view model. A cloud adapter must not be attached by fabricating a local Model or invoking runtimeHelper/LiteRT initialization. Introduce a provider-neutral selected-chat-model/execution context and explicit local/cloud lifecycle branches before connecting the UI.
+
+**Next implementation sequence (supersedes any assumption that the existing adapter alone completes C3):**
+1. Define a provider-neutral runtime selection and lifecycle contract that carries either the existing local Model or a CloudModel without synthetic local records.
+2. Implement a cloud AgentModel adapter over CloudInferenceSource that translates provider function calls into the existing AgentModelResponse contract. Feed the same native tool registry/schema projection into provider requests; all returned calls must still execute only through AgentCoordinator/AgentToolExecutor.
+3. Add bounded cloud tool-call round-trip tests proving native registry dispatch, argument validation, duplicate-call rejection, authoritative result feedback, deterministic-command precedence, cancellation, and provider-failure behavior. No Android operation may be executed directly by the provider adapter.
+4. Connect the provider-neutral execution context to Standard Chat and Agent Chat, preserving local Gemma behavior and keeping cloud selection in the shared pre-chat model selector.
+5. Implement true streaming/cancellation/error normalization and multimodal compatibility before declaring provider inference complete. The current Gemini/OpenRouter adapters explicitly reject streaming and must not be presented as production-complete.
+
+**Status at audit:** No runtime/UI code changed in this audit. No build, tests, live provider requests, API-key setup, S21 install, permissions, or device operations were performed. C3/runtime integration remains NOT IMPLEMENTED until the above path is connected and tested.
