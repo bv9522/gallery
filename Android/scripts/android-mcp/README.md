@@ -25,6 +25,20 @@ From the `Android` directory, in Windows PowerShell 5.1 or PowerShell 7:
 
 A failed or blocked batch does not prevent independent results from being collected. No switch skips preflight. Do not run another deployment/test tool on the same S21 while this runner is using it.
 
+## Case classification and completion gates
+
+Every manifest case has an explicit `automationClass` and `completionGate`:
+
+| Automation class | Completion gate |
+|---|---|
+| `AUTOMATED` | Every required mapped PC/JVM or instrumentation method has exact PASS evidence. |
+| `HYBRID` | Every mapped automated method passes **and** the owner confirms the remaining real-device/model interaction. |
+| `NOT IMPLEMENTED` | The mapped tests are absent or incomplete; the missing coverage must be implemented or explicitly resolved before acceptance. |
+
+Runtime case status is separate from automation class. The runner reports `AUTOMATED`, `HYBRID`, `NOT IMPLEMENTED`, `BLOCKED`, `FAIL`, `SKIPPED`, or `NOT EXECUTED`. It never invents `OWNER ACCEPTED`: Brian must explicitly confirm the required S21/model/visual check, after which the owner acceptance and evidence are recorded in the roadmap. A successful PC run alone can never satisfy a hybrid gate.
+
+**Execution order:** for each chunk, run every mapped `PC` method first (including supplementary cases when required), reconcile exact-method evidence, and only then run mapped `Device` methods or perform real Gemma/owner acceptance. Do not repeat a method with valid recorded evidence merely because it was excluded by the other tier. Keep the source tree/commit unchanged between PC and Device runs if importing same-commit prior evidence; update the roadmap after the chunk's tier runs and owner confirmations are complete.
+
 ## Results and evidence
 
 | Status | Meaning |
