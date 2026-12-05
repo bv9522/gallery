@@ -414,7 +414,8 @@ function Import-PriorRunEvidence([string[]]$Directories, $Rows, $Manifest, $Curr
             if ($prior.status -notin @('PASS','FAIL','SKIPPED') -or
                 [string]::IsNullOrWhiteSpace($prior.className) -or [string]::IsNullOrWhiteSpace($prior.method) -or
                 [string]::IsNullOrWhiteSpace($prior.evidence)) { continue }
-            $key = "$($prior.className -split '\\.' | Select-Object -Last 1)#$($prior.method)"
+            $classLeaf = $prior.className.Substring($prior.className.LastIndexOf('.') + 1)
+            $key = "$classLeaf#$($prior.method)"
             if (-not $Manifest.tests.ContainsKey($key)) { continue }
             $mapping = $Manifest.tests[$key]
             if ($prior.className -cne $mapping.className -or $prior.method -cne $mapping.method -or
@@ -424,7 +425,7 @@ function Import-PriorRunEvidence([string[]]$Directories, $Rows, $Manifest, $Curr
             if ($accepted.ContainsKey($key)) {
                 throw "Multiple prior runs supplied the same method; refusing ambiguous evidence: $key"
             }
-            $evidenceFiles = @(([string]$prior.evidence -split ';\\s*') | Where-Object { $_ })
+            $evidenceFiles = @(([string]$prior.evidence -split '; ') | Where-Object { $_ })
             $observations = @()
             foreach ($evidenceFile in $evidenceFiles) {
                 $fullEvidence = [IO.Path]::GetFullPath($evidenceFile)
