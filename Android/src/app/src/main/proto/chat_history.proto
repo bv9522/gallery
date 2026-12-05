@@ -107,4 +107,8 @@ message ChatSessionProto {
   string task_id = 5;
   // The list of messages in the session history.
   repeated ChatMessageProto messages = 6;
+  // Canonical provider key for the model used by this conversation (e.g. local, gemini_developer, openrouter).
+  string model_provider = 7;
+  // Canonical provider model ID; separate from the user-facing display label.
+  string model_id = 8;
 }
