@@ -1,0 +1,203 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.parameter
+import io.ktor.http.HttpHeaders
+import io.ktor.http.isSuccess
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import javax.inject.Inject
+import javax.inject.Singleton
+
+class CloudProviderException(
+  val provider: CloudProvider,
+  val statusCode: Int?,
+  message: String,
+) : Exception(message)
+
+interface CloudModelCatalogSource {
+  suspend fun fetchCatalog(apiKey: String): List<CloudModel>
+}
+
+@Singleton
+class GeminiDeveloperCatalogSource @Inject constructor(
+  private val httpClient: HttpClient,
+) : CloudModelCatalogSource {
+  override suspend fun fetchCatalog(apiKey: String): List<CloudModel> {
+    val response = httpClient.get("https://generativelanguage.googleapis.com/v1beta/models") {
+      parameter("key", apiKey)
+      parameter("pageSize", 1000)
+    }
+    if (!response.status.isSuccess()) {
+      throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER,
+        response.status.value,
+        "Gemini model catalog request failed (HTTP ${response.status.value}).",
+      )
+    }
+    val root = response.body<JsonObject>()
+    return root["models"]?.jsonArray.orEmpty().mapNotNull { element ->
+      val item = element.jsonObject
+      val rawName = item.string("name") ?: return@mapNotNull null
+      val id = rawName.removePrefix("models/")
+      val methods = item["supportedGenerationMethods"].stringSet()
+      val inputLimit = item.long("inputTokenLimit")
+      val outputLimit = item.long("outputTokenLimit")
+      val supportsGenerate = methods.contains("generateContent")
+      CloudModel(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = id,
+        displayName = item.string("displayName") ?: id,
+        description = item.string("description"),
+        pricing = CloudModelPricing(
+          classification = PricingClass.UNKNOWN,
+          notes = "Gemini's models.list response does not provide account-specific free-tier eligibility or token pricing.",
+          sourceUrl = "https://ai.google.dev/gemini-api/docs/pricing",
+        ),
+        capabilities = CloudModelCapabilities(
+          inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+          outputModalities = setOf(ModelModality.TEXT),
+          streaming = if (supportsGenerate) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+          functionCalling = if (supportsGenerate) CapabilitySupport.UNKNOWN else CapabilitySupport.UNSUPPORTED,
+          contextWindowTokens = inputLimit,
+          maxOutputTokens = outputLimit,
+        ),
+        availability = if (supportsGenerate) CloudModelAvailability.AVAILABLE else CloudModelAvailability.UNKNOWN,
+      )
+    }
+  }
+}
+
+@Singleton
+class OpenRouterCatalogSource @Inject constructor(
+  private val httpClient: HttpClient,
+) : CloudModelCatalogSource {
+  override suspend fun fetchCatalog(apiKey: String): List<CloudModel> {
+    val response = httpClient.get("https://openrouter.ai/api/v1/models") {
+      header(HttpHeaders.Authorization, "Bearer $apiKey")
+      header("HTTP-Referer", "https://github.com/bv9522/gallery")
+      header("X-Title", "Google AI Edge Gallery")
+    }
+    if (!response.status.isSuccess()) {
+      throw CloudProviderException(
+        CloudProvider.OPENROUTER,
+        response.status.value,
+        "OpenRouter model catalog request failed (HTTP ${response.status.value}).",
+      )
+    }
+    val root = response.body<JsonObject>()
+    return root["data"]?.jsonArray.orEmpty().mapNotNull { element ->
+      val item = element.jsonObject
+      val id = item.string("id") ?: return@mapNotNull null
+      val pricingObject = item["pricing"] as? JsonObject
+      val promptPrice = pricingObject?.decimal("prompt")
+      val completionPrice = pricingObject?.decimal("completion")
+      val priceClass = when {
+        promptPrice == null || completionPrice == null -> PricingClass.UNKNOWN
+        promptPrice == 0.0 && completionPrice == 0.0 -> PricingClass.FREE
+        else -> PricingClass.PAID
+      }
+      val architecture = item["architecture"] as? JsonObject
+      val inputModalities = architecture?.get("input_modalities").stringSet()
+        .mapNotNull { modality ->
+          when (modality.lowercase()) {
+            "text" -> ModelModality.TEXT
+            "image" -> ModelModality.IMAGE
+            "audio" -> ModelModality.AUDIO
+            "video" -> ModelModality.VIDEO
+            else -> null
+          }
+        }.toSet().ifEmpty { setOf(ModelModality.TEXT) }
+      val supportedParameters = item["supported_parameters"].stringSet()
+      val contextLength = item.long("context_length")
+      val topProvider = item["top_provider"] as? JsonObject
+      CloudModel(
+        provider = CloudProvider.OPENROUTER,
+        id = id,
+        displayName = item.string("name") ?: id,
+        description = item.string("description"),
+        providerAttribution = architecture?.string("provider") ?: id.substringBefore('/'),
+        pricing = CloudModelPricing(
+          classification = priceClass,
+          inputUsdPerMillionTokens = promptPrice?.times(1_000_000.0),
+          outputUsdPerMillionTokens = completionPrice?.times(1_000_000.0),
+          notes = if (priceClass == PricingClass.UNKNOWN) "Provider pricing metadata was incomplete." else null,
+          sourceUrl = "https://openrouter.ai/models",
+        ),
+        capabilities = CloudModelCapabilities(
+          inputModalities = inputModalities,
+          outputModalities = setOf(ModelModality.TEXT),
+          streaming = CapabilitySupport.SUPPORTED,
+          functionCalling = if ("tools" in supportedParameters || "tool_choice" in supportedParameters)
+            CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+          structuredOutput = if ("response_format" in supportedParameters)
+            CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+          contextWindowTokens = contextLength,
+          maxOutputTokens = topProvider?.long("max_completion_tokens"),
+        ),
+        availability = CloudModelAvailability.AVAILABLE,
+      )
+    }
+  }
+}
+
+@Singleton
+class CloudModelCatalogRepository @Inject constructor(
+  private val credentials: CloudCredentialStore,
+  private val gemini: GeminiDeveloperCatalogSource,
+  private val openRouter: OpenRouterCatalogSource,
+) {
+  suspend fun refresh(provider: CloudProvider): CloudCatalogSnapshot {
+    val key = credentials.getApiKey(provider)
+      ?: throw CloudProviderException(provider, null, "No API key is configured for this provider.")
+    val models = when (provider) {
+      CloudProvider.GEMINI_DEVELOPER -> gemini.fetchCatalog(key)
+      CloudProvider.OPENROUTER -> openRouter.fetchCatalog(key)
+    }
+    return CloudCatalogSnapshot(
+      provider = provider,
+      models = models,
+      fetchedAtEpochMillis = System.currentTimeMillis(),
+    )
+  }
+}
+
+private fun JsonObject.string(name: String): String? =
+  (this[name] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.long(name: String): Long? =
+  (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
+
+private fun JsonObject.decimal(name: String): Double? =
+  (this[name] as? JsonPrimitive)?.content?.toDoubleOrNull()
+
+private fun JsonElement?.stringSet(): Set<String> =
+  (this as? JsonArray)?.mapNotNull {
+    (it as? JsonPrimitive)?.contentOrNull
+  }?.toSet().orEmpty()
