@@ -197,7 +197,8 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
           processMayStillBeRunning = !processFinished,
           outputTruncated = state.outputTruncated ||
             state.stdoutBytes + state.stderrBytes > maxOutputChars ||
-            stdout.length < stdoutLimit || stderr.length < stderrLimit,
+            stdout.toByteArray(Charsets.UTF_8).size < stdoutLimit ||
+            stderr.toByteArray(Charsets.UTF_8).size < stderrLimit,
         )
       }
     } catch (timeout: TimeoutCancellationException) {
