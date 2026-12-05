@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.ai.edge.litertlm.Message
 import kotlinx.coroutines.channels.SendChannel
@@ -55,6 +56,8 @@ data class AgentRuntimeConfig(
   val cloudModel: CloudModel? = null,
   /** Explicit first-use acknowledgement for a Paid or Unknown cloud model. */
   val paidOrUnknownCloudCostAcknowledged: Boolean = false,
+  /** Provider-neutral transcript used to restore cloud conversations without LiteRT messages. */
+  val initialCloudMessages: List<CloudChatMessage> = emptyList(),
 ) {
   init {
     require((model == null) xor (cloudModel == null)) {
