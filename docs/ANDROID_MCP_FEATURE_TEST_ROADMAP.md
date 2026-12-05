@@ -894,13 +894,23 @@ For T01-05, T01-06, T01-08, and T01-09, the evidence now comprises both PC/JVM P
 **Important distinction:** method execution coverage and numbered-case acceptance status are separate layers. The 23 PC/JVM methods and four S21 methods have passed at their respective layers; that does not automatically close all 12 numbered acceptance cases, because seven still require hybrid/owner acceptance and the runner's numbered-case aggregation must be corrected/reconciled. Keep Chunk 01 OPEN until those remaining conditions are satisfied.
 
 
-### Chunk 01 — Runner cross-tier aggregation audit (2026-12-05)
+### Chunk 01 — Cross-run evidence aggregation implementation (2026-12-05)
 
-A read-only source audit of `Android/scripts/android-mcp/Invoke-AndroidMcpTests.ps1` confirmed why the PC and Device runs cannot currently be read as one combined numbered-case result. Each invocation initializes every mapped method as `NOT EXECUTED` and runs only the selected tier. `Get-CaseStatus` treats any required `NOT EXECUTED` method as the case status before considering the case's Hybrid/Partial/Automated classification. Therefore a PC-only run cannot credit the separately executed S21 method, and a Device-only run cannot credit the separately executed PC/JVM method. The runner has no cross-run evidence import/aggregation path. The 23:04 Device summary's four `NOT EXECUTED` numbered cases are consequently expected under the current per-run design; they do not invalidate the earlier PC XML or later S21 method results.
+A source audit found that the exact-method prior-run importer was already present, but it did not provide a way to aggregate **all** tiers without executing one of them again. In addition, the importer only targeted tier-excluded rows, so selecting `-Tier All` left no eligible import targets. This was the remaining implementation gap.
 
-**Disposition:** This is a genuine runner capability gap, not a test failure. Do not change `Get-CaseStatus` to silently ignore unselected tiers: that would risk falsely passing a case whose other required layer has never run. A safe fix needs explicit, validated prior-run evidence ingestion (matching manifest method key, tier, exact PASS result, branch/commit compatibility, and evidence path/hash) or an equally auditable cross-run ledger. No runner code was changed during this audit. Chunk 01 remains OPEN until the aggregation design is implemented and verified against both known run directories.
+**Implemented:** `Invoke-AndroidMcpTests.ps1` now supports `-AggregateOnly`. Use it with `-Tier All` and one or more `-PriorRunDirectory` values to build a combined case result entirely from earlier runs. It imports into all selected method rows, re-reads and validates each raw JUnit XML / AndroidJUnitRunner stream, rejects duplicate method evidence, and leaves any method without verified evidence as `NOT EXECUTED`. The summary JSON records `aggregationOnly=true`. This mode does not invoke Gradle, ADB, APK installation, or the phone. Normal `-PriorRunDirectory` behavior remains unchanged: it fills only the tier excluded by the current run and then executes the selected tier.
 
-**Remaining evidence/action:** The raw AndroidJUnitRunner status stream from the 23:04 S21 run still needs local inspection and retention. The seven hybrid cases T01-01–T01-04 and T01-10–T01-12 still require their documented owner/device acceptance; automated PC/JVM or model-free transport tests alone do not satisfy those steps.
+**Compatibility is intentionally strict:** every source run and the current checkout must have the same branch, exact commit, clean worktree, schema and build variant. A method result from a different production-code revision must not be credited to the current revision merely because its test name is unchanged.
+
+**Disposition of the historical Chunk 01 runs:** the PC/JVM run `20261204-214346-chunk-01-f7a6826c` is at commit `f529e666e9423e0c3ff67a75ddf106b69b1f2090`; the later S21 run `20261204-230432-chunk-01-pending-device-5658d386` is at `52d8c25b6b58f905836c05befb856203201bd65e`. GitHub comparison shows 11 intervening commits and changes to `TermuxRunCommandClient.kt` (production transport code) as well as the instrumentation test, manifest and runner. These two historical runs therefore **must not** be combined as if they tested one identical build. The importer is correct to reject them. No evidence has been silently promoted and no device test was rerun as part of this code/documentation change.
+
+For future tier-separated runs, keep the branch and worktree clean at one exact commit, run PC and Device tiers at that commit, then aggregate with:
+
+```powershell
+.\scripts\android-mcp\Invoke-AndroidMcpTests.ps1 -Chunk 01 -AggregateOnly -PriorRunDirectory '<PC-run-directory>','<S21-run-directory>'
+```
+
+The aggregate summary is the combined method/case projection; it does not waive owner acceptance or real-Gemma requirements. Chunk 01 remains OPEN. The 23:04 S21 raw instrumentation stream still needs local inspection/retention, and the seven hybrid cases T01-01–T01-04 and T01-10–T01-12 still require their documented owner/device acceptance.
 
 ### Chunk 02 — PC/JVM execution run (2026-12-04 22:16:12 -0500)
 
