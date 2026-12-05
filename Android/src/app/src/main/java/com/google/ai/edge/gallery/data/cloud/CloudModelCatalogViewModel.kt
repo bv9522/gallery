@@ -21,7 +21,6 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,12 +32,16 @@ data class CloudCatalogUiState(
   val loadingProviders: Set<CloudProvider> = emptySet(),
   val configuredProviders: Set<CloudProvider> = emptySet(),
   val errors: Map<CloudProvider, String> = emptyMap(),
+  val openRouterUsage: OpenRouterUsageSnapshot? = null,
+  val loadingOpenRouterUsage: Boolean = false,
+  val openRouterUsageError: String? = null,
 )
 
 @HiltViewModel
 class CloudModelCatalogViewModel @Inject constructor(
   private val catalogRepository: CloudModelCatalogRepository,
   private val credentialStore: CloudCredentialStore,
+  private val openRouterUsageRepository: OpenRouterUsageRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(
     CloudCatalogUiState(
@@ -98,7 +101,26 @@ class CloudModelCatalogViewModel @Inject constructor(
     }
   }
 
+
+  fun refreshOpenRouterUsage() {
+    if (_uiState.value.loadingOpenRouterUsage) return
+    viewModelScope.launch {
+      _uiState.update { it.copy(loadingOpenRouterUsage = true, openRouterUsageError = null) }
+      try {
+        val usage = openRouterUsageRepository.refresh()
+        _uiState.update { it.copy(openRouterUsage = usage, openRouterUsageError = null) }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        _uiState.update { it.copy(openRouterUsageError = error.message ?: "Usage refresh failed.") }
+      } finally {
+        _uiState.update { it.copy(loadingOpenRouterUsage = false) }
+      }
+    }
+  }
+
   fun refreshAll() {
     CloudProvider.entries.forEach(::refresh)
+    refreshOpenRouterUsage()
   }
 }
