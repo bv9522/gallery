@@ -8,6 +8,110 @@
 **Target:** unrooted Samsung Galaxy S21 SM-G991U, Android 15 / One UI 7, package `com.google.aiedge.gallery.shizuku`. Keep Knox intact.  
 **Related authority:** [Master project roadmap and progress ledger](ANDROID_CAPABILITY_OWNERSHIP_AND_IMPLEMENTATION_PLAN.md), [provider matrix](ANDROID_CAPABILITY_PROVIDER_MATRIX.md).
 
+## Cloud LLM provider integration — implementation plan (2026-12-05)
+
+**Owner decision:** Add Google's **Gemini Developer API** and **OpenRouter** as first-class cloud model providers in Gallery. Retain the existing on-device Gemma models and their current local inference path. Cloud providers must integrate with Gallery's existing chat, approved native tool/runtime dispatch, and Android backends; they are not a separate chatbot disconnected from Android MCP.
+
+**Catalog policy:** Fetch and display the full model catalog returned by each provider, including paid models. Do not silently remove paid entries. Every entry must show provider, canonical model ID/name, pricing/availability class (Free, Paid, Unknown), supported capabilities, and whether it is selectable. The user's no-spend policy is an execution invariant: paid or unknown-price models remain visible but disabled. A GUI label is not a safety boundary; the provider request layer must reject paid/unknown models before network dispatch. Never fall back from a free model to a paid model.
+
+### Source/UI audit and presentation decision
+
+The current branch was inspected at commit 40e07115ead88dc135514d02c67cf1ec0cb27981. Relevant Gallery source:
+
+- Local model catalog/list: Android/src/app/src/main/java/com/google/ai/edge/gallery/ui/modelmanager/ModelList.kt, ModelManager.kt, and SectionedModelSelectionScreen.kt.
+- Local model state and selection: ModelManagerViewModel.kt (ModelManagerUiState.selectedModel, getAllModels(), and selectModel()).
+- Model card presentation is delegated to the existing ui/common/modelitem/ModelItem component.
+- Chat integration: ui/llmchat/LlmChatScreen.kt and customtasks/agentchat/AgentChatScreen.kt.
+- Native Commands precedent: ui/common/chat/NativeCommandSuggestions.kt is presented from an Agent Chat ModalBottomSheet in AgentChatScreen.kt; the button/chip is integrated into the existing chat empty-state/sample-prompt row. This is the closest UI pattern for adding a provider/model selector without inventing parallel navigation.
+
+**UI decision:** Reuse Gallery's existing Compose typography, spacing, section headers, cards, selection affordances, loading/error states, and bottom-sheet behavior. Add a Cloud Models entry/button alongside existing chat controls using the same interaction style as Native Commands/Agent Skills. Open a scrollable provider/model catalog sheet or screen with distinct Gemini and OpenRouter sections/tabs, search/filter, refresh status, and model rows visually matched to local ModelItem cards. Keep the Local Gemma catalog intact and clearly distinguish Local from Cloud. Selecting a cloud model updates the active chat model indicator and execution route; it must not pretend to be a locally downloaded Model or enter the local download/import lifecycle.
+
+The existing Gallery chat passes a concrete local Model through ChatView and LlmChatViewModel. Before UI implementation, map that type boundary and introduce a provider-neutral selected-chat-model/execution adapter (or narrowly scoped cloud adapter) rather than forcing remote models into local model storage, initialization, benchmark, or download assumptions. Preserve local Gemma selection and behavior unchanged. A selected model remains stable for the active conversation; catalog refreshes must not silently switch it.
+
+### Provider behavior and catalog discovery
+
+1. **Gemini Developer API**
+   - Use the official Gemini Developer API and its live models.list endpoint to discover the current catalog. Refresh on demand and at a conservative background interval; cache the last successful response and show last-refresh time plus stale/error state.
+   - Preserve provider model IDs and metadata returned by Google. Normalize only into Gallery's internal catalog record; never replace canonical IDs with guessed aliases.
+   - The list endpoint does not establish free-tier eligibility or per-project quota. Join discovery metadata with current official pricing/free-tier information and model capability metadata. Treat eligibility as project/account-specific where necessary; do not infer that every listed model is free merely because the API key can list it.
+   - Show the complete returned catalog. Mark models Free, Paid, or Unknown. Only a model positively verified as eligible for the user's no-cost API tier and compatible with the requested operation can be selected in no-spend mode. Paid/Unknown entries remain visible but disabled with an explanatory label.
+   - Do not make a paid probe or send a request to a paid/unknown model to discover its price. If free eligibility cannot be established, fail closed and leave the entry unselectable. No paid-model fallback.
+
+2. **OpenRouter**
+   - Use OpenRouter's OpenAI-compatible API and live model catalog endpoint. Preserve canonical model IDs, provider attribution, modality/capability metadata, pricing and free-variant status.
+   - Display all catalog entries, including paid models, with explicit Free/Paid/Unknown status. In no-spend mode, allow only verified zero-cost variants that do not require a funded account; support model IDs ending in :free and evaluate openrouter/free only against compatible free endpoints. A displayed $0 price alone is not sufficient if the endpoint requires a funded account.
+   - **Quota fact verified 2026-12-05:** OpenRouter's free-variant allowance is 20 requests/minute and **50 requests/day total across free variants**, not 50 per model. Failed attempts count. The counter is exposed by GET /api/v1/key as free_model_daily_requests; surface used/remaining/limit and reset information when available. The daily cap is shared; switching model IDs does not reset it. Do not purchase credits or depend on the higher paid-credit quota.
+   - Respect upstream provider-specific rate limits and 429/Retry-After responses. Do not retry in a tight loop or consume the daily allowance through blind retries.
+
+3. **Catalog refresh and capability matching**
+   - Keep discovery dynamic; do not ship a fixed list of model IDs as the authoritative catalog. Persist a bounded cache for offline display, with timestamps and clear stale-data labels.
+   - Normalize provider metadata into a shared record: provider, canonical ID, display name, description, input/output modalities, context/output limits where supplied, function/tool calling, structured output, streaming, pricing/free eligibility, rate-limit state, and source/refresh timestamp.
+   - Model availability, model capability, price eligibility, account quota, and user selection are separate states. A model can be visible but unavailable, free but incompatible, compatible but quota-exhausted, or paid and disabled.
+   - Filter selectable models by the current task: ordinary text chat, vision, audio, or native tool/function calling. Never infer tool support from a model family name; use provider metadata and bounded compatibility tests.
+   - Refresh must not change the selected model mid-response or mid-conversation. If a selected model disappears or becomes unavailable, retain the conversation and show a clear blocked/unavailable state; require an explicit user choice to switch.
+
+### Shared chat/runtime integration and trust boundaries
+
+- Introduce a provider-neutral cloud inference contract behind the existing chat/runtime boundary. Implement Gemini and OpenRouter adapters; keep the existing local Gemma adapter/path. Normalize streaming text, usage, finish reasons, provider errors, and tool/function calls without erasing provider-specific diagnostics.
+- Cloud models may interpret a user's request and propose/select tools from the already approved Gallery native tool registry. They do not own Android execution. Route tool calls through the existing authoritative native dispatcher, argument/schema validation, ownership registry, permission checks, scoped approval/confirmation, backend selection, and evidence/result contracts.
+- Native backends remain the source of truth. The model cannot invent device facts, rewrite a provider failure as success, bypass permission/approval, directly call arbitrary Android APIs, or choose an unregistered backend. Feed authoritative tool results back to the selected model for response synthesis.
+- Preserve deterministic native-command routing: explicit Native Commands must continue to reach the native dispatcher before any model fallback. A cloud model must not reinterpret a command that the native UI promises to route deterministically.
+- Support tool-call round trips, multiple calls within bounded loop limits, cancellation, timeouts, context/result budgets, malformed arguments, unsupported tools, and provider interruption. Retain successful native tool evidence if the cloud model fails after tool execution. Prevent duplicate side effects on retry.
+- Provider/model fallback is opt-in and explicit. Default behavior is no automatic provider or model switch; never cross from a free endpoint to a paid endpoint. If a provider is rate-limited or unavailable, explain it and let the user choose another currently eligible model.
+
+### Credentials, privacy, and spending safeguards
+
+- Add separate Gemini and OpenRouter API-key setup/status controls. Store secrets using Android Keystore-backed encrypted storage; never hardcode keys, commit them, put them in ordinary preferences, expose them in diagnostics, or log authorization headers.
+- Mask keys in the UI; provide explicit replace/clear actions and safe validation. Follow each provider's documented authentication flow.
+- Enforce the no-spend rule in one shared request gate: only a positively verified free model/route can dispatch; reject Paid, Unknown, missing pricing metadata, and unsupported free-tier eligibility before the HTTP request is created. No billing enablement, credit purchase, or paid fallback is part of this implementation.
+- Disclose provider data handling before first cloud use. Google's Gemini Developer API free-tier terms may permit Google to use submitted content to improve products; warn users not to send sensitive personal information, credentials, private messages, or confidential files. Clearly identify when content leaves the device and which provider/model receives it.
+- Keep prompts, attachments, model outputs, usage metadata, and native tool evidence within explicit size/type bounds. Do not silently upload local files, screenshots, or conversation history beyond the content needed for the current request.
+
+### Implementation sequence (one stage at a time)
+
+**Stage C1 — Source mapping and contracts (PC-only):**
+- Map the local model-selection and chat call chain, including Model, Task, ModelManagerUiState, ChatView, LlmChatViewModel, and Agent Chat's native command insertion/dispatch path.
+- Define provider-neutral catalog, pricing/eligibility, capability, selection, credential, usage/quota, and inference request/result contracts.
+- Record exact provider endpoints, authentication, rate-limit fields, free-tier metadata sources, and terms/privacy disclosures. No Android UI or S21 work yet.
+
+**Stage C2 — Catalog and policy core (PC/JVM):**
+- Implement Gemini and OpenRouter discovery adapters, shared normalization, cache/refresh, capability matching, and Free/Paid/Unknown classification.
+- Add a central no-spend request gate and tests proving Paid/Unknown models cannot reach HTTP transport, including manipulated UI state and stale catalog data.
+- Test catalog additions/removals, malformed metadata, stale/offline cache, provider errors, 429/Retry-After, quota parsing, and shared OpenRouter daily counter behavior.
+- Use fake HTTP responses and local fixtures. No real paid endpoint calls; any live smoke test must target only a verified free endpoint and be explicitly approved.
+
+**Stage C3 — Provider inference adapters (PC/JVM):**
+- Implement Gemini and OpenRouter streaming chat, structured tool/function-call parsing, bounded tool-call round trips, cancellation, timeout, usage/quota reporting, and error normalization.
+- Test equivalent behavior across providers and verify native tool calls still go through Gallery's existing authoritative runtime. Retain local Gemma regression tests.
+- No S21/device changes or paid API calls.
+
+**Stage C4 — Gallery UI and secure settings:**
+- Implement provider key setup, connection status, catalog refresh, model list/selection, Free/Paid/Unknown labels, capability labels, usage/quota status, privacy disclosure, and explicit no-spend mode.
+- Match existing local model-card styling and chat bottom-sheet/button patterns. Keep Local Gemma and Cloud catalogs visibly distinct while making selection feel native to Gallery.
+- Add UI tests for catalog loading/empty/error/stale states, selection persistence, paid/unknown disabled state, quota exhaustion, credential masking, and privacy disclosure.
+
+**Stage C5 — Integration and PC regression:**
+- Connect cloud selection to the shared chat interface and existing native tool dispatcher. Verify local Gemma remains unchanged and selected cloud models use only their own provider adapter.
+- Run relevant JVM/unit tests and build/CI checks. Inspect exact-method results and ensure no unrelated test chunks or device configuration changes.
+
+**Stage C6 — Owner-approved S21 acceptance:**
+- Only after C1-C5 pass, prepare a small S21 test plan. Do not install, change permissions, configure keys, or send cloud requests without Brian's explicit authorization for that action.
+- Verify visual parity with the local model picker, provider switching, secure key storage, catalog refresh, selected-model persistence, cloud chat, tool-call round trip to a harmless read-only native capability, cancellation, quota/error messaging, and return to local Gemma/offline operation.
+- Record exact build/commit, provider/model, consent state, expected/actual results, and evidence. No paid request or credit purchase is permitted.
+
+### Exit criteria and explicit non-goals
+
+- Gemini Developer API and OpenRouter catalogs are live/dynamic and display their full provider catalogs with clear Free/Paid/Unknown status.
+- Only positively verified free-tier models/endpoints can be selected in no-spend mode; paid/unknown requests are blocked before network dispatch, with no paid fallback.
+- Cloud models use the existing chat and approved native tool/runtime/backend path while native execution, permission, confirmation, and result authority remain unchanged.
+- Local Gemma selection, local model download/storage, offline chat, and deterministic Native Commands remain functional.
+- Catalog refresh, quotas, capability filtering, credentials, privacy disclosures, and provider failures have PC tests; UI and S21 integration have explicit owner acceptance.
+- **Not in scope:** DeepAI Code/Theos integration (no supported public Theos API or source identified); reverse engineering private app endpoints; paying for OpenRouter credits or Gemini paid tier; silently routing paid OpenAI models through OpenRouter; changing Gallery's base application; importing Mika or changing the Android execution substrate as part of cloud-provider work.
+
+**Status:** owner-approved implementation direction and staged roadmap only. No provider code, UI, credentials, API calls, or device tests have been implemented or run as part of this section.
+
+---
+
 ## Architecture research — Mika-derived deterministic Android automation (2026-12-05)
 
 **Decision requested / proposed direction:** Reuse Mika as the implementation source for the Android execution runtime rather than reimplementing its phone-control stack. Keep Gallery's existing local-model/chat work separate. The new automation execution path must be deterministic and **must not call Gemma E2B, any other LLM, model-based vision planner, or model-generated tool selection**. Gemma may remain available for ordinary chat only; it must have no authority to create, modify, approve, sequence, or execute automation actions.
