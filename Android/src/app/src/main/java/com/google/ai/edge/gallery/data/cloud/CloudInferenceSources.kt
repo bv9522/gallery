@@ -72,8 +72,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
         }
       }
-      request.maxOutputTokens?.let { max ->
-        putJsonObject("generationConfig") { put("maxOutputTokens", max) }
+      if (request.maxOutputTokens != null || request.temperature != null) {
+        putJsonObject("generationConfig") {
+          request.maxOutputTokens?.let { put("maxOutputTokens", it) }
+          request.temperature?.let { put("temperature", it) }
+        }
       }
       if (request.tools.isNotEmpty()) {
         putJsonArray("tools") {
@@ -95,7 +98,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:generateContent?key=$apiKey"
     ) {
       contentType(ContentType.Application.Json)
-      setBody(body)
+      setBody(body.toString())
     }
     val responseText = response.bodyAsText()
     if (!response.status.isSuccess()) {
