@@ -13,7 +13,8 @@ param(
     [ValidatePattern('^[a-zA-Z0-9_.:\[\]-]+$')][string]$DeviceSerial,
     [switch]$AllowIncomplete,
     [switch]$CopySummary,
-    [string[]]$PriorRunDirectory
+    [string[]]$PriorRunDirectory,
+    [switch]$AggregateOnly
 )
 
 Set-StrictMode -Version Latest
@@ -439,7 +440,7 @@ function Import-PriorRunEvidence([string[]]$Directories, $Rows, $Manifest, $Curr
             $mapping = $Manifest.tests[$key]
             if ($prior.className -cne $mapping.className -or $prior.method -cne $mapping.method -or
                 $prior.tier -cne $mapping.tier) { continue }
-            $target = @($Rows | Where-Object { $_.key -ceq $key -and -not $_.selected })
+            $target = @($Rows | Where-Object { $_.key -ceq $key -and ($AggregateOnly -or -not $_.selected) })
             if ($target.Count -ne 1) { continue }
             if ($accepted.ContainsKey($key)) {
                 throw "Multiple prior runs supplied the same method; refusing ambiguous evidence: $key"
@@ -634,6 +635,10 @@ function Save-SummaryFile([string]$Name, [scriptblock]$Write) {
 try {
     $manifest = Import-Manifest
     if ($PendingDevice -and $Tier -ne 'Device') { throw '-PendingDevice requires -Tier Device.' }
+    if ($AggregateOnly -and ($Tier -ne 'All' -or -not $PriorRunDirectory -or $DryRun -or $PendingDevice)) {
+        throw '-AggregateOnly requires -Tier All, at least one -PriorRunDirectory, and cannot be combined with -DryRun or -PendingDevice.'
+    }
+    if ($AggregateOnly -and $selection -eq 'List') { throw '-AggregateOnly requires -Chunk, -TestId or -All.' }
     $selection = $PSCmdlet.ParameterSetName
     if ($PendingDevice -and $selection -eq 'List') { throw '-PendingDevice requires -Chunk, -TestId or -All.' }
     if ($selection -eq 'List') {
@@ -745,9 +750,12 @@ try {
     if ($PriorRunDirectory) {
         $importedCount = Import-PriorRunEvidence $PriorRunDirectory $rows $manifest $git
         $checks.Add("Imported and revalidated $importedCount exact-method result(s) from prior same-commit runs; no prior result was trusted from summary metadata alone.")
+        if ($AggregateOnly) { $checks.Add("Aggregate-only mode: no Gradle, ADB, APK install, or device interaction was performed.") }
     }
 
-    if ($pc.Count -or $s21.Count) {
+    if ($AggregateOnly) {
+        $checks.Add('Aggregate-only mode: execution intentionally skipped; case status is derived solely from imported, revalidated prior-run evidence.')
+    } elseif ($pc.Count -or $s21.Count) {
         $environmentBlock = $null
         if (-not (Test-Path -LiteralPath (Join-Path $gradleRoot 'gradlew.bat') -PathType Leaf)) {
             $environmentBlock = 'Gradle wrapper missing in Android/src.'
@@ -831,7 +839,7 @@ try {
         param($file)
         [ordered]@{
             schemaVersion=1; runId=$runId; start=$start.ToString('o'); end=[DateTimeOffset]::Now.ToString('o')
-            scope=$scope; tier=$Tier; pendingDeviceOnly=[bool]$PendingDevice; variant=$variant; invocation=$invocation; invocationDirectory=(Get-Location).Path
+            scope=$scope; tier=$Tier; pendingDeviceOnly=[bool]$PendingDevice; aggregationOnly=[bool]$AggregateOnly; variant=$variant; invocation=$invocation; invocationDirectory=(Get-Location).Path
             gradleDirectory=$gradleRoot; git=$git; device=$device; apks=$apks.ToArray(); prerequisites=$checks.ToArray()
             commands=$commands.ToArray(); cases=$cases; tests=$rows; unexpectedTests=$unexpected.ToArray()
             runnerErrors=$runnerErrors.ToArray(); evidenceErrors=$evidenceErrors.ToArray(); allowIncomplete=[bool]$AllowIncomplete
