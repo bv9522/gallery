@@ -27,6 +27,7 @@ import com.google.ai.edge.gallery.di.IoDispatcher
 import com.google.ai.edge.gallery.proto.ChatMessageProto
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.proto.ChatSideProto
+import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
 import com.google.ai.edge.gallery.runtime.CleanUpListener
 import com.google.ai.edge.gallery.runtime.ResultListener
 import com.google.ai.edge.gallery.runtime.runtimeHelper
@@ -274,6 +275,7 @@ constructor(
     taskId: String?,
     modelProvider: String?,
     modelId: String?,
+    cloudConversation: List<CloudConversationMessageProto>?,
   ): Unit =
     withContext(ioDispatcher) {
       val existingSessions = chatSessionRepository.getAllChatSessions()
@@ -308,6 +310,7 @@ constructor(
           ?: existing?.title?.ifEmpty { null }
           ?: "New Chat Session"
 
+      val transcript = cloudConversation ?: existing?.cloudConversationMessagesList.orEmpty()
       val updatedSession =
         ChatSessionProto.newBuilder()
           .setSessionId(sessionId)
@@ -318,6 +321,7 @@ constructor(
           .setModelId(resolvedModelId)
           .setTaskId(resolvedTaskId)
           .addAllMessages(messages)
+          .addAllCloudConversationMessages(transcript)
           .build()
 
       chatSessionRepository.saveChatSession(updatedSession)
