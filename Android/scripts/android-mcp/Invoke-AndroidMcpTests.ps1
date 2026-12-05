@@ -407,8 +407,10 @@ function Import-PriorRunEvidence([string[]]$Directories, $Rows, $Manifest, $Curr
         if (-not (Test-Path -LiteralPath $summaryPath -PathType Leaf)) { throw "Prior run summary missing: $summaryPath" }
         $summary = Get-Content -LiteralPath $summaryPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($summary.schemaVersion -ne 1 -or $summary.variant -cne $variant -or
-            $summary.git.branch -cne $CurrentGit.branch -or $summary.git.commit -cne $CurrentGit.commit) {
-            throw "Prior run branch, commit, schema, or variant does not exactly match this run: $directory"
+            $summary.git.branch -cne $CurrentGit.branch -or $summary.git.commit -cne $CurrentGit.commit -or
+            @($summary.git.worktree).Count -ne 0 -or @($CurrentGit.worktree).Count -ne 0 -or
+            -not $summary.tests) {
+            throw "Prior run branch, commit, clean-worktree state, schema, or variant does not exactly match this run: $directory"
         }
         foreach ($prior in $summary.tests) {
             if ($prior.status -notin @('PASS','FAIL','SKIPPED') -or
