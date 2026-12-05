@@ -49,7 +49,7 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
       visibleTools = {
         AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
       },
-      paidOrUnknownAcknowledged = false,
+      paidOrUnknownAcknowledged = request.runtimeConfig.paidOrUnknownCloudCostAcknowledged,
       systemInstruction = request.systemInstruction,
       selectGroupHandler = { groupId ->
         val group = AgentCapabilityGroups.find(groupId)
