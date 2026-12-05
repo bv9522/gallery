@@ -45,6 +45,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
 ) : CloudInferenceSource {
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
+    require(!request.stream) { "Gemini streaming is not implemented in this adapter yet." }
     requirePricingAcknowledgement(request)
     val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
       ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
@@ -54,7 +55,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           add(buildJsonObject {
             put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
             putJsonArray("parts") {
-              add(buildJsonObject { put("text", message.content) })
+              if (message.role == CloudMessageRole.TOOL) {
+                putJsonObject("functionResponse") {
+                  put("name", message.toolName ?: message.toolCallId ?: "tool")
+                  put("response", Json.parseToJsonElement(message.content))
+                }
+              } else {
+                add(buildJsonObject { put("text", message.content) })
+              }
             }
           })
         }
@@ -136,6 +144,7 @@ class OpenRouterInferenceSource @Inject constructor(
 ) : CloudInferenceSource {
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(request.model.provider == CloudProvider.OPENROUTER)
+    require(!request.stream) { "OpenRouter streaming is not implemented in this adapter yet." }
     requirePricingAcknowledgement(request)
     val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
       ?: throw CloudProviderException(CloudProvider.OPENROUTER, null, "OpenRouter API key is not configured.")
@@ -153,8 +162,23 @@ class OpenRouterInferenceSource @Inject constructor(
               CloudMessageRole.ASSISTANT -> "assistant"
               CloudMessageRole.TOOL -> "tool"
             })
-            put("content", message.content)
+            if (message.content.isNotEmpty()) put("content", message.content)
             message.toolCallId?.let { put("tool_call_id", it) }
+            message.toolName?.let { put("name", it) }
+            if (message.role == CloudMessageRole.ASSISTANT && message.toolCalls.isNotEmpty()) {
+              putJsonArray("tool_calls") {
+                message.toolCalls.forEach { call ->
+                  add(buildJsonObject {
+                    put("id", call.id)
+                    put("type", "function")
+                    putJsonObject("function") {
+                      put("name", call.name)
+                      put("arguments", call.argumentsJson)
+                    }
+                  })
+                }
+              }
+            }
           })
         }
       }
