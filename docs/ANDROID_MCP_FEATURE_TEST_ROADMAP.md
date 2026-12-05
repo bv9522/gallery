@@ -1232,3 +1232,23 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Remaining lifecycle integration:** No live cloud chat UI currently calls the new identity-based persistence overload. The shared chat screen still expects a local `Model`, and `LlmChatViewModelBase` still has only Model-based generation/reset/restore entry points. A cloud restore entry point must deserialize `ChatSessionProto.cloud_conversation_messages` into `AgentRuntimeConfig.initialCloudMessages`, initialize the native executor without LiteRT, and seed the provider-qualified UI message bucket. A cloud send path must then persist snapshots on completion, cancellation, and tool-result boundaries. This work does not yet expose cloud model selection in the pre-chat picker.
 
 **Verification:** Added JVM test source only; no Gradle/proto generation/build, JVM test, instrumented test, CI, provider network call, credentials setup, or device operation has been run. Generated protobuf accessors and Kotlin changes remain build-unverified.
+
+
+### Cloud-native chat session initialization, restore, send, and stop path (2026-12-05)
+
+**Implemented source path in the shared `LlmChatViewModelBase`:**
+- Added `initializeCloudSession` for new and restored cloud conversations. It creates/uses a session ID, restores provider-qualified UI messages, prefers the structured cloud transcript (with text-only legacy-history fallback), builds a cloud-only `AgentRuntimeConfig`, initializes the shared native executor, and resets the executor to that cloud config. It never creates a local `Model` or calls LiteRT initialization.
+- Added `generateCloudResponse` for text-only cloud turns. It sends requests through the same `AgentRuntimeExecutor.executeStream` used by Gemma, handles streamed text/thinking, authoritative tool-result events, terminal/error/cancellation paths, and persists UI plus provider transcript history.
+- Added `stopCloudResponse` to interrupt the active native executor and persist the latest completed transcript/evidence.
+- Added provider-qualified streaming message update/replace helpers in `ChatViewModel`.
+- These entry points are inherited by both `LlmChatViewModel` and `AgentChatViewModel`, so they are available to Standard and Agent chat without duplicating the execution implementation.
+
+**Safety and capability constraints:**
+- Cloud sessions initialize the native runtime/tool registry and continue to use `AgentCoordinator` as the only tool executor.
+- Cloud session config currently sets image/audio input support false. The cloud adapter still rejects multimodal attachments and runtime `extraContext` rather than dropping them.
+- Paid/Unknown acknowledgement is an explicit parameter to cloud session initialization and defaults false; provider inference still enforces the acknowledgement.
+- Cloud context compaction/token-budget checks are not called because the current cloud adapter does not expose a supported live token count.
+
+**Still not user-reachable:** `ChatView` still binds its displayed conversation and callbacks to `ModelManagerViewModel.selectedModel`. The shared pre-chat selector still emits `onLaunch(Model)`. The new cloud initialization/send/stop APIs are implementation entry points, not yet wired to visible selection or message-input UI. The next slice is to refactor the shared chat surface to consume `ChatModelSelection` and provider-qualified message state, then extend the pre-chat launch contract and catalog UI. Do not add a post-selection chat-window provider button as a workaround.
+
+**Verification:** Source and test commits are present, but no Gradle compile, generated-proto build, JVM tests, instrumented tests, CI, provider calls, credential setup, or device operations have been run. All new source remains unverified until the PC runner is used.
