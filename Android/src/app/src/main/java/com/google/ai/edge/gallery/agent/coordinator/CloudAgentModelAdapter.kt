@@ -44,8 +44,26 @@ class CloudAgentModelAdapter(
   private val paidOrUnknownAcknowledged: Boolean,
   private val systemInstruction: String? = null,
   private val maxOutputTokens: Int? = null,
-) : AgentModel {
+  private val selectGroupHandler: (String) -> Boolean = { false },
+) : OptionalAgentModelSession {
   private val turnSequence = AtomicLong(0)
+
+  override fun visibleToolNames(): Set<String> = visibleTools().names()
+
+  override suspend fun currentTokenCount(): Int =
+    throw UnsupportedOperationException("Cloud provider token counts are available only after inference usage metadata is returned.")
+
+  override suspend fun selectGroup(groupId: String): Boolean = selectGroupHandler(groupId)
+
+  override fun lastGroupSwitchFailureReason(): String? = null
+
+  override fun interrupt() {
+    // The owning executor cancels the active coroutine; Ktor propagates cancellation to the request.
+  }
+
+  override fun close() {
+    // HttpClient and credential storage are application-scoped and are not owned by this session.
+  }
 
   override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse {
     require(model.capabilities.functionCalling != CapabilitySupport.UNSUPPORTED) {
