@@ -50,19 +50,29 @@ class GeminiDeveloperCatalogSource @Inject constructor(
   private val httpClient: HttpClient,
 ) : CloudModelCatalogSource {
   override suspend fun fetchCatalog(apiKey: String): List<CloudModel> {
-    val response = httpClient.get("https://generativelanguage.googleapis.com/v1beta/models") {
-      parameter("key", apiKey)
-      parameter("pageSize", 1000)
-    }
-    if (!response.status.isSuccess()) {
-      throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER,
-        response.status.value,
-        "Gemini model catalog request failed (HTTP ${response.status.value}).",
-      )
-    }
-    val root = response.body<JsonObject>()
-    return root["models"]?.jsonArray.orEmpty().mapNotNull { element ->
+    val discovered = mutableListOf<JsonElement>()
+    var pageToken: String? = null
+    var pageCount = 0
+    do {
+      val response = httpClient.get("https://generativelanguage.googleapis.com/v1beta/models") {
+        parameter("key", apiKey)
+        parameter("pageSize", 1000)
+        pageToken?.let { parameter("pageToken", it) }
+      }
+      if (!response.status.isSuccess()) {
+        throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER,
+          response.status.value,
+          "Gemini model catalog request failed (HTTP ${response.status.value}).",
+        )
+      }
+      val root = response.body<JsonObject>()
+      discovered += root["models"]?.jsonArray.orEmpty()
+      pageToken = root.string("nextPageToken")
+      pageCount++
+    } while (!pageToken.isNullOrBlank() && pageCount < 10)
+
+    return discovered.mapNotNull { element ->
       val item = element.jsonObject
       val rawName = item.string("name") ?: return@mapNotNull null
       val id = rawName.removePrefix("models/")
@@ -90,7 +100,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
         ),
         availability = if (supportsGenerate) CloudModelAvailability.AVAILABLE else CloudModelAvailability.UNKNOWN,
       )
-    }
+    }.distinctBy { it.id }
   }
 }
 
