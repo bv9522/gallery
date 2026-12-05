@@ -1252,3 +1252,16 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Still not user-reachable:** `ChatView` still binds its displayed conversation and callbacks to `ModelManagerViewModel.selectedModel`. The shared pre-chat selector still emits `onLaunch(Model)`. The new cloud initialization/send/stop APIs are implementation entry points, not yet wired to visible selection or message-input UI. The next slice is to refactor the shared chat surface to consume `ChatModelSelection` and provider-qualified message state, then extend the pre-chat launch contract and catalog UI. Do not add a post-selection chat-window provider button as a workaround.
 
 **Verification:** Source and test commits are present, but no Gradle compile, generated-proto build, JVM tests, instrumented tests, CI, provider calls, credential setup, or device operations have been run. All new source remains unverified until the PC runner is used.
+
+
+### Cloud session restore/send execution hooks (2026-12-05)
+
+**Additional implementation:**
+- Added `LlmChatViewModelBase.initializeCloudSession`. It creates/restores a conversation using `ChatModelSelection.Cloud`, initializes `NativeAgentRuntimeExecutor` with a cloud-only config, restores the structured provider transcript (or falls back to text/file UI history for legacy sessions), and seeds the provider-qualified UI message bucket. It does not create a local model or invoke LiteRT.
+- Added `generateCloudResponse` and `stopCloudResponse` to the shared base view model. They route text-only turns through the shared native executor, display streamed text/thinking and authoritative tool-result events, and persist provider transcript/UI history on completion, error, cancellation, and tool-result boundaries.
+- Added identity-keyed message streaming/update helpers.
+- Normalized cloud tool-call IDs are now stored in transcript snapshots, including generated fallback IDs when a provider omits an ID.
+
+**Current boundary:** These lifecycle hooks are implemented but not connected to `ChatView` or the pre-chat model picker. The cloud path is text-only; attachments and extra context are explicitly rejected. No visible cloud selector or cloud input UI is exposed yet. The next change must refactor the shared chat surface and callbacks to consume `ChatModelSelection` and read/write provider-qualified state, then make `SectionedModelSelectionScreen` launch either local or cloud selection. This is still required for both Standard and Agent chat.
+
+**Verification:** No Gradle/protobuf build, JVM or instrumented test execution, CI run, live provider request, API-key setup, or device operation has been performed. Source/test additions remain unverified.
