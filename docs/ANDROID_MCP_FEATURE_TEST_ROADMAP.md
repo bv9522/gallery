@@ -12,7 +12,7 @@
 
 **Owner decision:** Add Google's **Gemini Developer API** and **OpenRouter** as first-class cloud model providers in Gallery. Retain the existing on-device Gemma models and their current local inference path. Cloud providers must integrate with Gallery's existing chat, approved native tool/runtime dispatch, and Android backends; they are not a separate chatbot disconnected from Android MCP.
 
-**Catalog policy:** Fetch and display the full model catalog returned by each provider, including paid models. Do not silently remove paid entries. Every entry must show provider, canonical model ID/name, pricing/availability class (Free, Paid, Unknown), supported capabilities, and whether it is selectable. The user's no-spend policy is an execution invariant: paid or unknown-price models remain visible but disabled. A GUI label is not a safety boundary; the provider request layer must reject paid/unknown models before network dispatch. Never fall back from a free model to a paid model.
+**Catalog and pricing decision (owner-confirmed 2026-12-05):** Display the complete live model catalogs returned by Gemini and OpenRouter, including every paid model. Classify each model as **Free**, **Paid**, or **Unknown** and show that status directly in the selector alongside provider/model identity and capability metadata. **Do not hide, disable, or reject a model solely because it is Paid or Unknown.** Brian prefers visibility and informed choice over a redundant no-spend lockout. Paid/Unknown models remain selectable; make pricing/status conspicuous and explain that a billing-enabled provider account/API key can incur charges. Do not claim that the app cannot cause charges merely because Gallery does not collect payment details. Never silently change the selected model or provider. No automatic paid fallback; any provider/model switch requires an explicit user choice.
 
 ### Source/UI audit and presentation decision
 
@@ -24,7 +24,7 @@ The current branch was inspected at commit 40e07115ead88dc135514d02c67cf1ec0cb27
 - Chat integration: ui/llmchat/LlmChatScreen.kt and customtasks/agentchat/AgentChatScreen.kt.
 - Native Commands precedent: ui/common/chat/NativeCommandSuggestions.kt is presented from an Agent Chat ModalBottomSheet in AgentChatScreen.kt; the button/chip is integrated into the existing chat empty-state/sample-prompt row. This is the closest UI pattern for adding a provider/model selector without inventing parallel navigation.
 
-**UI decision:** Reuse Gallery's existing Compose typography, spacing, section headers, cards, selection affordances, loading/error states, and bottom-sheet behavior. Add a Cloud Models entry/button alongside existing chat controls using the same interaction style as Native Commands/Agent Skills. Open a scrollable provider/model catalog sheet or screen with distinct Gemini and OpenRouter sections/tabs, search/filter, refresh status, and model rows visually matched to local ModelItem cards. Keep the Local Gemma catalog intact and clearly distinguish Local from Cloud. Selecting a cloud model updates the active chat model indicator and execution route; it must not pretend to be a locally downloaded Model or enter the local download/import lifecycle.
+**UI decision (owner correction, 2026-12-05):** The cloud selector belongs in Gallery's **model-selection experience before chat begins**, not in the chat window's Native Commands / Agent Skills action row. The Native Commands button is only rendered after a model has already been selected and chat is active; copying that placement would make cloud selection circular and too late. Add a first-class Cloud provider/model section or selector to the existing model-selection flow, visually matching the local model cards. It must be reachable when launching **both Standard Chat and Agent Chat**. Keep the local Gemma catalog intact and clearly distinguish Local from Cloud. The selector may open a dedicated scrollable catalog screen/sheet from the pre-chat model picker, with Gemini and OpenRouter sections, search/filter, refresh status, and Free/Paid/Unknown labels. Selecting a cloud model updates the shared selected-chat-model state and provider route; it must not pretend to be a locally downloaded Model or enter local download/import/initialization lifecycle. The chat's in-session model indicator may show the current selection, but chat action buttons are not the entry point for changing providers.
 
 The existing Gallery chat passes a concrete local Model through ChatView and LlmChatViewModel. Before UI implementation, map that type boundary and introduce a provider-neutral selected-chat-model/execution adapter (or narrowly scoped cloud adapter) rather than forcing remote models into local model storage, initialization, benchmark, or download assumptions. Preserve local Gemma selection and behavior unchanged. A selected model remains stable for the active conversation; catalog refreshes must not silently switch it.
 
@@ -34,12 +34,12 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
    - Use the official Gemini Developer API and its live models.list endpoint to discover the current catalog. Refresh on demand and at a conservative background interval; cache the last successful response and show last-refresh time plus stale/error state.
    - Preserve provider model IDs and metadata returned by Google. Normalize only into Gallery's internal catalog record; never replace canonical IDs with guessed aliases.
    - The list endpoint does not establish free-tier eligibility or per-project quota. Join discovery metadata with current official pricing/free-tier information and model capability metadata. Treat eligibility as project/account-specific where necessary; do not infer that every listed model is free merely because the API key can list it.
-   - Show the complete returned catalog. Mark models Free, Paid, or Unknown. Only a model positively verified as eligible for the user's no-cost API tier and compatible with the requested operation can be selected in no-spend mode. Paid/Unknown entries remain visible but disabled with an explanatory label.
-   - Do not make a paid probe or send a request to a paid/unknown model to discover its price. If free eligibility cannot be established, fail closed and leave the entry unselectable. No paid-model fallback.
+   - Show the complete returned catalog. Mark every model Free, Paid, or Unknown. Pricing classification is informational, not a selection gate: all catalog entries remain selectable. Never mislabel Unknown as Free.
+   - Do not make a paid probe merely to discover price. If pricing cannot be established, retain Unknown and explain the uncertainty in the selector. User selection of a Paid or Unknown model is an explicit choice; do not add a hidden request-layer rejection based solely on its pricing class.
 
 2. **OpenRouter**
    - Use OpenRouter's OpenAI-compatible API and live model catalog endpoint. Preserve canonical model IDs, provider attribution, modality/capability metadata, pricing and free-variant status.
-   - Display all catalog entries, including paid models, with explicit Free/Paid/Unknown status. In no-spend mode, allow only verified zero-cost variants that do not require a funded account; support model IDs ending in :free and evaluate openrouter/free only against compatible free endpoints. A displayed $0 price alone is not sufficient if the endpoint requires a funded account.
+   - Display all catalog entries, including paid models, with explicit Free/Paid/Unknown status. All entries remain selectable; the status and any known per-token/request pricing must be visible before use. A displayed $0 price is classified Free only when the provider metadata supports that conclusion; otherwise use Unknown.
    - **Quota fact verified 2026-12-05:** OpenRouter's free-variant allowance is 20 requests/minute and **50 requests/day total across free variants**, not 50 per model. Failed attempts count. The counter is exposed by GET /api/v1/key as free_model_daily_requests; surface used/remaining/limit and reset information when available. The daily cap is shared; switching model IDs does not reset it. Do not purchase credits or depend on the higher paid-credit quota.
    - Respect upstream provider-specific rate limits and 429/Retry-After responses. Do not retry in a tight loop or consume the daily allowance through blind retries.
 
@@ -63,7 +63,7 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 
 - Add separate Gemini and OpenRouter API-key setup/status controls. Store secrets using Android Keystore-backed encrypted storage; never hardcode keys, commit them, put them in ordinary preferences, expose them in diagnostics, or log authorization headers.
 - Mask keys in the UI; provide explicit replace/clear actions and safe validation. Follow each provider's documented authentication flow.
-- Enforce the no-spend rule in one shared request gate: only a positively verified free model/route can dispatch; reject Paid, Unknown, missing pricing metadata, and unsupported free-tier eligibility before the HTTP request is created. No billing enablement, credit purchase, or paid fallback is part of this implementation.
+- Pricing status is surfaced in the model selector and remains attached to the selected-model/session metadata. Do not enforce a global no-spend request gate: Brian explicitly chose to display and permit Paid and Unknown models rather than disable them. Before first use of a Paid or Unknown model, show a concise, explicit cost/uncertainty notice and require user acknowledgement; do not imply this guarantees a free request. Never switch models/providers automatically. Gallery itself must not purchase credits, enable billing, or initiate account upgrades.
 - Disclose provider data handling before first cloud use. Google's Gemini Developer API free-tier terms may permit Google to use submitted content to improve products; warn users not to send sensitive personal information, credentials, private messages, or confidential files. Clearly identify when content leaves the device and which provider/model receives it.
 - Keep prompts, attachments, model outputs, usage metadata, and native tool evidence within explicit size/type bounds. Do not silently upload local files, screenshots, or conversation history beyond the content needed for the current request.
 
@@ -86,9 +86,10 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 - No S21/device changes or paid API calls.
 
 **Stage C4 — Gallery UI and secure settings:**
-- Implement provider key setup, connection status, catalog refresh, model list/selection, Free/Paid/Unknown labels, capability labels, usage/quota status, privacy disclosure, and explicit no-spend mode.
-- Match existing local model-card styling and chat bottom-sheet/button patterns. Keep Local Gemma and Cloud catalogs visibly distinct while making selection feel native to Gallery.
-- Add UI tests for catalog loading/empty/error/stale states, selection persistence, paid/unknown disabled state, quota exhaustion, credential masking, and privacy disclosure.
+- Implement provider key setup, connection status, catalog refresh, model list/selection, Free/Paid/Unknown labels, capability labels, usage/quota status, privacy disclosure, and a clear paid/unknown acknowledgement before first use.
+- Put cloud provider/model selection in the pre-chat model-selection flow used to launch both Standard Chat and Agent Chat. Do not put the primary provider selector in the post-selection chat action row.
+- Match the exact visual language of Gallery's local model cards/selection rows. Keep Local Gemma and Cloud catalogs visibly distinct while making selection feel native to Gallery.
+- Add UI tests for catalog loading/empty/error/stale states, Standard and Agent entry paths, selection persistence, all three pricing labels remaining selectable, acknowledgement flow, quota exhaustion, credential masking, and privacy disclosure.
 
 **Stage C5 — Integration and PC regression:**
 - Connect cloud selection to the shared chat interface and existing native tool dispatcher. Verify local Gemma remains unchanged and selected cloud models use only their own provider adapter.
@@ -102,13 +103,16 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 ### Exit criteria and explicit non-goals
 
 - Gemini Developer API and OpenRouter catalogs are live/dynamic and display their full provider catalogs with clear Free/Paid/Unknown status.
-- Only positively verified free-tier models/endpoints can be selected in no-spend mode; paid/unknown requests are blocked before network dispatch, with no paid fallback.
+- Full provider catalogs are displayed; every model is classified Free, Paid, or Unknown; all are selectable, with explicit acknowledgement for Paid/Unknown use and no automatic model/provider fallback.
 - Cloud models use the existing chat and approved native tool/runtime/backend path while native execution, permission, confirmation, and result authority remain unchanged.
 - Local Gemma selection, local model download/storage, offline chat, and deterministic Native Commands remain functional.
 - Catalog refresh, quotas, capability filtering, credentials, privacy disclosures, and provider failures have PC tests; UI and S21 integration have explicit owner acceptance.
 - **Not in scope:** DeepAI Code/Theos integration (no supported public Theos API or source identified); reverse engineering private app endpoints; paying for OpenRouter credits or Gemini paid tier; silently routing paid OpenAI models through OpenRouter; changing Gallery's base application; importing Mika or changing the Android execution substrate as part of cloud-provider work.
 
-**Status:** owner-approved implementation direction and staged roadmap only. No provider code, UI, credentials, API calls, or device tests have been implemented or run as part of this section.
+**Progress ledger (2026-12-05):**
+- **C1 — Source mapping and contracts: SOURCE/UI MAPPING COMPLETE.** Inspected the live branch at commit 0816bb7f563985f9103f1120e43f99d27de0d2e3. Confirmed the local model presentation path (ModelList → ModelItem / ModelRadioItem), model-selection flow (SectionedModelSelectionScreen and TaskModelSelectionViewModel), shared model-manager state (ModelManagerViewModel), and chat handoff (ChatView / LlmChatViewModel). Agent Chat enters through AgentChatScreen and embeds LlmChatScreen; Native Commands are a post-selection chat affordance and are not the provider-selection entry point. Exact provider-neutral contract definitions and credential/usage models remain to be finalized in C1 before C2.
+- **Owner corrections incorporated:** full catalog visible; Free/Paid/Unknown labels; Paid and Unknown remain selectable; explicit first-use acknowledgement for Paid/Unknown; selector lives in the pre-chat model picker and is shared by Standard and Agent chat.
+- **C2 is next.** No provider source code, UI, credentials, live API calls, or device tests have been implemented or run yet.
 
 ---
 
