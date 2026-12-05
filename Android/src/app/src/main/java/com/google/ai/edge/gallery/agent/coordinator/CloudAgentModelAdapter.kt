@@ -1,0 +1,162 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.agent.coordinator
+
+import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
+import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
+import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudToolCall
+import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
+import com.google.ai.edge.gallery.data.cloud.PricingClass
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Adapts a cloud provider to Gallery's existing model-neutral AgentCoordinator contract.
+ *
+ * This adapter only translates messages and structured tool requests. It never invokes a tool.
+ * Every returned call is executed by AgentCoordinator through AgentToolExecutor and the existing
+ * authoritative AgentToolRegistry, preserving validation, permissions, approvals, and evidence.
+ */
+class CloudAgentModelAdapter(
+  private val model: CloudModel,
+  private val inferenceSource: CloudInferenceSource,
+  private val visibleTools: () -> AgentToolRegistry,
+  private val paidOrUnknownAcknowledged: Boolean,
+  private val maxOutputTokens: Int? = null,
+) : AgentModel {
+  private val turnSequence = AtomicLong(0)
+
+  override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse {
+    require(model.capabilities.functionCalling != CapabilitySupport.UNSUPPORTED) {
+      "The selected cloud model does not support function calling."
+    }
+
+    val cloudMessages = toCloudMessages(messages)
+    val toolDefinitions = visibleTools().all().map { tool ->
+      CloudToolDefinition(
+        name = tool.name,
+        description = tool.description,
+        jsonSchema = tool.parametersSchema.toString(),
+      )
+    }
+    val response = inferenceSource.generate(
+      CloudInferenceRequest(
+        model = model,
+        messages = cloudMessages,
+        tools = toolDefinitions,
+        maxOutputTokens = maxOutputTokens,
+        stream = false,
+        paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
+          model.pricing.classification == PricingClass.FREE,
+      )
+    )
+
+    if (response.toolCalls.isNotEmpty()) {
+      val turnId = turnSequence.incrementAndGet()
+      val calls = response.toolCalls.mapIndexed { index, call ->
+        val arguments = parseArguments(call)
+        AgentModelResponse.ToolCall(
+          name = call.name,
+          arguments = arguments,
+          callId = call.id.ifBlank { "cloud-$turnId-$index" },
+        )
+      }
+      return if (calls.size == 1) {
+        val call = calls.single()
+        AgentModelResponse.ToolCall(call.name, call.arguments, call.callId)
+      } else {
+        AgentModelResponse.ToolCalls(calls)
+      }
+    }
+
+    if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
+      error("Provider reported tool calls but returned no structured tool-call payload.")
+    }
+    return AgentModelResponse.FinalAnswer(response.text)
+  }
+
+  private fun toCloudMessages(messages: List<AgentMessage>): List<CloudChatMessage> {
+    val output = mutableListOf<CloudChatMessage>()
+    var index = 0
+    while (index < messages.size) {
+      val message = messages[index]
+      when (message.role) {
+        AgentMessage.Role.USER -> {
+          require(message.userContents == null) {
+            "This cloud adapter does not yet support multimodal user attachments; no attachment was uploaded."
+          }
+          require(message.extraContext.isEmpty()) {
+            "This cloud adapter cannot safely serialize the runtime's extra context."
+          }
+          output += CloudChatMessage(CloudMessageRole.USER, message.content)
+          index++
+        }
+        AgentMessage.Role.ASSISTANT -> {
+          if (message.toolCallId != null) {
+            val calls = mutableListOf<CloudToolCall>()
+            while (index < messages.size) {
+              val pending = messages[index]
+              if (pending.role != AgentMessage.Role.ASSISTANT || pending.toolCallId == null) break
+              val name = pending.toolName
+                ?: error("Assistant tool-call message is missing its tool name.")
+              val arguments = pending.toolArguments
+                ?: error("Assistant tool-call message is missing structured arguments.")
+              calls += CloudToolCall(pending.toolCallId, name, arguments.toString())
+              index++
+            }
+            output += CloudChatMessage(
+              role = CloudMessageRole.ASSISTANT,
+              content = "",
+              toolCalls = calls,
+            )
+          } else {
+            output += CloudChatMessage(CloudMessageRole.ASSISTANT, message.content)
+            index++
+          }
+        }
+        AgentMessage.Role.TOOL -> {
+          output += CloudChatMessage(
+            role = CloudMessageRole.TOOL,
+            content = message.content,
+            toolCallId = message.toolCallId,
+            toolName = message.toolName,
+          )
+          index++
+        }
+      }
+    }
+    return output
+  }
+
+  private fun parseArguments(call: CloudToolCall): JsonObject {
+    val parsed = try {
+      JsonParser.parseString(call.argumentsJson)
+    } catch (error: Exception) {
+      throw IllegalArgumentException("Cloud tool '${call.name}' returned malformed JSON arguments.", error)
+    }
+    require(parsed.isJsonObject) {
+      "Cloud tool '${call.name}' arguments must be a JSON object."
+    }
+    return parsed.asJsonObject.deepCopy()
+  }
+}
