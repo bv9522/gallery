@@ -53,6 +53,8 @@ data class AgentRuntimeConfig(
   val promptComponentSizes: List<AgentPromptComponentSize> = emptyList(),
   /** Provider-native cloud selection; mutually exclusive with [model]. */
   val cloudModel: CloudModel? = null,
+  /** Explicit first-use acknowledgement for a Paid or Unknown cloud model. */
+  val paidOrUnknownCloudCostAcknowledged: Boolean = false,
 ) {
   init {
     require((model == null) xor (cloudModel == null)) {
