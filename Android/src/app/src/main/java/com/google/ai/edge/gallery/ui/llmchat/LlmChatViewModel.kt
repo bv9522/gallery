@@ -87,9 +87,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -320,16 +317,10 @@ open class LlmChatViewModelBase(
             initialCloudMessages = initialCloudMessages,
             paidOrUnknownCloudCostAcknowledged = paidOrUnknownCostAcknowledged,
           )
-        val initializationError =
-          suspendCancellableCoroutine<String> { continuation ->
-            try {
-              runtimeExecutor.initialize(context, config) { error ->
-                if (continuation.isActive) continuation.resume(error)
-              }
-            } catch (error: Throwable) {
-              if (continuation.isActive) continuation.resumeWithException(error)
-            }
-          }
+        var initializationError = ""
+        runtimeExecutor.initialize(context, config) { error ->
+          initializationError = error
+        }
         check(initializationError.isEmpty()) {
           initializationError.ifEmpty { "Cloud runtime initialization failed." }
         }
