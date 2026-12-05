@@ -46,7 +46,6 @@ import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
-import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
