@@ -144,6 +144,28 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun completedCloudTurnIsIncludedInTheNextTurnWithoutDuplicatingToolIterations() = runBlocking {
+    val requests = mutableListOf<CloudInferenceRequest>()
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        requests += request
+        CloudInferenceResult(text = if (requests.size == 1) "First answer." else "Second answer.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "First question.")))
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Second question.")))
+
+    assertEquals("First question.", requests[1].messages[0].content)
+    assertEquals("First answer.", requests[1].messages[1].content)
+    assertEquals("Second question.", requests[1].messages[2].content)
+    assertEquals(4, adapter.conversationHistory().size)
+  }
+
+  @Test
   fun coordinatorExecutesCloudRequestedToolAndFeedsAuthoritativeResultBack() = runBlocking {
     var executions = 0
     val providerRequests = mutableListOf<CloudInferenceRequest>()
