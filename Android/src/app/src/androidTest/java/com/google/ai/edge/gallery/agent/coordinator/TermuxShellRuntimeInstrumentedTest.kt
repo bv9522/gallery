@@ -229,13 +229,13 @@ class TermuxShellRuntimeInstrumentedTest {
       val markerPath = "$TERMUX_HOME/.android-mcp-t01-09-$label-" +
         UUID.randomUUID().toString().replace("-", "")
       val body = if (label == "success") {
-        "printf 'success'; sleep 5"
+        "printf 'success'; sleep 8"
       } else {
-        "printf 'failure' >&2; sleep 5; exit 7"
+        "printf 'failure' >&2; sleep 8; exit 7"
       }
       val command = "ps -o pgid= -p \$\$ | tr -d '[:space:]' > '$markerPath'; $body"
       val execution = async {
-        client.execute(command, "~/", timeoutMs = 15_000L, maxOutputChars = 2_048)
+        client.execute(command, "~/", timeoutMs = 20_000L, maxOutputChars = 2_048)
       }
       try {
         val observation = awaitSupervisor(client, markerPath)
