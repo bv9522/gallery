@@ -1311,3 +1311,27 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Next implementation slices:** (1) extract the message timeline and input/action surface from `ChatPanel` into provider-neutral shared components and use them from both local and cloud routes; (2) wire Agent cloud skill/MCP selection, prompt assembly, and existing native permission/approval UI; (3) connect provider-qualified history and session actions to the same shared history UX; (4) capability-gate attachment, model configuration, feedback, TTS, benchmarking, metrics, and context controls without presenting unsupported controls as functional.
 
 **Verification:** This source checkpoint was committed through GitHub. No Gradle compile, generated-protobuf build, JVM or instrumented tests, CI run, provider API call, or S21/device validation was performed. Treat the implementation as source-level and unverified; full local/cloud chat parity is still open.
+
+
+### Shared local/cloud chat component extraction — progress checkpoint (2026-12-05)
+
+The initial shared-renderer extraction is now implemented on the existing branch.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1. Shared message rendering | Extract provider-neutral rendering for text, thinking, loading, error, and authoritative tool-result messages; use it from both local `ChatPanel` and cloud chat. | **Implemented in source; build verification pending** |
+| 2. Shared conversation timeline | Extract the message timeline layout, sender/bubble presentation, scrolling, empty state, and message actions into a provider-neutral component used by both routes. | **Not started** |
+| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **Not started** |
+| 4. Agent skills/MCP and native approvals | Expose the same Agent skills/MCP selection, prompt/tool projection, permission prompts, and native approval/confirmation UI to cloud Agent sessions. All execution remains in the native dispatcher/coordinator. | **Not started** |
+| 5. Capability parity and polish | Share history/session actions, TTS, feedback, model configuration, metrics, benchmarking, and context controls where supported; clearly disable or explain provider limitations. | **Partially implemented** — cloud history drawer and TTS reuse exist; remaining controls need capability-aware integration. |
+| 6. Validation and closure | Gradle compile, generated-protobuf build, JVM tests, runner-driven PC/S21 tests, UI parity checks, and CI confirmation. | **Not started** |
+
+**Files changed in this checkpoint:**
+- Added `ui/common/chat/SharedChatMessageBody.kt`, a provider-neutral renderer that does not accept or construct a local `Model`.
+- Updated local `ChatPanel.kt` to delegate shared text, thinking, loading, error, and authoritative tool-result bodies to that renderer, preserving the local response text padding behavior.
+- Updated `CloudChatScreen.kt` to use the same renderer for its conversation messages.
+- Existing cloud provider identity, history filtering, restore path, and cloud-native runtime lifecycle remain unchanged.
+
+**Important boundary:** this is a genuine shared message-body component, not yet the full `ChatPanel` extraction. The timeline and composer still have separate implementations, so local/cloud experience parity is not complete. The next work item is Phase 2, followed by Phase 3. Agent skills/MCP and approval UI are explicitly still outstanding.
+
+**Verification:** Source changes were committed through GitHub. No Gradle compile, protobuf generation, JVM/instrumented test, local PC runner, S21 run, or successful CI result is claimed for this checkpoint.
