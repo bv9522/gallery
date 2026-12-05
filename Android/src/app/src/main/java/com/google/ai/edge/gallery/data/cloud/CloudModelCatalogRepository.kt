@@ -17,12 +17,13 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
+import io.ktor.client.statement.bodyAsText
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -66,7 +67,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           "Gemini model catalog request failed (HTTP ${response.status.value}).",
         )
       }
-      val root = response.body<JsonObject>()
+      val root = Json.parseToJsonElement(response.bodyAsText()) as JsonObject
       discovered += root["models"]?.jsonArray.orEmpty()
       pageToken = root.string("nextPageToken")
       pageCount++
@@ -121,7 +122,7 @@ class OpenRouterCatalogSource @Inject constructor(
         "OpenRouter model catalog request failed (HTTP ${response.status.value}).",
       )
     }
-    val root = response.body<JsonObject>()
+    val root = Json.parseToJsonElement(response.bodyAsText()) as JsonObject
     return root["data"]?.jsonArray.orEmpty().mapNotNull { element ->
       val item = element.jsonObject
       val id = item.string("id") ?: return@mapNotNull null
