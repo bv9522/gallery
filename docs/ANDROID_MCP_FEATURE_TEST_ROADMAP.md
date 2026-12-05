@@ -46,7 +46,7 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 3. **Catalog refresh and capability matching**
    - Keep discovery dynamic; do not ship a fixed list of model IDs as the authoritative catalog. Persist a bounded cache for offline display, with timestamps and clear stale-data labels.
    - Normalize provider metadata into a shared record: provider, canonical ID, display name, description, input/output modalities, context/output limits where supplied, function/tool calling, structured output, streaming, pricing/free eligibility, rate-limit state, and source/refresh timestamp.
-   - Model availability, model capability, price eligibility, account quota, and user selection are separate states. A model can be visible but unavailable, free but incompatible, compatible but quota-exhausted, or paid and disabled.
+   - Model availability, model capability, price classification, account quota, and user selection are separate states. A model can be visible but unavailable, free but incompatible, compatible but quota-exhausted, or paid/unknown and still selectable (with the required first-use acknowledgement).
    - Filter selectable models by the current task: ordinary text chat, vision, audio, or native tool/function calling. Never infer tool support from a model family name; use provider metadata and bounded compatibility tests.
    - Refresh must not change the selected model mid-response or mid-conversation. If a selected model disappears or becomes unavailable, retain the conversation and show a clear blocked/unavailable state; require an explicit user choice to switch.
 
@@ -57,7 +57,7 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 - Native backends remain the source of truth. The model cannot invent device facts, rewrite a provider failure as success, bypass permission/approval, directly call arbitrary Android APIs, or choose an unregistered backend. Feed authoritative tool results back to the selected model for response synthesis.
 - Preserve deterministic native-command routing: explicit Native Commands must continue to reach the native dispatcher before any model fallback. A cloud model must not reinterpret a command that the native UI promises to route deterministically.
 - Support tool-call round trips, multiple calls within bounded loop limits, cancellation, timeouts, context/result budgets, malformed arguments, unsupported tools, and provider interruption. Retain successful native tool evidence if the cloud model fails after tool execution. Prevent duplicate side effects on retry.
-- Provider/model fallback is opt-in and explicit. Default behavior is no automatic provider or model switch; never cross from a free endpoint to a paid endpoint. If a provider is rate-limited or unavailable, explain it and let the user choose another currently eligible model.
+- Provider/model fallback is opt-in and explicit. Default behavior is no automatic provider or model switch. If a provider is rate-limited or unavailable, explain it and let the user choose another model; show that model's pricing class before selection.
 
 ### Credentials, privacy, and spending safeguards
 
@@ -76,9 +76,9 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 
 **Stage C2 — Catalog and policy core (PC/JVM):**
 - Implement Gemini and OpenRouter discovery adapters, shared normalization, cache/refresh, capability matching, and Free/Paid/Unknown classification.
-- Add a central no-spend request gate and tests proving Paid/Unknown models cannot reach HTTP transport, including manipulated UI state and stale catalog data.
+- Add a central pricing-classification/acknowledgement policy and tests proving Paid/Unknown models remain selectable, are clearly disclosed, and require acknowledgement before first use. Pricing classification alone must not block HTTP dispatch.
 - Test catalog additions/removals, malformed metadata, stale/offline cache, provider errors, 429/Retry-After, quota parsing, and shared OpenRouter daily counter behavior.
-- Use fake HTTP responses and local fixtures. No real paid endpoint calls; any live smoke test must target only a verified free endpoint and be explicitly approved.
+- Use fake HTTP responses and local fixtures. Do not make live paid-model smoke calls during implementation; any live provider smoke test must be explicitly approved by Brian and must show the exact provider, model, pricing class, and expected billing exposure first.
 
 **Stage C3 — Provider inference adapters (PC/JVM):**
 - Implement Gemini and OpenRouter streaming chat, structured tool/function-call parsing, bounded tool-call round trips, cancellation, timeout, usage/quota reporting, and error normalization.
@@ -96,9 +96,9 @@ The existing Gallery chat passes a concrete local Model through ChatView and Llm
 - Run relevant JVM/unit tests and build/CI checks. Inspect exact-method results and ensure no unrelated test chunks or device configuration changes.
 
 **Stage C6 — Owner-approved S21 acceptance:**
-- Only after C1-C5 pass, prepare a small S21 test plan. Do not install, change permissions, configure keys, or send cloud requests without Brian's explicit authorization for that action.
+- Only after C1-C5 pass, prepare a small S21 test plan. Do not install, change permissions, configure keys, or send any cloud request without Brian's explicit authorization for that action, especially any request to a Paid or Unknown model.
 - Verify visual parity with the local model picker, provider switching, secure key storage, catalog refresh, selected-model persistence, cloud chat, tool-call round trip to a harmless read-only native capability, cancellation, quota/error messaging, and return to local Gemma/offline operation.
-- Record exact build/commit, provider/model, consent state, expected/actual results, and evidence. No paid request or credit purchase is permitted.
+- Record exact build/commit, provider/model, pricing label, consent/acknowledgement state, expected/actual results, and evidence. Do not purchase credits or upgrade provider accounts as part of acceptance.
 
 ### Exit criteria and explicit non-goals
 
