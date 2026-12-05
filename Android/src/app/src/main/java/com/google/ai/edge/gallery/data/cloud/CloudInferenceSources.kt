@@ -125,11 +125,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val parts = candidate?.get("content")?.let { it as? JsonObject }
       ?.get("parts")?.let { it as? JsonArray }.orEmpty()
     val text = parts.mapNotNull { (it as? JsonObject)?.string("text") }.joinToString("")
-    val toolCalls = parts.mapNotNull { part ->
-      val functionCall = (part as? JsonObject)?.get("functionCall") as? JsonObject ?: return@mapNotNull null
+    val toolCalls = parts.mapIndexedNotNull { index, part ->
+      val functionCall = (part as? JsonObject)?.get("functionCall") as? JsonObject ?: return@mapIndexedNotNull null
       CloudToolCall(
-        id = functionCall.string("name") ?: "gemini-tool-call",
-        name = functionCall.string("name") ?: return@mapNotNull null,
+        id = "gemini-${index}-${functionCall.string("name") ?: "tool"}",
+        name = functionCall.string("name") ?: return@mapIndexedNotNull null,
         argumentsJson = functionCall["args"]?.toString() ?: "{}",
       )
     }
