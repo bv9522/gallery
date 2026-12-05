@@ -1265,3 +1265,28 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Current boundary:** These lifecycle hooks are implemented but not connected to `ChatView` or the pre-chat model picker. The cloud path is text-only; attachments and extra context are explicitly rejected. No visible cloud selector or cloud input UI is exposed yet. The next change must refactor the shared chat surface and callbacks to consume `ChatModelSelection` and read/write provider-qualified state, then make `SectionedModelSelectionScreen` launch either local or cloud selection. This is still required for both Standard and Agent chat.
 
 **Verification:** No Gradle/protobuf build, JVM or instrumented test execution, CI run, live provider request, API-key setup, or device operation has been performed. Source/test additions remain unverified.
+
+
+### Provider-native pre-chat picker and cloud chat route (2026-12-05)
+
+**Implemented source work:**
+- Added `CloudModelPickerScreen`, a dynamic provider-native picker backed by `CloudModelCatalogViewModel`. It supports Gemini Developer API and OpenRouter, secure API-key save/removal through the existing credential store, live catalog refresh, stale-catalog/error display, and the OpenRouter free-request quota snapshot.
+- The picker renders the provider-returned catalog rather than a hard-coded list. Each model is labeled Free, Paid, or Unknown. Paid and Unknown models remain selectable and require an explicit acknowledgement dialog before launch; Free models launch without that acknowledgement.
+- Added a Cloud models entry point to the pre-chat task selection page for both `llm_chat` and `llm_agent_chat`, including the regular and sectioned model-list layouts.
+- Added provider-qualified cloud picker and chat navigation routes. Cloud model IDs are carried as route query data; cloud models never enter `ModelManagerViewModel.selectedModel`, the local download manager, or LiteRT model initialization.
+- Added `CloudChatScreen`, a shared text-only cloud chat surface used with the Standard Chat `LlmChatViewModel` and Agent Chat `AgentChatViewModel`. It initializes the provider-native session, supports text send/stop, renders user/assistant/thinking/error/tool-result messages, and cleans up the cloud runtime when leaving the route.
+- The cloud chat route resolves the canonical model ID from a refreshed provider catalog snapshot and passes the explicit Paid/Unknown acknowledgement into `initializeCloudSession`.
+- Corrected cloud adapter multi-turn history handling: `AgentCoordinator` owns the accumulated live turn history, while restored persisted history is prepended separately. The adapter snapshots the complete transcript for persistence without duplicating earlier turns or intermediate tool-call iterations. Added a multi-turn regression test.
+- Updated the roadmap to distinguish the new user-reachable text-only route from the richer existing local chat surface.
+
+**Important remaining parity work / limitations:**
+- `CloudChatScreen` is a deliberately minimal cloud-only text surface; it does not yet reuse all of the rich local `ChatView` features (history drawer/restore UI, model configuration app bar, feedback, TTS, image/audio/file pickers, benchmarking, and other task-specific panels).
+- The cloud chat route does not yet expose the Agent Chat skills/MCP selection and prompt assembly UI. The shared native executor/coordinator remains the execution path, but the cloud surface is not yet at full Agent Chat feature parity.
+- Cloud session history is persisted with provider/model identity and structured transcript, but browsing/restoring saved cloud sessions from the chat history drawer is not yet wired into this new surface.
+- Cloud transport remains text-only; image/audio/video attachments and runtime extra context are rejected rather than silently discarded.
+- Provider streaming transport is still pending; the current cloud adapter uses non-streaming provider inference and the UI receives the executor's stream events.
+- Token accounting/context compaction is not yet supported for cloud providers.
+- Paid/Unknown acknowledgement is carried for the selected launch/session; durable per-model first-use acknowledgement management is still pending.
+- Catalog key setup and provider quota display are implemented, but provider credential lifecycle/error UX needs full device validation.
+
+**Verification:** Source and regression-test changes are committed on `phase-10j-authoritative-ui-and-model-baseline`. No Gradle compile, generated-protobuf build, JVM tests, instrumented tests, CI, live Gemini/OpenRouter API calls, credential entry, or S21/device operation has been performed. This checkpoint is implementation-complete only for the picker/navigation and minimal text-only cloud chat path; it is not build-verified or full feature parity.
