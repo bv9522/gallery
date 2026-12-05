@@ -1335,3 +1335,6 @@ The initial shared-renderer extraction is now implemented on the existing branch
 **Important boundary:** this is a genuine shared message-body component, not yet the full `ChatPanel` extraction. The timeline and composer still have separate implementations, so local/cloud experience parity is not complete. The next work item is Phase 2, followed by Phase 3. Agent skills/MCP and approval UI are explicitly still outstanding.
 
 **Verification:** Source changes were committed through GitHub. No Gradle compile, protobuf generation, JVM/instrumented test, local PC runner, S21 run, or successful CI result is claimed for this checkpoint.
+
+
+**Follow-up source refinement (same checkpoint):** local Gemma's existing assistant-response text padding is preserved by the shared renderer's `horizontalPadding` parameter. The shared component is used for both local and cloud text/thinking/loading/error/tool-result bodies; it does not take a `Model` argument. This does not change the phase status above: only shared message-body rendering is complete, not the full timeline/composer extraction.
