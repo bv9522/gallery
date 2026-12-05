@@ -51,6 +51,7 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
       },
       paidOrUnknownAcknowledged = request.runtimeConfig.paidOrUnknownCloudCostAcknowledged,
       systemInstruction = request.systemInstruction,
+      initialCloudMessages = request.runtimeConfig.initialCloudMessages,
       selectGroupHandler = { groupId ->
         val group = AgentCapabilityGroups.find(groupId)
         if (group == null || group.id == AgentCapabilityGroups.CORE) {
