@@ -779,6 +779,63 @@ abstract class ChatViewModel(
     }
   }
 
+  fun updateLastThinkingMessageContentIncrementally(
+    identity: ChatModelIdentity,
+    partialContent: String,
+  ) {
+    val messagesByModel = _uiState.value.messagesByModel.toMutableMap()
+    val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+    val lastMessage = messages.lastOrNull()
+    if (lastMessage is ChatMessageThinking) {
+      messages[messages.lastIndex] =
+        ChatMessageThinking(
+          content = processLlmResponse("${lastMessage.content}${partialContent}"),
+          inProgress = lastMessage.inProgress,
+          side = lastMessage.side,
+          hideSenderLabel = lastMessage.hideSenderLabel,
+          accelerator = lastMessage.accelerator,
+        )
+    }
+    messagesByModel[identity.storageKey] = messages
+    _uiState.update { it.copy(messagesByModel = messagesByModel) }
+  }
+
+  fun updateLastTextMessageContentIncrementally(
+    identity: ChatModelIdentity,
+    partialContent: String,
+    latencyMs: Float,
+  ) {
+    val messagesByModel = _uiState.value.messagesByModel.toMutableMap()
+    val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+    val lastMessage = messages.lastOrNull()
+    if (lastMessage is ChatMessageText) {
+      messages[messages.lastIndex] =
+        ChatMessageText(
+          content = processLlmResponse("${lastMessage.content}${partialContent}"),
+          side = lastMessage.side,
+          latencyMs = latencyMs,
+          accelerator = lastMessage.accelerator,
+          hideSenderLabel = lastMessage.hideSenderLabel,
+          id = lastMessage.id,
+        )
+    }
+    messagesByModel[identity.storageKey] = messages
+    _uiState.update { it.copy(messagesByModel = messagesByModel) }
+  }
+
+  fun replaceLastMessage(
+    identity: ChatModelIdentity,
+    message: ChatMessage,
+    type: ChatMessageType,
+  ) {
+    val messagesByModel = _uiState.value.messagesByModel.toMutableMap()
+    val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+    val index = messages.indexOfLast { it.type == type }
+    if (index >= 0) messages[index] = message
+    messagesByModel[identity.storageKey] = messages
+    _uiState.update { it.copy(messagesByModel = messagesByModel) }
+  }
+
   fun updateLastThinkingMessageContentIncrementally(model: Model, partialContent: String) {
     val newMessagesByModel = _uiState.value.messagesByModel.toMutableMap()
     val newMessages = newMessagesByModel[model.name]?.toMutableList() ?: mutableListOf()
