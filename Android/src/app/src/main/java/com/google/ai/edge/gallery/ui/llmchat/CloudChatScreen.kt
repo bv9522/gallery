@@ -35,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -76,6 +77,14 @@ fun CloudChatScreen(
   var initializationError by remember { mutableStateOf<String?>(null) }
   var initialized by remember(selection) { mutableStateOf(false) }
   val listState = rememberLazyListState()
+
+  DisposableEffect(viewModel, selection) {
+    onDispose {
+      // Cloud sessions own no LiteRT model instance; this releases the optional agent session and
+      // cancels any outstanding provider request when leaving the cloud route.
+      viewModel.runtimeExecutor.cleanUp(onDone = {})
+    }
+  }
 
   LaunchedEffect(selection, task.id) {
     initialized = false
@@ -183,7 +192,9 @@ fun CloudChatScreen(
             },
           ) { Text("Send") }
         }
-        TextButton(onClick = onBack) { Text("Back") }
+        TextButton(onClick = {
+          if (uiState.inProgress) viewModel.stopCloudResponse(selection) else onBack()
+        }) { Text("Back") }
       }
       Text(
         "Text-only cloud session. Attachments are not available yet.",
