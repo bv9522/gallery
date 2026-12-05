@@ -61,6 +61,8 @@ data class CloudModelPricing(
   val outputUsdPerMillionTokens: Double? = null,
   val notes: String? = null,
   val sourceUrl: String? = null,
+  /** Null means the provider did not disclose whether a funded account is required. */
+  val requiresFundedAccount: Boolean? = null,
 )
 
 /** Capabilities used to decide whether a model can handle a particular chat operation. */
@@ -111,3 +113,21 @@ sealed interface ChatModelSelection {
 
   data class Cloud(val model: CloudModel) : ChatModelSelection
 }
+
+
+/** OpenRouter free-model request quota for the current API key (counter resets at 00:00 UTC). */
+data class OpenRouterFreeRequestQuota(
+  val usedToday: Int,
+  val dailyLimit: Int,
+  val remainingToday: Int,
+  val requestsPerMinuteLimit: Int = 20,
+  val resetsAtUtc: String? = null,
+)
+
+/** Usage and quota metadata returned by OpenRouter's GET /api/v1/key endpoint. */
+data class OpenRouterUsageSnapshot(
+  val freeModelQuota: OpenRouterFreeRequestQuota?,
+  val usageUsdToday: Double? = null,
+  val remainingCreditUsd: Double? = null,
+  val fetchedAtEpochMillis: Long,
+)
