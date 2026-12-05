@@ -45,6 +45,10 @@ import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
+import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.SystemPromptRepository
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.awaitInitialization
@@ -82,6 +86,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -235,6 +242,106 @@ open class LlmChatViewModelBase(
       } finally {
         agentModel?.close()
         runCatching { client.close() }
+      }
+    }
+  }
+
+  /**
+   * Initializes a provider-native cloud conversation without creating or initializing a local
+   * Gallery Model. When restoring, the structured provider transcript is preferred; legacy UI text
+   * history is used as a best-effort fallback for older sessions that predate transcript storage.
+   *
+   * Multimodal input remains disabled until the cloud adapter supports safe attachment encoding.
+   */
+  fun initializeCloudSession(
+    context: Context,
+    selection: ChatModelSelection.Cloud,
+    task: Task,
+    session: ChatSessionProto? = null,
+    systemInstruction: String? = _uiSystemPrompt.value.ifEmpty { null },
+    paidOrUnknownCostAcknowledged: Boolean = false,
+    onDone: () -> Unit = {},
+    onError: (String) -> Unit = {},
+  ) {
+    val identity = selection.identity
+    currentTaskId = task.id
+    loadAutoCompact(task.id)
+    sessionTransitionJob?.cancel()
+    sessionTransitionJob = viewModelScope.launch(Dispatchers.Default) {
+      setIsResettingSession(true)
+      setInProgress(false)
+      try {
+        runtimeExecutor.interrupt()
+        val sessionId = session?.sessionId?.takeIf { it.isNotBlank() } ?: generateSessionId()
+        currentSessionId = sessionId
+
+        val restoredMessages =
+          session?.let { ChatMessageMapper.deserializeProtoMessages(it.messagesList) }.orEmpty()
+        if (session == null) {
+          clearMessages(identity)
+        } else {
+          setRestoredMessages(identity, restoredMessages)
+        }
+
+        val persistedTranscript =
+          session?.cloudConversationMessagesList
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(CloudConversationHistoryMapper::fromProto)
+        val initialCloudMessages =
+          persistedTranscript ?: restoredMessages.mapNotNull { message ->
+            when (message) {
+              is ChatMessageText ->
+                CloudChatMessage(
+                  role =
+                    if (message.side == ChatSide.USER) CloudMessageRole.USER
+                    else CloudMessageRole.ASSISTANT,
+                  content = message.content,
+                )
+              is ChatMessageFile ->
+                CloudChatMessage(
+                  role =
+                    if (message.side == ChatSide.USER) CloudMessageRole.USER
+                    else CloudMessageRole.ASSISTANT,
+                  content = message.content,
+                )
+              else -> null
+            }
+          }
+
+        val config =
+          AgentRuntimeConfig(
+            cloudModel = selection.model,
+            taskId = task.id,
+            sessionId = sessionId,
+            supportImage = false,
+            supportAudio = false,
+            systemInstruction = systemInstruction,
+            initialCloudMessages = initialCloudMessages,
+            paidOrUnknownCloudCostAcknowledged = paidOrUnknownCostAcknowledged,
+          )
+        val initializationError =
+          suspendCancellableCoroutine<String> { continuation ->
+            try {
+              runtimeExecutor.initialize(context, config) { error ->
+                if (continuation.isActive) continuation.resume(error)
+              }
+            } catch (error: Throwable) {
+              if (continuation.isActive) continuation.resumeWithException(error)
+            }
+          }
+        check(initializationError.isEmpty()) {
+          initializationError.ifEmpty { "Cloud runtime initialization failed." }
+        }
+        runtimeExecutor.resetSession(config)
+        setIsResettingSession(false)
+        onDone()
+      } catch (cancelled: CancellationException) {
+        setIsResettingSession(false)
+        throw cancelled
+      } catch (error: Exception) {
+        setIsResettingSession(false)
+        Log.e(TAG, "Failed to initialize cloud conversation: ${error.message}", error)
+        onError(error.message ?: error.javaClass.simpleName)
       }
     }
   }
