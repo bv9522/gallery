@@ -638,8 +638,8 @@ try {
     if ($AggregateOnly -and ($Tier -ne 'All' -or -not $PriorRunDirectory -or $DryRun -or $PendingDevice)) {
         throw '-AggregateOnly requires -Tier All, at least one -PriorRunDirectory, and cannot be combined with -DryRun or -PendingDevice.'
     }
-    if ($AggregateOnly -and $selection -eq 'List') { throw '-AggregateOnly requires -Chunk, -TestId or -All.' }
     $selection = $PSCmdlet.ParameterSetName
+    if ($AggregateOnly -and $selection -eq 'List') { throw '-AggregateOnly requires -Chunk, -TestId or -All.' }
     if ($PendingDevice -and $selection -eq 'List') { throw '-PendingDevice requires -Chunk, -TestId or -All.' }
     if ($selection -eq 'List') {
         if ($DryRun) { throw '-DryRun requires -Chunk, -TestId or -All.' }
