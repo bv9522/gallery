@@ -46,6 +46,7 @@ import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
+import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
@@ -344,6 +345,187 @@ open class LlmChatViewModelBase(
         Log.e(TAG, "Failed to initialize cloud conversation: ${error.message}", error)
         onError(error.message ?: error.javaClass.simpleName)
       }
+    }
+  }
+
+  /**
+   * Runs one text-only cloud turn through the same native AgentRuntimeExecutor used by local
+   * models. Tool calls still pass through AgentCoordinator and the authoritative native registry.
+   * The selected provider/model identity owns the UI transcript bucket; no local Model is created.
+   */
+  fun generateCloudResponse(
+    selection: ChatModelSelection.Cloud,
+    input: String,
+    onFirstToken: () -> Unit = {},
+    onDone: () -> Unit = {},
+    onError: (String) -> Unit,
+  ) {
+    val identity = selection.identity
+    val accelerator = "cloud"
+    viewModelScope.launch(Dispatchers.Default) {
+      setInProgress(true)
+      setPreparing(true)
+      addMessage(identity, ChatMessageLoading(accelerator = accelerator))
+      var firstRun = true
+      val startTime = System.currentTimeMillis()
+      try {
+        val request =
+          AgentRequest(
+            query = input,
+            metadata = mapOf(AgentRequest.SESSION_ID to currentSessionId),
+          )
+        runtimeExecutor.executeStream(AgentExecutionContext(), request).collect { event ->
+          when (event) {
+            is AgentEvent.LoopInitiated -> Unit
+            is AgentEvent.ToolResult -> {
+              if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+                removeLastMessage(identity)
+              }
+              addMessage(identity, ChatMessageToolResult(event.result))
+              withContext(NonCancellable) {
+                persistCurrentSession(identity, currentTaskId)
+              }
+            }
+            is AgentEvent.StreamToken -> {
+              val lastMessage = getLastMessage(identity)
+              val wasLoading = lastMessage?.type == ChatMessageType.LOADING
+              if (wasLoading) removeLastMessage(identity)
+              val thinkingText = event.thinking
+              if (!thinkingText.isNullOrEmpty()) {
+                if (getLastMessage(identity)?.type != ChatMessageType.THINKING) {
+                  addMessage(
+                    identity,
+                    ChatMessageThinking(
+                      content = "",
+                      inProgress = true,
+                      side = ChatSide.AGENT,
+                      accelerator = accelerator,
+                    ),
+                  )
+                }
+                updateLastThinkingMessageContentIncrementally(identity, thinkingText)
+              } else {
+                val currentLast = getLastMessage(identity)
+                if (currentLast is ChatMessageThinking && currentLast.inProgress) {
+                  replaceLastMessage(
+                    identity,
+                    ChatMessageThinking(
+                      content = currentLast.content,
+                      inProgress = false,
+                      side = currentLast.side,
+                      accelerator = currentLast.accelerator,
+                      hideSenderLabel = currentLast.hideSenderLabel,
+                    ),
+                    ChatMessageType.THINKING,
+                  )
+                }
+                if (
+                  getLastMessage(identity)?.let {
+                    it.type != ChatMessageType.TEXT || it.side != ChatSide.AGENT
+                  } != false
+                ) {
+                  addMessage(
+                    identity,
+                    ChatMessageText(
+                      content = "",
+                      side = ChatSide.AGENT,
+                      accelerator = accelerator,
+                    ),
+                  )
+                }
+                val latency =
+                  if (event.done) (System.currentTimeMillis() - startTime).toFloat() else -1f
+                if (event.token.isNotEmpty() || wasLoading || event.done) {
+                  updateLastTextMessageContentIncrementally(identity, event.token, latency)
+                }
+              }
+              if (firstRun) {
+                firstRun = false
+                setPreparing(false)
+                onFirstToken()
+              }
+            }
+            is AgentEvent.LoopTerminated -> {
+              if (firstRun) {
+                firstRun = false
+                setPreparing(false)
+                onFirstToken()
+              }
+              if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+                removeLastMessage(identity)
+              }
+              if (
+                event.finalResponse.isNotBlank() &&
+                  getLastMessage(identity)?.let {
+                    it is ChatMessageText && it.side == ChatSide.AGENT
+                  } != true
+              ) {
+                addMessage(
+                  identity,
+                  ChatMessageText(
+                    content = event.finalResponse,
+                    side = ChatSide.AGENT,
+                    accelerator = accelerator,
+                  ),
+                )
+              }
+              setPreparing(false)
+              try {
+                persistCurrentSession(identity, currentTaskId)
+              } finally {
+                setInProgress(false)
+              }
+              onDone()
+            }
+            is AgentEvent.Error -> {
+              if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+                removeLastMessage(identity)
+              }
+              addMessage(identity, ChatMessageError(event.errorMessage))
+              setInProgress(false)
+              setPreparing(false)
+              persistCurrentSession(identity, currentTaskId)
+              onError(event.errorMessage)
+            }
+            is AgentEvent.LoopCancelled -> {
+              setInProgress(false)
+              setPreparing(false)
+              withContext(NonCancellable) {
+                persistCurrentSession(identity, currentTaskId)
+              }
+            }
+          }
+        }
+      } catch (cancelled: CancellationException) {
+        setInProgress(false)
+        setPreparing(false)
+        withContext(NonCancellable) {
+          persistCurrentSession(identity, currentTaskId)
+        }
+        throw cancelled
+      } catch (error: Exception) {
+        setInProgress(false)
+        setPreparing(false)
+        if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+          removeLastMessage(identity)
+        }
+        addMessage(identity, ChatMessageError(error.message ?: error.javaClass.simpleName))
+        persistCurrentSession(identity, currentTaskId)
+        onError(error.message ?: error.javaClass.simpleName)
+      }
+    }
+  }
+
+  /** Stops a cloud turn and persists any completed native tool evidence and provider transcript. */
+  fun stopCloudResponse(selection: ChatModelSelection.Cloud) {
+    val identity = selection.identity
+    setInProgress(false)
+    setPreparing(false)
+    runtimeExecutor.interrupt()
+    val sessionIdToPersist = currentSessionId
+    val taskIdToPersist = currentTaskId
+    viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+      persistCurrentSession(identity, taskIdToPersist, sessionIdToPersist)
     }
   }
 
