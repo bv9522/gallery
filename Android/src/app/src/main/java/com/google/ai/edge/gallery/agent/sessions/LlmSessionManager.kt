@@ -142,6 +142,8 @@ interface LlmSessionManager {
     messages: List<ChatMessageProto>,
     originalModel: String? = null,
     taskId: String? = null,
+    modelProvider: String? = null,
+    modelId: String? = null,
   )
 
   /**
