@@ -17,9 +17,10 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.sessions.LlmSessionManager
-import com.google.ai.edge.gallery.skills.NoOpSkillsProvider
+import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
+import com.google.ai.edge.gallery.data.DownloadRepository
+import com.google.ai.edge.gallery.skills.SkillManager
 import com.google.ai.edge.gallery.tools.RuntimeToolDispatcher
-import com.google.ai.edge.gallery.tools.RuntimeToolsProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -32,12 +33,25 @@ internal object AgentExecutorModule {
   @Provides
   @Singleton
   @AiChatExecutor
-  fun provideAiChatExecutor(llmSessionManager: LlmSessionManager): AgentRuntimeExecutor {
-    return DefaultAgentRuntimeExecutor(
-      skillsProvider = NoOpSkillsProvider(),
-      toolsProvider = RuntimeToolsProvider(),
-      toolDispatcher = RuntimeToolDispatcher(),
-      llmSessionManager = llmSessionManager,
+  fun provideAiChatExecutor(
+    skillManager: SkillManager,
+    agentTools: AgentTools,
+    llmSessionManager: LlmSessionManager,
+    downloadRepository: DownloadRepository,
+    cloudOptionalModelSessionFactory: com.google.ai.edge.gallery.agent.coordinator.CloudOptionalAgentModelSessionFactory,
+  ): AgentRuntimeExecutor {
+    val fallbackExecutor =
+      DefaultAgentRuntimeExecutor(
+        skillsProvider = skillManager,
+        toolsProvider = agentTools,
+        toolDispatcher = RuntimeToolDispatcher(),
+        llmSessionManager = llmSessionManager,
+      )
+    return NativeAgentRuntimeExecutor(
+      agentTools = agentTools,
+      fallbackExecutor = fallbackExecutor,
+      downloadRepository = downloadRepository,
+      cloudOptionalModelSessionFactory = cloudOptionalModelSessionFactory,
     )
   }
 
