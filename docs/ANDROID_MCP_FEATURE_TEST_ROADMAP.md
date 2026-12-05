@@ -1,6 +1,6 @@
 # Android MCP — Feature-by-Feature Test Roadmap
 
-**Status:** Chunk 00 is closed following device validation and evidence review; T00-07 was determined to be a stale provider-discovery UI test description (no dedicated provider-status screen exists in the current UI). Chunk 01 device validation is in progress: T01-01 TERMUX, T01-02 SHIZUKU, and T01-03 TERMUX_RISH identity PASS; T01-04 backend isolation/no-fallback device acceptance PASS (2026-12-01). T01-05 argument/quoting and T01-06 output-contract targeted unit coverage PASS; **T01-07 timeout PASS on-device (2026-12-04)**. Four additional model-free S21 instrumentation methods for T01-05, T01-06, T01-08, and T01-09 are now mapped (2026-12-05); local compilation and device execution remain pending. The model-free Android test `TermuxShellRuntimeInstrumentedTest.modelFreeTwoSecondTimeoutStopsBothProcessGroupsAndRemovesSupervisorDirectory` passed on Samsung SM-G991U (Galaxy S21), Android 15; it used `timeout_ms=2000` and verified timeout/failure semantics, both process groups stopped, and supervisor-directory removal (full report record below). The separate 2026-12-04 model-mediated TERMUX call supplied `timeout_ms=200` instead of the requested 2,000; this remains Chunk 02 model/tool-argument fidelity evidence, not a T01-07 runtime failure. The earlier connected instrumentation attempt was SKIPPED and is retained below as superseded historical evidence. On 2026-12-01, the full Shizuku debug JVM unit-test suite, Shizuku debug APK assembly, and Shizuku debug instrumentation-test APK assembly all completed successfully locally; instrumentation tests were compiled, not run on-device at that time. T01-04's original prompt-based negative test is INVALID/INCONCLUSIVE: SHIZUKU executed, but raw model tool-call arguments were not captured, so this does not prove backend substitution. Source audit of UnifiedShellExecution.kt confirms invalid backend strings are rejected before approval/routing and ShellExecutionRouter has no fallback; existing unit tests cover malformed backend rejection and unconfigured transport isolation. The added direct unsupported-backend regression test passed locally on 2026-11-30. Local unit tests/debug APK assembly and in-place installation passed on 2026-11-30. Preserve the existing 12-chunk sequence and do not advance until the current chunk's exit criteria are evidenced.
+**Status:** Chunk 00 is closed following device validation and evidence review; T00-07 was determined to be a stale provider-discovery UI test description (no dedicated provider-status screen exists in the current UI). Chunk 01 device validation remains open. T01-01 TERMUX, T01-02 SHIZUKU, T01-03 TERMUX_RISH identity, and T01-04 backend isolation/no-fallback acceptance are PASS; T01-07 model-free timeout instrumentation is PASS. On 2026-12-04, the four additional model-free S21 instrumentation methods for T01-05, T01-06, T01-08, and T01-09 all reported PASS in the Android MCP Device-tier runner. The runner completed instrumentation successfully, but its overall assessment remains coverage-incomplete because PC/JVM methods and numbered case aggregation were not executed in this Device-tier run; raw XML review and remaining chunk coverage are still required. Do not close Chunk 01. The 2026-12-04 model-mediated TERMUX call supplied `timeout_ms=200` instead of the requested 2,000; this remains Chunk 02 model/tool-argument fidelity evidence, not a T01-07 runtime failure. Preserve the existing 12-chunk sequence and do not advance until the current chunk's exit criteria are evidenced.
 **2026-11-30 UI follow-up:** Native Commands was relocated from the non-scrollable chat-content tail into the Agent Skills empty-state sample-prompt chip row as the first chip. It opens a scrollable bottom sheet; selecting a command submits its exact deterministic prompt. The old inline panel was removed. GitHub changes are committed but device/build validation is pending; confirm chip order, sheet scrolling, selection routing, and dismissal on-device before marking accepted.
 **Owner workflow:** Review and execute one chunk at a time with Brian. Do not run the entire device matrix in one session.  
 **Implementation baseline:** Stage 10A–10I onboarding is implemented on the current stacked branch. GitHub Actions workflow #130 passed unit tests, Shizuku debug build, signing-certificate verification, release build, and artifact upload on PR #60 head `e839f0a6ed612820ee44d550a1606e81de828604`. Workflow #118 remains historical CI evidence (308 unit tests). CI is not proof of device acceptance or exhaustive feature coverage.  
@@ -800,3 +800,53 @@ from `Android/src`.
 - XML evidence: `Android/src/app/build/outputs/androidTest-results/connected/debug/flavors/shizuku/TEST-SM-G991U - 15-_app-shizuku.xml`; timestamp `2026-12-04 19:32:57.632 -0500` (XML timestamp `2026-12-05T00:32:57`). Suite totals: `tests=1`, `failures=0`, `errors=0`, `skipped=0`; testcase duration `3.065s`, suite duration `4.97s`.
 - Result: **PASS**. The test supplied fixed `timeout_ms=2000` directly to the registered tool runtime (no model inference), and asserted `TIMED_OUT`, unsuccessful result, timeout details, no unconfirmed-termination flag, and exit code `-1` or `124`. It captured distinct supervisor and GNU `timeout` process-group IDs, independently verified both groups were stopped (`STOPPED|STOPPED`), and verified the supervisor directory was removed (`REMOVED`).
 - The earlier 2026-12-04 SKIPPED attempt remains above as historical evidence only; this executed result supersedes it. The model-generated `timeout_ms=200` discrepancy remains separate Chunk 02 tool-argument fidelity evidence. This T01-07 result does not close Chunk 01.
+
+
+### Chunk 01 — S21 Device-tier instrumentation run (2026-12-04 23:04:32 -0500)
+
+**Run ID:** `20261204-230432-chunk-01-pending-device-5658d386`  
+**Branch / commit:** `phase-10j-authoritative-ui-and-model-baseline` / `52d8c25b6b58f905836c05befb856203201bd65e`  
+**Worktree:** clean (0 entries)  
+**Device:** Samsung Galaxy S21 `SM-G991U`, Android 15 / API 35, `arm64-v8a`, build `AP3A.240905.015.A2`  
+**Variant:** `shizukuDebug`
+
+**S21 instrumentation results reported by the runner:**
+
+| Case | Instrumented method | Runner result |
+|---|---|---|
+| T01-05 | `TermuxShellRuntimeInstrumentedTest.modelFreeArgumentQuotingAndEmptyArgumentRoundTripsThroughTermux` | **PASS** |
+| T01-06 | `TermuxShellRuntimeInstrumentedTest.modelFreeOutputContractPreservesStreamsExitCodeAndCombinedBudget` | **PASS** |
+| T01-08 | `TermuxShellRuntimeInstrumentedTest.modelFreeCancellationStopsBothProcessGroupsAndRemovesSupervisorDirectory` | **PASS** |
+| T01-09 | `TermuxShellRuntimeInstrumentedTest.modelFreeRepeatedExecutionCleansProcessesDescriptorsAndSupervisorDirectories` | **PASS** |
+
+The runner summary reports four S21 methods PASS. This is model-free instrumentation; no Gemma/model inference was involved. The summary labels the individual S21 evidence as pending, so retain the runner's PASS results while requiring inspection/retention of the raw instrumentation XML before treating the evidence package as fully reviewed.
+
+**Coverage not executed in this run:**
+
+- PC methods: `NOT EXECUTED=8`, explicitly excluded by `-Tier Device`.
+- Numbered cases: `NOT EXECUTED=4`; the runner did not aggregate/execute the numbered-case layer in this invocation.
+- Supplementary tests: none.
+- T01-05, T01-06, T01-08, and T01-09 therefore have S21 method-level PASS reports, but their PC-side methods remain unexecuted. Do not mark the numbered cases or overall chunk complete.
+
+**Preflight and device safety:**
+
+- Online S21 and installed user-0 Shizuku Gallery package verified.
+- Termux package and `RUN_COMMAND` grant verified.
+- External-app configuration and utilities were checked in-band by the existing transport; no configuration or permission changes were made.
+- The installed Gallery APK was byte-identical to the built Shizuku debug target at runner preflight.
+- Earlier safe recovery from the runner's APK-hash gate: the owner-approved `adb install -r` in-place update succeeded after confirming the built and installed APK signing-certificate SHA-256 fingerprints matched (`ad74215cfa10f3c8d9d99bca96512d52eb26abb83a379c7e479e3af26d0853e4)). Package ID and version also matched (`com.google.aiedge.gallery.shizuku`, versionName `1.0.23`, versionCode `52`). No uninstall, app-data clear, model deletion, or permission modification occurred.
+
+**Commands and execution:**
+
+Working directory: `Android/src`.
+
+- `.\gradlew.bat :app:assembleShizukuDebug :app:assembleShizukuDebugAndroidTest --console=plain --no-configuration-cache` — exit 0, 3.914s.
+- `device-install-test-apk` — exit 0, 0.527s.
+- `device-instrumentation` — exit 0, 26.292s.
+
+**Evidence directory:**  
+`C:\Users\bvell\Downloads\gallery\Android\build\reports\android-mcp-runs\20261204-230432-chunk-01-pending-device-5658d386`
+
+**Overall runner assessment:** coverage incomplete; do not close the roadmap chunk. Runner exit code 2; `AllowIncomplete=False`.
+
+**Disposition:** Record the four reported S21 instrumentation methods as PASS at the runner-summary level. Keep Chunk 01 OPEN. Next, inspect the run's raw instrumentation XML and per-method evidence, then execute the omitted PC/JVM and numbered-case coverage through their appropriate runner tier(s). Do not conflate Device-tier exclusions with failures, and do not claim full Chunk 01 acceptance until all exit criteria are met.
