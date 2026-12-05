@@ -74,7 +74,10 @@ class CloudAgentModelAdapter(
       "The selected cloud model does not support function calling."
     }
 
-    val transcript = initialCloudMessages + toCloudMessages(messages)
+    // The coordinator supplies the complete current turn (including tool results) on each
+    // iteration. Keep completed turns as the prefix and avoid committing intermediate tool-call
+    // requests until the current turn has produced its final answer.
+    val transcript = latestConversationHistory + toCloudMessages(messages)
     val cloudMessages = buildList {
       systemInstruction?.takeIf { it.isNotBlank() }?.let {
         add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
@@ -110,17 +113,6 @@ class CloudAgentModelAdapter(
           callId = call.id.ifBlank { "cloud-$turnId-$index" },
         )
       }
-      latestConversationHistory = transcript + CloudChatMessage(
-        role = CloudMessageRole.ASSISTANT,
-        content = "",
-        toolCalls = calls.map { call ->
-          CloudToolCall(
-            id = call.callId,
-            name = call.name,
-            argumentsJson = call.arguments.toString(),
-          )
-        },
-      )
       return if (calls.size == 1) {
         val call = calls.single()
         AgentModelResponse.ToolCall(call.name, call.arguments, call.callId)
