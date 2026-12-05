@@ -12,7 +12,8 @@ param(
     [string]$OutputDirectory,
     [ValidatePattern('^[a-zA-Z0-9_.:\[\]-]+$')][string]$DeviceSerial,
     [switch]$AllowIncomplete,
-    [switch]$CopySummary
+    [switch]$CopySummary,
+    [string[]]$PriorRunDirectory
 )
 
 Set-StrictMode -Version Latest
@@ -390,6 +391,74 @@ function Read-Instrumentation([string]$File) {
     [pscustomobject]@{ observations=@($observations.ToArray()); problems=@($problems.ToArray()) }
 }
 
+
+function Import-PriorRunEvidence([string[]]$Directories, $Rows, $Manifest, $CurrentGit) {
+    if (-not $Directories -or -not $Directories.Count) { return 0 }
+    $reportsRoot = [IO.Path]::GetFullPath((Join-Path $androidRoot 'build/reports/android-mcp-runs'))
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $accepted = @{}
+    $imported = 0
+    foreach ($directory in $Directories) {
+        $priorPath = [IO.Path]::GetFullPath($directory)
+        if (-not $priorPath.StartsWith($reportsRoot + $separator, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Prior run must be inside the Android MCP evidence root: $directory"
+        }
+        $summaryPath = Join-Path $priorPath 'summary.json'
+        if (-not (Test-Path -LiteralPath $summaryPath -PathType Leaf)) { throw "Prior run summary missing: $summaryPath" }
+        $summary = Get-Content -LiteralPath $summaryPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($summary.schemaVersion -ne 1 -or $summary.variant -cne $variant -or
+            $summary.git.branch -cne $CurrentGit.branch -or $summary.git.commit -cne $CurrentGit.commit) {
+            throw "Prior run branch, commit, schema, or variant does not exactly match this run: $directory"
+        }
+        foreach ($prior in $summary.tests) {
+            if ($prior.status -notin @('PASS','FAIL','SKIPPED') -or
+                [string]::IsNullOrWhiteSpace($prior.className) -or [string]::IsNullOrWhiteSpace($prior.method) -or
+                [string]::IsNullOrWhiteSpace($prior.evidence)) { continue }
+            $key = "$($prior.className -split '\\.' | Select-Object -Last 1)#$($prior.method)"
+            if (-not $Manifest.tests.ContainsKey($key)) { continue }
+            $mapping = $Manifest.tests[$key]
+            if ($prior.className -cne $mapping.className -or $prior.method -cne $mapping.method -or
+                $prior.tier -cne $mapping.tier) { continue }
+            $target = @($Rows | Where-Object { $_.key -ceq $key -and -not $_.selected })
+            if ($target.Count -ne 1) { continue }
+            if ($accepted.ContainsKey($key)) {
+                throw "Multiple prior runs supplied the same method; refusing ambiguous evidence: $key"
+            }
+            $evidenceFiles = @(([string]$prior.evidence -split ';\\s*') | Where-Object { $_ })
+            $observations = @()
+            foreach ($evidenceFile in $evidenceFiles) {
+                $fullEvidence = [IO.Path]::GetFullPath($evidenceFile)
+                if (-not $fullEvidence.StartsWith($priorPath + $separator, [StringComparison]::OrdinalIgnoreCase) -or
+                    -not (Test-Path -LiteralPath $fullEvidence -PathType Leaf)) {
+                    throw "Prior evidence file is missing or outside its run directory: $evidenceFile"
+                }
+                if ($mapping.tier -eq 'PC') {
+                    $observations += @(Read-JUnitXml $fullEvidence | Where-Object {
+                        $_.className -ceq $mapping.className -and $_.method -ceq $mapping.method
+                    })
+                } else {
+                    $parsed = Read-Instrumentation $fullEvidence
+                    if ($parsed.problems.Count) { throw "Prior S21 instrumentation stream is incomplete or ambiguous: $fullEvidence" }
+                    $observations += @($parsed.observations | Where-Object {
+                        $_.className -ceq $mapping.className -and $_.method -ceq $mapping.method
+                    })
+                }
+            }
+            if ($observations.Count -ne 1 -or $observations[0].status -cne $prior.status) {
+                throw "Prior summary does not match exactly one raw evidence result for $key."
+            }
+            $accepted[$key] = $true
+            $target[0].status = $observations[0].status
+            $target[0].reason = "Imported and revalidated exact-method evidence from $priorPath."
+            $target[0].evidence = $observations[0].evidence
+            $target[0].seconds = $observations[0].seconds
+            $target[0].durationSource = if ($null -ne $observations[0].seconds) { 'prior raw JUnit XML' } else { 'prior raw AndroidJUnitRunner stream' }
+            $imported++
+        }
+    }
+    $imported
+}
+
 function Merge-Observations($Tests, $Observations) {
     $keys = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($test in $Tests) { $keys.Add("$($test.className)#$($test.method)", $test) }
@@ -650,6 +719,11 @@ try {
         $git.worktree = @(& git -C $androidRoot status --porcelain=v1 --untracked-files=normal)
         if ($LASTEXITCODE -ne 0) { throw 'Git worktree status query failed.' }
     } catch { $evidenceErrors.Add('Could not record complete Git metadata.') }
+
+    if ($PriorRunDirectory) {
+        $importedCount = Import-PriorRunEvidence $PriorRunDirectory $rows $manifest $git
+        $checks.Add("Imported and revalidated $importedCount exact-method result(s) from prior same-commit runs; no prior result was trusted from summary metadata alone.")
+    }
 
     if ($pc.Count -or $s21.Count) {
         $environmentBlock = $null
