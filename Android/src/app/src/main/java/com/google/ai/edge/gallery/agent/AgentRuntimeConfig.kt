@@ -63,5 +63,8 @@ data class AgentRuntimeConfig(
     require((model == null) xor (cloudModel == null)) {
       "Agent runtime configuration must select exactly one local or cloud model."
     }
+    require(initialCloudMessages.isEmpty() || cloudModel != null) {
+      "Provider-neutral cloud history can only be restored into a cloud model session."
+    }
   }
 }
