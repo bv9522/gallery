@@ -56,6 +56,8 @@ import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
+import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import kotlinx.coroutines.launch
