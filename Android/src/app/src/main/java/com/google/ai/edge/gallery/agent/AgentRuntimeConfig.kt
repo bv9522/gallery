@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.ai.edge.litertlm.Message
 import kotlinx.coroutines.channels.SendChannel
@@ -24,7 +25,8 @@ import kotlinx.coroutines.channels.SendChannel
 /**
  * Configuration options for model runtime initialization and inference decoding behavior.
  *
- * @property model The [Model] instance to be initialized and executed.
+ * @property model The optional local [Model] instance; null for cloud-backed sessions.
+ * @property cloudModel The provider-native cloud model; null for local sessions.
  * @property taskId Unique identifier for the active task.
  * @property sessionId Unique identifier for the conversation session.
  * @property actionChannel Optional channel for sending tool invocation events and UI action
@@ -38,7 +40,8 @@ import kotlinx.coroutines.channels.SendChannel
  * @property initialMessages Messages used to seed or reinitialize conversation history upon reset.
  */
 data class AgentRuntimeConfig(
-  val model: Model,
+  val model: Model? = null,
+  val cloudModel: CloudModel? = null,
   val taskId: String,
   val sessionId: String = "",
   val actionChannel: SendChannel<ToolAction>? = null,
@@ -49,4 +52,10 @@ data class AgentRuntimeConfig(
   val initialMessages: List<Message> = listOf(),
   /** Size-only prompt diagnostics; never contains prompt or message text. */
   val promptComponentSizes: List<AgentPromptComponentSize> = emptyList(),
-)
+) {
+  init {
+    require((model == null) xor (cloudModel == null)) {
+      "Agent runtime configuration must select exactly one local or cloud model."
+    }
+  }
+}
