@@ -49,6 +49,7 @@ import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
+import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.SystemPromptRepository
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.awaitInitialization
