@@ -1293,3 +1293,21 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 
 
 **UI safety disclosure added:** the Agent cloud chat surface now explicitly tells the user that Agent skills and MCP selection are not yet available there. The cloud route is intentionally not represented as full Agent Chat parity.
+
+
+### Cloud chat parity — shared message rendering and history (2026-12-05)
+
+**User requirement:** Local Gemma and cloud LLM conversations must present one consistent chat experience. Provider selection must not create a reduced, separate chat product. Local-only capabilities may be unavailable for a cloud provider, but the shared UI must communicate capability limits honestly and must never route a cloud selection through LiteRT or synthesize a local `Model`.
+
+**Implemented first parity slice:**
+- Reworked `CloudChatScreen` to use Gallery's existing `MessageBodyText`, `MessageBodyThinking`, `MessageBodyToolResult`, and `MessageBodyError` components rather than its former custom text cards. Cloud conversations now inherit the same Markdown rendering, selectable/copyable response behavior, expandable thinking presentation, authoritative tool-result facts, and error styling as local Gemma.
+- Reused `ChatHistorySideSheetContent` for the cloud history drawer, including new-chat, restore, delete, and clear-history actions.
+- Cloud history is filtered by task ID plus the exact provider and canonical model ID, so a cloud session cannot be mistaken for a local Gemma session or another provider's model with the same ID.
+- History restoration calls the existing cloud-native initializer with the selected `ChatSessionProto`; new chat initializes a fresh cloud session. Runtime cleanup remains provider-native and does not invoke LiteRT model cleanup.
+- Connected the shared chat TTS controller to the common assistant message renderer.
+
+**Parity is not yet complete.** The screen still has a reduced input row and does not yet share the full `ChatPanel` implementation. Cloud attachment support remains unavailable because provider multimodal serialization is not implemented. Cloud model configuration, benchmark/feedback controls, and local-only metrics/context compaction need capability-aware shared treatment. Agent Chat cloud sessions still need the existing Agent skills/MCP management UI and all permission/approval presentation flows connected to the shared chat route. Native execution remains through `NativeAgentRuntimeExecutor` and `AgentCoordinator`; this UI work does not grant the model direct tool execution authority.
+
+**Next implementation slices:** (1) extract the message timeline and input/action surface from `ChatPanel` into provider-neutral shared components and use them from both local and cloud routes; (2) wire Agent cloud skill/MCP selection, prompt assembly, and existing native permission/approval UI; (3) connect provider-qualified history and session actions to the same shared history UX; (4) capability-gate attachment, model configuration, feedback, TTS, benchmarking, metrics, and context controls without presenting unsupported controls as functional.
+
+**Verification:** This source checkpoint was committed through GitHub. No Gradle compile, generated-protobuf build, JVM or instrumented tests, CI run, provider API call, or S21/device validation was performed. Treat the implementation as source-level and unverified; full local/cloud chat parity is still open.
