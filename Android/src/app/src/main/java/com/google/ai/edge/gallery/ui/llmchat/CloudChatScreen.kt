@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
@@ -195,6 +196,13 @@ fun CloudChatScreen(
         TextButton(onClick = {
           if (uiState.inProgress) viewModel.stopCloudResponse(selection) else onBack()
         }) { Text("Back") }
+      }
+      if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+        Text(
+          "Agent skills and MCP selection are not yet available in this cloud chat surface.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.error,
+        )
       }
       Text(
         "Text-only cloud session. Attachments are not available yet.",
