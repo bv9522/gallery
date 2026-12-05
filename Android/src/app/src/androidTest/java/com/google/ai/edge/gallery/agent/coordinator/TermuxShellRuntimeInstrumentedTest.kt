@@ -159,7 +159,7 @@ class TermuxShellRuntimeInstrumentedTest {
     assertEquals(values.joinToString(separator = "\n", postfix = "\n"), result.stdout)
     assertEquals("", result.stderr)
     assertEquals(0, result.exitCode)
-    assertFalse(result.outputTruncated)
+    assertFalse("Complete Unicode output must not be marked truncated.", result.outputTruncated)
     assertFalse(result.processMayStillBeRunning)
 
     val nulCommand = "printf '" + 0.toChar() + "'"
