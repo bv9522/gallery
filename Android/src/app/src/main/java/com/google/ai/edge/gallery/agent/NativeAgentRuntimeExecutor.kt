@@ -613,14 +613,8 @@ class NativeAgentRuntimeExecutor(
       ensureLiteRtEngineInitialized(config)
       optionalModelSessionFactory
     }
-    try {
-      // Local weights are initialized only by the LiteRT branch above. Cloud sessions use the
-      // same native registry and coordinator without touching Model.runtimeHelper or LiteRT.
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (error: Exception) {
-      throw OptionalAgentModelInitializationException(cause = error)
-    }
+    // Local weights are initialized only by the LiteRT branch above. Cloud sessions use the
+    // same native registry and coordinator without touching Model.runtimeHelper or LiteRT.
     var createdNow = false
     val model = synchronized(stateLock) {
       agentModel?.let { return@synchronized it }
