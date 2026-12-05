@@ -626,7 +626,6 @@ fun ChatPanel(
                     inProgress = uiState.inProgress,
                     onCopyClicked = copyToClipboard,
                     ttsController = ttsController,
-                    capabilityName = task.id,
                   )
 
                 // Config values change.
@@ -681,6 +680,7 @@ fun ChatPanel(
                           inProgress = uiState.inProgress,
                           onCopyClicked = copyToClipboard,
                           ttsController = ttsController,
+                          horizontalPadding = if (isAgentResponseText) 0.dp else 12.dp,
                         )
 
                       // Image
