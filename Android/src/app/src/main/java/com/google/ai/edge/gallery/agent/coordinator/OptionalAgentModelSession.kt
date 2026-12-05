@@ -7,6 +7,7 @@
 package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.litertlm.ToolProvider
 import java.io.Closeable
 
@@ -21,6 +22,9 @@ interface OptionalAgentModelSession : AgentModel, Closeable {
   suspend fun selectGroup(groupId: String): Boolean
   fun lastGroupSwitchFailureReason(): String?
   fun interrupt()
+
+  /** Structured provider transcript when this session supports portable conversation history. */
+  fun conversationHistory(): List<CloudChatMessage>? = null
 }
 
 /** Inputs required to create an optional model session, without binding the runtime to LiteRT-LM. */
