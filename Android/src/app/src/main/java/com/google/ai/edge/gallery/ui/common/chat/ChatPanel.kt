@@ -591,8 +591,7 @@ fun ChatPanel(
                         messageId = message.id,
                         messageText = message.content,
                         controller = ttsController,
-                        capabilityName = task.id,
-                      )
+                          )
                     }
                   }
                 } else {
