@@ -48,7 +48,7 @@ class CloudAgentModelAdapterTest {
       }
     }
     val registry = AgentToolRegistry(listOf(tool))
-    val source = com.google.ai.edge.gallery.data.cloud.CloudInferenceSource { request ->
+    val source = FakeCloudInferenceSource { request ->
       capturedRequest = request
       CloudInferenceResult(
         text = "",
@@ -76,7 +76,7 @@ class CloudAgentModelAdapterTest {
   @Test
   fun priorToolCallAndAuthoritativeResultAreReturnedToProviderWithSameCallId() = runBlocking {
     var capturedRequest: CloudInferenceRequest? = null
-    val source = com.google.ai.edge.gallery.data.cloud.CloudInferenceSource { request ->
+    val source = FakeCloudInferenceSource { request ->
       capturedRequest = request
       CloudInferenceResult(text = "The device is ready.")
     }
@@ -128,7 +128,7 @@ class CloudAgentModelAdapterTest {
       }
     }
     val registry = AgentToolRegistry(listOf(tool))
-    val source = com.google.ai.edge.gallery.data.cloud.CloudInferenceSource { request ->
+    val source = FakeCloudInferenceSource { request ->
       providerRequests += request
       if (providerRequests.size == 1) {
         CloudInferenceResult(
@@ -157,6 +157,13 @@ class CloudAgentModelAdapterTest {
         it.content.contains("battery_percent")
     })
     assertEquals("The device is ready.", result.finalText)
+  }
+
+  private class FakeCloudInferenceSource(
+    private val handler: suspend (CloudInferenceRequest) -> CloudInferenceResult,
+  ) : com.google.ai.edge.gallery.data.cloud.CloudInferenceSource {
+    override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult =
+      handler(request)
   }
 
   private fun freeToolModel() = CloudModel(
