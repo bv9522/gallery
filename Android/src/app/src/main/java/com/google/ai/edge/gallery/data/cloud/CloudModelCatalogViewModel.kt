@@ -1,0 +1,104 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class CloudCatalogUiState(
+  val snapshots: Map<CloudProvider, CloudCatalogSnapshot> = emptyMap(),
+  val loadingProviders: Set<CloudProvider> = emptySet(),
+  val configuredProviders: Set<CloudProvider> = emptySet(),
+  val errors: Map<CloudProvider, String> = emptyMap(),
+)
+
+@HiltViewModel
+class CloudModelCatalogViewModel @Inject constructor(
+  private val catalogRepository: CloudModelCatalogRepository,
+  private val credentialStore: CloudCredentialStore,
+) : ViewModel() {
+  private val _uiState = MutableStateFlow(
+    CloudCatalogUiState(
+      configuredProviders = CloudProvider.entries.filterTo(mutableSetOf()) {
+        credentialStore.getApiKey(it) != null
+      }
+    )
+  )
+  val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
+
+  fun saveApiKey(provider: CloudProvider, apiKey: String) {
+    credentialStore.setApiKey(provider, apiKey)
+    _uiState.update { state ->
+      state.copy(configuredProviders = state.configuredProviders + provider, errors = state.errors - provider)
+    }
+  }
+
+  fun clearApiKey(provider: CloudProvider) {
+    credentialStore.clearApiKey(provider)
+    _uiState.update { state ->
+      state.copy(
+        configuredProviders = state.configuredProviders - provider,
+        snapshots = state.snapshots - provider,
+        errors = state.errors - provider,
+      )
+    }
+  }
+
+  fun refresh(provider: CloudProvider) {
+    if (provider in _uiState.value.loadingProviders) return
+    viewModelScope.launch {
+      _uiState.update { it.copy(loadingProviders = it.loadingProviders + provider, errors = it.errors - provider) }
+      try {
+        val snapshot = catalogRepository.refresh(provider)
+        _uiState.update {
+          it.copy(
+            snapshots = it.snapshots + (provider to snapshot),
+            configuredProviders = it.configuredProviders + provider,
+            errors = it.errors - provider,
+          )
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        _uiState.update { state ->
+          val previous = state.snapshots[provider]
+          state.copy(
+            snapshots = if (previous == null) state.snapshots else state.snapshots + (
+              provider to previous.copy(isStale = true, refreshError = error.message)
+            ),
+            errors = state.errors + (provider to (error.message ?: "Catalog refresh failed.")),
+          )
+        }
+      } finally {
+        _uiState.update { it.copy(loadingProviders = it.loadingProviders - provider) }
+      }
+    }
+  }
+
+  fun refreshAll() {
+    CloudProvider.entries.forEach(::refresh)
+  }
+}
