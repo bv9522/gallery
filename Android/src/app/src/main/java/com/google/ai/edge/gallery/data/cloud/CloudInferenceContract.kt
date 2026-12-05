@@ -40,6 +40,7 @@ data class CloudChatMessage(
   val role: CloudMessageRole,
   val content: String,
   val toolCallId: String? = null,
+  val toolName: String? = null,
   val toolCalls: List<CloudToolCall> = emptyList(),
 )
 
@@ -49,7 +50,7 @@ data class CloudInferenceRequest(
   val tools: List<CloudToolDefinition> = emptyList(),
   val temperature: Double? = null,
   val maxOutputTokens: Int? = null,
-  val stream: Boolean = true,
+  val stream: Boolean = false,
   /** Explicitly scoped user confirmation for this provider/model pair. */
   val paidOrUnknownAcknowledged: Boolean = false,
 )
