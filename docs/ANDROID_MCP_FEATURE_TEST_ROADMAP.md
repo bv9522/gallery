@@ -725,3 +725,22 @@ The 2026-12-04 Gemma-mediated attempt requested `timeout_ms=2000`, but the struc
 **Next test:** retry the focused S21 connected instrumentation task from `Android/src`, passing the test-class project property as one quoted PowerShell argument:
 `.\gradlew.bat :app:connectedShizukuDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest"`
 Capture the full command, exit code, task output, and any complete exception. This is the first actual connected execution attempt for the new T01-07 model-free runtime timeout instrumentation test; APK assembly alone is not device execution. If the plugin failure recurs, retain the full stack and inspect the resolved plugin classpath before considering a configuration experiment. Do not modify source/configuration pre-emptively.
+
+
+### T01-07 first connected instrumentation attempt — SKIPPED (2026-12-04)
+
+Brian relayed the local DeepAI Code execution report for:
+` :app:connectedShizukuDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.google.ai.edge.gallery.agent.coordinator.TermuxShellRuntimeInstrumentedTest" `
+from `Android/src`.
+
+- Gradle exit code 0; connected to Samsung SM-G991U, Android 15.
+- Gradle reached `:app:connectedShizukuDebugAndroidTest`; the named instrumentation class/method was discovered and scheduled.
+- Instrumentation output: `modelFreeTwoSecondTimeoutStopsBothProcessGroupsAndRemovesSupervisorDirectory[SM-G991U - 15] SKIPPED`.
+- No assertion failure or exception; method body did not execute. Therefore this is **not a T01-07 PASS** and supplies no runtime timeout/cleanup evidence.
+- Gradle did not surface the skip reason in the supplied output.
+- Source audit of the test confirms two JUnit assumption gates before any runtime setup: Termux package `com.termux` must be installed, and `com.termux.permission.RUN_COMMAND` must be granted. The skip could be either condition; the current report does not distinguish them.
+- The test body, if entered, constructs the real `TermuxRunCommandClient`, dispatches a model-free `execute_shell` invocation with explicit `timeout_ms=2000`, and verifies timeout outcome, process-group termination, and supervisor-directory removal.
+- AGP emitted a warning that it was tested through compile SDK 36.1 while the project uses 37.0. This did not fail the task and is not established as the cause of the JUnit skip.
+- DeepAI reports no source/test/Gradle configuration edits. Gradle may have updated generated build outputs under `app/build`; no claim of a wholly untouched filesystem is made.
+
+**Follow-up:** identify which assumption gate caused the skip by checking the connected device's installed Termux package and granted `RUN_COMMAND` permission (read-only ADB/package inspection). Do not weaken/remove the assumptions or alter production permissions to force a pass. If Termux or its permission is unavailable, classify this device test BLOCKED/UNAVAILABLE and prioritize an emulator/provider test strategy; if installed and granted, inspect instrumentation logs/XML for the exact skip reason before changing the test. T01-07 remains **PARTIAL / NOT VALIDATED**.
