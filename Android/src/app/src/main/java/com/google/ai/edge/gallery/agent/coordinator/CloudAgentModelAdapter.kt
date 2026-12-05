@@ -73,10 +73,9 @@ class CloudAgentModelAdapter(
       "The selected cloud model does not support function calling."
     }
 
-    // The coordinator supplies the complete current turn (including tool results) on each
-    // iteration. Keep completed turns as the prefix and avoid committing intermediate tool-call
-    // requests until the current turn has produced its final answer.
-    val transcript = latestConversationHistory + toCloudMessages(messages)
+    // AgentCoordinator retains its complete in-memory conversation across turns. Restored
+    // history is supplied separately because the coordinator starts empty after session restore.
+    val transcript = initialCloudMessages + toCloudMessages(messages)
     val cloudMessages = buildList {
       systemInstruction?.takeIf { it.isNotBlank() }?.let {
         add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
