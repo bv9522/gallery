@@ -34,6 +34,7 @@ import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
+import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import kotlinx.coroutines.CancellationException
@@ -318,6 +319,8 @@ abstract class ChatViewModel(
         taskId = taskId,
         modelProvider = identity.provider,
         modelId = identity.modelId,
+        cloudConversation =
+          runtimeExecutor?.cloudConversationHistory()?.let(CloudConversationHistoryMapper::toProto),
       )
     } catch (e: CancellationException) {
       throw e
