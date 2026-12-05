@@ -41,7 +41,6 @@ import kotlinx.coroutines.channels.SendChannel
  */
 data class AgentRuntimeConfig(
   val model: Model? = null,
-  val cloudModel: CloudModel? = null,
   val taskId: String,
   val sessionId: String = "",
   val actionChannel: SendChannel<ToolAction>? = null,
@@ -52,6 +51,8 @@ data class AgentRuntimeConfig(
   val initialMessages: List<Message> = listOf(),
   /** Size-only prompt diagnostics; never contains prompt or message text. */
   val promptComponentSizes: List<AgentPromptComponentSize> = emptyList(),
+  /** Provider-native cloud selection; mutually exclusive with [model]. */
+  val cloudModel: CloudModel? = null,
 ) {
   init {
     require((model == null) xor (cloudModel == null)) {
