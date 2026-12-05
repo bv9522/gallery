@@ -56,16 +56,7 @@ import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
-import com.google.ai.edge.gallery.ui.common.chat.ChatMessageError
-import com.google.ai.edge.gallery.ui.common.chat.ChatMessageLoading
-import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
-import com.google.ai.edge.gallery.ui.common.chat.ChatMessageThinking
-import com.google.ai.edge.gallery.ui.common.chat.ChatMessageToolResult
-import com.google.ai.edge.gallery.ui.common.chat.ChatSide
-import com.google.ai.edge.gallery.ui.common.chat.MessageBodyError
-import com.google.ai.edge.gallery.ui.common.chat.MessageBodyText
-import com.google.ai.edge.gallery.ui.common.chat.MessageBodyThinking
-import com.google.ai.edge.gallery.ui.common.chat.MessageBodyToolResult
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import kotlinx.coroutines.launch
 
@@ -212,31 +203,11 @@ fun CloudChatScreen(
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           itemsIndexed(messages) { index, message ->
-            when (message) {
-              is ChatMessageText ->
-                MessageBodyText(
-                  message = message,
-                  inProgress = uiState.inProgress && index == messages.lastIndex,
-                  ttsController = ttsController,
-                )
-              is ChatMessageThinking ->
-                MessageBodyThinking(
-                  thinkingText = message.content,
-                  inProgress = message.inProgress,
-                )
-              is ChatMessageToolResult -> MessageBodyToolResult(message = message)
-              is ChatMessageError -> MessageBodyError(message = message)
-              is ChatMessageLoading -> Text(
-                "Working…",
-                modifier = Modifier.padding(12.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              else -> Text(
-                message.toString(),
-                modifier = Modifier.padding(12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-              )
-            }
+            SharedChatMessageBody(
+              message = message,
+              inProgress = uiState.inProgress && index == messages.lastIndex,
+              ttsController = ttsController,
+            )
           }
         }
         OutlinedTextField(
