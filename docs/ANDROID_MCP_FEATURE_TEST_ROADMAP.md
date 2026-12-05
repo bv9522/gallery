@@ -1184,3 +1184,18 @@ After reviewing the exact 16-method plan, execute the same command without `-Dry
 **Next required work:** (1) refactor the shared pre-chat model picker and task launch contract to carry `ChatModelSelection.Local` or `ChatModelSelection.Cloud` without synthetic local Model objects; (2) decouple Standard/Agent chat history identity and reset/restore from LiteRT `Message`/Model lifecycle; (3) project supported legacy skills/MCP schemas where intended while preserving native-only execution authority; (4) add Hilt/runtime tests proving both qualifiers select the cloud factory and cloud requests never initialize LiteRT; (5) implement first-use pricing acknowledgement and quota display; (6) add provider streaming and multimodal support.
 
 **Verification:** Source commits were made on `phase-10j-authoritative-ui-and-model-baseline`. No Gradle compile, JVM/instrumented tests, CI, live provider requests, API-key setup, S21 install, permission changes, or device operations were performed. Treat these changes as unverified until the PC build/test runner confirms them.
+
+
+### Cloud runtime selection contract and shared pre-chat picker audit (2026-12-05)
+
+**Additional source/test work:**
+- Added JVM test coverage for constructing a cloud-only `AgentRuntimeConfig` with no local `Model`, and for rejecting a runtime config with neither local nor cloud selection. These tests are committed but have not been executed.
+- Re-checked both production executor bindings after the wiring changes. The Standard Chat and Agent Chat qualifiers now each construct `NativeAgentRuntimeExecutor` and pass `CloudOptionalAgentModelSessionFactory`. The default LiteRT executor is retained only as the local fallback (including the existing AI Core path).
+
+**The next UI boundary is now precisely identified:** the shared pre-chat selection flow is `SectionedModelSelectionScreen` → `TaskModelSelectionViewModel` → `onLaunch(Model)`. It currently launches only a local `Model`. After launch, `ChatView` reads `ModelManagerViewModel.selectedModel`, initializes/download-checks it, and supplies a `Model` to the chat view-model methods. Standard and Agent Chat both use this shared chat surface. The existing `ChatModelSelection.Local/Cloud` sealed contract is not yet consumed by this flow.
+
+**Why the selector is not being patched with a superficial cloud dropdown:** downstream chat lifecycle, history identity, persistence, session restore, token/context compaction, attachment handling, and message rendering are still typed around local `Model` and LiteRT `Message`. Merely changing the picker callback would either fabricate a local Model (prohibited) or leave cloud selection unable to initialize and restore a conversation correctly. The next implementation must carry `ChatModelSelection` through the pre-chat launch contract and refactor the shared chat lifecycle/history key before enabling cloud models in the selector. This is required for both Standard and Agent Chat, not a post-selection chat-window action.
+
+**Current remaining blockers:** provider-neutral chat history/persistence and lifecycle; shared pre-chat picker integration; first-use Paid/Unknown acknowledgement UI; legacy skills/MCP schema projection for cloud sessions; provider streaming; multimodal/extra-context support; OpenRouter quota display; and compile/JVM/instrumented verification.
+
+**Verification status remains unchanged:** no Gradle build, tests, CI, provider network calls, credentials setup, or S21/device operations have been performed.
