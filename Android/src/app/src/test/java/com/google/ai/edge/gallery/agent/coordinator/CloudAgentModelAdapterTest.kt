@@ -17,6 +17,8 @@ package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceResult
 import com.google.ai.edge.gallery.data.cloud.CloudModel
@@ -112,6 +114,33 @@ class CloudAgentModelAdapterTest {
     assertEquals("call-42", history[1].toolCalls.single().id)
     assertEquals("read_device_status", history[2].toolName)
     assertEquals("call-42", history[2].toolCallId)
+  }
+
+  @Test
+  fun restoredCloudHistoryIsPrependedAndSnapshotIncludesFinalAssistantAnswer() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val restoredHistory = listOf(
+      CloudChatMessage(CloudMessageRole.USER, "My name is Brian."),
+      CloudChatMessage(CloudMessageRole.ASSISTANT, "Hello, Brian."),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "I remember our conversation.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      initialCloudMessages = restoredHistory,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "What did I tell you?")))
+
+    assertEquals("My name is Brian.", capturedRequest!!.messages[0].content)
+    assertEquals("Hello, Brian.", capturedRequest!!.messages[1].content)
+    assertEquals("What did I tell you?", capturedRequest!!.messages[2].content)
+    assertEquals(restoredHistory, adapter.conversationHistory().take(2))
+    assertEquals("I remember our conversation.", adapter.conversationHistory().last().content)
   }
 
   @Test
