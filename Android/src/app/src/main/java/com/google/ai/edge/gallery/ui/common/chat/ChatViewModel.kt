@@ -33,6 +33,7 @@ import com.google.ai.edge.gallery.common.processLlmResponse
 import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import kotlinx.coroutines.CancellationException
@@ -240,6 +241,90 @@ abstract class ChatViewModel(
       initialValue = emptyList(),
     )
 
+  /**
+   * Adds a message to a provider-neutral conversation bucket.
+   *
+   * Local-model overloads remain intact for existing Gallery tasks. Cloud conversations use the
+   * provider-qualified [ChatModelIdentity.storageKey], never a synthetic local Model.
+   */
+  fun addMessage(identity: ChatModelIdentity, message: ChatMessage) {
+    _uiState.update { state ->
+      val messagesByModel = state.messagesByModel.toMutableMap()
+      val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+      if (messages.lastOrNull()?.type == ChatMessageType.PROMPT_TEMPLATES) {
+        messages.removeAt(messages.lastIndex)
+      }
+      messages.add(message)
+      messagesByModel[identity.storageKey] = messages
+      state.copy(messagesByModel = messagesByModel)
+    }
+  }
+
+  /** Returns a snapshot of messages belonging to [identity]. */
+  fun getMessages(identity: ChatModelIdentity): List<ChatMessage> =
+    _uiState.value.messagesByModel[identity.storageKey]?.toList().orEmpty()
+
+  /** Restores messages into the provider-qualified conversation bucket. */
+  fun setRestoredMessages(identity: ChatModelIdentity, messages: List<ChatMessage>) {
+    _uiState.update { state ->
+      state.copy(messagesByModel = state.messagesByModel + (identity.storageKey to messages.toMutableList()))
+    }
+  }
+
+  /** Clears only the selected provider-qualified conversation bucket. */
+  fun clearMessages(identity: ChatModelIdentity) {
+    _uiState.update { state ->
+      state.copy(
+        messagesByModel = state.messagesByModel + (identity.storageKey to mutableListOf()),
+        streamingMessagesByModel = state.streamingMessagesByModel - identity.storageKey,
+        contextCompactionStatusByModel =
+          state.contextCompactionStatusByModel + (identity.storageKey to ContextCompactionStatus.IDLE),
+      )
+    }
+  }
+
+  fun getLastMessage(identity: ChatModelIdentity): ChatMessage? =
+    _uiState.value.messagesByModel[identity.storageKey]?.lastOrNull()
+
+  fun removeLastMessage(identity: ChatModelIdentity) {
+    _uiState.update { state ->
+      val messagesByModel = state.messagesByModel.toMutableMap()
+      val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: return@update state
+      if (messages.isNotEmpty()) messages.removeAt(messages.lastIndex)
+      messagesByModel[identity.storageKey] = messages
+      state.copy(messagesByModel = messagesByModel)
+    }
+  }
+
+  /**
+   * Persists a provider-neutral conversation snapshot with its canonical provider/model identity.
+   * Media caching still uses the shared session manager, while inference/runtime ownership remains
+   * outside this persistence operation.
+   */
+  protected suspend fun persistCurrentSession(
+    identity: ChatModelIdentity,
+    taskId: String,
+    sessionId: String = currentSessionId,
+  ) {
+    val currentMessages = getMessages(identity)
+    if (currentMessages.isEmpty()) return
+    try {
+      val protoMessages =
+        ChatMessageMapper.serializeMessages(currentMessages, sessionId, llmSessionManager)
+      llmSessionManager.saveSessionHistory(
+        sessionId = sessionId,
+        messages = protoMessages,
+        originalModel = identity.displayName,
+        taskId = taskId,
+        modelProvider = identity.provider,
+        modelId = identity.modelId,
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed to persist ${identity.provider}/${identity.modelId} session $sessionId", e)
+    }
+  }
   fun addMessage(model: Model, message: ChatMessage) {
     _uiState.update { state ->
       val newMessagesByModel = state.messagesByModel.toMutableMap()
