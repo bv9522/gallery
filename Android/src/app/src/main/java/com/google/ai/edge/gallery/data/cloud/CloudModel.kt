@@ -114,6 +114,40 @@ sealed interface ChatModelSelection {
   data class Cloud(val model: CloudModel) : ChatModelSelection
 }
 
+/**
+ * Stable identity for a conversation's selected inference model.
+ *
+ * The provider and canonical model ID are stored separately from the display label. Local models
+ * use the reserved provider key "local" and their existing Gallery model name.
+ */
+data class ChatModelIdentity(
+  val provider: String,
+  val modelId: String,
+  val displayName: String,
+) {
+  init {
+    require(provider.isNotBlank()) { "Conversation model provider must not be blank." }
+    require(modelId.isNotBlank()) { "Conversation model ID must not be blank." }
+  }
+
+  /** Collision-safe key for in-memory chat state. */
+  val storageKey: String
+    get() = "$provider:$modelId"
+}
+
+/** Provider-neutral identity for either a local or cloud chat selection. */
+val ChatModelSelection.identity: ChatModelIdentity
+  get() = when (this) {
+    is ChatModelSelection.Local ->
+      ChatModelIdentity(provider = "local", modelId = model.name, displayName = model.displayName.ifEmpty { model.name })
+    is ChatModelSelection.Cloud ->
+      ChatModelIdentity(
+        provider = model.provider.name.lowercase(),
+        modelId = model.id,
+        displayName = model.displayName,
+      )
+  }
+
 
 /** OpenRouter free-model request quota for the current API key (counter resets at 00:00 UTC). */
 data class OpenRouterFreeRequestQuota(
