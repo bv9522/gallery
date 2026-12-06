@@ -1872,3 +1872,25 @@ These changes complete the remaining Phase 2 source implementation items. **They
 **Verification:** Source changes committed through GitHub only. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active.
 
 - Follow-up source-only correction: 89fce8d28748c550767912e81ad8c5169d4e963a adds the explicit Compose icon/size imports used by the shared footer. This is a source edit only, not compile verification.
+
+### Phase 3 progress update — shared first-use and initialization states (2026-12-05)
+
+**Implemented in source:**
+- Added SharedChatSessionState.kt with provider-neutral SharedChatLoadingState and SharedChatEmptyState composables.
+- CloudChatScreen now shows a centered preparation state while a cloud session initializes/restores and a first-use empty state once initialization completes with no messages. The displayed provider/model name comes from the selected cloud identity; no local Model is created.
+- Local ChatPanel now uses the same SharedChatLoadingState inside its existing animated initialization overlay, preserving its first-initialization visibility policy while sharing the actual loading presentation.
+- Existing cloud initialization errors remain surfaced as errors; the new empty state is suppressed when initialization has failed.
+- The shared state components own presentation only. Provider/session initialization, retry, history selection, and error ownership remain in their respective screens.
+
+**Commits:**
+- ef6d218c22273ebce75e122ab7dbb7dc89442d88 — add shared chat loading and empty states.
+- 9fd711d3b3564a46c15785856c173d074c1e765c — integrate cloud loading and empty states.
+- 28186d5113640fc42ccae67a3e434eca3b93e2a9 — migrate local initialization content to shared loading state.
+
+**Remaining Phase 3 work:**
+- Align richer local prompt suggestions with an equivalent provider-neutral cloud first-use affordance where the task supports them.
+- Improve cloud initialization error recovery and make loading/error transitions consistent for new chat and history restoration.
+- Complete composer state/accessibility parity and history/session transition consistency.
+- Keep unsupported cloud attachments and local-only controls undisplayed; Agent skills/MCP selection and approval UI remain Phase 4, and multimodal parity remains Phase 5.
+
+**Verification:** Source-only commits through GitHub. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active; no runtime behavior is claimed as verified.
