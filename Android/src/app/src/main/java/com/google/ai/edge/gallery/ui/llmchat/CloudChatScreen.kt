@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -281,21 +283,23 @@ fun CloudChatScreen(
                   description = "Send a message to begin chatting with ${selection.model.displayName}.",
                   modifier = Modifier.padding(horizontal = 24.dp),
                 )
-                Row(
-                  modifier = Modifier.align(Alignment.BottomCenter)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  FilledTonalButton(
-                    enabled = initialized && !uiState.isResettingSession,
-                    onClick = { showNativeCommandsSheet = true },
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                if (!WindowInsets.isImeVisible) {
+                  Row(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                      .horizontalScroll(rememberScrollState())
+                      .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
-                    Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Native Commands")
+                    FilledTonalButton(
+                      enabled = initialized && !uiState.isResettingSession,
+                      onClick = { showNativeCommandsSheet = true },
+                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    ) {
+                      Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text("Native Commands")
+                    }
                   }
                 }
               } else {
