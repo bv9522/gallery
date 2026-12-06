@@ -1517,3 +1517,74 @@ The current local Agent host was traced further on the target branch:
 6. Trace the coordinator's concrete approval/event contract before wiring dialogs. Reuse existing approval UI only where the event payload and completion semantics match; do not create a cloud-only bypass or blanket approval.
 
 **Phase 4 status:** discovery is complete and the implementation boundary is now explicit. The next code change should establish the provider-neutral Agent session configuration seam; UI wiring should follow that contract. No build, test, review, CI, provider request, or device validation was performed for this checkpoint.
+
+
+---
+
+# Cloud LLM implementation roadmap — canonical sequential plan (2026-12-05)
+
+> **This is the authoritative phase order from this checkpoint forward.** It replaces the earlier parallel C1–C6 and chat-parity Phase 1–6 progress ledgers as the active planning structure. Earlier entries remain below as historical implementation notes and source evidence; they are not separate concurrent phase tracks. Android MCP's existing Chunk 00–11 test roadmap is unchanged.
+
+## Why the phase order changed
+
+The earlier work was grouped by subsystem (provider foundation, chat parity, Agent integration), which allowed shared UI work to progress while provider inference was still incomplete. Those tracks have real dependencies, so parallel progress was technically possible but made the overall sequence difficult to understand. The canonical plan below orders work by prerequisites and completion gates. Small preparatory changes may be made early, but phase closure must happen in order.
+
+## Canonical phase status
+
+| Phase | Scope and completion gate | Status |
+|---|---|---|
+| **1. Provider foundation** | Provider-neutral identity/contracts; encrypted credentials; complete Gemini Developer API and OpenRouter catalogs; pricing classification and acknowledgement; catalog refresh and quota foundations. | **Source implemented; unverified.** Catalog caching, pricing metadata completeness and quota presentation are carried into Phase 5 polish where appropriate. |
+| **2. Cloud inference completeness** | Production-ready request/response handling for both providers; real streaming; cancellation; normalized provider errors and retry metadata; robust structured tool-call/tool-result round trips; bounded multi-turn Agent calls; usage/finish-reason handling. Exit only when both providers implement the same normalized contract and the caller consumes streaming correctly. | **ACTIVE — partially implemented.** Non-streaming text and structured tool serialization exist; streaming is explicitly rejected, and retry/error normalization plus end-to-end streaming are incomplete. |
+| **3. Shared local/cloud chat experience** | Shared message rendering, timeline, message actions, empty/loading/error states, composer, history and task behavior. Provider capability differences must be explicit; do not show inert controls. Exit when Standard Chat parity is complete and Agent-specific controls are correctly separated for Phase 4. | **Partially implemented; blocked from closure by Phase 2.** Shared message body, history, scroll host, sender/bubble chrome, composer text field/surface/action row and Send/Stop control exist in source. Timeline/footer/empty-state parity and remaining action parity are open. |
+| **4. Cloud Agent integration** | Provider-neutral Agent session configuration; selected Gallery skills and MCP server/tool projection; prompt/schema updates; Agent-only selection UI; session rebuild/restore behavior; coordinator-owned tool execution and exact-operation native approval UI. | **Discovery complete; implementation not yet started.** The local manager state and coupling constraints are mapped; cloud route integration remains open. |
+| **5. Capability parity and polish** | Capability-aware attachments and multimodal serialization where provider/model support exists; TTS, model settings, feedback, metrics, context controls; catalog persistence/pricing metadata/quota presentation; accessibility, error and lifecycle polish. | **Partially implemented.** Cloud history/TTS and initial quota retrieval exist; remaining capability work is open. |
+| **6. Consolidated integration and acceptance** | One consolidated source review, compile/build, JVM/instrumented/PC tests, CI and owner-approved S21/device acceptance; provider smoke tests only with explicit authorization. | **NOT STARTED — intentionally deferred.** No validation work is permitted until Phases 1–5 implementation is complete and Brian explicitly authorizes it. |
+
+### Legacy progress crosswalk
+
+| Previous label | New canonical home |
+|---|---|
+| C1 — source mapping and core contracts | Phase 1 |
+| C2 — provider catalogs and initial inference adapters | Phase 1 (catalog/credentials) and Phase 2 (inference transport); split by actual dependency |
+| C3 — cloud selection/runtime integration | Phase 3 for chat handoff; Phase 4 for Agent runtime/tool orchestration |
+| C4 — cloud picker and chat route | Phase 3 |
+| C5 — integration and parity | Phases 3–5, separated by the completion gates above |
+| C6 — acceptance | Phase 6 |
+| Shared-chat parity Phase 1 — message rendering | Phase 3 |
+| Shared-chat parity Phase 2 — timeline/actions | Phase 3 |
+| Shared-chat parity Phase 3 — composer | Phase 3 |
+| Shared-chat parity Phase 4 — skills/MCP/approvals | Phase 4 |
+| Shared-chat parity Phase 5 — capability parity | Phase 5 |
+| Shared-chat parity Phase 6 — validation | Phase 6 |
+
+### Sequencing rules
+
+1. Complete and close Phase 2 before declaring Phase 3 complete. Shared UI source work already landed remains valid; it is not discarded or repeated.
+2. Complete Phase 3 before closing Phase 4, while allowing Phase 4 design and safe preparatory contract work to proceed when it does not destabilize the shared chat baseline.
+3. Complete Phase 4 before Phase 5 capability polish that depends on Agent selection, prompt or approval behavior.
+4. Phase 6 is a single consolidated validation gate. Do not run partial tests/reviews/builds/CI/device checks during implementation.
+5. Every phase status describes source implementation only until Phase 6. Never infer runtime success from a GitHub commit.
+
+## Active work — Phase 2
+
+### Existing source baseline
+
+- `CloudInferenceRequest` and `CloudInferenceResult` provide normalized provider-neutral request/response contracts, usage and finish reasons.
+- `CloudStreamEvent` currently defines text delta, tool-call delta and completion event shapes, but `CloudInferenceSource` exposes only a single-result `generate` method.
+- Both Gemini and OpenRouter adapters currently reject `stream=true`. They implement non-streaming text and structured tool-call serialization, including provider-specific assistant tool-call and tool-result message formats.
+- `CloudAgentModelAdapter` requests non-streaming inference, translates structured calls into `AgentModelResponse`, and leaves all execution to `AgentCoordinator`. It preserves the native dispatcher/registry boundary.
+- The cloud chat ViewModel consumes `AgentEvent.StreamToken`, but the provider inference source currently returns only a completed result. The UI event path therefore does not yet establish true provider token streaming.
+
+### Phase 2 implementation slices
+
+1. Extend `CloudInferenceSource` with a cancellable streaming contract while retaining a non-streaming convenience path for callers that need a completed result.
+2. Implement Gemini `streamGenerateContent` and OpenRouter SSE streaming with incremental UTF-8/event framing, partial tool-call assembly, usage/final-event handling and cancellation propagation.
+3. Adapt cloud Standard Chat to emit provider text deltas as native `AgentEvent.StreamToken` events; preserve the existing loading, stop, persistence and error lifecycle.
+4. Adapt cloud Agent inference to collect/assemble streamed tool-call deltas safely and return complete structured calls to `AgentCoordinator`; never execute tools in the adapter.
+5. Normalize HTTP/provider failures into `CloudProviderError` with authentication, permission, rate-limit, quota, invalid-request, model-unavailable, network, server, content-policy and unknown categories; preserve status, request ID and Retry-After where supplied.
+6. Add bounded retry only for safe transient failures before a response/tool call is committed. Never automatically replay a request after a tool call or partial turn in a way that could duplicate side effects. Cancellation must never be converted into a retry.
+7. Ensure both providers preserve tool call IDs, arguments and tool-result correlation across multi-step conversations, with strict JSON object validation and coordinator-enforced turn/call budgets.
+
+**Active Phase 2 status:** Contract and non-streaming adapters exist. Streaming transport, streaming ViewModel integration, normalized errors/retry metadata and end-to-end multi-turn streaming tool-call handling remain incomplete. This phase is not complete.
+
+**Validation hold:** No builds, tests, code reviews, CI checks, provider requests or device validation were run while making this roadmap update. Phase 6 remains deferred under Brian's explicit instruction.
