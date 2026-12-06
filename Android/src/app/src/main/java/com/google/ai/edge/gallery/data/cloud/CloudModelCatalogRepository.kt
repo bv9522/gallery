@@ -61,12 +61,17 @@ internal fun normalizeCloudProviderError(
   providerRequestId: String? = null,
 ): CloudProviderError {
   val lowerMessage = message.lowercase()
+  val isContentPolicyFailure =
+    lowerMessage.contains("safety") ||
+      lowerMessage.contains("content filter") ||
+      lowerMessage.contains("content policy") ||
+      lowerMessage.contains("moderation") ||
+      lowerMessage.contains("blocked by policy")
   val kind = when (httpStatus) {
     401 -> CloudProviderErrorKind.AUTHENTICATION
     403 -> CloudProviderErrorKind.PERMISSION
     404 -> CloudProviderErrorKind.MODEL_UNAVAILABLE
     408 -> CloudProviderErrorKind.NETWORK
-    400, 422 -> CloudProviderErrorKind.INVALID_REQUEST
     429 -> if (lowerMessage.contains("quota") || lowerMessage.contains("credit")) {
       CloudProviderErrorKind.QUOTA_EXHAUSTED
     } else {
@@ -74,8 +79,8 @@ internal fun normalizeCloudProviderError(
     }
     in 500..599 -> CloudProviderErrorKind.SERVER
     else -> when {
-      lowerMessage.contains("safety") || lowerMessage.contains("content filter") ->
-        CloudProviderErrorKind.CONTENT_POLICY
+      isContentPolicyFailure -> CloudProviderErrorKind.CONTENT_POLICY
+      httpStatus == 400 || httpStatus == 422 -> CloudProviderErrorKind.INVALID_REQUEST
       lowerMessage.contains("timeout") || lowerMessage.contains("network") ->
         CloudProviderErrorKind.NETWORK
       else -> CloudProviderErrorKind.UNKNOWN
