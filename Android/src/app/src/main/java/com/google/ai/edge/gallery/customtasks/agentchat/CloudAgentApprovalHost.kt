@@ -69,6 +69,7 @@ import com.google.ai.edge.gallery.tools.PlayMediaToolAction
 import com.google.ai.edge.gallery.tools.RequestPermissionToolAction
 import com.google.ai.edge.gallery.tools.ShareContentToolAction
 import com.google.ai.edge.gallery.tools.SkillProgressToolAction
+import com.google.ai.edge.gallery.tools.SkillResultToolAction
 import com.google.ai.edge.gallery.tools.SpeakTextToolAction
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController
@@ -90,6 +91,7 @@ fun CloudAgentApprovalHost(
   mcpManagerViewModel: McpManagerViewModel,
   ttsController: TtsPlaybackController?,
   onSkillProgress: (SkillProgressToolAction) -> Unit,
+  onSkillResult: (SkillResultToolAction) -> Unit,
 ) {
   var mcpAction by remember { mutableStateOf<AskMcpToolCallPermissionAction?>(null) }
   var nativeAction by remember { mutableStateOf<AskNativeCapabilityPermissionAction?>(null) }
@@ -262,6 +264,7 @@ fun CloudAgentApprovalHost(
           action.result.complete(opened)
         }
         is SkillProgressToolAction -> onSkillProgress(action)
+        is SkillResultToolAction -> onSkillResult(action)
       }
     }
   }
