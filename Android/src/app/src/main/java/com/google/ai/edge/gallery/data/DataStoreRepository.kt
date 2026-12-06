@@ -173,6 +173,15 @@ interface DataStoreRepository {
 
   /** Returns the name of the main model last launched for each task, by task id. */
   suspend fun readLastMainModels(): Map<String, String>
+
+  /** Persists a provider's last successful public cloud catalog snapshot as JSON. */
+  suspend fun saveCloudCatalogSnapshot(provider: String, snapshotJson: String)
+
+  /** Reads a provider's cached cloud catalog snapshot JSON, if one exists. */
+  suspend fun readCloudCatalogSnapshot(provider: String): String?
+
+  /** Removes a provider's cached cloud catalog snapshot. */
+  suspend fun clearCloudCatalogSnapshot(provider: String)
 }
 
 /** Repository for managing data using Proto DataStore. */
@@ -573,4 +582,19 @@ class DefaultDataStoreRepository(
 
   override suspend fun readLastMainModels(): Map<String, String> =
     dataStore.data.first().lastMainModelByTaskMap
+
+  override suspend fun saveCloudCatalogSnapshot(provider: String, snapshotJson: String) {
+    dataStore.updateData { settings ->
+      settings.copy { cloudCatalogSnapshotJsonByProvider[provider] = snapshotJson }
+    }
+  }
+
+  override suspend fun readCloudCatalogSnapshot(provider: String): String? =
+    dataStore.data.first().cloudCatalogSnapshotJsonByProviderMap[provider]
+
+  override suspend fun clearCloudCatalogSnapshot(provider: String) {
+    dataStore.updateData { settings ->
+      settings.toBuilder().removeCloudCatalogSnapshotJsonByProvider(provider).build()
+    }
+  }
 }
