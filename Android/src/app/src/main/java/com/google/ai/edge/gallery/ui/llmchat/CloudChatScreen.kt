@@ -336,6 +336,7 @@ fun CloudChatScreen(
                       Text("Native Commands")
                     }
                     for (promptChip in getTryOutChips(context)) {
+                      if (promptChip.skillName == "learn-something-new") continue
                       FilledTonalButton(
                         enabled = initialized && !uiState.isResettingSession,
                         onClick = {
