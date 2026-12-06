@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
 import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
@@ -37,6 +38,11 @@ interface CloudInferenceMetricsProvider {
   fun currentTurnMetrics(): CloudInferenceMetrics?
 }
 
+/** One-turn attachment handoff from the native runtime; the adapter never reads Android URIs. */
+interface CloudAttachmentAwareAgentModel {
+  fun setPendingAttachments(attachments: List<CloudChatAttachment>)
+}
+
 /**
  * Adapts a cloud provider to Gallery's existing model-neutral AgentCoordinator contract.
  *
@@ -54,13 +60,18 @@ class CloudAgentModelAdapter(
   private val maxOutputTokens: Int? = null,
   private val temperature: Double? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
-) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, CloudInferenceMetricsProvider {
+) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, CloudInferenceMetricsProvider, CloudAttachmentAwareAgentModel {
   private val turnSequence = AtomicLong(0)
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
   @Volatile private var latestInputTokenCount: Int? = null
   @Volatile private var turnMetrics: CloudInferenceMetrics? = null
+  @Volatile private var pendingAttachments: List<CloudChatAttachment> = emptyList()
+
+  override fun setPendingAttachments(attachments: List<CloudChatAttachment>) {
+    pendingAttachments = attachments.toList()
+  }
 
   override fun currentTurnMetrics(): CloudInferenceMetrics? = turnMetrics
 
@@ -120,7 +131,9 @@ class CloudAgentModelAdapter(
       toolCallsInCurrentTurn = 0
       turnMetrics = null
     }
-    val transcript = initialCloudMessages + toCloudMessages(messages)
+    val attachmentsForTurn = pendingAttachments
+    pendingAttachments = emptyList()
+    val transcript = initialCloudMessages + toCloudMessages(messages, attachmentsForTurn)
     val cloudMessages = buildList {
       systemInstruction?.takeIf { it.isNotBlank() }?.let {
         add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
@@ -261,20 +274,44 @@ class CloudAgentModelAdapter(
     return AgentModelResponse.FinalAnswer(response.text)
   }
 
-  private fun toCloudMessages(messages: List<AgentMessage>): List<CloudChatMessage> {
+  private fun toCloudMessages(
+    messages: List<AgentMessage>,
+    attachmentsForTurn: List<CloudChatAttachment>,
+  ): List<CloudChatMessage> {
     val output = mutableListOf<CloudChatMessage>()
     var index = 0
     while (index < messages.size) {
       val message = messages[index]
       when (message.role) {
         AgentMessage.Role.USER -> {
-          require(message.userContents == null) {
-            "This cloud adapter does not yet support multimodal user attachments; no attachment was uploaded."
-          }
           require(message.extraContext.isEmpty()) {
             "This cloud adapter cannot safely serialize the runtime's extra context."
           }
-          output += CloudChatMessage(CloudMessageRole.USER, message.content)
+          val messageAttachments =
+            if (index == messages.indexOfLast { it.role == AgentMessage.Role.USER }) attachmentsForTurn
+            else emptyList()
+          messageAttachments.forEach { attachment ->
+            val modality = when {
+              attachment.mimeType.startsWith("image/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE
+              attachment.mimeType.startsWith("audio/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
+              attachment.mimeType.startsWith("video/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
+              else -> error("Unsupported cloud attachment MIME type: ${attachment.mimeType}")
+            }
+            require(modality in model.capabilities.inputModalities) {
+              "${model.displayName} does not report support for ${modality.name.lowercase()} input."
+            }
+            require(
+              model.provider != com.google.ai.edge.gallery.data.cloud.CloudProvider.OPENROUTER ||
+                modality != com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
+            ) {
+              "OpenRouter video input is not supported by this Gallery adapter. Choose a Gemini model with video input support."
+            }
+          }
+          output += CloudChatMessage(
+            CloudMessageRole.USER,
+            message.content,
+            attachments = messageAttachments,
+          )
           index++
         }
         AgentMessage.Role.ASSISTANT -> {
