@@ -38,6 +38,7 @@ import com.google.ai.edge.gallery.customtasks.agentchat.getEffectiveBaseSystemPr
 import com.google.ai.edge.gallery.agent.PromptExpander
 import com.google.ai.edge.gallery.agent.CloudAgentSessionConfiguration
 import com.google.ai.edge.gallery.agent.CloudAgentMcpToolSelection
+import com.google.ai.edge.gallery.agent.toDomain
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerBottomSheet
 import com.google.ai.edge.gallery.customtasks.agentchat.CloudAgentApprovalHost
@@ -184,7 +185,7 @@ fun CloudChatScreen(
     input = ""
     initialized = false
     initializationError = null
-    val cloudAgentConfiguration =
+    val currentCloudAgentConfiguration =
       if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
         val currentMcpState = mcpManagerViewModel.uiState.value.mcpServers
         val enabledServers = currentMcpState.filter { it.mcpServer.enabled && it.client != null }
@@ -206,6 +207,11 @@ fun CloudChatScreen(
       } else {
         null
       }
+    val cloudAgentConfiguration =
+      session?.takeIf { it.hasCloudAgentSessionConfiguration() }
+        ?.cloudAgentSessionConfiguration
+        ?.toDomain()
+        ?: currentCloudAgentConfiguration
     viewModel.initializeCloudSession(
       context = context,
       selection = selection,
@@ -219,7 +225,7 @@ fun CloudChatScreen(
         } else {
           val toolsPrompt = mcpManagerViewModel.getMcpDiscoveryPrompt()
           val skillsPrompt =
-            if (skillManagerViewModel.getSelectedSkills().isEmpty()) {
+            if (cloudAgentConfiguration?.selectedSkillNames.isNullOrEmpty()) {
               ""
             } else {
               "SKILL DISCOVERY\\nUse discover_skills with words describing the task. " +
