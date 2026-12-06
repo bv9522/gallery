@@ -136,6 +136,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.TextFile
 import com.google.ai.edge.gallery.common.convertWavToMonoWithMaxSeconds
@@ -995,62 +996,34 @@ fun MessageInputText(
                   }
                 }
 
-                // Stop button.
-                if (inProgress && showStopButtonWhenInProgress) {
-                  if (!modelInitializing && !modelPreparing) {
-                    IconButton(
-                      onClick = onStopButtonClicked,
-                      colors =
-                        IconButtonDefaults.iconButtonColors(
-                          containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                    ) {
-                      Icon(
-                        Icons.Rounded.Stop,
-                        contentDescription = stringResource(R.string.cd_stop_icon),
-                        tint = MaterialTheme.colorScheme.primary,
+                SharedChatComposerPrimaryAction(
+                  inProgress = inProgress,
+                  showStopButtonWhenInProgress = showStopButtonWhenInProgress,
+                  stopEnabled = !modelInitializing && !modelPreparing,
+                  sendEnabled =
+                    !inProgress &&
+                      !isResettingSession &&
+                      !isContextLimitReached &&
+                      (curMessage.isNotEmpty() ||
+                        pickedAudioClips.isNotEmpty() ||
+                        pickedTextFiles.isNotEmpty()),
+                  containerColor = getTaskIconColor(task = task),
+                  onStop = onStopButtonClicked,
+                  onSend = {
+                    val message = curMessage.trim()
+                    onSendMessage(
+                      createMessagesToSend(
+                        pickedImages = pickedImages,
+                        audioClips = pickedAudioClips,
+                        textFiles = pickedTextFiles,
+                        text = message,
                       )
-                    }
-                  }
-                }
-                // Send button.
-                else {
-                  IconButton(
-                    enabled =
-                      !inProgress &&
-                        !isResettingSession &&
-                        !isContextLimitReached &&
-                        (curMessage.isNotEmpty() ||
-                          pickedAudioClips.isNotEmpty() ||
-                          pickedTextFiles.isNotEmpty()),
-                    onClick = {
-                      var message = curMessage.trim()
-                      onSendMessage(
-                        createMessagesToSend(
-                          pickedImages = pickedImages,
-                          audioClips = pickedAudioClips,
-                          textFiles = pickedTextFiles,
-                          text = message,
-                        )
-                      )
-                      pickedImages = emptyList()
-                      pickedAudioClips = emptyList()
-                      pickedTextFiles = emptyList()
-                    },
-                    colors =
-                      IconButtonDefaults.iconButtonColors(
-                        containerColor = getTaskIconColor(task = task),
-                        disabledContainerColor = getTaskIconColor(task = task).copy(alpha = 0.3f),
-                      ),
-                  ) {
-                    Icon(
-                      Icons.AutoMirrored.Rounded.Send,
-                      contentDescription = stringResource(R.string.cd_send_prompt_icon),
-                      modifier = Modifier.offset(x = 2.dp),
-                      tint = Color.White,
                     )
-                  }
-                }
+                    pickedImages = emptyList()
+                    pickedAudioClips = emptyList()
+                    pickedTextFiles = emptyList()
+                  },
+                )
               }
             }
 
