@@ -332,14 +332,14 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
         provider = provider,
         id = id,
         displayName = item.optString("displayName", id),
-        description = item.optString("description").takeIf { it.isNotBlank() },
-        providerAttribution = item.optString("providerAttribution").takeIf { it.isNotBlank() },
+        description = item.optNullableString("description"),
+        providerAttribution = item.optNullableString("providerAttribution"),
         pricing = CloudModelPricing(
           classification = runCatching { PricingClass.valueOf(pricing.optString("classification")) }.getOrDefault(PricingClass.UNKNOWN),
           inputUsdPerMillionTokens = pricing.optNullableDouble("inputUsdPerMillionTokens"),
           outputUsdPerMillionTokens = pricing.optNullableDouble("outputUsdPerMillionTokens"),
-          notes = pricing.optString("notes").takeIf { it.isNotBlank() },
-          sourceUrl = pricing.optString("sourceUrl").takeIf { it.isNotBlank() },
+          notes = pricing.optNullableString("notes"),
+          sourceUrl = pricing.optNullableString("sourceUrl"),
           requiresFundedAccount = pricing.optNullableBoolean("requiresFundedAccount"),
         ),
         capabilities = CloudModelCapabilities(
@@ -362,6 +362,9 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
     isStale = true,
   )
 }
+
+private fun JSONObject.optNullableString(key: String): String? =
+  if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
 
 private fun JSONObject.optNullableDouble(key: String): Double? =
   if (!has(key) || isNull(key)) null else optDouble(key).takeIf { it.isFinite() }
