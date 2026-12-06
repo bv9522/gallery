@@ -1538,7 +1538,7 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 | **3. Shared local/cloud chat experience** | Shared message rendering, timeline, message actions, empty/loading/error states, composer, history and task behavior. Provider capability differences must be explicit; do not show inert controls. Exit when Standard Chat parity is complete and Agent-specific controls are correctly separated for Phase 4. | **Source implementation substantially complete; unverified.** Shared rendering, timeline, composer, message actions, history, empty/loading/error states, and explicit capability disclosures are implemented. Cloud Agent-specific controls are tracked in Phase 4. |
 | **4. Cloud Agent integration** | Provider-neutral Agent session configuration; selected Gallery skills and MCP server/tool projection; prompt/schema updates; Agent-only selection UI; session rebuild/restore behavior; coordinator-owned tool execution and exact-operation native approval UI. | **SOURCE IMPLEMENTATION COMPLETE — unverified.** Skills/MCP projection and persistence, native action approvals, rich skill results/progress, shared Agent controls, transcript restoration, and lifecycle handling are implemented in source. |
 | **5. Capability parity and polish** | Capability-aware image/audio/video attachments and provider serialization; TTS, model settings, durable feedback, inference/cost metrics, context controls; catalog persistence/pricing metadata/quota presentation; accessibility, error and lifecycle polish. | **SOURCE IMPLEMENTATION COMPLETE — unverified.** Provider-capability-gated media attachment selection, bounded Gemini/OpenRouter multimodal serialization and transcript persistence, local durable per-message feedback, provider-reported usage/timing and catalog-rate cost estimates, context-window/output-headroom visibility, durable per-model settings, quota/catalog transparency, and media/session cleanup are implemented in source. Benchmarking that would issue additional billable cloud requests is intentionally not exposed; real-turn usage metrics are shown instead. |
-| **6. Consolidated integration and acceptance** | One consolidated source review, compile/build, JVM/instrumented/PC tests, CI and owner-approved S21/device acceptance; provider smoke tests only with explicit authorization. | **IN PROGRESS — source-review and test-inventory kickoff authorized 2026-12-05.** No build, test, CI, install, device change, or provider request has yet been run. |
+| **6. Consolidated integration and acceptance** | One consolidated source review, compile/build, JVM/instrumented/PC tests, CI and owner-approved S21/device acceptance; provider smoke tests only with explicit authorization. | **IN PROGRESS — Phase 1–5 integrated-source inspection pass 1 recorded; blocking findings remain.** No build, test, CI, install, device change, or provider request has been run. |
 
 ### Phase 6 execution record — kickoff 2026-12-05
 
@@ -1563,6 +1563,91 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 3. **The multimodal serialization boundary needs focused tests.** The adapter/runtime and transcript mapper contain media handoff/persistence logic, but no dedicated tests were located for MIME capability gating, byte limits, URI-read failures, image/audio/video payload mapping, or attachment survival across tool rounds and history restore.
 
 These are source-review observations, not runtime failures. They have not been tested or reproduced. Keep them open until corrected and covered, then continue the review across runtime routing, approvals, chat UI, persistence, and local Gemma regression boundaries.
+
+### Phase 1–5 integrated implementation inspection — pass 1
+
+**Inspection scope and method**
+- Compared the first Phase 1 provider-contract commit `da91e701fc2497b338fef7e731971c660a7d3d3e` with the Phase 6 kickoff head `78d2f2c33c52cc26ab477560ac44d1988700804a`. GitHub reports **366 commits across 52 changed paths** in this implementation range.
+- Inspected the integrated current source across provider contracts/catalogs/credentials/transports, runtime selection and routing, coordinator/tool dispatch, approval hosts, chat UI, transcript and settings persistence, shared local/cloud components, multimodal attachments, metrics/feedback, DI/navigation, and the current focused test sources.
+- This is a **source inspection only**. It is not a build, test execution, provider request, or on-device verification. Findings below are code-path observations and risks; runtime reproduction remains pending.
+
+**Architecture boundaries that look correct in source**
+- `AgentRuntimeConfig` enforces exactly one of local `Model` or provider-native `CloudModel`; cloud history/settings are rejected on local configurations.
+- `DefaultAgentRuntimeExecutor` requires a local model. The native executor has a separate cloud-session factory branch; the cloud adapter is not routed through LiteRT model initialization.
+- Cloud model adapters return structured tool requests; `AgentCoordinator` remains the tool executor and preserves call/result correlation. The cloud approval host routes native, shell, MCP, artifact, biometric, media, and skill actions through explicit UI handlers and denies pending deferred actions on disposal.
+- API keys are stored through the Keystore-backed encrypted preferences implementation, and the credentials preferences file is excluded from both cloud backup and device transfer.
+- Provider-qualified model identity, structured cloud transcript persistence, stale catalog snapshots, provider-reported usage metrics, and the explicit 12 MiB aggregate media bound are represented in source.
+- These are positive static findings only; none establishes successful execution.
+
+**Blocking findings — resolve before the first build**
+
+1. **P1 — Gemini Agent tool capability is effectively disabled.**
+   - `GeminiDeveloperCatalogSource` assigns `functionCalling = UNKNOWN` for every model with `generateContent`.
+   - `CloudAgentModelAdapter.visibleToolNames()` and tool-schema projection expose tools only when the selected model reports `SUPPORTED`.
+   - Result: Gemini cloud Agent sessions receive no Native Commands, skill, or MCP tool schemas, despite the Cloud Agent UI describing those capabilities as connected. This defeats the Phase 4 parity goal for Gemini.
+   - Required: establish trustworthy model-specific function-calling support metadata (or a conservative maintained capability mapping); keep unsupported/unreported models visibly unavailable for Agent tools rather than claiming parity. Add adapter/catalog tests.
+
+2. **P1 — Gemini function responses assume every tool result is JSON.**
+   - Both Gemini request serializers call `Json.parseToJsonElement(message.content)` for tool results and place the parsed value directly in `functionResponse.response`.
+   - Gallery legacy tools can return ordinary text as well as JSON. A plain-text or non-object result can throw during request construction or fail the provider's expected response-object shape, interrupting a Gemini Agent tool round-trip.
+   - Required: normalize arbitrary tool output into a valid response object without losing the original text; add tests for object JSON, primitive JSON, plain text, empty output, and malformed JSON.
+
+3. **P1 — Catalog capability and chat-eligibility metadata can be false or incomplete.**
+   - Gemini currently advertises TEXT+IMAGE input for every catalog model. Its streaming flag is derived from `generateContent`, not the distinct `streamGenerateContent` method. Models without `generateContent` are marked availability UNKNOWN, but the picker does not gate selection on availability.
+   - OpenRouter defaults missing/empty input modalities to TEXT, hardcodes output modalities to TEXT, and marks every listed model AVAILABLE. This can overstate text or media capability and expose models that are not suitable for the text-chat endpoint.
+   - Required: parse explicit provider metadata where available; represent absent capabilities as unknown/empty rather than supported; require chat-generation eligibility before selection; make the picker render unsupported/unreported states accurately. Add fixtures for missing, partial, and unsupported metadata and cached snapshots.
+
+4. **P1 — Saved cloud decoding settings race session initialization.**
+   - `CloudChatScreen` loads saved temperature/output-token settings in one `LaunchedEffect`, while the session-initialization effect can call `initialize()` concurrently.
+   - `cloudSettingsLoaded` is set but is not used to gate initialization. The runtime can therefore start with defaults before saved settings are loaded.
+   - Required: sequence initialization after settings load (including read-error fallback) and test restoration of non-default values.
+
+5. **P1 — Durable feedback is keyed to message IDs that are not persisted.**
+   - Cloud feedback is saved by `ChatMessageText.id`. That ID is generated at construction time.
+   - `ChatMessageProto` and `ChatMessageMapper` do not persist/restore the message ID, so a restored assistant message receives a new ID and its previously saved feedback cannot be found.
+   - Required: persist a stable message ID in the chat proto and mapper with backward-compatible ID generation for old sessions; test feedback across serialization/restoration.
+
+6. **P1 — Removing an API key can be undone by an in-flight catalog refresh.**
+   - `CloudModelCatalogViewModel.clearApiKey()` clears the credential, cached catalog, and UI snapshot but does not cancel or invalidate an active `refresh()`.
+   - A refresh that already read the key can finish afterward and add the provider back to `configuredProviders` and restore its snapshot.
+   - Required: cancel per-provider refresh jobs or use a generation/key-state guard before writing cache/UI state. Test clear-during-refresh and re-add-key races.
+
+7. **P1 — JavaScript skill logging exposes secret material and user data.**
+   - `RunJsTool` logs the first three characters of a newly entered secret and logs raw tool `data` in debug messages/progress details.
+   - Cloud Agent now reaches this shared skill execution path. Secrets and potentially sensitive user input should not be written to logcat.
+   - Required: remove secret-prefix logging and redact or omit raw payloads from logs/progress diagnostics. Add a source-level privacy check or focused test.
+
+**Important non-blocking risks and corrections**
+
+8. **P2 — Multimodal transcript bytes can grow the main UserData DataStore without a lifetime bound.**
+   - Each cloud transcript attachment is stored as raw bytes in `CloudConversationMessageProto`, which is embedded in `ChatSessionProto` inside the app's `UserData` Proto DataStore.
+   - The 12 MiB bound applies to one combined user turn, not total session/history size. Repeated attachment turns can make `user_data.pb` large, and session updates rewrite the DataStore record.
+   - Required decision before release: move media to app-private file storage with proto references and retention/cleanup, or introduce explicit per-session/history storage budgets and user-visible behavior. Add multi-attachment persistence/cleanup coverage.
+
+9. **P2 — SSE idle-timeout layers are not explicitly aligned.**
+   - The app-level SSE reader uses a 120-second per-line idle timeout, but `AppModule.provideCloudHttpClient()` does not configure the Android engine's `socketTimeout`.
+   - Ktor documents the Android engine socket timeout as the maximum inactivity between packets; the engine can therefore terminate a stream before the custom 120-second guard depending on its configured default.
+   - Required: explicitly configure the engine timeout to be consistent with the intended stream policy (or rely on one clearly defined timeout layer), then test an idle stream near the boundary.
+
+10. **P2 — Gemini API key is placed in the request URL.**
+    - Gemini inference requests append the API key as a `key=` query parameter. Prefer the supported API-key header to reduce exposure through URL diagnostics, proxy logs, or future request logging. Confirm the exact header contract during provider-source tests.
+
+11. **P2 — Attachment limit error text is stale.**
+    - `MAX_CLOUD_ATTACHMENT_BYTES` is 12 MiB, while `CloudChatAttachment` reports “16 MiB each.” Correct the message so the visible limit matches enforcement.
+
+12. **P2 — Unknown transcript roles map to SYSTEM.**
+    - `CloudConversationHistoryMapper` maps both UNSPECIFIED and UNRECOGNIZED role values to SYSTEM. An unknown/corrupt future role should not be elevated to a system instruction; reject, drop, or map it to a non-privileged role with a documented migration policy.
+
+**Regression coverage assessment (source inventory only)**
+- Six focused cloud JVM test files are present: `CloudAgentModelAdapterTest.kt`, `NativeAgentRuntimeExecutorTest.kt`, `ChatModelIdentityTest.kt`, `CloudConversationHistoryMapperTest.kt`, `CloudPricingAcknowledgementTest.kt`, and `OpenRouterPricingClassificationTest.kt`.
+- Existing cloud tests cover coordinator handoff/result correlation, a restored text transcript, multi-turn adapter history, local/cloud runtime config separation, provider-qualified identity, basic transcript/tool-result mapping, and pricing acknowledgement/classification.
+- The current test inventory does not show focused Gemini/OpenRouter HTTP/SSE parser tests, catalog metadata/pagination fixtures, multimodal request serialization/byte-limit tests, attachment transcript byte round-trips, durable settings/feedback/cache-race tests, or CloudChatScreen Compose tests. No cloud-specific Android instrumented test was located in the current tree search.
+- The current cloud tests do not establish local Gemma regression safety, Android UI behavior, or live provider compatibility. Phase 6 must add targeted coverage before interpreting the broader existing local/Agent regression suite as sufficient.
+
+**Phase 6 disposition after inspection pass 1**
+- Phase 1–5 source implementation remains recorded as source-complete, but **the integrated implementation is not yet ready for build/acceptance** while the P1 findings above remain open.
+- Next implementation-review work: resolve P1 findings, add the targeted regression tests listed above, then perform a second source review. Only after that should the first compile/build begin.
+- No build, test, CI, provider request, install, or S21/device validation was run during this inspection pass.
 
 ### Legacy progress crosswalk
 
