@@ -16,10 +16,46 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+import com.google.ai.edge.gallery.proto.CloudAttachmentProto
+import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
+import com.google.ai.edge.gallery.proto.CloudConversationRoleProto
+import com.google.protobuf.ByteString
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CloudConversationHistoryMapperMediaPolicyTest {
+  @Test
+  fun legacyPersistedMediaBytesAreDiscardedOnRestore() {
+    val legacyMessage = CloudConversationMessageProto.newBuilder()
+      .setRole(CloudConversationRoleProto.CLOUD_ROLE_USER)
+      .addAttachments(
+        CloudAttachmentProto.newBuilder()
+          .setDisplayName("legacy-photo.jpg")
+          .setMimeType("image/jpeg")
+          .setData(ByteString.copyFrom(byteArrayOf(1, 2, 3, 4)))
+          .build()
+      )
+      .build()
+
+    assertEquals(
+      emptyList<CloudChatAttachment>(),
+      CloudConversationHistoryMapper.fromProto(listOf(legacyMessage)).single().attachments,
+    )
+  }
+
+  @Test
+  fun unknownTranscriptRolesAreNeverPromotedToSystem() {
+    val message = CloudConversationMessageProto.newBuilder()
+      .setRole(CloudConversationRoleProto.CLOUD_ROLE_UNSPECIFIED)
+      .setContent("untrusted old transcript content")
+      .build()
+
+    assertEquals(
+      CloudMessageRole.USER,
+      CloudConversationHistoryMapper.fromProto(listOf(message)).single().role,
+    )
+  }
+
   @Test
   fun rawMediaBytesAreNotCopiedIntoPersistentChatHistory() {
     val transcript = listOf(
