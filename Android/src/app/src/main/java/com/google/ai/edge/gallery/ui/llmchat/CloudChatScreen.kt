@@ -278,6 +278,22 @@ fun CloudChatScreen(
                   description = "Send a message to begin chatting with ${selection.model.displayName}.",
                   modifier = Modifier.padding(horizontal = 24.dp),
                 )
+                Row(
+                  modifier = Modifier.align(Alignment.BottomCenter)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  FilledTonalButton(
+                    enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                    onClick = { showNativeCommandsSheet = true },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                  ) {
+                    Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.padding(end = 4.dp).height(20.dp))
+                    Text("Native Commands")
+                  }
+                }
               } else {
                 SharedChatLoadingState(
                   title = "Preparing your chat",
@@ -374,13 +390,6 @@ fun CloudChatScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            FilledTonalButton(
-              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-              onClick = { showNativeCommandsSheet = true },
-            ) {
-              Icon(Icons.Outlined.Terminal, contentDescription = null)
-              Text("Native Commands", modifier = Modifier.padding(start = 6.dp))
-            }
             FilledTonalButton(
               enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
               onClick = { showMcpManagerSheet = true },
