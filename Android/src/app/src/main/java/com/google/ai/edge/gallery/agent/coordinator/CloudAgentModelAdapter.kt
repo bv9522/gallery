@@ -68,6 +68,7 @@ class CloudAgentModelAdapter(
   @Volatile private var latestInputTokenCount: Int? = null
   @Volatile private var turnMetrics: CloudInferenceMetrics? = null
   @Volatile private var pendingAttachments: List<CloudChatAttachment> = emptyList()
+  @Volatile private var activeTurnAttachments: List<CloudChatAttachment> = emptyList()
 
   override fun setPendingAttachments(attachments: List<CloudChatAttachment>) {
     pendingAttachments = attachments.toList()
@@ -130,10 +131,10 @@ class CloudAgentModelAdapter(
       budgetUserTurnCount = userTurnCount
       toolCallsInCurrentTurn = 0
       turnMetrics = null
+      activeTurnAttachments = pendingAttachments
+      pendingAttachments = emptyList()
     }
-    val attachmentsForTurn = pendingAttachments
-    pendingAttachments = emptyList()
-    val transcript = initialCloudMessages + toCloudMessages(messages, attachmentsForTurn)
+    val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
     val cloudMessages = buildList {
       systemInstruction?.takeIf { it.isNotBlank() }?.let {
         add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
