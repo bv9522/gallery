@@ -182,6 +182,12 @@ interface DataStoreRepository {
 
   /** Removes a provider's cached cloud catalog snapshot. */
   suspend fun clearCloudCatalogSnapshot(provider: String) {}
+
+  /** Persists decoding preferences for one provider-qualified cloud model identity. */
+  suspend fun saveCloudModelSettings(identity: String, settingsJson: String) {}
+
+  /** Reads decoding preferences for one provider-qualified cloud model identity. */
+  suspend fun readCloudModelSettings(identity: String): String? = null
 }
 
 /** Repository for managing data using Proto DataStore. */
@@ -597,4 +603,13 @@ class DefaultDataStoreRepository(
       settings.toBuilder().removeCloudCatalogSnapshotJsonByProvider(provider).build()
     }
   }
+
+  override suspend fun saveCloudModelSettings(identity: String, settingsJson: String) {
+    dataStore.updateData { settings ->
+      settings.copy { cloudCatalogSnapshotJsonByProvider["cloud_model_settings:$identity"] = settingsJson }
+    }
+  }
+
+  override suspend fun readCloudModelSettings(identity: String): String? =
+    dataStore.data.first().cloudCatalogSnapshotJsonByProviderMap["cloud_model_settings:$identity"]
 }
