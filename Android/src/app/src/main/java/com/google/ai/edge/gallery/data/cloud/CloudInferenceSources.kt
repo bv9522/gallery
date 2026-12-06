@@ -131,6 +131,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     var usage = CloudTokenUsage()
     var finishReason = CloudFinishReason.UNKNOWN
     var sawCandidate = false
+    var blockedReason: String? = null
     val data = StringBuilder()
     suspend fun dispatchEvent() {
       if (data.isEmpty()) return
@@ -138,6 +139,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       data.clear()
       if (payload == "[DONE]") return
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
+      blockedReason =
+        (root["promptFeedback"] as? JsonObject)?.string("blockReason") ?: blockedReason
       val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
       if (candidate != null) sawCandidate = true
       val parts = (candidate?.get("content") as? JsonObject)?.get("parts") as? JsonArray
@@ -163,7 +166,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       finishReason = when (candidate?.string("finishReason")) {
         "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
         "MAX_TOKENS" -> CloudFinishReason.LENGTH
-        "SAFETY" -> CloudFinishReason.CONTENT_FILTER
+        "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR" ->
+          CloudFinishReason.CONTENT_FILTER
         else -> finishReason
       }
     }
@@ -177,6 +181,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     dispatchEvent()
+    if (blockedReason != null) {
+      throw CloudProviderException(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        statusCode = null,
+        message = "Gemini safety/content block: $blockedReason",
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
     if (!sawCandidate || finishReason == CloudFinishReason.UNKNOWN) {
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
@@ -396,6 +408,16 @@ class OpenRouterInferenceSource @Inject constructor(
       if (payload == "[DONE]") { sawDone = true; return }
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
       requestId = root.string("id") ?: requestId
+      (root["error"] as? JsonObject)?.let { providerError ->
+        val status = providerError["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+        throw CloudProviderException(
+          provider = CloudProvider.OPENROUTER,
+          statusCode = status,
+          message = providerError.string("message") ?: "OpenRouter returned a streaming error event.",
+          retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+          providerRequestId = requestId,
+        )
+      }
       val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
       val delta = choice?.get("delta") as? JsonObject
       delta?.string("content")?.takeIf { it.isNotEmpty() }?.let {
@@ -440,6 +462,14 @@ class OpenRouterInferenceSource @Inject constructor(
         provider = CloudProvider.OPENROUTER,
         statusCode = null,
         message = "OpenRouter streaming connection ended before its [DONE] marker.",
+        providerRequestId = requestId,
+      )
+    }
+    if (finishReason == CloudFinishReason.UNKNOWN) {
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER,
+        statusCode = null,
+        message = "OpenRouter stream completed without a terminal finish reason.",
         providerRequestId = requestId,
       )
     }
