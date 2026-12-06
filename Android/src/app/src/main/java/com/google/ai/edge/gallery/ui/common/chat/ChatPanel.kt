@@ -704,20 +704,11 @@ fun ChatPanel(
                       capabilityName = task.id,
                     )
                   } else if (message.side == ChatSide.USER) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                      // Run again button.
-                      if (selectedModel.showRunAgainButton) {
-                        MessageActionButton(
-                          label = stringResource(R.string.run_again),
-                          icon = Icons.Rounded.Refresh,
-                          onClick = { onRunAgainClicked(selectedModel, message) },
-                          enabled = !uiState.inProgress,
-                        )
-                      }
-                    }
+                    SharedChatUserMessageFooter(
+                      visible = selectedModel.showRunAgainButton,
+                      enabled = !uiState.inProgress,
+                      onRunAgain = { onRunAgainClicked(selectedModel, message) },
+                    )
                   }
                 }
               }
