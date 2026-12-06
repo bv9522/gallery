@@ -1760,3 +1760,8 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Why this belongs in Phase 2:** Provider capability declarations must govern which request features are sent without disabling otherwise-supported text chat. This preserves a common chat experience while failing closed for unsupported Agent tool execution.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 clarification — unknown tool capability fails closed (2026-12-05)
+
+The capability gate now exposes/sends native tool schemas only when the provider catalog explicitly declares function calling as **supported**. Both **unsupported** and **unknown** capability states remain usable for text chat but receive no tool schemas and have an empty coordinator-visible tool allowlist. This avoids assuming that an unverified model capability is available.
