@@ -16,6 +16,10 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
 /** Provider-neutral conversation role. Tool results are kept distinct from assistant prose. */
 enum class CloudMessageRole {
   SYSTEM,
@@ -112,4 +116,61 @@ data class CloudProviderError(
  */
 interface CloudInferenceSource {
   suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult
+
+  /**
+   * Retries only failures that are safe to retry before a provider response is committed.
+   *
+   * Tool calls are merely returned by inference and are not executed here. Once generate returns,
+   * the coordinator owns the next step and this helper is no longer involved. Cancellation is
+   * always propagated and is never retried.
+   */
+  suspend fun generateWithBoundedRetry(
+    request: CloudInferenceRequest,
+    maxAttempts: Int = 2,
+  ): CloudInferenceResult {
+    require(maxAttempts in 1..3) { "Cloud inference retry attempts must be between 1 and 3." }
+    var attempt = 0
+    while (true) {
+      attempt++
+      try {
+        return generate(request)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Throwable) {
+        if (attempt >= maxAttempts || !failure.isSafeCloudInferenceRetry()) throw failure
+        val retryAfterSeconds =
+          (failure as? CloudProviderException)?.normalizedError?.retryAfterSeconds
+        val waitMillis = retryAfterSeconds
+          ?.coerceIn(0L, MAX_CLOUD_RETRY_AFTER_SECONDS)
+          ?.times(1_000L)
+          ?: DEFAULT_CLOUD_RETRY_DELAY_MILLIS
+        delay(waitMillis)
+      }
+    }
+  }
+}
+
+private const val MAX_CLOUD_RETRY_AFTER_SECONDS = 5L
+private const val DEFAULT_CLOUD_RETRY_DELAY_MILLIS = 350L
+
+private fun Throwable.isSafeCloudInferenceRetry(): Boolean {
+  if (this is CloudProviderException) {
+    return when (normalizedError.kind) {
+      CloudProviderErrorKind.NETWORK,
+      CloudProviderErrorKind.RATE_LIMIT,
+      CloudProviderErrorKind.SERVER -> true
+      else -> false
+    }
+  }
+  var current: Throwable? = this
+  while (current != null) {
+    if (current is IOException) return true
+    val typeName = current.javaClass.simpleName
+    if (typeName == "ConnectTimeoutException" ||
+      typeName == "HttpRequestTimeoutException" ||
+      typeName == "SocketTimeoutException"
+    ) return true
+    current = current.cause
+  }
+  return false
 }
