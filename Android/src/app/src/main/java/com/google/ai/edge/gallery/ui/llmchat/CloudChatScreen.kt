@@ -127,6 +127,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -169,11 +170,14 @@ fun CloudChatScreen(
   LaunchedEffect(identity.storageKey, cloudOutputTokenLimit) {
     cloudSettingsLoaded = false
     cloudSettingsError = null
-    val saved = runCatching {
+    val saved = try {
       dataStoreRepository.readCloudModelSettings(identity.storageKey)
-    }.onFailure {
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
       cloudSettingsError = "Saved model settings could not be read. Current session defaults are in use."
-    }.getOrNull()
+      null
+    }
     val settings = saved?.let { runCatching { JSONObject(it) }.getOrNull() }
     cloudTemperature = settings?.let {
       if (it.has("temperature") && !it.isNull("temperature")) it.optDouble("temperature").toFloat() else null
