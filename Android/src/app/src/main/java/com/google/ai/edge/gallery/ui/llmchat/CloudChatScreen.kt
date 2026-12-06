@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
@@ -291,6 +290,29 @@ fun CloudChatScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                       )
                     }
+                    if (ttsController?.isAvailable == true && message.content.isNotBlank()) {
+                      com.google.ai.edge.gallery.ui.common.tts.TtsSpeakerButton(
+                        messageId = message.id,
+                        messageText = message.content,
+                        controller = ttsController,
+                        capabilityName = task.id,
+                      )
+                    }
+                  }
+                }
+              } else if (message.side == ChatSide.USER && message is ChatMessageText) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  TextButton(
+                    onClick = {
+                      viewModel.generateCloudResponse(
+                        selection = selection,
+                        input = message.content,
+                        onError = { error -> Log.e("CloudChatScreen", error) },
+                      )
+                    },
+                    enabled = !uiState.inProgress && initialized,
+                  ) {
+                    Text(stringResource(R.string.run_again))
                   }
                 }
               }
