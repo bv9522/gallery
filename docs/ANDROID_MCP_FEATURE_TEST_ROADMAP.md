@@ -1321,7 +1321,7 @@ The initial shared-renderer extraction is now implemented on the existing branch
 |---|---|---|
 | 1. Shared message rendering | Extract provider-neutral rendering for text, thinking, loading, error, and authoritative tool-result messages; use it from both local `ChatPanel` and cloud chat. | **Implemented in source; build verification pending** |
 | 2. Shared conversation timeline | Extract the message timeline layout, sender/bubble presentation, scrolling, empty state, and message actions into a provider-neutral component used by both routes. | **In progress** — shared scroll container, sender header, and bubble treatment are now used by local and cloud chat; empty-state parity and common footer/action extraction remain. |
-| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **Not started** |
+| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **In progress** — provider-neutral text-field component is now used by local and cloud composers; toolbar/action parity remains. |
 | 4. Agent skills/MCP and native approvals | Expose the same Agent skills/MCP selection, prompt/tool projection, permission prompts, and native approval/confirmation UI to cloud Agent sessions. All execution remains in the native dispatcher/coordinator. | **Not started** |
 | 5. Capability parity and polish | Share history/session actions, TTS, feedback, model configuration, metrics, benchmarking, and context controls where supported; clearly disable or explain provider limitations. | **Partially implemented** — cloud history drawer and TTS reuse exist; remaining controls need capability-aware integration. |
 | 6. Validation and closure | Gradle compile, generated-protobuf build, JVM tests, runner-driven PC/S21 tests, UI parity checks, and CI confirmation. | **Not started** |
@@ -1382,3 +1382,21 @@ The initial shared-renderer extraction is now implemented on the existing branch
 - Cloud assistant rows now show latency, copy, and TTS controls using the existing Gallery components/controller; copy is available only for completed assistant text.
 - Cloud user text rows now expose Run again, reusing the original prompt through the cloud-native generation path.
 - These actions bring the cloud row behavior closer to local chat, but their footer layout and visibility rules have not yet been extracted into one shared footer component. Phase 2 therefore remains in progress.
+
+
+### Shared composer text entry — Phase 3 foundation (2026-12-05)
+
+**Implemented source work:**
+- Added `ui/common/chat/SharedChatComposerTextField.kt`, a provider-neutral text field with Gallery's shared prompt accessibility description, typography, transparent Material text-field container/indicators, one-to-three-line sizing, and placeholder treatment.
+- Updated local `MessageInputText` to use the shared text-field component inside its existing rich composer. Local image/audio/file pickers, prompt history, voice dictation, skills/MCP controls, live metrics, and model capability checks remain owned by the local composer.
+- Updated `CloudChatScreen` to use the same text-field component and Gallery-style rounded composer border. Cloud send/stop behavior remains cloud-native and does not require a local `Model`.
+
+**Remaining Phase 3 work:**
+- Extract the shared composer container and action-row layout, then adapt local and cloud action slots.
+- Connect shared prompt affordances and Agent skills/MCP controls to cloud Agent sessions.
+- Add capability-driven attachment affordances only after provider multimodal serialization and permission handling are implemented; do not expose inert controls.
+- Align loading, disabled, stop, and send states and their accessibility semantics across providers.
+
+**Phase status:** In progress; only the core text-entry component is shared so far. The local rich toolbar and cloud's reduced action row are not yet at parity.
+
+**Verification:** GitHub source commits were made for the shared text field and local/cloud integrations. No Gradle compile, protobuf generation, JVM/instrumented tests, PC runner, S21 validation, or successful CI result is claimed.
