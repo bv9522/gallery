@@ -1720,3 +1720,16 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Current status:** The provider streams are now consumed by the shared coordinator path and forwarded into Gallery's existing token events. The implementation still needs a source-only lifecycle/transcript edge-case pass before Phase 2 can be called complete. In particular, provider-specific call-ID semantics and all cancellation/error paths need to be checked together with restored sessions.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — stream idle timeout and provider transcript fidelity (2026-12-05)
+
+**Implemented in source:**
+- Added a bounded 120-second per-line idle timeout to both SSE readers. A stalled provider stream is converted to a network transport failure; the pre-first-event retry policy may retry it, but a timeout after any emitted event is not replayed.
+- Gemini function-call argument fragments are recursively merged by candidate-part index, and provider-neutral call IDs are included in Gemini function-call/function-response history serialization.
+- The provider-neutral conversation mapper already preserves role, content, call IDs, tool names, call arguments and tool-result correlation in persisted cloud session history; the adapter's updated assistant text-plus-tool-call grouping now feeds that mapper a coherent assistant envelope.
+- OpenRouter streaming requests explicitly request usage metadata and retain fragmented call IDs/names/arguments until the terminal event.
+
+**Phase 2 status:** Provider transport, chat event consumption, bounded pre-commit retry, stream idle handling, structured tool-call assembly, and coordinator-owned execution are now implemented in source. Remaining work is a final source-only consistency pass for edge cases and any missed provider/session lifecycle paths. This remains implementation work, not validation. Phase 2 is not yet marked complete.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed.
