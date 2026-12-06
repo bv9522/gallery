@@ -98,6 +98,33 @@ internal fun normalizeCloudProviderError(
   )
 }
 
+/** Provider metadata may omit modality fields; an empty result means not reported. */
+internal fun parseCloudModelModalities(values: Set<String>): Set<ModelModality> =
+  values.mapNotNull { modality ->
+    when (modality.lowercase()) {
+      "text" -> ModelModality.TEXT
+      "image" -> ModelModality.IMAGE
+      "audio" -> ModelModality.AUDIO
+      "video" -> ModelModality.VIDEO
+      else -> null
+    }
+  }.toSet()
+
+internal fun geminiStreamingSupport(methods: Set<String>): CapabilitySupport = when {
+  "streamGenerateContent" in methods -> CapabilitySupport.SUPPORTED
+  methods.isNotEmpty() -> CapabilitySupport.UNSUPPORTED
+  else -> CapabilitySupport.UNKNOWN
+}
+
+internal fun geminiChatAvailability(methods: Set<String>): CloudModelAvailability = when {
+  "generateContent" in methods -> CloudModelAvailability.AVAILABLE
+  methods.isNotEmpty() -> CloudModelAvailability.UNAVAILABLE
+  else -> CloudModelAvailability.UNKNOWN
+}
+
+internal fun isCloudCatalogCredentialCurrent(requestedKey: String, currentKey: String?): Boolean =
+  currentKey == requestedKey
+
 interface CloudModelCatalogSource {
   suspend fun fetchCatalog(apiKey: String): List<CloudModel>
 }
@@ -144,7 +171,6 @@ class GeminiDeveloperCatalogSource @Inject constructor(
       val inputLimit = item.long("inputTokenLimit")
       val outputLimit = item.long("outputTokenLimit")
       val supportsGenerate = methods.contains("generateContent")
-      val supportsStreaming = methods.contains("streamGenerateContent")
       CloudModel(
         provider = CloudProvider.GEMINI_DEVELOPER,
         id = id,
@@ -160,22 +186,14 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           // Do not advertise image input based on the model family or generateContent method.
           inputModalities = setOf(ModelModality.TEXT),
           outputModalities = outputModalities,
-          streaming = when {
-            supportsStreaming -> CapabilitySupport.SUPPORTED
-            methods.isNotEmpty() -> CapabilitySupport.UNSUPPORTED
-            else -> CapabilitySupport.UNKNOWN
-          },
+          streaming = geminiStreamingSupport(methods),
           // models.list has no function-calling capability field; retain UNKNOWN rather than
           // deriving tool support from generateContent availability.
           functionCalling = CapabilitySupport.UNKNOWN,
           contextWindowTokens = inputLimit,
           maxOutputTokens = outputLimit,
         ),
-        availability = when {
-          supportsGenerate -> CloudModelAvailability.AVAILABLE
-          methods.isNotEmpty() -> CloudModelAvailability.UNAVAILABLE
-          else -> CloudModelAvailability.UNKNOWN
-        },
+        availability = geminiChatAvailability(methods),
       )
     }.distinctBy { it.id }
   }
@@ -207,18 +225,12 @@ class OpenRouterCatalogSource @Inject constructor(
       val completionPrice = pricingObject?.decimal("completion")
       val priceClass = classifyOpenRouterPricing(promptPrice, completionPrice)
       val architecture = item["architecture"] as? JsonObject
-      fun parseModalities(element: JsonElement?): Set<ModelModality> =
-        element.stringSet().mapNotNull { modality ->
-          when (modality.lowercase()) {
-            "text" -> ModelModality.TEXT
-            "image" -> ModelModality.IMAGE
-            "audio" -> ModelModality.AUDIO
-            "video" -> ModelModality.VIDEO
-            else -> null
-          }
-        }.toSet()
-      val inputModalities = parseModalities(architecture?.get("input_modalities"))
-      val outputModalities = parseModalities(architecture?.get("output_modalities"))
+      val inputModalities = parseCloudModelModalities(
+        architecture?.get("input_modalities").stringSet()
+      )
+      val outputModalities = parseCloudModelModalities(
+        architecture?.get("output_modalities").stringSet()
+      )
       val supportedParameters = item["supported_parameters"].stringSet()
       val contextLength = item.long("context_length")
       val topProvider = item["top_provider"] as? JsonObject
