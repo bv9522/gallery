@@ -258,7 +258,13 @@ abstract class ChatViewModel(
       val panelIndex = messages.indexOfLast {
         it is ChatMessageCollapsableProgressPanel && !it.copyLogsEnabled
       }
-      val previous = messages.getOrNull(panelIndex) as? ChatMessageCollapsableProgressPanel
+      val lastUserMessageIndex = messages.indexOfLast {
+        it is ChatMessageText && it.side == ChatSide.USER
+      }
+      val reusePanel = panelIndex >= lastUserMessageIndex && panelIndex >= 0
+      val previous =
+        if (reusePanel) messages.getOrNull(panelIndex) as? ChatMessageCollapsableProgressPanel
+        else null
       val items = previous?.items.orEmpty() + if (action.addItemTitle.isNotEmpty()) {
         listOf(ProgressPanelItem(action.addItemTitle, action.addItemDescription))
       } else {
@@ -272,7 +278,7 @@ abstract class ChatViewModel(
         items = items,
         customData = action.customData ?: previous?.customData,
       )
-      if (panelIndex >= 0) messages[panelIndex] = updated else messages.add(updated)
+      if (reusePanel) messages[panelIndex] = updated else messages.add(updated)
       messagesByModel[identity.storageKey] = messages
       state.copy(messagesByModel = messagesByModel)
     }
