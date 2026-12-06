@@ -128,11 +128,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       header(HttpHeaders.Accept, "text/event-stream")
     }
     if (!response.status.isSuccess()) {
-      val errorBody = response.bodyAsText()
+
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
-        message = "Gemini streaming failed (HTTP ${response.status.value}): ${errorBody.take(500)}",
+        message = "Gemini streaming failed (HTTP ${response.status.value}).",
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -319,7 +319,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
-        message = "Gemini inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+        message = "Gemini inference failed (HTTP ${response.status.value}).",
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -459,11 +459,11 @@ class OpenRouterInferenceSource @Inject constructor(
       setBody(body.toString())
     }
     if (!response.status.isSuccess()) {
-      val errorBody = response.bodyAsText()
+
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER,
         statusCode = response.status.value,
-        message = "OpenRouter streaming failed (HTTP ${response.status.value}): ${errorBody.take(500)}",
+        message = "OpenRouter streaming failed (HTTP ${response.status.value}).",
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -681,7 +681,7 @@ class OpenRouterInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER,
         statusCode = response.status.value,
-        message = "OpenRouter inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+        message = "OpenRouter inference failed (HTTP ${response.status.value}).",
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
