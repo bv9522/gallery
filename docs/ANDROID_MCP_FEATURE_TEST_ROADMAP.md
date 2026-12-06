@@ -1423,3 +1423,29 @@ The initial shared-renderer extraction is now implemented on the existing branch
 **Phase status:** In progress; only the core text-entry component is shared so far. The local rich toolbar and cloud's reduced action row are not yet at parity.
 
 **Verification:** GitHub source commits were made for the shared text field and local/cloud integrations. No Gradle compile, protobuf generation, JVM/instrumented tests, PC runner, S21 validation, or successful CI result is claimed.
+
+
+### Cloud Agent integration dependency map — Phase 4 discovery (2026-12-05)
+
+The existing local Agent host is `customtasks/agentchat/AgentChatScreen.kt`. It owns and wires:
+- `SkillManagerViewModel` and `McpManagerViewModel`, selected skill/server counts, active-skill prompt assembly, and skill/MCP manager bottom sheets.
+- `AgentTools` and its action channel for legacy skill/MCP and UI-mediated tool actions.
+- Existing permission/confirmation surfaces including `McpToolCallPermissionDialog`, `ShellCommandPermissionDialog`, `NativeCapabilityPermissionDialog`, artifact-generation approval, remote-image approval, document-tree and media actions.
+- Conversation reset/rebuild when selected skills or MCP servers/tools change.
+
+The cloud Agent route is currently created directly by `ui/navigation/GalleryNavGraph.kt` and calls `CloudChatScreen` with only task, provider-qualified selection, Agent/Llm ViewModel, cost acknowledgement, and back navigation. It does not currently pass the local Agent host's skill/MCP manager state, prompt assembly, action channel, or permission-dialog host.
+
+The provider-backed Agent session already has a separate native capability-group mechanism:
+- `CloudOptionalAgentModelSessionFactory` projects selected `AgentCapabilityGroups` into provider tool schemas.
+- `CloudAgentModelAdapter` delegates group activation to that session and returns tool calls to the existing coordinator; it does not execute tools.
+- This model-visible native capability projection is not the same feature as user-selected Gallery skills and MCP servers, and it does not itself render native approval dialogs.
+
+**Implementation constraint:** Do not simply reuse `AgentChatScreen` wholesale for cloud; it is coupled to `ModelManagerViewModel`, a selected local `Model`, and the legacy `AgentTools` host. Extract provider-neutral Agent controls/action presentation and connect cloud-native coordinator events to the same approval/confirmation UI contracts. Preserve provider-qualified identity and never synthesize a local `Model`.
+
+**Next implementation slices:**
+1. Trace and expose the existing skill/MCP manager state and prompt assembly behind a provider-neutral Agent session configuration contract.
+2. Add cloud Agent route ownership for skill/MCP picker state and rebuild the cloud session with updated selected configuration after user changes.
+3. Trace the current `AgentCoordinator` event/approval contract to the Compose host; render the same exact-operation approval and permission UI for cloud-originated tool calls without allowing provider adapters to execute operations.
+4. Add the shared Agent affordance row to the shared composer only when the active task is Agent Chat; keep Standard Chat free of Agent-only controls.
+
+**Phase 4 status:** Not started for UI integration. Cloud native tool-schema projection exists at the model adapter layer, but local skill/MCP management and native approval presentation are not yet wired into the cloud route.
