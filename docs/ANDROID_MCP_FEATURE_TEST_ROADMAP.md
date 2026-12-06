@@ -1462,3 +1462,58 @@ The provider-backed Agent session already has a separate native capability-group
 
 
 **Cloud Agent capability disclosure:** Updated `CloudChatScreen` so Agent Chat explicitly states that Gallery skill and MCP server selection are not yet connected to the cloud session, and clarifies that native tool execution remains governed by the app coordinator and approval policy. This is a temporary capability disclosure, not a substitute for implementing the controls.
+
+
+---
+
+## Cloud LLM implementation progress roll-up — 2026-12-05 (supersedes earlier interim status rows)
+
+This roll-up consolidates the provider foundation and the shared local/cloud chat work recorded above. It is a **source-implementation status**, not a verified completion claim. The user has explicitly deferred all builds, tests, code reviews, CI checks, and device validation until the planned Cloud LLM implementation is complete.
+
+### Overall Cloud LLM implementation
+
+| Workstream | Current status | Remaining work |
+|---|---|---|
+| Provider-neutral contracts, credentials, provider identity | **Implemented in source; unverified** | Consolidated review and compile verification later |
+| Gemini Developer API and OpenRouter catalogs, pricing classification, quota retrieval | **Implemented in source; unverified, with known gaps** | Persistent catalog cache, complete pricing metadata refresh, quota presentation, provider rate-limit/error polish |
+| Provider inference and tool-call serialization | **Partially implemented in source; unverified** | Real streaming, bounded multi-call round trips, cancellation/retry/error normalization, richer modality handling |
+| Cloud model picker and Standard/Agent route | **Partially implemented in source; unverified** | Full selector parity and capability-aware shared chat handoff |
+| Shared local/cloud conversation UI | **In progress** | Complete timeline/footer/empty-state parity and shared action behavior |
+| Cloud Agent skills, MCP, native approval presentation | **Discovery complete; integration not yet implemented** | Selected skill/MCP configuration, prompt/schema projection, session rebuild, coordinator event/approval host |
+| Consolidated integration and acceptance | **Deferred** | PC regression, owner-approved S21 acceptance, provider smoke calls only with explicit authorization |
+
+**Stage roll-up:** C1 and C2 have source implementations; C3 has initial inference and structured tool-message support but is incomplete; C4 has the cloud picker/basic chat route but is incomplete; C5 integration is incomplete; C6 acceptance is deferred. None of these statuses imply build or runtime success.
+
+### Shared local/cloud chat parity phases
+
+| Phase | Scope | Current status |
+|---|---|---|
+| 1 | Shared message-body rendering | **Implemented in source; unverified** |
+| 2 | Shared timeline, sender/bubble chrome, message actions and empty state | **In progress** — shared scroll host, sender header and bubble treatment are in use; footer/action extraction and empty-state parity remain |
+| 3 | Shared composer and input actions | **In progress** — shared text field, surface, action-row geometry and Send/Stop control are in use; Agent affordances and provider-specific action parity remain |
+| 4 | Agent skills/MCP selection, prompt/tool projection and native approvals | **Discovery complete; implementation not yet started** |
+| 5 | Capability parity and polish | **Partially implemented** — cloud history and TTS are reused; other controls need capability-aware treatment |
+| 6 | Consolidated validation and closure | **Deferred by owner instruction** |
+
+**Overall parity progress:** one phase is implemented in source, three phases are in progress/partially implemented, one phase has completed discovery but has no integration implementation yet, and validation is deliberately deferred. Do not compress this into a percentage: the phases have materially different scope and the remaining Agent/approval work is substantial.
+
+### Phase 4 — updated source map and next implementation slice
+
+The current local Agent host was traced further on the target branch:
+
+- `SkillManagerViewModel` exposes a `StateFlow` UI state, selected-skill queries, selection mutation, and selected-skill name/description prompt assembly. Its `loadSkills` accepts a nullable local `Model`; the cloud integration must use the model-independent path and must not create a synthetic local model.
+- `McpManagerViewModel` exposes a `StateFlow` of server/tool state, server/tool enablement operations, selected-server/tool summaries, and MCP discovery prompt text. It also implements the existing MCP server-provider interface consumed by local tool implementations.
+- The local `AgentTools` abstraction is not a safe provider-neutral seam: it requires Android `Context`, a `ModelManagerViewModel`, legacy skill/data-store dependencies, and a UI action channel. Its concrete tools include local JS/intent/media/UI operations. Do not pass this object wholesale into cloud chat or allow the provider adapter to execute its actions.
+- The local Agent host derives selected skill/server/tool counts from the two manager state flows, adjusts the system prompt when MCP tools are enabled, and rebuilds the session when selections change.
+- The cloud navigation route can host the manager view models, but currently passes none of this configuration into `CloudChatScreen`. The cloud screen therefore still has only a capability disclosure, not functional Gallery skill/MCP management.
+
+**Next Phase 4 implementation sequence:**
+
+1. Define a provider-neutral, immutable Agent session configuration containing selected skill instructions/metadata and enabled MCP server/tool definitions. Keep credentials and private MCP auth material out of model-visible prompt/schema data.
+2. Project only the selected, enabled skills and MCP tools into the cloud session's system context and provider tool schemas. Preserve canonical server/tool identity and argument schemas; bound prompt/schema sizes.
+3. Keep execution separate from projection. Cloud tool calls must return through the existing coordinator/native dispatcher and exact-operation approval flow; the model adapter must never invoke an MCP client or Android action directly.
+4. Add Agent-only controls to the cloud composer using the existing skill and MCP manager screens/state where possible. Standard Chat must not show Agent controls.
+5. Rebuild or safely update the cloud Agent session when the selected skill/MCP configuration changes, without losing provider-qualified conversation identity or duplicating prior transcript messages.
+6. Trace the coordinator's concrete approval/event contract before wiring dialogs. Reuse existing approval UI only where the event payload and completion semantics match; do not create a cloud-only bypass or blanket approval.
+
+**Phase 4 status:** discovery is complete and the implementation boundary is now explicit. The next code change should establish the provider-neutral Agent session configuration seam; UI wiring should follow that contract. No build, test, review, CI, provider request, or device validation was performed for this checkpoint.
