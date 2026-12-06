@@ -17,6 +17,7 @@ package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
+import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
@@ -33,6 +34,7 @@ import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -263,6 +265,65 @@ class CloudAgentModelAdapterTest {
   ) : com.google.ai.edge.gallery.data.cloud.CloudInferenceSource {
     override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult =
       handler(request)
+  }
+
+  @Test
+  fun mediaAttachmentsSurviveToolRoundTripsAndAreReleasedAfterFinalAnswer() = runBlocking {
+    val attachment = CloudChatAttachment(
+      displayName = "private-photo.jpg",
+      mimeType = "image/jpeg",
+      bytes = byteArrayOf(4, 8, 15, 16, 23, 42),
+    )
+    val requests = mutableListOf<CloudInferenceRequest>()
+    val source = FakeCloudInferenceSource { request ->
+      requests += request
+      if (requests.size == 1) {
+        CloudInferenceResult(
+          text = "",
+          toolCalls = listOf(CloudToolCall("call-media", "inspect_photo", """{"detail":"full"}""")),
+          finishReason = CloudFinishReason.TOOL_CALLS,
+        )
+      } else {
+        CloudInferenceResult(text = "The photo has been inspected.")
+      }
+    }
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = source,
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(attachment))
+    val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
+    val firstResponse = adapter.generate(listOf(userMessage)) as AgentModelResponse.ToolCall
+    val toolArguments = JsonObject().apply { addProperty("detail", "full") }
+
+    adapter.generate(
+      listOf(
+        userMessage,
+        AgentMessage(
+          role = AgentMessage.Role.ASSISTANT,
+          toolCallId = firstResponse.callId,
+          toolName = firstResponse.name,
+          toolArguments = toolArguments,
+        ),
+        AgentMessage(
+          role = AgentMessage.Role.TOOL,
+          content = """{"inspected":true}""",
+          toolCallId = firstResponse.callId,
+          toolName = firstResponse.name,
+          toolSucceeded = true,
+        ),
+      )
+    )
+
+    val firstTurnAttachment = requests[0].messages.single { it.role == CloudMessageRole.USER }
+      .attachments.single()
+    val toolRoundTripAttachment = requests[1].messages.single { it.role == CloudMessageRole.USER }
+      .attachments.single()
+    assertArrayEquals(attachment.bytes, firstTurnAttachment.bytes)
+    assertArrayEquals(attachment.bytes, toolRoundTripAttachment.bytes)
+    assertTrue(adapter.conversationHistory().flatMap { it.attachments }.isEmpty())
   }
 
   private fun freeToolModel() = CloudModel(
