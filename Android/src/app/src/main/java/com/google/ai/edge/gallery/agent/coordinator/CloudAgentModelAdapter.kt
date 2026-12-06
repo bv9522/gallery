@@ -209,8 +209,24 @@ class CloudAgentModelAdapter(
               toolCalls = calls,
             )
           } else {
-            output += CloudChatMessage(CloudMessageRole.ASSISTANT, message.content)
+            val assistantText = message.content
             index++
+            val followingCalls = mutableListOf<CloudToolCall>()
+            while (index < messages.size) {
+              val pending = messages[index]
+              if (pending.role != AgentMessage.Role.ASSISTANT || pending.toolCallId == null) break
+              val name = pending.toolName
+                ?: error("Assistant tool-call message is missing its tool name.")
+              val arguments = pending.toolArguments
+                ?: error("Assistant tool-call message is missing structured arguments.")
+              followingCalls += CloudToolCall(pending.toolCallId, name, arguments.toString())
+              index++
+            }
+            output += CloudChatMessage(
+              role = CloudMessageRole.ASSISTANT,
+              content = assistantText,
+              toolCalls = followingCalls,
+            )
           }
         }
         AgentMessage.Role.TOOL -> {
