@@ -107,6 +107,7 @@ import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
+import com.google.ai.edge.gallery.data.cloud.restoreCloudModelSettings
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
@@ -178,12 +179,9 @@ fun CloudChatScreen(
       cloudSettingsError = "Saved model settings could not be read. Current session defaults are in use."
       null
     }
-    val settings = saved?.let { runCatching { JSONObject(it) }.getOrNull() }
-    cloudTemperature = settings?.let {
-      if (it.has("temperature") && !it.isNull("temperature")) it.optDouble("temperature").toFloat() else null
-    }
-    cloudMaxOutputTokens = (settings?.optInt("maxOutputTokens", cloudOutputTokenLimit)
-      ?: cloudOutputTokenLimit).coerceIn(1, cloudOutputTokenLimit)
+    val restoredSettings = restoreCloudModelSettings(saved, cloudOutputTokenLimit)
+    cloudTemperature = restoredSettings.temperature
+    cloudMaxOutputTokens = restoredSettings.maxOutputTokens
     cloudSettingsLoaded = true
   }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
