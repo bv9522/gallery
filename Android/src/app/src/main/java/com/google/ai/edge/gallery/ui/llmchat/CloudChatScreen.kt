@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -71,6 +70,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
@@ -338,26 +338,27 @@ fun CloudChatScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            if (uiState.inProgress) {
-              Button(onClick = { viewModel.stopCloudResponse(selection) }) { Text("Stop") }
-            } else {
-              Button(
-                enabled = initialized && input.isNotBlank() && !uiState.isResettingSession,
-                onClick = {
-                  val prompt = input.trim()
-                  input = ""
-                  viewModel.addMessage(
-                    identity,
-                    ChatMessageText(content = prompt, side = ChatSide.USER),
-                  )
-                  viewModel.generateCloudResponse(
-                    selection = selection,
-                    input = prompt,
-                    onError = { error -> Log.e("CloudChatScreen", error) },
-                  )
-                },
-              ) { Text("Send") }
-            }
+            SharedChatComposerPrimaryAction(
+              inProgress = uiState.inProgress,
+              showStopButtonWhenInProgress = true,
+              stopEnabled = initialized,
+              sendEnabled = initialized && input.isNotBlank() && !uiState.isResettingSession,
+              containerColor = MaterialTheme.colorScheme.primary,
+              onStop = { viewModel.stopCloudResponse(selection) },
+              onSend = {
+                val prompt = input.trim()
+                input = ""
+                viewModel.addMessage(
+                  identity,
+                  ChatMessageText(content = prompt, side = ChatSide.USER),
+                )
+                viewModel.generateCloudResponse(
+                  selection = selection,
+                  input = prompt,
+                  onError = { error -> Log.e("CloudChatScreen", error) },
+                )
+              },
+            )
             TextButton(onClick = onBack) { Text("Back") }
           }
         }
