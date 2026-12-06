@@ -106,7 +106,7 @@ class CloudAgentModelAdapter(
     var completed: com.google.ai.edge.gallery.data.cloud.CloudInferenceResult? = null
     val streamedToolCalls = mutableListOf<com.google.ai.edge.gallery.data.cloud.CloudToolCall>()
     val streamedText = StringBuilder()
-    inferenceSource.stream(
+    inferenceSource.streamWithBoundedRetry(
       CloudInferenceRequest(
         model = model,
         messages = cloudMessages,
