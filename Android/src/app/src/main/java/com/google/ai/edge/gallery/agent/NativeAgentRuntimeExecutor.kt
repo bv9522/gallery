@@ -319,6 +319,7 @@ class NativeAgentRuntimeExecutor(
         val extraContext = request.metadata[AgentRequest.LITERTLM_EXTRA_CONTEXT] as? Map<String, Any>
           ?: emptyMap()
         AgentExecutionDiagnostics.recordRuntimeStage("Coordinator started")
+        val lastModelTurnText = StringBuilder()
         val result: AgentRunResult =
           currentCoordinator.run(
             request.query,
@@ -326,9 +327,15 @@ class NativeAgentRuntimeExecutor(
             extraContext,
             sessionId = sessionId,
             userTurnId = userTurnId,
-          ) { toolResult ->
-            emit(AgentEvent.ToolResult(toolResult))
-          }
+            onToolResult = { toolResult ->
+              emit(AgentEvent.ToolResult(toolResult))
+            },
+            onModelTurnStarted = { lastModelTurnText.clear() },
+            onModelTextDelta = { delta ->
+              lastModelTurnText.append(delta)
+              emit(AgentEvent.StreamToken(token = delta))
+            },
+          )
         AgentExecutionDiagnostics.recordRuntimeStage(
           "Coordinator finished",
           "status=${result.status}, modelTurns=${result.modelTurns}, toolCalls=${result.toolCalls}",
@@ -342,7 +349,11 @@ class NativeAgentRuntimeExecutor(
           ).text
           AgentExecutionDiagnostics.recordDeliveredResponse(finalText)
           AgentExecutionDiagnostics.finish("completed")
-          if (finalText.isNotEmpty()) emit(AgentEvent.StreamToken(token = finalText, done = true))
+          if (finalText.isNotEmpty()) {
+            val streamed = lastModelTurnText.toString()
+            val remaining = if (finalText.startsWith(streamed)) finalText.removePrefix(streamed) else finalText
+            emit(AgentEvent.StreamToken(token = remaining, done = true))
+          }
           emit(AgentEvent.LoopTerminated(finalText))
         } else {
           AgentExecutionDiagnostics.finish("failed")
