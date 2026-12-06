@@ -20,6 +20,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
+import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceResult
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
@@ -28,8 +30,11 @@ import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -215,6 +220,42 @@ class CloudAgentModelAdapterTest {
         it.content.contains("battery_percent")
     })
     assertEquals("The device is ready.", result.finalText)
+  }
+
+  @Test
+  fun modelsWithoutReportedStreamingUseNonStreamingInference() = runBlocking {
+    var generateCalls = 0
+    var streamCalls = 0
+    var receivedStreamFlag: Boolean? = null
+    val source = object : CloudInferenceSource {
+      override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+        generateCalls++
+        receivedStreamFlag = request.stream
+        return CloudInferenceResult(text = "Non-streaming answer.")
+      }
+
+      override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> {
+        streamCalls++
+        return flow { emit(CloudStreamEvent.Completed(CloudInferenceResult(text = "Wrong path."))) }
+      }
+    }
+    val model = freeToolModel().copy(
+      capabilities = CloudModelCapabilities(streaming = CapabilitySupport.UNKNOWN)
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = source,
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello."))) {}
+
+    assertEquals(1, generateCalls)
+    assertEquals(0, streamCalls)
+    assertFalse(receivedStreamFlag == true)
+    assertTrue(response is AgentModelResponse.FinalAnswer)
+    assertEquals("Non-streaming answer.", (response as AgentModelResponse.FinalAnswer).text)
   }
 
   private class FakeCloudInferenceSource(
