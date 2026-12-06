@@ -117,10 +117,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     val response = httpClient.post(
-      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:streamGenerateContent?alt=sse&key=$apiKey"
+      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:streamGenerateContent?alt=sse"
     ) {
       contentType(ContentType.Application.Json)
       setBody(body.toString())
+      header("x-goog-api-key", apiKey)
       header(HttpHeaders.Accept, "text/event-stream")
     }
     if (!response.status.isSuccess()) {
@@ -241,6 +242,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 add(buildJsonObject {
                   putJsonObject("functionResponse") {
                     put("name", message.toolName ?: message.toolCallId ?: "tool")
+                    message.toolCallId?.let { put("id", it) }
                     put("response", geminiToolResponsePayload(message.content))
                   }
                 })
@@ -300,8 +302,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     val response = httpClient.post(
-      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:generateContent?key=$apiKey"
+      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:generateContent"
     ) {
+      header("x-goog-api-key", apiKey)
       contentType(ContentType.Application.Json)
       setBody(body.toString())
     }
