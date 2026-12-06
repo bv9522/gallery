@@ -548,6 +548,16 @@ fun CloudChatScreen(
           }
         }
         cloudInferenceMetrics?.let { metrics ->
+          val contextWindow = selection.model.capabilities.contextWindowTokens
+          val reportedPromptTokens = metrics.inputTokens
+          val projectedWithOutput = reportedPromptTokens?.let { prompt ->
+            prompt + cloudMaxOutputTokens.toLong()
+          }
+          val projectedPercent = if (contextWindow != null && contextWindow > 0L && projectedWithOutput != null) {
+            (projectedWithOutput.toDouble() / contextWindow.toDouble() * 100.0).toInt()
+          } else {
+            null
+          }
           Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -567,6 +577,31 @@ fun CloudChatScreen(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text(
+              text = when {
+                contextWindow == null || contextWindow <= 0L ->
+                  "Context window: not reported by provider"
+                reportedPromptTokens == null ->
+                  "Context usage: awaiting provider-reported prompt tokens · window: $contextWindow"
+                projectedPercent == null ->
+                  "Context usage: not available"
+                else ->
+                  "Latest prompt: $reportedPromptTokens tokens · window: $contextWindow · prompt plus configured output ceiling: $projectedPercent%"
+              },
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (projectedPercent != null && projectedPercent >= 90) {
+              Text(
+                text = if (projectedPercent >= 100) {
+                  "The latest prompt plus the configured output ceiling reaches or exceeds the reported context window. Reduce output tokens or start a new chat if the provider rejects the request."
+                } else {
+                  "The latest prompt plus the configured output ceiling is close to the reported context limit."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+              )
+            }
           }
         }
         SharedChatComposerSurface(
