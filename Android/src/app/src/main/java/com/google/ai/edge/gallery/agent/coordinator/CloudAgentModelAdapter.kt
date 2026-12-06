@@ -135,6 +135,12 @@ class CloudAgentModelAdapter(
       text = terminal.text.ifEmpty { streamedText.toString() },
       toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
     )
+    require(response.finishReason != CloudFinishReason.CONTENT_FILTER) {
+      "Cloud provider blocked this response under its content policy."
+    }
+    require(response.finishReason != CloudFinishReason.PROVIDER_ERROR) {
+      "Cloud provider reported an inference failure."
+    }
 
     require(
       response.finishReason != CloudFinishReason.CONTENT_FILTER &&
