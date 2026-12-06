@@ -81,3 +81,11 @@ interface StreamingAgentModel : AgentModel {
   override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse =
     generate(messages) {}
 }
+
+/**
+ * Optional observer for adapters that persist provider-native transcripts. The coordinator calls
+ * this after a tool result is appended to its own history and before publishing the result event.
+ */
+interface AgentConversationHistoryObserver {
+  fun onToolResult(message: AgentMessage)
+}
