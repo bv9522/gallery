@@ -19,8 +19,6 @@ package com.google.ai.edge.gallery.data.cloud
 import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
 import com.google.ai.edge.gallery.proto.CloudConversationRoleProto
 import com.google.ai.edge.gallery.proto.CloudToolCallProto
-import com.google.ai.edge.gallery.proto.CloudAttachmentProto
-import com.google.protobuf.ByteString
 
 /** Lossless mapping for provider-neutral conversation history stored with a chat session. */
 object CloudConversationHistoryMapper {
@@ -40,15 +38,10 @@ object CloudConversationHistoryMapper {
               .build()
           }
         )
-        .addAllAttachments(
-          message.attachments.map { attachment ->
-            CloudAttachmentProto.newBuilder()
-              .setDisplayName(attachment.displayName)
-              .setMimeType(attachment.mimeType)
-              .setData(ByteString.copyFrom(attachment.bytes))
-              .build()
-          }
-        )
+        // Media bytes are turn-scoped and are deliberately not copied into the chat DataStore.
+        // The active CloudAgentModelAdapter retains them through provider tool round-trips.
+        // The UI transcript keeps the file name; reopening a saved session does not silently
+        // replay or persist potentially sensitive multi-megabyte media payloads.
         .build()
     }
 
@@ -66,7 +59,7 @@ object CloudConversationHistoryMapper {
             argumentsJson = call.argumentsJson,
           )
         },
-        attachments = message.attachmentsList.map { attachment ->
+        attachments = message.attachmentsList.filter { it.data.size() > 0 }.map { attachment ->
           CloudChatAttachment(
             displayName = attachment.displayName,
             mimeType = attachment.mimeType,
