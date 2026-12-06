@@ -310,6 +310,7 @@ class OpenRouterInferenceSource @Inject constructor(
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", true)
+      putJsonObject("stream_options") { put("include_usage", true) }
       request.temperature?.let { put("temperature", it) }
       request.maxOutputTokens?.let { put("max_tokens", it) }
       putJsonArray("messages") {
