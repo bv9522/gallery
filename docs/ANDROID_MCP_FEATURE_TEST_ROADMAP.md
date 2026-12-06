@@ -2060,3 +2060,10 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - This is catalog transparency only. It does not claim that Cloud Chat currently serializes image/audio/video attachments; the chat composer remains explicitly text-only until provider-specific multimodal request/response paths are implemented.
 - Source commit: `82f1619169e45282470a9348f36d3e2a04931e50`.
 - Source-only implementation; no builds, tests, code reviews, CI, provider calls, or device validation performed.
+
+
+### Slice 2 — OpenRouter quota and usage visibility
+- Expanded the OpenRouter account panel to show daily free-model requests used/remaining/limit, the reported per-minute limit, usage today, remaining account credit/limit, and the timestamp of the retrieved snapshot.
+- Missing quota values are stated as not reported rather than displayed as zero. Existing refresh/error handling remains intact.
+- Source commit: `e3a6df89969b6a57d70bc959783545af71953f68`.
+- Source-only implementation; no builds, tests, code reviews, CI, provider calls, or device validation performed.
