@@ -686,6 +686,9 @@ open class LlmChatViewModelBase(
         ->
         when (event) {
           is AgentEvent.LoopInitiated -> {}
+          is AgentEvent.CloudMetrics -> {
+            _cloudInferenceMetrics.value = event.metrics
+          }
           is AgentEvent.ToolResult -> {
             if (getLastMessage(model = model)?.type == ChatMessageType.LOADING) {
               removeLastMessage(model = model)
