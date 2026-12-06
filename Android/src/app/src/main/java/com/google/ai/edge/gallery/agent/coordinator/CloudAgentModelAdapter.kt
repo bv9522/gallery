@@ -46,6 +46,7 @@ class CloudAgentModelAdapter(
   private val systemInstruction: String? = null,
   private val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   private val maxOutputTokens: Int? = null,
+  private val temperature: Double? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
 ) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver {
   private val turnSequence = AtomicLong(0)
@@ -126,7 +127,16 @@ class CloudAgentModelAdapter(
         model = model,
         messages = cloudMessages,
         tools = toolDefinitions,
-        maxOutputTokens = maxOutputTokens,
+        temperature = temperature,
+        maxOutputTokens = maxOutputTokens?.let { requested ->
+          model.capabilities.maxOutputTokens
+            ?.coerceAtMost(Int.MAX_VALUE.toLong())
+            ?.toInt()
+            ?.coerceAtMost(requested)
+            ?: requested
+        } ?: model.capabilities.maxOutputTokens
+          ?.coerceAtMost(Int.MAX_VALUE.toLong())
+          ?.toInt(),
         stream = true,
         paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
           model.pricing.classification == PricingClass.FREE,
