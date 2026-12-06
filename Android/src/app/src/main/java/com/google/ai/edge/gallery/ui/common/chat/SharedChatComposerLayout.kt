@@ -22,8 +22,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import com.google.ai.edge.gallery.R
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,4 +70,53 @@ fun SharedChatComposerActionRow(
     horizontalArrangement = horizontalArrangement,
     content = content,
   )
+}
+
+
+/** Shared primary send/stop control with Gallery's established icon and state treatment. */
+@Composable
+fun SharedChatComposerPrimaryAction(
+  inProgress: Boolean,
+  showStopButtonWhenInProgress: Boolean,
+  stopEnabled: Boolean,
+  sendEnabled: Boolean,
+  containerColor: Color,
+  onSend: () -> Unit,
+  onStop: () -> Unit,
+) {
+  if (inProgress && showStopButtonWhenInProgress) {
+    if (stopEnabled) {
+      IconButton(
+        onClick = onStop,
+        colors =
+          IconButtonDefaults.iconButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+          ),
+      ) {
+        Icon(
+          Icons.Rounded.Stop,
+          contentDescription = stringResource(R.string.cd_stop_icon),
+          tint = MaterialTheme.colorScheme.primary,
+        )
+      }
+    } else {
+      Spacer(modifier = Modifier.size(48.dp))
+    }
+  } else {
+    IconButton(
+      enabled = sendEnabled,
+      onClick = onSend,
+      colors =
+        IconButtonDefaults.iconButtonColors(
+          containerColor = containerColor,
+          disabledContainerColor = containerColor.copy(alpha = 0.3f),
+        ),
+    ) {
+      Icon(
+        Icons.AutoMirrored.Rounded.Send,
+        contentDescription = stringResource(R.string.cd_send_prompt_icon),
+        tint = Color.White,
+      )
+    }
+  }
 }
