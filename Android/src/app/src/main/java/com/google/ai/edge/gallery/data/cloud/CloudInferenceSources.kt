@@ -63,6 +63,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 add(buildJsonObject {
                   putJsonObject("functionResponse") {
                     put("name", message.toolName ?: message.toolCallId ?: "tool")
+                    message.toolCallId?.let { put("id", it) }
                     put("response", Json.parseToJsonElement(message.content))
                   }
                 })
@@ -228,6 +229,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                     add(buildJsonObject {
                       putJsonObject("functionCall") {
                         put("name", call.name)
+                        put("id", call.id)
                         put("args", Json.parseToJsonElement(call.argumentsJson))
                       }
                     })
