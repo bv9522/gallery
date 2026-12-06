@@ -1733,3 +1733,18 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Phase 2 status:** Provider transport, chat event consumption, bounded pre-commit retry, stream idle handling, structured tool-call assembly, and coordinator-owned execution are now implemented in source. Remaining work is a final source-only consistency pass for edge cases and any missed provider/session lifecycle paths. This remains implementation work, not validation. Phase 2 is not yet marked complete.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed.
+
+### Phase 2 progress update — stream terminal, provider error and call-ID hardening (2026-12-05)
+
+**Implemented in source:**
+- Gemini streaming now recognizes prompt-level safety/content blocks and maps the provider's safety-related finish reasons (including blocklist/prohibited-content and related policy outcomes) to the content-filter result instead of treating them as a successful empty answer.
+- OpenRouter SSE now detects provider error objects delivered inside an otherwise successful HTTP stream and raises a provider-scoped error with available status, message, Retry-After and request ID metadata.
+- OpenRouter completion now requires both the [DONE] marker and a recognized terminal finish reason. A transport close or malformed terminal response cannot silently become a successful empty assistant turn.
+- Cloud Agent tool-call IDs are now namespaced by adapter generation and call index, while retaining a sanitized provider ID suffix. This prevents providers that omit IDs (Gemini) or reuse them from colliding with the coordinator's conversation-wide duplicate-call guard.
+- The namespaced IDs are persisted in the assistant tool-call envelope and reused by subsequent tool-result transcript entries, keeping restored multi-step history internally consistent.
+
+**Current Phase 2 assessment:** The repository already contained the provider SSE transports, the streaming adapter contract, coordinator delta forwarding, and Gallery's StreamToken delivery. This pass hardened previously open edge cases rather than adding a second streaming implementation. Standard and Agent cloud chat share the same runtime/coordinator route. Tool calls remain buffered until complete, validated as JSON objects, and handed to the coordinator; no partial call is ever executed.
+
+**Still open before phase closure:** A final source-only pass remains for Gemini multi-candidate/part identity assumptions, OpenRouter providers that omit finish reasons or usage chunks, stream failure after visible partial text, and restored transcript round trips with multiple tool batches. Phase 2 remains active pending that pass and later explicit validation authorization.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed.
