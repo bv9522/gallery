@@ -49,7 +49,10 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
       inferenceSource = source,
       visibleTools = {
         val projectedNative = AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
-        legacyDispatcher.registry(projectedNative)
+        val mcpTools = legacyDispatcher.registry(projectedNative).all().filter { tool ->
+          tool.name in setOf("discover_mcp_tools", "get_mcp_tool_schema", "run_mcp_tool")
+        }
+        AgentToolRegistry(projectedNative.all() + mcpTools)
       },
       paidOrUnknownAcknowledged = request.runtimeConfig.paidOrUnknownCloudCostAcknowledged,
       systemInstruction = request.systemInstruction,
