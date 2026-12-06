@@ -262,6 +262,8 @@ open class LlmChatViewModelBase(
     systemInstruction: String? = _uiSystemPrompt.value.ifEmpty { null },
     paidOrUnknownCostAcknowledged: Boolean = false,
     cloudAgentSessionConfiguration: CloudAgentSessionConfiguration? = null,
+    cloudTemperature: Double? = null,
+    cloudMaxOutputTokens: Int? = null,
     onDone: () -> Unit = {},
     onError: (String) -> Unit = {},
   ) {
@@ -325,6 +327,8 @@ open class LlmChatViewModelBase(
             initialCloudMessages = initialCloudMessages,
             paidOrUnknownCloudCostAcknowledged = paidOrUnknownCostAcknowledged,
             cloudAgentSessionConfiguration = currentCloudAgentSessionConfiguration?.toDomain(),
+            cloudTemperature = cloudTemperature,
+            cloudMaxOutputTokens = cloudMaxOutputTokens,
           )
         var initializationError = ""
         runtimeExecutor.initialize(context, config) { error ->
