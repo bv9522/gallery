@@ -120,8 +120,12 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
+    data class PartialGeminiCall(
+      var name: String = "",
+      var arguments: JsonObject = JsonObject(emptyMap()),
+    )
     val text = StringBuilder()
-    val toolCalls = linkedMapOf<Int, CloudToolCall>()
+    val toolCalls = linkedMapOf<Int, PartialGeminiCall>()
     var usage = CloudTokenUsage()
     var finishReason = CloudFinishReason.UNKNOWN
     var sawCandidate = false
@@ -143,11 +147,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         }
         (item["functionCall"] as? JsonObject)?.let { fn ->
           val name = fn.string("name") ?: return@let
-          val call = CloudToolCall(
-            id = "gemini-$index-$name", name = name,
-            argumentsJson = fn["args"]?.toString() ?: "{}",
-          )
-          toolCalls[index] = call
+          val partial = toolCalls.getOrPut(index) { PartialGeminiCall() }
+          partial.name = name
+          val argumentFragment = fn["args"] as? JsonObject ?: JsonObject(emptyMap())
+          partial.arguments = mergeCloudJsonObjects(partial.arguments, argumentFragment)
         }
       }
       val metadata = root["usageMetadata"] as? JsonObject
@@ -180,9 +183,19 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
-    toolCalls.values.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
+    val completeCalls = toolCalls.map { (index, partial) ->
+      require(partial.name.isNotBlank()) {
+        "Gemini streamed function call at part $index has no function name."
+      }
+      CloudToolCall(
+        id = "gemini-$index-${partial.name}",
+        name = partial.name,
+        argumentsJson = partial.arguments.toString(),
+      )
+    }
+    completeCalls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     emit(CloudStreamEvent.Completed(
-      CloudInferenceResult(text.toString(), toolCalls.values.toList(), usage, finishReason,
+      CloudInferenceResult(text.toString(), completeCalls, usage, finishReason,
         response.headers["x-request-id"] ?: response.headers["request-id"])
     ))
   }.normalizeCloudStreamTransportErrors(CloudProvider.GEMINI_DEVELOPER)
@@ -581,4 +594,22 @@ private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
     }
     else -> throw failure
   }
+}
+
+
+private fun mergeCloudJsonObjects(
+  existing: JsonObject,
+  fragment: JsonObject,
+): JsonObject {
+  val merged = existing.toMutableMap()
+  fragment.forEach { (key, value) ->
+    val oldObject = merged[key] as? JsonObject
+    val newObject = value as? JsonObject
+    merged[key] = if (oldObject != null && newObject != null) {
+      mergeCloudJsonObjects(oldObject, newObject)
+    } else {
+      value
+    }
+  }
+  return JsonObject(merged)
 }
