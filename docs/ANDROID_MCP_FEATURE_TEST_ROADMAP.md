@@ -1619,3 +1619,15 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Remaining Phase 2 work:** Real Gemini/OpenRouter streaming transport and caller consumption, streaming-safe cancellation/error handling, provider-specific partial tool-call assembly, and bounded multi-step tool-call round trips remain open. This update does not close Phase 2.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — structured Agent tool-call history (2026-12-05)
+
+**Implemented in source:**
+- `CloudAgentModelAdapter` now records the assistant's structured tool-call envelope in its provider-neutral conversation history before returning calls to `AgentCoordinator`.
+- The stored entry retains each provider call ID, function name and JSON argument payload. Subsequent coordinator turns can append the corresponding native tool results, preserving the assistant-call/tool-result relationship across multi-step conversations and session persistence.
+- Tool execution remains exclusively in `AgentCoordinator` through the authoritative native registry and approval path.
+
+**Remaining Phase 2 work:** This improves transcript fidelity but does not yet establish a complete bounded multi-call policy. Explicit coordinator turn/call budgets, real streaming transport and caller consumption, partial tool-call assembly, and streaming-safe cancellation/error behavior remain open.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed.
