@@ -67,8 +67,9 @@ data class CloudModelPricing(
 
 /** Capabilities used to decide whether a model can handle a particular chat operation. */
 data class CloudModelCapabilities(
-  val inputModalities: Set<ModelModality> = setOf(ModelModality.TEXT),
-  val outputModalities: Set<ModelModality> = setOf(ModelModality.TEXT),
+  // Empty means the provider did not report the modality; never infer text support by default.
+  val inputModalities: Set<ModelModality> = emptySet(),
+  val outputModalities: Set<ModelModality> = emptySet(),
   val streaming: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
