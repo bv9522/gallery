@@ -585,7 +585,7 @@ fun CloudChatScreen(
         Text(
           text =
             if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-              "Cloud Agent: Native Commands, Skills, and MCP selection are connected. Some device-action surfaces are still being integrated; unsupported actions are denied rather than executed."
+              "Cloud Agent: Native Commands, Skills, and MCP are connected. Cloud input is text-only; image/audio attachments and local-model-only controls are unavailable. Native actions continue through Gallery approvals."
             } else {
               "Cloud text transport: attachments and local-only configuration controls are not yet available."
             },
