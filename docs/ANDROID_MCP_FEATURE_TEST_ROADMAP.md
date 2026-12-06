@@ -1786,3 +1786,15 @@ The Phase 2 implementation gate is now met in source:
 **Validation hold remains active:** No build, test, code review, CI, provider request or device validation was performed. Phase 6 remains deferred until Phases 1–5 implementation is complete and Brian explicitly authorizes validation.
 
 **Next canonical phase:** Phase 3 — finish shared local/cloud chat experience (timeline, empty/loading/error states, footer/actions, composer and history/task behavior). Phase 4 Agent skill/MCP selection and approval UI remains dependent on Phase 3 completion.
+
+### Phase 2 progress update — persist correlated tool results during interrupted turns (2026-12-05)
+
+**Implemented in source:**
+- Added an optional `AgentConversationHistoryObserver` extension for model adapters that maintain provider-native transcripts. Existing local model adapters are unaffected.
+- `AgentCoordinator` now appends each completed TOOL message to coordinator history, notifies the optional observer, and only then publishes the authoritative tool-result callback. This ordering ensures the cloud transcript is updated before the chat ViewModel's immediate persistence callback runs.
+- `CloudAgentModelAdapter` implements the observer and appends the exact tool result, call ID and tool name to its provider-neutral conversation history.
+- A session saved immediately after a tool completes, including when the app is interrupted before the next provider request, now retains the assistant tool-call envelope and its matching tool result. This closes a transcript-loss window in multi-step cloud Agent turns.
+
+**Remaining Phase 2 work:** A source-only pass remains for restored-session edge cases and provider-specific terminal/usage behavior. Streaming cancellation and post-delta failures intentionally do not replay or persist incomplete assistant turns; completed tool results are preserved before persistence.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed.
