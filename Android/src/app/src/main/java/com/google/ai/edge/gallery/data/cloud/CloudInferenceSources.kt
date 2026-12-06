@@ -23,6 +23,8 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.readUTF8Line
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -36,6 +38,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -182,7 +185,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       CloudInferenceResult(text.toString(), toolCalls.values.toList(), usage, finishReason,
         response.headers["x-request-id"] ?: response.headers["request-id"])
     ))
-  }
+  }.normalizeCloudStreamTransportErrors(CloudProvider.GEMINI_DEVELOPER)
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
@@ -436,7 +439,7 @@ class OpenRouterInferenceSource @Inject constructor(
     emit(CloudStreamEvent.Completed(
       CloudInferenceResult(text.toString(), calls, usage, finishReason, requestId)
     ))
-  }
+  }.normalizeCloudStreamTransportErrors(CloudProvider.OPENROUTER)
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(request.model.provider == CloudProvider.OPENROUTER)
@@ -559,3 +562,23 @@ private fun JsonObject.string(name: String): String? =
 
 private fun JsonObject.long(name: String): Long? =
   (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
+
+
+private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
+  provider: CloudProvider,
+): Flow<CloudStreamEvent> = catch { failure ->
+  when {
+    failure is CancellationException -> throw failure
+    failure is CloudProviderException -> throw failure
+    failure is IOException ||
+      failure.javaClass.simpleName.contains("timeout", ignoreCase = true) ||
+      failure.javaClass.simpleName.contains("connect", ignoreCase = true) -> {
+      throw CloudProviderException(
+        provider = provider,
+        statusCode = null,
+        message = "Cloud streaming network transport failed: ${failure.message ?: failure.javaClass.simpleName}",
+      )
+    }
+    else -> throw failure
+  }
+}
