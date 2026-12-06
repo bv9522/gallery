@@ -102,6 +102,15 @@ class CloudAgentModelAdapter(
     )
 
     if (response.toolCalls.isNotEmpty()) {
+      // Persist the assistant's structured call envelope before AgentCoordinator executes the
+      // calls. The next coordinator turn will add the correlated tool results to its transcript.
+      // This keeps restored cloud history faithful even when a turn contains multiple tool calls.
+      latestConversationHistory =
+        transcript + CloudChatMessage(
+          role = CloudMessageRole.ASSISTANT,
+          content = response.text,
+          toolCalls = response.toolCalls,
+        )
       val turnId = turnSequence.incrementAndGet()
       val calls = response.toolCalls.mapIndexed { index, call ->
         val arguments = parseArguments(call)
