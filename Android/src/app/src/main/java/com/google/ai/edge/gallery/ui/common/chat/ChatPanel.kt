@@ -742,27 +742,11 @@ fun ChatPanel(
             exit = fadeOut() + scaleOut(targetScale = 0.9f),
           ) {
             Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface).fillMaxSize()) {
-              Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                RotationalLoader(size = 32.dp)
-                Text(
-                  stringResource(R.string.aichat_initializing_title),
-                  style =
-                    MaterialTheme.typography.headlineLarge.copy(
-                      fontSize = 24.sp,
-                      fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Text(
-                  stringResource(R.string.aichat_initializing_content),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  textAlign = TextAlign.Center,
-                )
-              }
+              SharedChatLoadingState(
+                title = stringResource(R.string.aichat_initializing_title),
+                description = stringResource(R.string.aichat_initializing_content),
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+              )
             }
           }
         }
