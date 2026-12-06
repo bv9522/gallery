@@ -68,6 +68,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -145,6 +146,11 @@ fun CloudChatScreen(
   var disabledSkillName by remember { mutableStateOf("") }
   var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showMcpManagerSheet by remember { mutableStateOf(false) }
+  var showCloudSettingsDialog by remember { mutableStateOf(false) }
+  var cloudTemperature by remember(selection) { mutableStateOf(0.7f) }
+  val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
+    .coerceIn(256L, 8192L).toInt()
+  var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
     agentTools.context = context
     agentTools.skillsProvider = skillManagerViewModel.skillManager
@@ -222,6 +228,8 @@ fun CloudChatScreen(
       task = task,
       session = if (useCurrentCapabilities) session?.toBuilder()?.clearCloudAgentSessionConfiguration()?.build() else session,
       cloudAgentSessionConfiguration = cloudAgentConfiguration,
+      cloudTemperature = cloudTemperature.toDouble(),
+      cloudMaxOutputTokens = cloudMaxOutputTokens,
       systemInstruction = run {
         val initialPrompt = viewModel.uiSystemPrompt.value.ifBlank { task.defaultSystemPrompt }
         if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
@@ -330,8 +338,14 @@ fun CloudChatScreen(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-          TextButton(onClick = { scope.launch { drawerState.open() } }) {
-            Text("History")
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+              onClick = { showCloudSettingsDialog = true },
+              enabled = !uiState.inProgress && !uiState.isResettingSession,
+            ) { Text("Model settings") }
+            TextButton(onClick = { scope.launch { drawerState.open() } }) {
+              Text("History")
+            }
           }
         }
         initializationError?.let { error ->
@@ -604,6 +618,51 @@ fun CloudChatScreen(
         )
       }
     }
+  }
+
+
+  if (showCloudSettingsDialog) {
+    AlertDialog(
+      onDismissRequest = { showCloudSettingsDialog = false },
+      title = { Text("Cloud model settings") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          Text("Temperature: ${"%.1f".format(cloudTemperature)}")
+          Slider(
+            value = cloudTemperature,
+            onValueChange = { cloudTemperature = it },
+            valueRange = 0f..2f,
+            enabled = !uiState.inProgress && initialized,
+          )
+          Text("Maximum output tokens: $cloudMaxOutputTokens")
+          Slider(
+            value = cloudMaxOutputTokens.toFloat(),
+            onValueChange = { cloudMaxOutputTokens = it.toInt().coerceIn(256, cloudOutputTokenLimit) },
+            valueRange = 256f..cloudOutputTokenLimit.toFloat(),
+            enabled = !uiState.inProgress && initialized && cloudOutputTokenLimit > 256,
+          )
+          Text(
+            "The output limit cannot exceed this model's reported maximum of $cloudOutputTokenLimit tokens. Changes apply when the chat session is reinitialized.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showCloudSettingsDialog = false
+            val activeSession = allHistorySessions.firstOrNull {
+              it.sessionId == viewModel.currentSessionId
+            }
+            initialize(activeSession)
+          },
+        ) { Text("Apply") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showCloudSettingsDialog = false }) { Text("Cancel") }
+      },
+    )
   }
 
   if (showAlertForDisabledSkill) {
