@@ -1853,3 +1853,20 @@ These changes complete the remaining Phase 2 source implementation items. **They
 - Review conversation restore/new-chat/history transitions for consistent task/model identity and state reset behavior.
 
 **Verification:** Source changes committed through GitHub only. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active; this is not a runtime-success claim.
+
+### Phase 3 progress update — shared message action footers (2026-12-05)
+
+**Additional source implementation:**
+- Added SharedChatUserMessageFooter alongside SharedChatAgentMessageFooter in SharedChatMessageChrome.kt.
+- Migrated local and cloud user-message Run again actions to the shared footer. Visibility remains controlled by the local model's existing showRunAgainButton capability; cloud currently exposes the action for its supported text conversation path.
+- Replay behavior remains screen-owned: local calls onRunAgainClicked with its Model/message, while cloud resubmits the exact user text through the selected cloud model. The shared component does not change provider/session semantics.
+- Local and cloud assistant footers now share latency, copy, and optional TTS presentation; user footers share the Run again label, control, and enabled-state treatment.
+
+**Additional commits:**
+- be2bd89fc74752a734cc8af4cd332f632f60dec7 — add shared user-message retry footer.
+- b47c7f43bf0d42a9b7117fa0a64c3d0dad033d4c — use shared retry footer in cloud chat.
+- 65dc7bd24ead56c8bc7450d4a1ceef6d66c7b47e — use shared retry footer in local chat.
+
+**Phase 3 remains in progress.** Empty-state/prompt parity, consistent first-use/loading/error presentation, composer accessibility/state details, and history/new-chat transition consistency remain open. Agent skill/MCP controls remain Phase 4; multimodal attachments and voice parity remain Phase 5.
+
+**Verification:** Source changes committed through GitHub only. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active.
