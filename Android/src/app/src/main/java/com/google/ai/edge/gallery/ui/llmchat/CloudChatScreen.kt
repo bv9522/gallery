@@ -245,7 +245,8 @@ fun CloudChatScreen(
               ) {
                 if (
                   isAgent &&
-                    ttsController?.isAvailable == true &&
+                    ttsController != null &&
+                    ttsController.isAvailable &&
                     message is ChatMessageText &&
                     message.content.isNotBlank()
                 ) {
@@ -290,7 +291,7 @@ fun CloudChatScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                       )
                     }
-                    if (ttsController?.isAvailable == true && message.content.isNotBlank()) {
+                    if (ttsController != null && ttsController.isAvailable && message.content.isNotBlank()) {
                       com.google.ai.edge.gallery.ui.common.tts.TtsSpeakerButton(
                         messageId = message.id,
                         messageText = message.content,
