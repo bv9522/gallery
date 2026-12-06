@@ -275,35 +275,19 @@ fun CloudChatScreen(
                 )
               }
               if (isAgent) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  LatencyText(message = message)
-                  if (message is ChatMessageText && !uiState.inProgress) {
-                    IconButton(
-                      onClick = {
-                        val clipboard =
-                          context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(
-                          android.content.ClipData.newPlainText("message", message.content)
-                        )
-                      },
-                      modifier = Modifier.height(28.dp),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.copy),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                      )
-                    }
-                    if (ttsController != null && ttsController.isAvailable && message.content.isNotBlank()) {
-                      com.google.ai.edge.gallery.ui.common.tts.TtsSpeakerButton(
-                        messageId = message.id,
-                        messageText = message.content,
-                        controller = ttsController,
-                        capabilityName = task.id,
-                      )
-                    }
-                  }
-                }
+                com.google.ai.edge.gallery.ui.common.chat.SharedChatAgentMessageFooter(
+                  message = message,
+                  isInProgress = uiState.inProgress,
+                  onCopyClicked = { content ->
+                    val clipboard =
+                      context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(
+                      android.content.ClipData.newPlainText("message", content)
+                    )
+                  },
+                  ttsController = ttsController,
+                  capabilityName = task.id,
+                )
               } else if (message.side == ChatSide.USER && message is ChatMessageText) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                   TextButton(
