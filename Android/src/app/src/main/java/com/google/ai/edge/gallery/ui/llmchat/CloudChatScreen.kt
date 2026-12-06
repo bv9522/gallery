@@ -165,6 +165,8 @@ fun CloudChatScreen(
   var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
     .coerceIn(1L, 8192L).toInt()
+  val cloudAgentToolsSupported =
+    selection.model.capabilities.functionCalling == com.google.ai.edge.gallery.data.cloud.CapabilitySupport.SUPPORTED
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
   var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
   var cloudSettingsError by remember(selection) { mutableStateOf<String?>(null) }
@@ -473,7 +475,7 @@ fun CloudChatScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
                     FilledTonalButton(
-                      enabled = initialized && !uiState.isResettingSession,
+                      enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
                       onClick = { showNativeCommandsSheet = true },
                       contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                     ) {
@@ -484,7 +486,7 @@ fun CloudChatScreen(
                     for (promptChip in getTryOutChips(context)) {
                       if (promptChip.skillName == "learn-something-new") continue
                       FilledTonalButton(
-                        enabled = initialized && !uiState.isResettingSession,
+                        enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
                         onClick = {
                           if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
                             viewModel.addMessage(
@@ -867,8 +869,10 @@ fun CloudChatScreen(
         }
         Text(
           text =
-            if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-              "Cloud Agent: Native Commands, Skills, and MCP are connected. Media attachments are sent only when the selected provider/model reports the matching input modality. Native actions continue through Gallery approvals."
+            if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && cloudAgentToolsSupported) {
+              "Cloud Agent: Native Commands, Skills, and MCP are available for this model. Media attachments are sent only when the provider reports the matching input modality. Native actions continue through Gallery approvals."
+            } else if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+              "This model does not report function-calling support. Native Commands, Skills, and MCP tool calls are unavailable for this session. Choose a model that explicitly reports tool support to use Agent tools."
             } else {
               "Cloud media attachments are available only for modalities reported by the selected provider/model. Local-only controls remain unavailable."
             },
