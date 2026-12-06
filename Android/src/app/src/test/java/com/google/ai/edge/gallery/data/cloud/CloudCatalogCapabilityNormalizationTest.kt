@@ -45,6 +45,30 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
+  fun geminiFunctionCallingUsesOnlyDocumentedModelIds() {
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-3.8-flash"))
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-4-hydrogen"))
+    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-9.9-preview"))
+    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemma-3-4b-it"))
+  }
+
+  @Test
+  fun openRouterChatEligibilityRequiresReportedTextInput() {
+    assertEquals(
+      CloudModelAvailability.AVAILABLE,
+      openRouterChatAvailability(setOf(ModelModality.TEXT, ModelModality.IMAGE)),
+    )
+    assertEquals(
+      CloudModelAvailability.UNAVAILABLE,
+      openRouterChatAvailability(setOf(ModelModality.IMAGE)),
+    )
+    assertEquals(
+      CloudModelAvailability.UNKNOWN,
+      openRouterChatAvailability(emptySet()),
+    )
+  }
+
+  @Test
   fun catalogResponseIsDiscardedWhenCredentialWasChangedOrRemoved() {
     assertTrue(isCloudCatalogCredentialCurrent("same-key", "same-key"))
     assertFalse(isCloudCatalogCredentialCurrent("old-key", "new-key"))
