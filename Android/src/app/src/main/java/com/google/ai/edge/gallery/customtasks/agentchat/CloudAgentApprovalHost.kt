@@ -37,10 +37,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -106,6 +108,7 @@ fun CloudAgentApprovalHost(
   var photoAction by remember { mutableStateOf<CapturePhotoToolAction?>(null) }
   var documentTreeAction by remember { mutableStateOf<OpenDocumentTreeToolAction?>(null) }
   var mediaAction by remember { mutableStateOf<PlayMediaToolAction?>(null) }
+  var biometricAction by remember { mutableStateOf<AuthenticateBiometricToolAction?>(null) }
   val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     permissionAction?.result?.complete(granted)
     permissionAction = null
@@ -169,6 +172,7 @@ fun CloudAgentApprovalHost(
           jsAction = null
         }
         is AuthenticateBiometricToolAction -> {
+          biometricAction = action
           val activity = context.findFragmentActivity()
           if (activity == null) {
             action.result.complete(null)
@@ -203,6 +207,7 @@ fun CloudAgentApprovalHost(
             }
             action.result.await()
           }
+          biometricAction = null
         }
         is CapturePhotoToolAction -> {
           photoAction = action
@@ -265,6 +270,46 @@ fun CloudAgentApprovalHost(
         }
         is SkillProgressToolAction -> onSkillProgress(action)
         is SkillResultToolAction -> onSkillResult(action)
+      }
+    }
+  }
+
+  val pendingActions by rememberUpdatedState(
+    listOfNotNull(
+      mcpAction,
+      nativeAction,
+      shellAction,
+      artifactAction,
+      remoteImageAction,
+      askInfoAction,
+      jsAction,
+      permissionAction,
+      photoAction,
+      documentTreeAction,
+      mediaAction,
+      biometricAction,
+    )
+  )
+  DisposableEffect(actionChannel) {
+    onDispose {
+      pendingActions.forEach { pending ->
+        when (pending) {
+          is AskMcpToolCallPermissionAction -> pending.result.complete(PermissionResult.DENY)
+          is AskNativeCapabilityPermissionAction -> pending.result.complete(false)
+          is AskShellCommandPermissionAction -> pending.result.complete(false)
+          is AskArtifactGenerationPermissionAction -> pending.result.complete(false)
+          is AskRemoteImageGenerationPermissionAction -> pending.result.complete(false)
+          is AskInfoToolAction -> pending.result.complete("")
+          is CallJsToolAction -> pending.result.complete("{\\"error\\":\\"Cloud Agent screen closed during skill execution.\\"}")
+          is RequestPermissionToolAction -> pending.result.complete(false)
+          is CapturePhotoToolAction -> pending.result.complete(false)
+          is OpenDocumentTreeToolAction -> pending.result.complete(null)
+          is PlayMediaToolAction -> pending.result.complete(false)
+          is AuthenticateBiometricToolAction -> {
+            pending.cancelPrompt?.invoke()
+            pending.result.complete(null)
+          }
+        }
       }
     }
   }
