@@ -1798,3 +1798,15 @@ The Phase 2 implementation gate is now met in source:
 **Remaining Phase 2 work:** A source-only pass remains for restored-session edge cases and provider-specific terminal/usage behavior. Streaming cancellation and post-delta failures intentionally do not replay or persist incomplete assistant turns; completed tool results are preserved before persistence.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
+### Phase 2 progress update — provider error classification and transcript checkpoint ordering (2026-12-05)
+
+**Implemented in source:**
+- Extended stream transport normalization to inspect nested causes, so wrapped I/O, timeout, connection and unresolved-address failures are consistently surfaced as provider-scoped network errors. Cancellation remains unmodified.
+- Improved provider error classification so explicit safety, content-policy, moderation and policy-block messages are classified as content-policy failures even when a provider uses HTTP 400/422 for the event.
+- OpenRouter now accepts a complete, JSON-validated tool-call batch followed by [DONE] when an OpenAI-compatible upstream omits `finish_reason`, inferring TOOL_CALLS from the complete structured batch. Text-only streams still require a recognized terminal finish reason.
+- Added an optional coordinator-to-model transcript observer. The coordinator now appends a completed tool result to its own transcript, notifies the cloud adapter, and only then publishes the result callback that triggers session persistence.
+- Cloud adapter transcript history now includes the exact tool result and matching namespaced call ID before mid-turn persistence. This protects restore behavior if the process stops after a tool finishes but before the next model request.
+
+**Phase 2 status:** Core Gemini/OpenRouter streaming, coordinator consumption, chat token events, complete tool-call assembly, pre-commit retry, terminal validation, and mid-turn tool-result persistence are now represented in source. Remaining work is a final source-only pass over restored sessions with several tool batches and provider-specific usage/finish-reason edge cases. Phase 2 remains active and unverified.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed.
