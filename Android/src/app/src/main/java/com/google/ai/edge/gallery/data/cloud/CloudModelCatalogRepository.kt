@@ -158,6 +158,9 @@ class CloudModelCatalogRepository @Inject constructor(
     if (!isCloudCatalogCredentialCurrent(key, credentials.getApiKey(provider))) {
       throw CloudProviderException(provider, null, "API key changed during catalog refresh; response discarded.")
     }
+    // The ViewModel cancels refresh jobs when credentials change. Check cancellation at the
+    // persistence boundary too, so a completed network response cannot repopulate a cleared cache.
+    currentCoroutineContext().ensureActive()
     val snapshot = CloudCatalogSnapshot(
       provider = provider,
       models = models,
