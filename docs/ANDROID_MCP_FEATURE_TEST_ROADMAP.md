@@ -1693,3 +1693,16 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Open implementation work before Phase 2 can close:** perform a non-validation implementation pass on provider-specific transcript edge cases and stream lifecycle semantics, including Gemini function-call identity across multi-part candidates, OpenRouter usage/finish-reason behavior, terminal event invariants, restored conversation correlation, and the behavior of a partially streamed assistant response when a later tool call or provider error occurs. These source changes remain unverified; Phase 2 is still active.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — terminal and policy safety guards (2026-12-05)
+
+**Implemented in source:**
+- The cloud Agent adapter now enforces a single terminal stream event: missing completion fails the turn, and any event arriving after completion is rejected.
+- Content-policy-blocked and provider-error finish reasons are rejected rather than being surfaced as successful final answers.
+- Structured tool calls are not dispatched when the provider marks the response as truncated by its output-length limit, content-policy blocked, or failed. The check occurs before the coordinator can execute any returned call.
+- The cloud adapter still validates every completed tool argument payload as a JSON object and checks the per-user-turn tool-call cap before returning the batch.
+
+**Remaining Phase 2 work:** Provider-specific semantics and transcript restoration still need a focused source pass, especially Gemini multi-part function-call identity and OpenRouter usage/finish-reason edge cases. The source implementation is still unverified and Phase 2 remains active.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed.
