@@ -292,6 +292,132 @@ class OpenRouterInferenceSource @Inject constructor(
   private val httpClient: HttpClient,
   private val credentials: CloudCredentialStore,
 ) : CloudInferenceSource {
+  override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
+    require(request.model.provider == CloudProvider.OPENROUTER)
+    requirePricingAcknowledgement(request)
+    val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
+      ?: throw CloudProviderException(CloudProvider.OPENROUTER, null, "OpenRouter API key is not configured.")
+    val body = buildJsonObject {
+      put("model", request.model.id)
+      put("stream", true)
+      request.temperature?.let { put("temperature", it) }
+      request.maxOutputTokens?.let { put("max_tokens", it) }
+      putJsonArray("messages") {
+        request.messages.forEach { message ->
+          add(buildJsonObject {
+            put("role", when (message.role) {
+              CloudMessageRole.SYSTEM -> "system"; CloudMessageRole.USER -> "user"
+              CloudMessageRole.ASSISTANT -> "assistant"; CloudMessageRole.TOOL -> "tool"
+            })
+            if (message.content.isNotEmpty()) put("content", message.content)
+            message.toolCallId?.let { put("tool_call_id", it) }
+            message.toolName?.let { put("name", it) }
+            if (message.role == CloudMessageRole.ASSISTANT && message.toolCalls.isNotEmpty()) putJsonArray("tool_calls") {
+              message.toolCalls.forEach { call -> add(buildJsonObject {
+                put("id", call.id); put("type", "function")
+                putJsonObject("function") {
+                  put("name", call.name); put("arguments", call.argumentsJson)
+                }
+              }) }
+            }
+          })
+        }
+      }
+      if (request.tools.isNotEmpty()) putJsonArray("tools") {
+        request.tools.forEach { tool -> add(buildJsonObject {
+          put("type", "function")
+          putJsonObject("function") {
+            put("name", tool.name); put("description", tool.description)
+            put("parameters", Json.parseToJsonElement(tool.jsonSchema))
+          }
+        }) }
+      }
+    }
+    val response = httpClient.post("https://openrouter.ai/api/v1/chat/completions") {
+      header(HttpHeaders.Authorization, "Bearer $apiKey")
+      header("HTTP-Referer", "https://github.com/bv9522/gallery")
+      header("X-Title", "Google AI Edge Gallery")
+      header(HttpHeaders.Accept, "text/event-stream")
+      contentType(ContentType.Application.Json)
+      setBody(body.toString())
+    }
+    if (!response.status.isSuccess()) {
+      val errorBody = response.bodyAsText()
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER,
+        statusCode = response.status.value,
+        message = "OpenRouter streaming failed (HTTP ${response.status.value}): ${errorBody.take(500)}",
+        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
+    data class PartialCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
+    val partialCalls = sortedMapOf<Int, PartialCall>()
+    val text = StringBuilder()
+    var usage = CloudTokenUsage()
+    var finishReason = CloudFinishReason.UNKNOWN
+    var requestId: String? = response.headers["x-request-id"] ?: response.headers["request-id"]
+    val data = StringBuilder()
+    suspend fun dispatchEvent() {
+      if (data.isEmpty()) return
+      val payload = data.toString().trim()
+      data.clear()
+      if (payload == "[DONE]") return
+      val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
+      requestId = root.string("id") ?: requestId
+      val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+      val delta = choice?.get("delta") as? JsonObject
+      delta?.string("content")?.takeIf { it.isNotEmpty() }?.let {
+        text.append(it)
+        emit(CloudStreamEvent.TextDelta(it))
+      }
+      val fragments = delta?.get("tool_calls") as? JsonArray
+      fragments.orEmpty().forEach { element ->
+        val fragment = element as? JsonObject ?: return@forEach
+        val index = fragment.long("index")?.toInt() ?: return@forEach
+        val partial = partialCalls.getOrPut(index) { PartialCall() }
+        fragment.string("id")?.let { partial.id += it }
+        val function = fragment["function"] as? JsonObject
+        function?.string("name")?.let { partial.name += it }
+        function?.string("arguments")?.let { partial.arguments.append(it) }
+      }
+      finishReason = when (choice?.string("finish_reason")) {
+        "stop" -> CloudFinishReason.STOP
+        "length" -> CloudFinishReason.LENGTH
+        "tool_calls" -> CloudFinishReason.TOOL_CALLS
+        "content_filter" -> CloudFinishReason.CONTENT_FILTER
+        else -> finishReason
+      }
+      val usageJson = root["usage"] as? JsonObject
+      if (usageJson != null) usage = CloudTokenUsage(
+        usageJson.long("prompt_tokens"), usageJson.long("completion_tokens"),
+        usageJson.long("total_tokens"),
+      )
+    }
+    val channel = response.bodyAsChannel()
+    while (true) {
+      val line = channel.readUTF8Line() ?: break
+      if (line.isEmpty()) dispatchEvent()
+      else if (line.startsWith("data:")) {
+        if (data.isNotEmpty()) data.append('\n')
+        data.append(line.removePrefix("data:").trimStart())
+      }
+    }
+    dispatchEvent()
+    val calls = partialCalls.map { (index, partial) ->
+      require(partial.name.isNotBlank()) { "OpenRouter streamed tool call $index has no function name." }
+      val arguments = partial.arguments.toString().ifBlank { "{}" }
+      val parsed = Json.parseToJsonElement(arguments)
+      require(parsed is JsonObject) { "OpenRouter streamed tool arguments must be a JSON object." }
+      CloudToolCall(partial.id.ifBlank { "openrouter-$index" }, partial.name, parsed.toString())
+    }
+    calls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
+    if (calls.isNotEmpty() && finishReason == CloudFinishReason.STOP) finishReason = CloudFinishReason.TOOL_CALLS
+    emit(CloudStreamEvent.Completed(
+      CloudInferenceResult(text.toString(), calls, usage, finishReason, requestId)
+    ))
+  }
+
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(request.model.provider == CloudProvider.OPENROUTER)
     require(!request.stream) { "OpenRouter streaming is not implemented in this adapter yet." }
