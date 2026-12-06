@@ -1677,3 +1677,19 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Remaining Phase 2 work:** Source-level implementation now covers provider streaming and coordinator/UI event consumption, but phase closure still requires a focused pass over edge cases: transport error normalization for non-HTTP disconnects, Gemini function-call chunk identity/assembly guarantees, OpenRouter fragmented-call ordering/validation, usage/finish-reason consistency, and transcript correlation across restored sessions and multiple tool batches. The stream contract and adapter integration have not been validated. Phase 2 remains active and unverified.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed. The owner-imposed validation hold remains in effect.
+
+
+### Phase 2 progress update — streaming transport hardening (2026-12-05)
+
+**Additional source changes:**
+- Added normalization for non-HTTP streaming disconnect/timeout exceptions into provider-scoped network errors while preserving cancellation and already-normalized provider failures unchanged.
+- Made the streaming method a backward-compatible default on `CloudInferenceSource`. Existing deterministic/non-streaming source doubles can still operate through a single completed-result event; the production Gemini and OpenRouter implementations override it with native SSE transport.
+- Added a pre-first-event-only streaming retry wrapper. It retries eligible transient failures only while no event has been emitted; after the first visible delta or structured call event, the request is never replayed.
+- Corrected OpenRouter partial tool-call ID handling so an identifier is retained from its first fragment rather than accidentally concatenated if a provider repeats the field.
+- The cloud adapter now uses the guarded streaming retry wrapper. Cancellation and failures after any emitted event are propagated without replay.
+
+**Current Phase 2 implementation state:** Gemini and OpenRouter native SSE transport, text delta forwarding through `StreamingAgentModel` and `AgentCoordinator`, Gallery `AgentEvent.StreamToken` delivery, complete tool-call assembly before coordinator dispatch, bounded pre-commit retry, normalized HTTP/transport errors, and existing bounded coordinator/tool-call policies are now represented in source.
+
+**Open implementation work before Phase 2 can close:** perform a non-validation implementation pass on provider-specific transcript edge cases and stream lifecycle semantics, including Gemini function-call identity across multi-part candidates, OpenRouter usage/finish-reason behavior, terminal event invariants, restored conversation correlation, and the behavior of a partially streamed assistant response when a later tool call or provider error occurs. These source changes remain unverified; Phase 2 is still active.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed.
