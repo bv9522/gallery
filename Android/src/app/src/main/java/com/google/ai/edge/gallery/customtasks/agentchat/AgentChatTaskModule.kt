@@ -53,6 +53,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+@dagger.hilt.EntryPoint
+@InstallIn(SingletonComponent::class)
+interface AgentToolsEntryPoint {
+  fun agentTools(): AgentTools
+}
+
 private const val TAG = "AGAgentChatTask"
 
 // The default system prompt for the agent chat task with both skills and MCP tools.
