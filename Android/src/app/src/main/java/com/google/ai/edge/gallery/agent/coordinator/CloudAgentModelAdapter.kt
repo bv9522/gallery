@@ -126,179 +126,179 @@ class CloudAgentModelAdapter(
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
     try {
-    val requestStartedAt = System.nanoTime() / NANOS_PER_MILLISECOND
-    var firstTextDeltaAt: Long? = null
-    // Models without function-calling support can still provide ordinary chat responses. They
-    // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
-    // AgentCoordinator retains its complete in-memory conversation across turns. Restored
-    // history is supplied separately because the coordinator starts empty after session restore.
-    val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
-    if (userTurnCount != budgetUserTurnCount) {
-      budgetUserTurnCount = userTurnCount
-      toolCallsInCurrentTurn = 0
-      turnMetrics = null
-      activeTurnAttachments = pendingAttachments
-      pendingAttachments = emptyList()
-    }
-    val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
-    val cloudMessages = buildList {
-      systemInstruction?.takeIf { it.isNotBlank() }?.let {
-        add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
+      val requestStartedAt = System.nanoTime() / NANOS_PER_MILLISECOND
+      var firstTextDeltaAt: Long? = null
+      // Models without function-calling support can still provide ordinary chat responses. They
+      // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
+      // AgentCoordinator retains its complete in-memory conversation across turns. Restored
+      // history is supplied separately because the coordinator starts empty after session restore.
+      val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
+      if (userTurnCount != budgetUserTurnCount) {
+        budgetUserTurnCount = userTurnCount
+        toolCallsInCurrentTurn = 0
+        turnMetrics = null
+        activeTurnAttachments = pendingAttachments
+        pendingAttachments = emptyList()
       }
-      addAll(transcript)
-    }
-    val toolDefinitions =
-      if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptyList()
-      else visibleTools().all().map { tool ->
-      CloudToolDefinition(
-        name = tool.name,
-        description = tool.description,
-        jsonSchema = tool.parametersSchema.toString(),
-      )
-    }
-    var completed: com.google.ai.edge.gallery.data.cloud.CloudInferenceResult? = null
-    val streamedToolCalls = mutableListOf<com.google.ai.edge.gallery.data.cloud.CloudToolCall>()
-    val streamedText = StringBuilder()
-    val inferenceRequest = CloudInferenceRequest(
-      model = model,
-      messages = cloudMessages,
-      tools = toolDefinitions,
-      temperature = temperature,
-      maxOutputTokens = maxOutputTokens?.let { requested ->
-        model.capabilities.maxOutputTokens
+      val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
+      val cloudMessages = buildList {
+        systemInstruction?.takeIf { it.isNotBlank() }?.let {
+          add(CloudChatMessage(CloudMessageRole.SYSTEM, it))
+        }
+        addAll(transcript)
+      }
+      val toolDefinitions =
+        if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptyList()
+        else visibleTools().all().map { tool ->
+        CloudToolDefinition(
+          name = tool.name,
+          description = tool.description,
+          jsonSchema = tool.parametersSchema.toString(),
+        )
+      }
+      var completed: com.google.ai.edge.gallery.data.cloud.CloudInferenceResult? = null
+      val streamedToolCalls = mutableListOf<com.google.ai.edge.gallery.data.cloud.CloudToolCall>()
+      val streamedText = StringBuilder()
+      val inferenceRequest = CloudInferenceRequest(
+        model = model,
+        messages = cloudMessages,
+        tools = toolDefinitions,
+        temperature = temperature,
+        maxOutputTokens = maxOutputTokens?.let { requested ->
+          model.capabilities.maxOutputTokens
+            ?.coerceAtMost(Int.MAX_VALUE.toLong())
+            ?.toInt()
+            ?.coerceAtMost(requested)
+            ?: requested
+        } ?: model.capabilities.maxOutputTokens
           ?.coerceAtMost(Int.MAX_VALUE.toLong())
-          ?.toInt()
-          ?.coerceAtMost(requested)
-          ?: requested
-      } ?: model.capabilities.maxOutputTokens
-        ?.coerceAtMost(Int.MAX_VALUE.toLong())
-        ?.toInt(),
-      stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
-      paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
-        model.pricing.classification == PricingClass.FREE,
-    )
-    if (model.capabilities.streaming == CapabilitySupport.SUPPORTED) {
-      inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
-        require(completed == null) {
-          "Cloud provider emitted an event after its terminal completion event."
-        }
-        when (event) {
-          is CloudStreamEvent.TextDelta -> {
-            if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
-            streamedText.append(event.text)
-            onTextDelta(event.text)
+          ?.toInt(),
+        stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
+        paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
+          model.pricing.classification == PricingClass.FREE,
+      )
+      if (model.capabilities.streaming == CapabilitySupport.SUPPORTED) {
+        inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
+          require(completed == null) {
+            "Cloud provider emitted an event after its terminal completion event."
           }
-          is CloudStreamEvent.ToolCallDelta -> streamedToolCalls += event.call
-          is CloudStreamEvent.Completed -> completed = event.result
+          when (event) {
+            is CloudStreamEvent.TextDelta -> {
+              if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
+              streamedText.append(event.text)
+              onTextDelta(event.text)
+            }
+            is CloudStreamEvent.ToolCallDelta -> streamedToolCalls += event.call
+            is CloudStreamEvent.Completed -> completed = event.result
+          }
+        }
+      } else {
+        // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
+        // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
+        val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
+        if (result.text.isNotEmpty()) {
+          // A non-streaming response has no observable first-token timestamp.
+          streamedText.append(result.text)
+          onTextDelta(result.text)
+        }
+        streamedToolCalls += result.toolCalls
+        completed = result
+      }
+      val terminal = completed
+        ?: error("Cloud provider stream ended without a completed inference result.")
+      // Usage is provider-authoritative. Keep the most recent prompt count available to Gallery's
+      // context-aware Agent surfaces; leave it unavailable when a provider omits usage metadata.
+      latestInputTokenCount = terminal.usage.inputTokens
+        ?.takeIf { it in 0..Int.MAX_VALUE.toLong() }
+        ?.toInt()
+      val requestMetrics = CloudInferenceMetrics(
+        requestCount = 1,
+        inputTokens = terminal.usage.inputTokens,
+        outputTokens = terminal.usage.outputTokens,
+        totalTokens = terminal.usage.totalTokens,
+        latestPromptTokens = terminal.usage.inputTokens,
+        elapsedMillis = ((System.nanoTime() / NANOS_PER_MILLISECOND) - requestStartedAt).coerceAtLeast(0L),
+        timeToFirstTokenMillis = firstTextDeltaAt?.let { (it - requestStartedAt).coerceAtLeast(0L) },
+      )
+      val previousMetrics = turnMetrics
+      turnMetrics = if (previousMetrics == null) requestMetrics else CloudInferenceMetrics(
+        requestCount = previousMetrics.requestCount + requestMetrics.requestCount,
+        inputTokens = addReportedUsage(previousMetrics.inputTokens, requestMetrics.inputTokens),
+        outputTokens = addReportedUsage(previousMetrics.outputTokens, requestMetrics.outputTokens),
+        totalTokens = addReportedUsage(previousMetrics.totalTokens, requestMetrics.totalTokens),
+        latestPromptTokens = requestMetrics.latestPromptTokens,
+        elapsedMillis = previousMetrics.elapsedMillis + requestMetrics.elapsedMillis,
+        timeToFirstTokenMillis = previousMetrics.timeToFirstTokenMillis
+          ?: requestMetrics.timeToFirstTokenMillis,
+      )
+      val response = terminal.copy(
+        text = terminal.text.ifEmpty { streamedText.toString() },
+        toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
+      )
+      require(response.finishReason != CloudFinishReason.CONTENT_FILTER) {
+        "Cloud provider blocked this response under its content policy."
+      }
+      require(response.finishReason != CloudFinishReason.PROVIDER_ERROR) {
+        "Cloud provider reported an inference failure."
+      }
+
+      require(
+        response.finishReason != CloudFinishReason.CONTENT_FILTER &&
+          response.finishReason != CloudFinishReason.PROVIDER_ERROR &&
+          response.finishReason != CloudFinishReason.LENGTH || response.toolCalls.isEmpty()
+      ) {
+        "Cloud provider returned an incomplete or policy-blocked response; structured tool calls were not dispatched."
+      }
+      if (response.toolCalls.isNotEmpty()) {
+        require(toolCallsInCurrentTurn + response.toolCalls.size <= MAX_TOOL_CALLS_PER_USER_TURN) {
+          "Cloud agent stopped after reaching the limit of $MAX_TOOL_CALLS_PER_USER_TURN tool calls in one user turn."
+        }
+        toolCallsInCurrentTurn += response.toolCalls.size
+        val turnId = turnSequence.incrementAndGet()
+        val calls = response.toolCalls.mapIndexed { index, call ->
+          val arguments = parseArguments(call)
+          // Gemini does not return provider call IDs, and some providers may reuse IDs across
+          // separate generations. Namespace every ID by adapter turn so the coordinator's
+          // duplicate-call guard never mistakes a later legitimate call for a replay.
+          val providerId = call.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(48)
+          AgentModelResponse.ToolCall(
+            name = call.name,
+            arguments = arguments,
+            callId = "cloud-$turnId-$index-${providerId.ifBlank { "call" }}",
+            precedingText = response.text,
+          )
+        }
+        // Persist the exact IDs returned to AgentCoordinator. The next coordinator turn adds
+        // tool results with those same IDs, preserving provider-neutral transcript correlation.
+        latestConversationHistory =
+          transcript + CloudChatMessage(
+            role = CloudMessageRole.ASSISTANT,
+            content = response.text,
+            toolCalls = calls.map { call ->
+              CloudToolCall(call.callId, call.name, call.arguments.toString())
+            },
+          )
+        return if (calls.size == 1) {
+          val call = calls.single()
+          AgentModelResponse.ToolCall(call.name, call.arguments, call.callId, response.text)
+        } else {
+          AgentModelResponse.ToolCalls(calls, response.text)
         }
       }
-    } else {
-      // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
-      // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
-      val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
-      if (result.text.isNotEmpty()) {
-        // A non-streaming response has no observable first-token timestamp.
-        streamedText.append(result.text)
-        onTextDelta(result.text)
-      }
-      streamedToolCalls += result.toolCalls
-      completed = result
-    }
-    val terminal = completed
-      ?: error("Cloud provider stream ended without a completed inference result.")
-    // Usage is provider-authoritative. Keep the most recent prompt count available to Gallery's
-    // context-aware Agent surfaces; leave it unavailable when a provider omits usage metadata.
-    latestInputTokenCount = terminal.usage.inputTokens
-      ?.takeIf { it in 0..Int.MAX_VALUE.toLong() }
-      ?.toInt()
-    val requestMetrics = CloudInferenceMetrics(
-      requestCount = 1,
-      inputTokens = terminal.usage.inputTokens,
-      outputTokens = terminal.usage.outputTokens,
-      totalTokens = terminal.usage.totalTokens,
-      latestPromptTokens = terminal.usage.inputTokens,
-      elapsedMillis = ((System.nanoTime() / NANOS_PER_MILLISECOND) - requestStartedAt).coerceAtLeast(0L),
-      timeToFirstTokenMillis = firstTextDeltaAt?.let { (it - requestStartedAt).coerceAtLeast(0L) },
-    )
-    val previousMetrics = turnMetrics
-    turnMetrics = if (previousMetrics == null) requestMetrics else CloudInferenceMetrics(
-      requestCount = previousMetrics.requestCount + requestMetrics.requestCount,
-      inputTokens = addReportedUsage(previousMetrics.inputTokens, requestMetrics.inputTokens),
-      outputTokens = addReportedUsage(previousMetrics.outputTokens, requestMetrics.outputTokens),
-      totalTokens = addReportedUsage(previousMetrics.totalTokens, requestMetrics.totalTokens),
-      latestPromptTokens = requestMetrics.latestPromptTokens,
-      elapsedMillis = previousMetrics.elapsedMillis + requestMetrics.elapsedMillis,
-      timeToFirstTokenMillis = previousMetrics.timeToFirstTokenMillis
-        ?: requestMetrics.timeToFirstTokenMillis,
-    )
-    val response = terminal.copy(
-      text = terminal.text.ifEmpty { streamedText.toString() },
-      toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
-    )
-    require(response.finishReason != CloudFinishReason.CONTENT_FILTER) {
-      "Cloud provider blocked this response under its content policy."
-    }
-    require(response.finishReason != CloudFinishReason.PROVIDER_ERROR) {
-      "Cloud provider reported an inference failure."
-    }
 
-    require(
-      response.finishReason != CloudFinishReason.CONTENT_FILTER &&
-        response.finishReason != CloudFinishReason.PROVIDER_ERROR &&
-        response.finishReason != CloudFinishReason.LENGTH || response.toolCalls.isEmpty()
-    ) {
-      "Cloud provider returned an incomplete or policy-blocked response; structured tool calls were not dispatched."
-    }
-    if (response.toolCalls.isNotEmpty()) {
-      require(toolCallsInCurrentTurn + response.toolCalls.size <= MAX_TOOL_CALLS_PER_USER_TURN) {
-        "Cloud agent stopped after reaching the limit of $MAX_TOOL_CALLS_PER_USER_TURN tool calls in one user turn."
+      if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
+        error("Provider reported tool calls but returned no structured tool-call payload.")
       }
-      toolCallsInCurrentTurn += response.toolCalls.size
-      val turnId = turnSequence.incrementAndGet()
-      val calls = response.toolCalls.mapIndexed { index, call ->
-        val arguments = parseArguments(call)
-        // Gemini does not return provider call IDs, and some providers may reuse IDs across
-        // separate generations. Namespace every ID by adapter turn so the coordinator's
-        // duplicate-call guard never mistakes a later legitimate call for a replay.
-        val providerId = call.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(48)
-        AgentModelResponse.ToolCall(
-          name = call.name,
-          arguments = arguments,
-          callId = "cloud-$turnId-$index-${providerId.ifBlank { "call" }}",
-          precedingText = response.text,
-        )
+      // Once the user turn is complete, retain only text/tool transcript data. Media bytes are
+      // needed across tool round-trips, but must not linger in the session history after the answer.
+      val completedTranscript = transcript.map { message ->
+        if (message.attachments.isEmpty()) message else message.copy(attachments = emptyList())
       }
-      // Persist the exact IDs returned to AgentCoordinator. The next coordinator turn adds
-      // tool results with those same IDs, preserving provider-neutral transcript correlation.
       latestConversationHistory =
-        transcript + CloudChatMessage(
-          role = CloudMessageRole.ASSISTANT,
-          content = response.text,
-          toolCalls = calls.map { call ->
-            CloudToolCall(call.callId, call.name, call.arguments.toString())
-          },
-        )
-      return if (calls.size == 1) {
-        val call = calls.single()
-        AgentModelResponse.ToolCall(call.name, call.arguments, call.callId, response.text)
-      } else {
-        AgentModelResponse.ToolCalls(calls, response.text)
-      }
-    }
-
-    if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
-      error("Provider reported tool calls but returned no structured tool-call payload.")
-    }
-    // Once the user turn is complete, retain only text/tool transcript data. Media bytes are
-    // needed across tool round-trips, but must not linger in the session history after the answer.
-    val completedTranscript = transcript.map { message ->
-      if (message.attachments.isEmpty()) message else message.copy(attachments = emptyList())
-    }
-    latestConversationHistory =
-      if (response.text.isNotEmpty()) completedTranscript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
-      else completedTranscript
-    activeTurnAttachments = emptyList()
-    return AgentModelResponse.FinalAnswer(response.text)
+        if (response.text.isNotEmpty()) completedTranscript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
+        else completedTranscript
+      activeTurnAttachments = emptyList()
+      return AgentModelResponse.FinalAnswer(response.text)
     } catch (failure: Throwable) {
       // A failed or cancelled turn must not retain potentially sensitive media bytes until
       // another turn or session close. Successful tool-call returns keep the buffers alive.
