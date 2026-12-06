@@ -254,6 +254,7 @@ fun CloudChatScreen(
   DisposableEffect(viewModel, selection) {
     onDispose {
       ttsController?.stop()
+      pendingCloudAttachments.clear()
       // Cloud sessions own no LiteRT model instance; this releases the optional agent session.
       viewModel.runtimeExecutor.cleanUp(onDone = {})
     }
