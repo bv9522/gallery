@@ -1565,25 +1565,32 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 4. Phase 6 is a single consolidated validation gate. Do not run partial tests/reviews/builds/CI/device checks during implementation.
 5. Every phase status describes source implementation only until Phase 6. Never infer runtime success from a GitHub commit.
 
-## Active work — Phase 2
+## Phase 2 implementation record — completed
 
-### Existing source baseline
+### Final source baseline
 
-- `CloudInferenceRequest` and `CloudInferenceResult` provide normalized provider-neutral request/response contracts, usage and finish reasons.
-- `CloudStreamEvent` currently defines text delta, tool-call delta and completion event shapes, but `CloudInferenceSource` exposes only a single-result `generate` method.
-- Both Gemini and OpenRouter adapters currently reject `stream=true`. They implement non-streaming text and structured tool-call serialization, including provider-specific assistant tool-call and tool-result message formats.
-- `CloudAgentModelAdapter` requests non-streaming inference, translates structured calls into `AgentModelResponse`, and leaves all execution to `AgentCoordinator`. It preserves the native dispatcher/registry boundary.
-- The cloud chat ViewModel consumes `AgentEvent.StreamToken`, but the provider inference source currently returns only a completed result. The UI event path therefore does not yet establish true provider token streaming.
+- `CloudInferenceSource` exposes a cancellable `Flow<CloudStreamEvent>` contract, a compatibility fallback for non-streaming sources, and bounded retry helpers. Streaming retry is permitted only before the first event escapes.
+- Gemini Developer API uses `streamGenerateContent` with SSE parsing; OpenRouter uses Chat Completions SSE with usage metadata requested. Both parse incrementally from Ktor response channels with a 120-second per-line idle timeout.
+- Text deltas flow through `CloudAgentModelAdapter`, `StreamingAgentModel`, `AgentCoordinator`, `NativeAgentRuntimeExecutor`, and Gallery's existing `AgentEvent.StreamToken` path. Standard and Agent cloud chat share this runtime path.
+- Tool-call fragments are assembled completely and validated as JSON objects before returning to `AgentCoordinator`. The adapter never executes tools. The coordinator retains exclusive control of registry dispatch, permissions, approvals and authoritative results.
+- HTTP, provider-event and transport failures are normalized. Authentication, permission, rate-limit, quota, invalid-request, model-unavailable, network, server, content-policy and unknown categories are represented; available status, Retry-After and request IDs are preserved.
+- Retries are bounded and restricted to eligible transient failures before any stream event is emitted. Cancellation is propagated. No request is replayed after visible text or structured tool-call output has been committed.
+- Provider tool-call IDs are namespaced per adapter generation; assistant call envelopes and matching tool results are retained in provider-neutral transcript history and persisted before immediate tool-result UI callbacks.
+- Gemini/OpenRouter usage and finish metadata, stream terminal checks, coordinator model-turn budgets, and the cloud 24-tool-call-per-user-turn cap are represented in source. Unknown/unsupported function-calling capability states remain text-chat capable but fail closed for tools.
 
 ### Phase 2 implementation slices
 
-1. Extend `CloudInferenceSource` with a cancellable streaming contract while retaining a non-streaming convenience path for callers that need a completed result.
-2. Implement Gemini `streamGenerateContent` and OpenRouter SSE streaming with incremental UTF-8/event framing, partial tool-call assembly, usage/final-event handling and cancellation propagation.
-3. Adapt cloud Standard Chat to emit provider text deltas as native `AgentEvent.StreamToken` events; preserve the existing loading, stop, persistence and error lifecycle.
-4. Adapt cloud Agent inference to collect/assemble streamed tool-call deltas safely and return complete structured calls to `AgentCoordinator`; never execute tools in the adapter.
-5. Normalize HTTP/provider failures into `CloudProviderError` with authentication, permission, rate-limit, quota, invalid-request, model-unavailable, network, server, content-policy and unknown categories; preserve status, request ID and Retry-After where supplied.
-6. Add bounded retry only for safe transient failures before a response/tool call is committed. Never automatically replay a request after a tool call or partial turn in a way that could duplicate side effects. Cancellation must never be converted into a retry.
-7. Ensure both providers preserve tool call IDs, arguments and tool-result correlation across multi-step conversations, with strict JSON object validation and coordinator-enforced turn/call budgets.
+All seven implementation slices below are represented in source:
+
+1. Cancellable provider-neutral streaming contract with a completed-result compatibility path.
+2. Gemini and OpenRouter native SSE transports, incremental UTF-8 framing, tool-call assembly, usage/final events and cancellation.
+3. Standard cloud chat token delivery through the shared Gallery event path.
+4. Cloud Agent streaming integration with complete structured calls returned to the coordinator only.
+5. Normalized provider/HTTP/transport error categories and response metadata.
+6. Bounded retry only before a stream event or completed non-streaming response is committed.
+7. Tool-call/result correlation, strict JSON validation, persisted multi-step transcript history and coordinator/call budgets.
+
+> The chronological progress entries that follow are historical checkpoints. Any statement that Phase 2 was still open describes the state at that earlier checkpoint and is superseded by the completed implementation status above and the closure record below.
 
 **Phase 2 status:** Source implementation is complete and the phase's implementation exit criteria are represented in source: both providers implement native streaming under the normalized contract; Standard/Agent cloud runtime consumes deltas through the coordinator; structured calls are fully assembled before dispatch; retries are bounded to pre-first-event failures; cancellation, idle timeout, normalized errors, usage/finish reasons, transcript correlation and coordinator/call budgets are handled. This is an implementation-status declaration only, not a claim of compile/runtime correctness. All validation remains deferred to Phase 6 under Brian's instruction.
 
