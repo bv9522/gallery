@@ -155,25 +155,30 @@ class CloudAgentModelAdapter(
         "Cloud agent stopped after reaching the limit of $MAX_TOOL_CALLS_PER_USER_TURN tool calls in one user turn."
       }
       toolCallsInCurrentTurn += response.toolCalls.size
-      // Persist the assistant's structured call envelope before AgentCoordinator executes the
-      // calls. The next coordinator turn will add the correlated tool results to its transcript.
-      // This keeps restored cloud history faithful even when a turn contains multiple tool calls.
+      val turnId = turnSequence.incrementAndGet()
+      val calls = response.toolCalls.mapIndexed { index, call ->
+        val arguments = parseArguments(call)
+        // Gemini does not return provider call IDs, and some providers may reuse IDs across
+        // separate generations. Namespace every ID by adapter turn so the coordinator's
+        // duplicate-call guard never mistakes a later legitimate call for a replay.
+        val providerId = call.id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(48)
+        AgentModelResponse.ToolCall(
+          name = call.name,
+          arguments = arguments,
+          callId = "cloud-$turnId-$index-${providerId.ifBlank { "call" }}",
+          precedingText = response.text,
+        )
+      }
+      // Persist the exact IDs returned to AgentCoordinator. The next coordinator turn adds
+      // tool results with those same IDs, preserving provider-neutral transcript correlation.
       latestConversationHistory =
         transcript + CloudChatMessage(
           role = CloudMessageRole.ASSISTANT,
           content = response.text,
-          toolCalls = response.toolCalls,
+          toolCalls = calls.map { call ->
+            CloudToolCall(call.callId, call.name, call.arguments.toString())
+          },
         )
-      val turnId = turnSequence.incrementAndGet()
-      val calls = response.toolCalls.mapIndexed { index, call ->
-        val arguments = parseArguments(call)
-        AgentModelResponse.ToolCall(
-          name = call.name,
-          arguments = arguments,
-          callId = call.id.ifBlank { "cloud-$turnId-$index" },
-          precedingText = response.text,
-        )
-      }
       return if (calls.size == 1) {
         val call = calls.single()
         AgentModelResponse.ToolCall(call.name, call.arguments, call.callId, response.text)
