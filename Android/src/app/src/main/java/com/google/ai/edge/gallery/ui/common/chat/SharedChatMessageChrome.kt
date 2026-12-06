@@ -20,9 +20,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -115,7 +118,7 @@ fun SharedChatAgentMessageFooter(
         modifier = Modifier.size(28.dp),
       ) {
         androidx.compose.material3.Icon(
-          imageVector = androidx.compose.material.icons.Icons.Rounded.ContentCopy,
+          imageVector = Icons.Rounded.ContentCopy,
           contentDescription = androidx.compose.ui.res.stringResource(com.google.ai.edge.gallery.R.string.copy),
           tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
           modifier = Modifier.size(18.dp),
