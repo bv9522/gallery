@@ -2067,3 +2067,17 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Missing quota values are stated as not reported rather than displayed as zero. Existing refresh/error handling remains intact.
 - Source commit: `e3a6df89969b6a57d70bc959783545af71953f68`.
 - Source-only implementation; no builds, tests, code reviews, CI, provider calls, or device validation performed.
+
+### Slice 3 — persistent provider catalog snapshots and stale-cache restoration
+- Added a provider-keyed cloud catalog snapshot JSON map to the existing Settings Proto DataStore. Only public catalog metadata is cached; API credentials remain in the existing encrypted credential store and are not copied into this cache.
+- The catalog repository now serializes the complete normalized model catalog, including provider-qualified IDs, descriptions/attribution, pricing classification and rates, funded-account metadata, input/output modalities, capability support states, context/output limits, availability, and fetch timestamp.
+- A successful refresh persists the new snapshot. On startup, configured providers restore their last successful snapshot into the picker as explicitly stale while fresh data is fetched; cached data is never represented as live.
+- A malformed cache is ignored rather than preventing the app from opening. Clearing a provider's API key also clears that provider's cached catalog.
+- This improves offline/restart resilience without claiming the catalog can be refreshed without provider connectivity. Cached pricing and capability metadata may be outdated until a successful refresh.
+- Source commits:
+  - `65c53e36451923749816cc5674238dd4833417c4` — add provider-keyed cache storage to Settings Proto.
+  - `30e2eb664cae19b7d028424cda36df23a1a169c8` — add DataStore snapshot read/write/clear operations.
+  - `d6b780f765293f2d143f319c2f28bb17dd3ab768` — serialize and restore complete normalized catalog snapshots.
+  - `59b180a2ed24a702f67399983c8e10119c3803fb` — restore cached snapshots as stale picker data and clear cache with credentials.
+- Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
+
