@@ -23,6 +23,8 @@ import android.util.Log
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolExecutor
 import com.google.ai.edge.gallery.agent.coordinator.CloudInferenceMetricsProvider
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
+import com.google.ai.edge.gallery.agent.coordinator.CloudAttachmentAwareAgentModel
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicOperationDispatcher
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicDispatchResult
@@ -297,9 +299,21 @@ class NativeAgentRuntimeExecutor(
           }
         }
         val currentContext = checkNotNull(this@NativeAgentRuntimeExecutor.context)
-        val contents = withContext(Dispatchers.IO) { buildUserContents(currentContext, request) }
+        val contents =
+          if (currentConfig.cloudModel != null) null
+          else withContext(Dispatchers.IO) { buildUserContents(currentContext, request) }
         val routedGroup = AgentCapabilityGroups.route(request.query)
         val activeModel = ensureAgentModel(currentConfig, routedGroup)
+        if (activeModel is CloudAttachmentAwareAgentModel) {
+          val cloudAttachments = withContext(Dispatchers.IO) {
+            buildCloudAttachments(currentContext, request.attachments)
+          }
+          activeModel.setPendingAttachments(cloudAttachments)
+        } else {
+          require(request.attachments.isEmpty() || currentConfig.cloudModel == null) {
+            "The selected cloud runtime cannot accept attachments."
+          }
+        }
         AgentExecutionDiagnostics.recordRuntimeStage(
           "Conversation ready",
           "visibleTools=${activeModel.visibleToolNames().size}, nativeTokens=${runCatching { activeModel.currentTokenCount() }.getOrNull() ?: "unavailable"}",
@@ -710,6 +724,52 @@ class NativeAgentRuntimeExecutor(
       }
     }
   }
+
+  private fun buildCloudAttachments(
+    context: Context,
+    attachments: List<Attachment>,
+  ): List<CloudChatAttachment> =
+    attachments.mapIndexed { index, attachment ->
+      val (displayName, mimeType, bytes) = when (attachment) {
+        is Attachment.ImageBitmap ->
+          Triple("image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
+        is Attachment.ImageUri -> {
+          val uri = Uri.parse(attachment.uri)
+          Triple(
+            uri.lastPathSegment ?: "image-${index + 1}",
+            context.contentResolver.getType(uri) ?: "image/jpeg",
+            readUri(context, attachment.uri),
+          )
+        }
+        is Attachment.AudioBytes ->
+          Triple("audio-${index + 1}.wav", "audio/wav", attachment.audioBytes)
+        is Attachment.AudioUri -> {
+          val uri = Uri.parse(attachment.uri)
+          Triple(
+            uri.lastPathSegment ?: "audio-${index + 1}",
+            context.contentResolver.getType(uri) ?: "audio/wav",
+            readUri(context, attachment.uri),
+          )
+        }
+        is Attachment.File -> {
+          val uri = Uri.parse(attachment.path)
+          val name = uri.lastPathSegment ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
+          val bytes = if (uri.scheme == "content" || uri.scheme == "file") {
+            readUri(context, attachment.path)
+          } else {
+            val file = File(attachment.path)
+            require(file.isFile) { "Attached file is unavailable: ${attachment.path}" }
+            require(file.length() <= MAX_ATTACHMENT_BYTES) { "Attached file exceeds the 16 MiB limit." }
+            file.readBytes()
+          }
+          Triple(name, attachment.mimeType, bytes)
+        }
+      }
+      require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
+        "Attached file must be non-empty and no larger than 16 MiB."
+      }
+      CloudChatAttachment(displayName, mimeType, bytes)
+    }
 
   private fun buildUserContents(context: Context, request: AgentRequest): Contents? {
     if (request.attachments.isEmpty()) return null
