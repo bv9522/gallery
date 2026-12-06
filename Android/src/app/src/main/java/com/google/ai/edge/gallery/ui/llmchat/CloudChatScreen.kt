@@ -30,7 +30,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
 import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
-import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerBottomSheet
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerBottomSheet
 import com.google.ai.edge.gallery.customtasks.agentchat.CloudAgentApprovalHost
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
@@ -119,10 +118,8 @@ fun CloudChatScreen(
   val context = LocalContext.current
   val skillManagerViewModel: SkillManagerViewModel = hiltViewModel()
   val mcpManagerViewModel: McpManagerViewModel = hiltViewModel()
-  val skillUiState by skillManagerViewModel.uiState.collectAsState()
   val mcpUiState by mcpManagerViewModel.uiState.collectAsState()
   var showNativeCommandsSheet by remember { mutableStateOf(false) }
-  var showSkillManagerSheet by remember { mutableStateOf(false) }
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
     agentTools.context = context
@@ -180,7 +177,6 @@ fun CloudChatScreen(
 
   LaunchedEffect(selection, task.id, agentTools) {
     if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
-      skillManagerViewModel.loadSkills(model = null)
       mcpManagerViewModel.loadMcpServers()
     }
     initialize()
@@ -391,12 +387,6 @@ fun CloudChatScreen(
             }
             FilledTonalButton(
               enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-              onClick = { showSkillManagerSheet = true },
-            ) {
-              Text("Skills (${skillUiState.skills.count { it.skill.selected }})")
-            }
-            FilledTonalButton(
-              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
               onClick = { showMcpManagerSheet = true },
             ) {
               Text("MCP (${mcpUiState.mcpServers.count { it.mcpServer.enabled }})")
@@ -474,19 +464,6 @@ fun CloudChatScreen(
           },
         )
       }
-    }
-    if (showSkillManagerSheet) {
-      SkillManagerBottomSheet(
-        agentTools = agentTools,
-        skillManagerViewModel = skillManagerViewModel,
-        onDismiss = { changed ->
-          showSkillManagerSheet = false
-          if (changed) {
-            val activeSession = allHistorySessions.firstOrNull { it.sessionId == viewModel.currentSessionId }
-            initialize(activeSession)
-          }
-        },
-      )
     }
     if (showMcpManagerSheet) {
       McpManagerBottomSheet(
