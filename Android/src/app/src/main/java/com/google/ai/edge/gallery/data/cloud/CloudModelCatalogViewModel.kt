@@ -52,6 +52,18 @@ class CloudModelCatalogViewModel @Inject constructor(
   )
   val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
 
+  init {
+    // Restore last-known catalogs immediately as stale data while fresh provider data is pending.
+    _uiState.value.configuredProviders.forEach { provider ->
+      viewModelScope.launch {
+        val cached = catalogRepository.readCached(provider) ?: return@launch
+        _uiState.update { state ->
+          if (provider in state.snapshots) state else state.copy(snapshots = state.snapshots + (provider to cached))
+        }
+      }
+    }
+  }
+
   fun saveApiKey(provider: CloudProvider, apiKey: String) {
     credentialStore.setApiKey(provider, apiKey)
     _uiState.update { state ->
@@ -61,6 +73,7 @@ class CloudModelCatalogViewModel @Inject constructor(
 
   fun clearApiKey(provider: CloudProvider) {
     credentialStore.clearApiKey(provider)
+    viewModelScope.launch { catalogRepository.clearCached(provider) }
     _uiState.update { state ->
       state.copy(
         configuredProviders = state.configuredProviders - provider,
