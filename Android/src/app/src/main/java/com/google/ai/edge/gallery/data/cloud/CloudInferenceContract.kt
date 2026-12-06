@@ -121,7 +121,9 @@ interface CloudInferenceSource {
   suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult
 
   /** Emits provider text deltas, complete structured tool calls, and exactly one terminal result. */
-  fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent>
+  fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
+    throw UnsupportedOperationException("This cloud inference source does not implement streaming.")
+  }
 
   /**
    * Retries a stream only while no event has escaped to the caller. Once text or a structured
