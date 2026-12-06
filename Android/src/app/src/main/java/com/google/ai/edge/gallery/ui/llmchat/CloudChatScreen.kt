@@ -337,7 +337,9 @@ fun CloudChatScreen(
     )
   }
 
-  LaunchedEffect(selection, task.id, agentTools) {
+  LaunchedEffect(selection, task.id, agentTools, cloudSettingsLoaded) {
+    // Session initialization must not race the provider-qualified settings restore.
+    if (!cloudSettingsLoaded) return@LaunchedEffect
     if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
       skillManagerViewModel.loadSkills(model = null)
       mcpManagerViewModel.loadMcpServers()
