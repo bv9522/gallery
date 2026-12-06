@@ -2106,3 +2106,12 @@ The Phase 3 source implementation now provides a common local/cloud chat present
   - `f0f853dbd900cf70c400a9d2ddb8acc26d29fab2` — honor small provider-reported output limits exactly.
 - Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
 
+
+
+### Phase 5 parity correction — sampling controls are not yet shared
+- Clarified terminology: temperature is the model's sampling-temperature parameter, not display/color temperature.
+- Local Gemma already reads its configured sampling temperature from `ConfigKeys.TEMPERATURE` when creating LiteRT-LM conversations (including Agent conversations). Its current chat screen does not expose the same in-chat temperature control added to Cloud Chat.
+- The Cloud Chat slider currently defaults to an in-memory value of 0.7 and is not durable per model/session. The prior description of settings as persistent was incorrect; the latest source shows `remember(selection)` state and cloud-only runtime config fields.
+- `AgentRuntimeConfig` explicitly restricts `cloudTemperature` and `cloudMaxOutputTokens` to cloud sessions. This is a provider-specific implementation detail and must not be mistaken for shared chat parity.
+- **Next Phase 5 implementation requirement:** extract a shared, provider-neutral chat model-settings surface and align local Gemma and cloud settings semantics. Reuse the existing local Gemma configuration source; do not create a second sampling system or show cloud-only controls on Gemma. Persist cloud settings per provider-qualified model identity and preserve provider defaults when unset. Keep unsupported controls hidden/disabled with an explicit reason.
+- This is a source/roadmap correction only. No build, test, code review, CI, provider request, or device validation was performed. Phase 6 remains held pending explicit authorization.
