@@ -1603,3 +1603,19 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Phase status:** Active; partially implemented. Normalized HTTP failure metadata now has a source implementation. Streaming transport and caller integration remain the largest open dependency.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed. The changes are unverified source edits under the validation hold.
+
+
+### Phase 2 progress update — bounded safe retries (2026-12-05)
+
+**Implemented in source:**
+- Added a shared `CloudInferenceSource.generateWithBoundedRetry` wrapper with a strict maximum of three attempts (two by default).
+- Retries only normalized network, rate-limit and server failures, plus recognized transport I/O/connection/request-timeout exceptions. Authentication, permission, quota-exhausted, invalid-request, model-unavailable and content-policy failures are not retried.
+- Honors provider `Retry-After` metadata with a five-second upper bound; otherwise uses a short bounded delay.
+- Propagates coroutine cancellation immediately and limits retry handling to exceptions rather than fatal JVM errors.
+- Routed cloud Agent inference through the retry wrapper. The adapter still returns structured tool calls to `AgentCoordinator`; it does not execute them.
+
+**Safety boundary:** This retry wrapper is used only around a single non-streaming inference request, before a response is returned to the coordinator. It cannot replay a native tool execution because tool execution happens after the adapter returns. It does not yet implement streaming retry semantics; a future streaming implementation must never restart after emitting text/tool-call deltas or after a turn has been committed.
+
+**Remaining Phase 2 work:** Real Gemini/OpenRouter streaming transport and caller consumption, streaming-safe cancellation/error handling, provider-specific partial tool-call assembly, and bounded multi-step tool-call round trips remain open. This update does not close Phase 2.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed.
