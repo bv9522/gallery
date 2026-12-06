@@ -2115,3 +2115,12 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - `AgentRuntimeConfig` explicitly restricts `cloudTemperature` and `cloudMaxOutputTokens` to cloud sessions. This is a provider-specific implementation detail and must not be mistaken for shared chat parity.
 - **Next Phase 5 implementation requirement:** extract a shared, provider-neutral chat model-settings surface and align local Gemma and cloud settings semantics. Reuse the existing local Gemma configuration source; do not create a second sampling system or show cloud-only controls on Gemma. Persist cloud settings per provider-qualified model identity and preserve provider defaults when unset. Keep unsupported controls hidden/disabled with an explicit reason.
 - This is a source/roadmap correction only. No build, test, code review, CI, provider request, or device validation was performed. Phase 6 remains held pending explicit authorization.
+
+
+### Phase 5 slice — cloud model settings use Gallery's shared configuration surface
+- Replaced the cloud-only Material AlertDialog and bespoke sliders with Gallery's existing `ConfigDialog` and `NumberSliderConfig` controls.
+- Cloud settings now use the same Gallery configuration editor components, labels, numeric input behavior, slider presentation, side-sheet layout, and Apply/Cancel/restore-default interaction conventions as the existing model configuration system.
+- The cloud settings remain provider-native: temperature and maximum output tokens are passed into cloud runtime initialization, and output remains clamped to the model's reported maximum.
+- This is a UI-component parity improvement, not a claim that cloud settings are yet durably persisted or that the local and cloud settings entry points are fully identical. Local Gemma already reads `ConfigKeys.TEMPERATURE` through LiteRT-LM `SamplerConfig`; the remaining work is to align settings availability/placement and persistence across both model types.
+- Source commit: `9d567c23674e4403c1de5f9931d7cb89d80eebf6`.
+- Unverified source change. No builds, tests, reviews, CI, provider calls, or device validation performed.
