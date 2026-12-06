@@ -64,11 +64,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
             putJsonArray("parts") {
               if (message.role == CloudMessageRole.TOOL) {
                 add(buildJsonObject {
-                  putJsonObject("functionResponse") {
-                    put("name", message.toolName ?: message.toolCallId ?: "tool")
-                    message.toolCallId?.let { put("id", it) }
-                    put("response", geminiToolResponsePayload(message.content))
-                  }
+                  put(
+                    "functionResponse",
+                    geminiFunctionResponsePayload(
+                      name = message.toolName ?: message.toolCallId ?: "tool",
+                      callId = message.toolCallId,
+                      content = message.content,
+                    ),
+                  )
                 })
               } else {
                 if (message.content.isNotEmpty()) add(buildJsonObject { put("text", message.content) })
@@ -240,11 +243,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
             putJsonArray("parts") {
               if (message.role == CloudMessageRole.TOOL) {
                 add(buildJsonObject {
-                  putJsonObject("functionResponse") {
-                    put("name", message.toolName ?: message.toolCallId ?: "tool")
-                    message.toolCallId?.let { put("id", it) }
-                    put("response", geminiToolResponsePayload(message.content))
-                  }
+                  put(
+                    "functionResponse",
+                    geminiFunctionResponsePayload(
+                      name = message.toolName ?: message.toolCallId ?: "tool",
+                      callId = message.toolCallId,
+                      content = message.content,
+                    ),
+                  )
                 })
               } else {
                 if (message.content.isNotEmpty()) {
@@ -782,6 +788,16 @@ private fun mergeCloudJsonObjects(
 
 
 /** Gemini functionResponse.response is a JSON object; wrap scalar, array, or plain-text tool output. */
+internal fun geminiFunctionResponsePayload(
+  name: String,
+  callId: String?,
+  content: String,
+): JsonObject = buildJsonObject {
+  put("name", name)
+  callId?.let { put("id", it) }
+  put("response", geminiToolResponsePayload(content))
+}
+
 internal fun geminiToolResponsePayload(content: String): JsonObject {
   val parsed = runCatching { Json.parseToJsonElement(content) }.getOrNull()
   return parsed as? JsonObject ?: buildJsonObject {
