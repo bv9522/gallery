@@ -562,7 +562,7 @@ fun CloudChatScreen(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              text = "Provider request time: ${metrics.elapsedMillis} ms  ·  first text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}",
+              text = "Request elapsed: ${metrics.elapsedMillis} ms  ·  first text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
