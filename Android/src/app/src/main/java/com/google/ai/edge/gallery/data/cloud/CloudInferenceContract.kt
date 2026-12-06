@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.data.cloud
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 
 /** Provider-neutral conversation role. Tool results are kept distinct from assistant prose. */
 enum class CloudMessageRole {
@@ -116,6 +117,9 @@ data class CloudProviderError(
  */
 interface CloudInferenceSource {
   suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult
+
+  /** Emits provider text deltas, complete structured tool calls, and exactly one terminal result. */
+  fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent>
 
   /**
    * Retries only failures that are safe to retry before a provider response is committed.
