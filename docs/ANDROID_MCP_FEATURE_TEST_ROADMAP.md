@@ -1649,6 +1649,75 @@ These are source-review observations, not runtime failures. They have not been t
 - Next implementation-review work: resolve P1 findings, add the targeted regression tests listed above, then perform a second source review. Only after that should the first compile/build begin.
 - No build, test, CI, provider request, install, or S21/device validation was run during this inspection pass.
 
+### Phase 1–5 integrated implementation inspection — pass 2 (after corrections)
+
+**Inspection baseline**
+- Re-read the current branch after the correction commits. The implementation range from first provider-contract commit `da91e701fc2497b338fef7e731971c660a7d3d3e` to the current Phase 6 head contains **428 commits across 60 changed paths** (GitHub compare result).
+- Rechecked the corrected provider/catalog helpers, both Gemini request serializers, OpenRouter modality/eligibility rules, API-key refresh lifecycle, settings restoration gate, feedback identity mapping, media handoff/persistence lifecycle, SSE reader/HTTP timeouts, sensitive diagnostics, picker gating, runtime routing, Agent coordinator/approval host, shared chat components, navigation, encrypted credential storage, and focused test sources.
+- This remains a **static source inspection only**. No compiler, Gradle task, JVM test, instrumentation test, CI job, provider request, APK installation, or device validation has run.
+
+**Corrections now present in source**
+
+1. **Gemini tool-response serialization**
+   - Streaming and non-streaming Gemini request construction now share `geminiFunctionResponsePayload` / `geminiToolResponsePayload`.
+   - JSON objects are preserved. JSON arrays, primitive values, plain text, malformed JSON, and empty output are wrapped in a JSON object under `result`, preserving the original result instead of throwing while parsing.
+   - Regression coverage: `GeminiToolResponseSerializationTest.kt` covers object, plain text, empty output, arrays/scalars, and function name/call ID envelope.
+
+2. **Gemini capability detection and Agent-tool eligibility**
+   - Gemini streaming support is based on the distinct `streamGenerateContent` method; chat availability requires `generateContent`.
+   - The Gemini catalog does not report per-model image/audio/video input or function-calling capability. The implementation no longer advertises image input and no longer uses an unverified hard-coded model-name allowlist for function calling.
+   - Function-calling remains `UNKNOWN` until provider metadata or a trustworthy maintained source can establish support. `CloudAgentModelAdapter` therefore sends no tool schemas for those models. Cloud Agent now explicitly tells the user that Native Commands, Skills, and MCP tool calls are unavailable for a model without reported function-calling support, and disables the misleading quick-command/chip actions.
+   - **Known capability limitation:** this is truthful fail-closed behavior, not Gemini Agent parity. Gemini Standard chat remains available for catalog models with `generateContent`; Gemini Agent tool execution remains unavailable until function-calling support can be established from an authoritative source. Do not describe Gemini Agent tools as working.
+
+3. **OpenRouter catalog modalities and chat eligibility**
+   - Input and output modalities are parsed independently from the catalog's explicit architecture metadata. Missing/empty/unknown fields remain empty (not reported), never default to TEXT.
+   - A model is eligible for Gallery's text chat only when both text input and text output are explicitly reported. Explicit non-text-only input/output is unavailable; missing required modality metadata is unknown and the picker disables selection while showing “not reported”.
+   - Picker selection now requires `CloudModelAvailability.AVAILABLE`. Paid/Unknown pricing acknowledgement remains a separate gate.
+   - Regression coverage: `CloudCatalogCapabilityNormalizationTest.kt` covers Gemini method support, absent modality data, OpenRouter input/output eligibility, credential freshness, and fail-closed function-calling metadata.
+
+4. **Settings restoration and durable feedback identity**
+   - Cloud session initialization waits for provider-qualified saved settings to finish loading (or for the visible read-error fallback) before calling `initialize()`. Cancellation is rethrown rather than swallowed.
+   - Chat text message IDs are now persisted in `ChatMessageProto.message_id = 32` and round-tripped by `ChatMessageMapper`. Older records with no ID receive a generated ID during restore.
+   - Feedback restore and writes preserve coroutine cancellation. Feedback remains local and keyed by provider-qualified model identity plus stable assistant message ID.
+   - Regression coverage: `ChatMessageIdentityMapperTest.kt` checks stable ID round-trip; the existing `CloudModelSettingsRestoreTest.kt` covers restoration/clamping/fallback.
+
+5. **API-key refresh races and diagnostics**
+   - Per-provider refresh jobs are cancelled on key replacement/removal. A credential-generation plus key-equality guard prevents stale results from updating UI state; the repository checks key freshness and coroutine cancellation before persisting a catalog response.
+   - JS skill diagnostics no longer log secret prefixes, raw user input, resolved URLs, or structured result payloads. Cloud inference error messages retain HTTP status/request metadata but no longer echo provider response bodies that could contain sensitive details.
+   - Regression coverage includes pure credential-generation/key freshness checks in `CloudCatalogCapabilityNormalizationTest.kt`. Race behavior still requires runtime test execution.
+
+6. **Media storage and active-turn lifetime**
+   - Persistent cloud transcript mapping no longer writes raw attachment bytes into the main chat DataStore; legacy bytes from earlier versions are dropped on restore. This avoids unbounded growth from repeated 12 MiB turns.
+   - The active attachment is still passed to the provider and retained across Agent tool round-trips for that user turn. After the final answer, attachment bytes are stripped from the in-memory conversation history and the active-turn buffer is cleared; session close also clears buffers.
+   - This deliberately changes the earlier Phase 5 promise: attachment bytes do not survive reopening a saved session. The user must reattach media after restoring a conversation.
+   - Regression coverage: `CloudConversationHistoryMapperMediaPolicyTest.kt` checks that new transcript writes omit media bytes and legacy bytes are discarded; `CloudAgentModelAdapterTest.kt` checks media survives a tool round-trip but is released after the final answer.
+
+7. **SSE timeout and HTTP behavior**
+   - The line reader has an explicit 120-second idle timeout; the Android Ktor engine now has a 30-second connect timeout and 150-second socket inactivity timeout, leaving the transport socket timeout above the per-line SSE guard.
+   - Provider response bodies are not copied into surfaced inference errors. Cancellation remains distinct from idle timeout.
+   - Regression coverage: the existing `CloudSseTimeoutTest.kt` checks complete-line reads and idle timeout conversion. This is not yet a complete fixture suite for provider-specific SSE event parsing.
+
+**Second-pass cross-cutting review**
+- Static inspection still shows a distinct cloud runtime branch and provider-native `CloudModel` identity; the local `DefaultAgentRuntimeExecutor` remains model-backed, while cloud sessions use the native cloud adapter/factory path rather than LiteRT initialization.
+- Cloud tool execution remains coordinator-owned: the adapter returns structured calls and does not execute tools. The cloud approval host routes supported native, shell, MCP, skill, biometric, media, and other approval flows through the existing explicit UI handling.
+- Encrypted provider credentials use the Keystore-backed encrypted preferences file, and both full-backup and Android data-extraction/device-transfer rules exclude `cloud_provider_credentials.xml`.
+- Shared local/cloud message rendering, timeline, composer text field, and composer action primitives are present in both chat surfaces. Local-only attachment/runtime behavior remains on the existing local path.
+- These are source observations only. They do not prove DI graph construction, Compose rendering, HTTP compatibility, runtime behavior, or local Gemma regression safety.
+
+**Additional issue caught during the second pass**
+- The first correction edit left several catalog normalization helpers referenced but not defined in the repository source. The second pass caught this statically before the build; the missing modality parsing, Gemini streaming/chat eligibility, and credential freshness helpers have now been added to `CloudModelCatalogRepository.kt`. The second pass rechecked their definitions and call sites. This is precisely why the build follows the second inspection rather than preceding it.
+
+**Focused regression test additions/updates now present (not executed)**
+- Added/expanded: `CloudCatalogCapabilityNormalizationTest.kt`, `GeminiToolResponseSerializationTest.kt`, `CloudConversationHistoryMapperMediaPolicyTest.kt`, `ChatMessageIdentityMapperTest.kt`, and `CloudAgentModelAdapterTest.kt`.
+- Existing focused tests retained: `CloudSseTimeoutTest.kt`, `CloudModelSettingsRestoreTest.kt`, `CloudConversationHistoryMapperTest.kt`, `CloudAgentModelAdapterTest.kt`, `NativeAgentRuntimeExecutorTest.kt`, pricing and identity tests.
+- Remaining test gaps for later Phase 6 regression work: provider-specific Gemini/OpenRouter SSE fixture/parser tests (fragmented deltas/tool arguments, malformed/truncated streams, content blocks, usage/finish reasons, cancellation and retry boundaries); catalog pagination/HTTP fixture tests; Gemini/OpenRouter multimodal request serialization and URI-read/byte-limit tests; credential refresh race tests with a controllable fake source; and Compose/instrumented coverage for picker, settings restoration, feedback, attachment picker, and approval UI.
+
+**Phase 6 disposition after inspection pass 2**
+- The requested source corrections and focused regression test source additions are recorded. The second static inspection is complete for the reviewed Phase 1–5 integration paths.
+- **Build gate:** ready to begin the first Shizuku debug APK build. The build is the next authorized action; it has not yet run.
+- **Validation status:** all new/updated tests remain unexecuted; no APK has been produced. Build/compiler output will determine whether additional source corrections are needed before PC/JVM regression and CI.
+- **Device/provider gates:** S21 installation and live Gemini/OpenRouter requests remain separate approval steps. No installation or provider call is authorized by the current build authorization.
+
 ### Legacy progress crosswalk
 
 | Previous label | New canonical home |
@@ -2287,7 +2356,7 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 ### Phase 5 implementation closure — source complete, unverified
 
 - **Image/audio/video input:** Cloud Chat exposes an attachment picker only when the selected model's catalog reports a matching input modality. The runtime reads selected content URIs only after the user sends the message, enforces a 12 MiB combined payload bound, and sends media through provider-native request parts. Gemini uses `inlineData`; OpenRouter Chat Completions uses image, audio, and video content parts. Unsupported or unreported modalities fail closed rather than being guessed.
-- **Transcript persistence:** Provider-neutral cloud transcript protobuf now stores attachment display name, MIME type, and bytes, allowing media context to survive conversation save/restore. Session close clears transient media buffers; the existing cloud screen disposal stops TTS and releases the optional Agent session.
+- **Transcript/media lifetime (updated during Phase 6 source inspection):** Raw cloud attachment bytes are no longer copied into the persistent cloud conversation DataStore. They remain in the active adapter only for the current user turn and its Agent tool round-trips, are removed from the completed in-memory transcript after the final answer, and are cleared again on session close. Legacy attachment bytes written by earlier source versions are ignored on restore. Consequently, media itself does **not** survive reopening a saved cloud session; users must reattach it. This replaces the earlier Phase 5 source note that claimed attachment bytes were persisted. The 12 MiB combined active-turn bound remains.
 - **Feedback:** Helpful/Not helpful ratings are persisted locally per provider-qualified assistant message. They are not transmitted to providers or analytics. Written comments and external feedback submission are not included.
 - **Inference/cost metrics:** Completed cloud turns show provider-reported usage, request count, client-observed elapsed/first-text timing, and an estimated token cost only when both provider usage and catalog input/output rates are known. The estimate is based on catalog list rates and is not a billing statement; provider-specific discounts, caching, and other adjustments may differ.
 - **Context controls:** The model settings dialog persists temperature and maximum output tokens per provider-qualified model. Context visibility combines the latest provider-reported prompt tokens, reported context window, and configured output ceiling. It warns near the limit but does not silently truncate or compact history.
