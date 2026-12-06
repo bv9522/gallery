@@ -158,38 +158,50 @@ class CloudAgentModelAdapter(
     var completed: com.google.ai.edge.gallery.data.cloud.CloudInferenceResult? = null
     val streamedToolCalls = mutableListOf<com.google.ai.edge.gallery.data.cloud.CloudToolCall>()
     val streamedText = StringBuilder()
-    inferenceSource.streamWithBoundedRetry(
-      CloudInferenceRequest(
-        model = model,
-        messages = cloudMessages,
-        tools = toolDefinitions,
-        temperature = temperature,
-        maxOutputTokens = maxOutputTokens?.let { requested ->
-          model.capabilities.maxOutputTokens
-            ?.coerceAtMost(Int.MAX_VALUE.toLong())
-            ?.toInt()
-            ?.coerceAtMost(requested)
-            ?: requested
-        } ?: model.capabilities.maxOutputTokens
+    val inferenceRequest = CloudInferenceRequest(
+      model = model,
+      messages = cloudMessages,
+      tools = toolDefinitions,
+      temperature = temperature,
+      maxOutputTokens = maxOutputTokens?.let { requested ->
+        model.capabilities.maxOutputTokens
           ?.coerceAtMost(Int.MAX_VALUE.toLong())
-          ?.toInt(),
-        stream = true,
-        paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
-          model.pricing.classification == PricingClass.FREE,
-      )
-    ).collect { event ->
-      require(completed == null) {
-        "Cloud provider emitted an event after its terminal completion event."
-      }
-      when (event) {
-        is CloudStreamEvent.TextDelta -> {
-          if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
-          streamedText.append(event.text)
-          onTextDelta(event.text)
+          ?.toInt()
+          ?.coerceAtMost(requested)
+          ?: requested
+      } ?: model.capabilities.maxOutputTokens
+        ?.coerceAtMost(Int.MAX_VALUE.toLong())
+        ?.toInt(),
+      stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
+      paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
+        model.pricing.classification == PricingClass.FREE,
+    )
+    if (model.capabilities.streaming == CapabilitySupport.SUPPORTED) {
+      inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
+        require(completed == null) {
+          "Cloud provider emitted an event after its terminal completion event."
         }
-        is CloudStreamEvent.ToolCallDelta -> streamedToolCalls += event.call
-        is CloudStreamEvent.Completed -> completed = event.result
+        when (event) {
+          is CloudStreamEvent.TextDelta -> {
+            if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
+            streamedText.append(event.text)
+            onTextDelta(event.text)
+          }
+          is CloudStreamEvent.ToolCallDelta -> streamedToolCalls += event.call
+          is CloudStreamEvent.Completed -> completed = event.result
+        }
       }
+    } else {
+      // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
+      // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
+      val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
+      if (result.text.isNotEmpty()) {
+        firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
+        streamedText.append(result.text)
+        onTextDelta(result.text)
+      }
+      streamedToolCalls += result.toolCalls
+      completed = result
     }
     val terminal = completed
       ?: error("Cloud provider stream ended without a completed inference result.")
