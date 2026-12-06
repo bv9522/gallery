@@ -289,7 +289,7 @@ fun CloudChatScreen(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   FilledTonalButton(
-                    enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                    enabled = initialized && !uiState.isResettingSession,
                     onClick = { showNativeCommandsSheet = true },
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                   ) {
@@ -465,7 +465,7 @@ fun CloudChatScreen(
     if (showNativeCommandsSheet) {
       ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
         NativeCommandSuggestions(
-          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+          enabled = initialized && !uiState.isResettingSession,
           onCommandSelected = { prompt ->
             viewModel.addMessage(identity, ChatMessageText(content = prompt, side = ChatSide.USER))
             viewModel.generateCloudResponse(
