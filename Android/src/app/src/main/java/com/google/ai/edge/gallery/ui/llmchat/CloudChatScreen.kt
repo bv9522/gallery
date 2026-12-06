@@ -116,6 +116,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageFile
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatTimeline
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
