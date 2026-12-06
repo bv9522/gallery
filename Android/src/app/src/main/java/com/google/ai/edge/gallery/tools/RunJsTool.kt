@@ -57,11 +57,7 @@ class RunJsTool(
     data: String,
   ): Map<String, Any> {
     return runBlocking(Dispatchers.Default) {
-      Log.d(
-        TAG,
-        "runJS tool called with:" +
-          "\n- skillName: ${skillName}\n- scriptName: ${scriptName}\n- data: ${data}\n",
-      )
+      Log.d(TAG, "runJS tool invoked for skill '$skillName' and script '$scriptName'; input omitted.")
 
       val skill = skillsProvider.loadSkill(skillName)
 
@@ -161,7 +157,7 @@ class RunJsTool(
         val webview = resultJson.webview
         val resolvedWebview = webview?.let {
           val webviewUrl = skill.getJsSkillWebviewUrl(url = it.url ?: "")
-          Log.d(TAG, "Webview url: $webviewUrl")
+          Log.d(TAG, "Resolved JS skill webview URL; URL omitted.")
           it.copy(url = webviewUrl)
         }
         if (image != null) {
