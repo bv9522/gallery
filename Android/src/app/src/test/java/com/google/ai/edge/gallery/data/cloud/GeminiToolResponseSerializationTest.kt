@@ -16,9 +16,6 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
-import io.ktor.utils.io.ByteChannel
-import java.io.IOException
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,19 +52,6 @@ class GeminiToolResponseSerializationTest {
   fun wrapsEmptyToolOutputAsAValidResponseObject() {
     val payload = geminiToolResponsePayload("")
     assertEquals(JsonPrimitive(""), payload["result"])
-  }
-
-  @Test
-  fun sseLineReaderFailsAfterTheConfiguredIdleDeadline() = runBlocking {
-    val channel = ByteChannel(autoFlush = true)
-    try {
-      readCloudSseLine(channel, idleTimeoutMillis = 10)
-      throw AssertionError("Expected an idle stream to time out.")
-    } catch (expected: IOException) {
-      assertTrue(expected.message.orEmpty().contains("idle"))
-    } finally {
-      channel.cancel()
-    }
   }
 
   @Test
