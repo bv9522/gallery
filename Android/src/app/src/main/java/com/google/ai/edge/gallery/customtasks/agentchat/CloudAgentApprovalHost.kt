@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.MaterialTheme
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.tools.*
+import com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController
 import kotlinx.coroutines.channels.ReceiveChannel
 
 /**
@@ -45,6 +46,7 @@ import kotlinx.coroutines.channels.ReceiveChannel
 fun CloudAgentApprovalHost(
   actionChannel: ReceiveChannel<ToolAction>?,
   mcpManagerViewModel: McpManagerViewModel,
+  ttsController: TtsPlaybackController?,
 ) {
   var mcpAction by remember { mutableStateOf<AskMcpToolCallPermissionAction?>(null) }
   var nativeAction by remember { mutableStateOf<AskNativeCapabilityPermissionAction?>(null) }
@@ -87,7 +89,20 @@ fun CloudAgentApprovalHost(
         is CapturePhotoToolAction -> action.result.complete(false)
         is OpenDocumentTreeToolAction -> action.result.complete(null)
         is PlayMediaToolAction -> action.result.complete(false)
-        is SpeakTextToolAction -> action.result.complete(false)
+        is SpeakTextToolAction -> {
+          val controller = ttsController
+          if (controller != null && controller.isAvailable) {
+            controller.startPlayback(
+              messageId = "cloud-agent-speech-${System.currentTimeMillis()}",
+              text = action.text,
+              includeIncompleteTail = true,
+              capabilityName = "llm_agent_chat",
+            )
+            action.result.complete(true)
+          } else {
+            action.result.complete(false)
+          }
+        }
         is CallJsToolAction -> action.result.complete("{\"error\":\"This action is not available in cloud Agent chat yet.\"}")
         is ShareContentToolAction -> action.result.complete(false)
         is OpenMediaSessionSettingsToolAction -> action.result.complete(false)
