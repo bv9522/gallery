@@ -1936,3 +1936,47 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 **Verification:** Source-only GitHub implementation. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active. Phase 6 remains deferred until Phases 1–5 source implementation is complete and Brian explicitly authorizes validation.
 
 **Next canonical phase:** Phase 4 — Cloud Agent integration (provider-neutral skill/MCP session configuration, shared selection UI, and native approval presentation).
+
+
+### Phase 4 progress update — cloud Agent native commands and MCP integration (2026-12-05)
+
+**Status: IN PROGRESS — SOURCE IMPLEMENTATION ONLY.**
+
+**Native command catalog reuse**
+- Cloud Agent route now receives the shared AgentTools dependency from the application Hilt graph.
+- Cloud Agent chat reuses the exact existing NativeCommandSuggestions composable and NativeCommandCatalog; it does not fork or duplicate command labels/prompts.
+- Selecting a catalog item submits the exact phrase through the cloud Agent runtime. NativeAgentRuntimeExecutor performs DeterministicIntentResolver dispatch before optional model inference, so catalog commands retain deterministic routing and authoritative native execution.
+- Cloud approval host handles the native capability and shell approval requests emitted by that shared runtime.
+
+**MCP integration**
+- CloudOptionalAgentModelSessionFactory now converts Gallery's existing additional ToolProviders through LegacyGalleryToolDispatcher and projects MCP tool definitions alongside the selected native capability groups.
+- The cloud Agent UI exposes the existing McpManagerBottomSheet. Server and per-tool selections are loaded from the existing manager and persisted through its existing ViewModel.
+- CloudAgentApprovalHost presents the existing McpToolCallPermissionDialog. ALWAYS_ALLOW is persisted against the matching server/tool; one-time approval and denial retain the existing PermissionResult contract.
+- Manager changes rebuild the cloud session using the active persisted conversation when available, so the selected provider/model identity and conversation history remain in the existing cloud session pathway.
+
+**Safety boundary**
+- Cloud-visible legacy tool schemas are currently limited to discover_mcp_tools, get_mcp_tool_schema, and run_mcp_tool, whose execution path has the MCP approval dialog.
+- Skills/JavaScript and other legacy Gallery tools are intentionally not exposed yet. Their WebView execution, side effects, and matching action UI must be integrated before they can safely be offered to cloud sessions.
+- CloudAgentApprovalHost fails closed for action types without a connected cloud handler. It does not grant permissions or execute tools itself; execution remains in AgentCoordinator/AgentToolExecutor and the existing authoritative registry.
+- Native Commands uses the existing catalog, not task example-prompt templates. The catalog is deterministic command affordance data and is independent of Task prompt templates.
+
+**Commits recorded:**
+- cdd6e6e330cacec22d1ef2aa642d2263ebb11239 — expose shared AgentTools through an application entry point.
+- fa339252b68963d96c3d6c3c15d8bc4ab0f0af76 — add fail-closed cloud Agent approval host.
+- 4f5a31e0dd6af69008c94543d79da450a5766863 — project Gallery Agent tool providers into cloud sessions.
+- c071a20f232519795dd20f9bdb6a956c13e5f8f7 — add cloud Agent Native Commands and MCP controls.
+- 2f0f2f777ef974da917ed0df4727d12b76b0f3fe — inject shared AgentTools into the cloud Agent route.
+- 08ca4572cd7d97018e2de015458120e8d8118695 — connect the MCP approval dialog to the cloud action host.
+- 26243b6703ab4a5459a22f15ac5f3b1fbc4f3c1d — wire cloud Agent approval host into chat.
+- b7c2bce8b4bc74225a373f83ae34e6776122cacf — restrict cloud-visible legacy tools to MCP until other action hosts are connected.
+- 039402ee4013464bc9c95c3920f24221da71bc37 — keep unsupported cloud skill actions out of the Agent UI.
+- 36f13a3e363238a08b6215c785394ed1aa73963f — consolidate cloud Agent chat imports.
+
+**Remaining Phase 4 work:**
+1. Integrate the Gallery skill/JavaScript execution path, including WebView lifecycle, skill progress, secret prompts, and returned side effects; then expose skill selection and schemas to cloud Agent.
+2. Complete native action-host parity for supported cloud Agent operations (document tree, media, speech, sharing, settings, biometric and runtime permission actions), preserving explicit denial and cancellation behavior.
+3. Reconcile selected skills and MCP servers/tools into a provider-neutral immutable Agent session configuration; ensure selection changes rebuild the active cloud session without losing transcript or racing an in-progress turn.
+4. Ensure session restore, new chat, task/provider/model changes and selection changes keep the same enabled capability snapshot and exact approval semantics.
+5. Complete cloud Agent capability-disclosure and unavailable-feature messaging once the supported action surface is final.
+
+**Verification:** Source edits committed through GitHub only. No builds, tests, code reviews, CI, provider requests, or device validation were run. The owner-imposed validation hold remains active. Phase 4 is not complete and runtime success is not claimed.
