@@ -2023,3 +2023,10 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Remaining Phase 4 work: reconcile tool-action cancellation/lifecycle when the Cloud screen is disposed or a session is replaced; confirm skill and MCP progress updates do not leak across sessions; complete transcript-preserving rebuild behavior for unsaved active turns; finish capability disclosure and unavailable-action copy; and close any remaining native permission/action gaps.
 - Source-only changes; no builds, tests, reviews, CI, provider calls, or device validation performed.
 - Additional implementation commits: `bff1ac9a2d61bb3a3348be89e13fdd01dc5234c0`, `4689030b6a4e215483ed8ef83870d3c7f6449f7e`, `06202a210822294ed0e3b2606738d81f1648a25a`, `af6a8694e843d4ebf47b16e1afa985d325a9a25e`, `69181fade50c67a318759b5981217aadfb9e32e4`, `4a861de70d4fced655aba7984207c613fd3f0e0a`, `3dc50cb24407c9157e4992b85b71d153cd75d2cc`, `1c1622c72e15d6e9745950378a16a7ddc4f4d2f4`, `84d523cc8687eb4fb5e19ca73384d838e3991cb1`, `d10a6cae59531e3e47c89a51e0368534f0ed2a04`, `acf28860307d73a21b89e51178731712d4ec5cd6`, `ebb22b73e12b24983142e817a0ac46c87ca77536`, `f87d70edb92102eeb7987e69fb6ae3d5f0597d4b`, `542d07ab3cc25dd2bd4c46ab88686a35dcee70f1`.
+
+
+### Phase 4 follow-up — action lifecycle and progress isolation
+- Cloud approval host now tracks outstanding deferred action requests and completes them with explicit denial/empty/error results when the Cloud Agent screen is disposed. Pending biometric prompts are cancelled; photo, document-tree, permission, media, MCP, native, shell, artifact, remote-image, secret, and JavaScript actions fail closed.
+- Cloud skill progress panels now start a fresh panel for each user turn rather than appending new-turn activity to a previous turn's panel.
+- Source-only changes; no builds, tests, reviews, CI, provider calls, or device validation performed.
+- Commits: `a57bf0e14e99277bfb73942f0bf74b6bbf6df669`, `5dce8bb4af6c0dd258e18cc8ba29e014db42acb7`.
