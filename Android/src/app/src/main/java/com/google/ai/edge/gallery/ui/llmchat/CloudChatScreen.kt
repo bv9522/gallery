@@ -181,7 +181,7 @@ fun CloudChatScreen(
     }
   }
 
-  fun initialize(session: ChatSessionProto? = null) {
+  fun initialize(session: ChatSessionProto? = null, useCurrentCapabilities: Boolean = false) {
     input = ""
     initialized = false
     initializationError = null
@@ -208,15 +208,19 @@ fun CloudChatScreen(
         null
       }
     val cloudAgentConfiguration =
-      session?.takeIf { it.hasCloudAgentSessionConfiguration() }
-        ?.cloudAgentSessionConfiguration
-        ?.toDomain()
-        ?: currentCloudAgentConfiguration
+      if (useCurrentCapabilities) {
+        currentCloudAgentConfiguration
+      } else {
+        session?.takeIf { it.hasCloudAgentSessionConfiguration() }
+          ?.cloudAgentSessionConfiguration
+          ?.toDomain()
+          ?: currentCloudAgentConfiguration
+      }
     viewModel.initializeCloudSession(
       context = context,
       selection = selection,
       task = task,
-      session = session,
+      session = if (useCurrentCapabilities) session?.toBuilder()?.clearCloudAgentSessionConfiguration()?.build() else session,
       cloudAgentSessionConfiguration = cloudAgentConfiguration,
       systemInstruction = run {
         val initialPrompt = viewModel.uiSystemPrompt.value.ifBlank { task.defaultSystemPrompt }
@@ -675,7 +679,7 @@ fun CloudChatScreen(
             val activeSession = allHistorySessions.firstOrNull {
               it.sessionId == viewModel.currentSessionId
             }
-            initialize(activeSession)
+            initialize(activeSession, useCurrentCapabilities = true)
           }
         },
       )
