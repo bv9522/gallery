@@ -801,7 +801,6 @@ fun CloudChatScreen(
                       name = displayName,
                       content = "[Attached media: $displayName]",
                       uri = uri,
-                      localPath = attachment.path,
                     ),
                   )
                 }
