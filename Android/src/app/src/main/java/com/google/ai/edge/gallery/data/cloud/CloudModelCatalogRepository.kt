@@ -7,7 +7,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
     var pageCount = 0
     do {
       val response = httpClient.get("https://generativelanguage.googleapis.com/v1beta/models") {
-        parameter("key", apiKey)
+        header("x-goog-api-key", apiKey)
         parameter("pageSize", 100)
         pageToken?.let { parameter("pageToken", it) }
       }
