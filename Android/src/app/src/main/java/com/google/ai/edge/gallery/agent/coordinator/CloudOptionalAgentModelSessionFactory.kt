@@ -43,11 +43,13 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
       CloudProvider.OPENROUTER -> openRouter
     }
     val selectedGroups = request.initialGroupIds.toMutableSet()
+    val legacyDispatcher = LegacyGalleryToolDispatcher(request.additionalToolProviders)
     return CloudAgentModelAdapter(
       model = model,
       inferenceSource = source,
       visibleTools = {
-        AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
+        val projectedNative = AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
+        legacyDispatcher.registry(projectedNative)
       },
       paidOrUnknownAcknowledged = request.runtimeConfig.paidOrUnknownCloudCostAcknowledged,
       systemInstruction = request.systemInstruction,
