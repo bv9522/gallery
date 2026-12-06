@@ -276,6 +276,7 @@ constructor(
     modelProvider: String?,
     modelId: String?,
     cloudConversation: List<CloudConversationMessageProto>?,
+    cloudAgentSessionConfiguration: com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto?,
   ): Unit =
     withContext(ioDispatcher) {
       val existingSessions = chatSessionRepository.getAllChatSessions()
@@ -322,6 +323,11 @@ constructor(
           .setTaskId(resolvedTaskId)
           .addAllMessages(messages)
           .addAllCloudConversationMessages(transcript)
+          .apply {
+            (cloudAgentSessionConfiguration ?: existing?.cloudAgentSessionConfiguration)?.let {
+              setCloudAgentSessionConfiguration(it)
+            }
+          }
           .build()
 
       chatSessionRepository.saveChatSession(updatedSession)
