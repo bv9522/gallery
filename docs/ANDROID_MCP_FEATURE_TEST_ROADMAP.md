@@ -1912,3 +1912,27 @@ These changes complete the remaining Phase 2 source implementation items. **They
 - Keep Agent skill/MCP controls in Phase 4 and multimodal attachment/voice parity in Phase 5.
 
 **Verification:** Source-only GitHub commits. No build, test, code review, CI, provider request, or device validation was performed. Validation remains held until the authorized Phase 6 gate.
+
+
+### Phase 3 implementation closure — shared local/cloud chat experience (2026-12-05)
+
+**Status: SOURCE IMPLEMENTATION COMPLETE — UNVERIFIED.**
+
+The Phase 3 source implementation now provides a common local/cloud chat presentation and consistent session transitions:
+
+- Shared provider-neutral message body, timeline, message header/bubble chrome, assistant action footer, user Run again footer, loading state, empty state, and recoverable initialization-error presentation.
+- Local Gemma and cloud sessions use the shared message/footer components while retaining provider/runtime ownership in their respective screens and ViewModels.
+- Shared composer surface, text field, action-row geometry, and send/stop control are used by both paths. The shared text field retains Gallery's accessible prompt-input description and typography.
+- Cloud composer now follows the same IME inset behavior as local chat. Its draft and initialization state are scoped to the selected provider/model and task, and a new-chat/history-restore/retry initialization clears stale draft text before switching session context.
+- Cloud history remains filtered by task ID plus provider-qualified model identity. History restore, delete-active, delete-all, and New Chat continue through the existing session initialization path; no synthetic local Model is introduced.
+- First-use cloud state gives a clear task/model-specific invitation and uses the task's existing input placeholder. The current Task contract does not expose a provider-neutral prompt-template collection, so no fabricated example prompts or local-model-bound template dependencies were added.
+- Unsupported cloud attachment, local-only settings, and Phase 4 Agent skill/MCP selection/approval controls remain undisplayed. Multimodal and other capability-specific parity remains Phase 5.
+
+**Additional commit:**
+- 877f9249c2b0fa88f6357c9ee461edcb6777a681 — reset cloud composer across session transitions and align IME insets.
+
+**Phase 3 closure boundary:** This closes shared text-chat presentation, composer, first-use/loading/error, and history/new-chat transition implementation. It does not claim feature parity for attachments, voice input, local-only controls, or Agent skill/MCP selection and approval; those remain in their canonical later phases.
+
+**Verification:** Source-only GitHub implementation. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active. Phase 6 remains deferred until Phases 1–5 source implementation is complete and Brian explicitly authorizes validation.
+
+**Next canonical phase:** Phase 4 — Cloud Agent integration (provider-neutral skill/MCP session configuration, shared selection UI, and native approval presentation).
