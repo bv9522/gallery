@@ -641,7 +641,7 @@ fun CloudChatScreen(
         }
         cloudInferenceMetrics?.let { metrics ->
           val contextWindow = selection.model.capabilities.contextWindowTokens
-          val reportedPromptTokens = metrics.inputTokens
+          val reportedPromptTokens = metrics.latestPromptTokens
           val projectedWithOutput = reportedPromptTokens?.let { prompt ->
             prompt + cloudMaxOutputTokens.toLong()
           }
