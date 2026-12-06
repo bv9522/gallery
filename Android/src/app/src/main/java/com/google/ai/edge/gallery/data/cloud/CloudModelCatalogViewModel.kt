@@ -109,14 +109,19 @@ class CloudModelCatalogViewModel @Inject constructor(
   fun refresh(provider: CloudProvider) {
     if (refreshJobs[provider]?.isActive == true) return
     val requestedCredentialVersion = credentialVersions[provider] ?: 0L
+    val requestedApiKey = credentialStore.getApiKey(provider)
     val job = viewModelScope.launch {
       _uiState.update { it.copy(loadingProviders = it.loadingProviders + provider, errors = it.errors - provider) }
       try {
         val snapshot = catalogRepository.refresh(provider)
         // A key change cancels this job. Keep this guard as a second line of defense against
         // a late response updating the screen after credentials have been replaced.
-        if ((credentialVersions[provider] ?: 0L) != requestedCredentialVersion ||
-          credentialStore.getApiKey(provider) == null
+        if (!isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[provider] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(provider),
+          )
         ) return@launch
         _uiState.update {
           it.copy(
@@ -128,7 +133,13 @@ class CloudModelCatalogViewModel @Inject constructor(
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
-        if ((credentialVersions[provider] ?: 0L) == requestedCredentialVersion) {
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[provider] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(provider),
+          )
+        ) {
           _uiState.update { state ->
             val previous = state.snapshots[provider]
             state.copy(
@@ -140,7 +151,13 @@ class CloudModelCatalogViewModel @Inject constructor(
           }
         }
       } finally {
-        if ((credentialVersions[provider] ?: 0L) == requestedCredentialVersion) {
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[provider] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(provider),
+          )
+        ) {
           _uiState.update { it.copy(loadingProviders = it.loadingProviders - provider) }
         }
       }
@@ -155,23 +172,40 @@ class CloudModelCatalogViewModel @Inject constructor(
   fun refreshOpenRouterUsage() {
     if (openRouterUsageJob?.isActive == true) return
     val requestedCredentialVersion = credentialVersions[CloudProvider.OPENROUTER] ?: 0L
+    val requestedApiKey = credentialStore.getApiKey(CloudProvider.OPENROUTER)
     val job = viewModelScope.launch {
       _uiState.update { it.copy(loadingOpenRouterUsage = true, openRouterUsageError = null) }
       try {
         val usage = openRouterUsageRepository.refresh()
-        if ((credentialVersions[CloudProvider.OPENROUTER] ?: 0L) == requestedCredentialVersion &&
-          credentialStore.getApiKey(CloudProvider.OPENROUTER) != null
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[CloudProvider.OPENROUTER] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(CloudProvider.OPENROUTER),
+          )
         ) {
           _uiState.update { it.copy(openRouterUsage = usage, openRouterUsageError = null) }
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
-        if ((credentialVersions[CloudProvider.OPENROUTER] ?: 0L) == requestedCredentialVersion) {
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[CloudProvider.OPENROUTER] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(CloudProvider.OPENROUTER),
+          )
+        ) {
           _uiState.update { it.copy(openRouterUsageError = error.message ?: "Usage refresh failed.") }
         }
       } finally {
-        if ((credentialVersions[CloudProvider.OPENROUTER] ?: 0L) == requestedCredentialVersion) {
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[CloudProvider.OPENROUTER] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(CloudProvider.OPENROUTER),
+          )
+        ) {
           _uiState.update { it.copy(loadingOpenRouterUsage = false) }
         }
       }
@@ -187,3 +221,12 @@ class CloudModelCatalogViewModel @Inject constructor(
     refreshOpenRouterUsage()
   }
 }
+
+
+internal fun isCloudCatalogRefreshCurrent(
+  requestedCredentialVersion: Long,
+  currentCredentialVersion: Long,
+  requestedApiKey: String?,
+  currentApiKey: String?,
+): Boolean =
+  requestedCredentialVersion == currentCredentialVersion && requestedApiKey == currentApiKey
