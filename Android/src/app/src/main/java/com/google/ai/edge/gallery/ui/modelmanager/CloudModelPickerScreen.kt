@@ -133,7 +133,9 @@ fun CloudModelPickerScreen(
       LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(it.models, key = { "${it.provider}:${it.id}" }) { model ->
           Column(
-            modifier = Modifier.fillMaxWidth().clickable {
+            modifier = Modifier.fillMaxWidth().clickable(
+              enabled = model.availability == com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE,
+            ) {
               if (model.pricing.classification == PricingClass.FREE) {
                 onModelSelected(model, false)
               } else {
@@ -144,6 +146,15 @@ fun CloudModelPickerScreen(
           ) {
             Text(model.displayName, style = MaterialTheme.typography.titleMedium)
             Text(model.id, style = MaterialTheme.typography.bodySmall)
+            Text(
+              "Chat availability: " + when (model.availability) {
+                com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
+                com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "not available for chat"
+                com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
+              },
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
               when (model.pricing.classification) {
                 PricingClass.FREE -> "Free"
@@ -246,8 +257,8 @@ fun CloudModelPickerScreen(
 /** Human-readable catalog facts; UNKNOWN is shown explicitly rather than treated as unsupported. */
 private fun modelCapabilitySummary(model: CloudModel): List<String> = buildList {
   val capabilities = model.capabilities
-  add("Input: ${capabilities.inputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }}")
-  add("Output: ${capabilities.outputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }}")
+  add("Input: ${capabilities.inputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }.ifEmpty { "not reported" }}")
+  add("Output: ${capabilities.outputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }.ifEmpty { "not reported" }}")
   add(
     "Streaming: ${capabilities.streaming.label()} • Function calling: ${capabilities.functionCalling.label()} • Structured output: ${capabilities.structuredOutput.label()}"
   )
