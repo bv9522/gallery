@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ModalBottomSheet
@@ -44,6 +45,7 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
@@ -486,25 +490,6 @@ fun CloudChatScreen(
             }
           }
         }
-        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            FilledTonalButton(
-              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-              onClick = { showSkillManagerSheet = true },
-            ) {
-              Text("Skills (${skillUiState.skills.count { it.skill.selected }})")
-            }
-            FilledTonalButton(
-              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-              onClick = { showMcpManagerSheet = true },
-            ) {
-              Text("MCP (${mcpUiState.mcpServers.count { it.mcpServer.enabled }})")
-            }
-          }
-        }
         SharedChatComposerSurface(
           modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp)
@@ -521,6 +506,58 @@ fun CloudChatScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+              Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                OutlinedButton(
+                  onClick = { showSkillManagerSheet = true },
+                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.skills))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                      contentAlignment = Alignment.Center,
+                      modifier = Modifier.background(
+                        MaterialTheme.colorScheme.surfaceContainer,
+                        shape = CircleShape,
+                      ).height(18.dp).widthIn(min = 18.dp),
+                    ) {
+                      Text(
+                        text = skillUiState.skills.count { it.skill.selected }.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                      )
+                    }
+                  }
+                }
+                OutlinedButton(
+                  onClick = { showMcpManagerSheet = true },
+                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mcp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                      contentAlignment = Alignment.Center,
+                      modifier = Modifier.background(
+                        MaterialTheme.colorScheme.surfaceContainer,
+                        shape = CircleShape,
+                      ).height(18.dp).widthIn(min = 18.dp),
+                    ) {
+                      Text(
+                        text = mcpUiState.mcpServers.count { it.mcpServer.enabled }.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                      )
+                    }
+                  }
+                }
+              }
+            }
             SharedChatComposerPrimaryAction(
               inProgress = uiState.inProgress,
               showStopButtonWhenInProgress = true,
