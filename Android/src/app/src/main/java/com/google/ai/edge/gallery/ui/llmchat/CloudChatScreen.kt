@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -109,9 +110,9 @@ fun CloudChatScreen(
           it.modelId == identity.modelId
       }
     }
-  var input by remember { mutableStateOf("") }
+  var input by remember(selection, task.id) { mutableStateOf("") }
   var initializationError by remember { mutableStateOf<String?>(null) }
-  var initialized by remember(selection) { mutableStateOf(false) }
+  var initialized by remember(selection, task.id) { mutableStateOf(false) }
   val listState = rememberScrollState()
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
   val scope = rememberCoroutineScope()
@@ -126,6 +127,7 @@ fun CloudChatScreen(
   }
 
   fun initialize(session: ChatSessionProto? = null) {
+    input = ""
     initialized = false
     initializationError = null
     viewModel.initializeCloudSession(
@@ -200,7 +202,7 @@ fun CloudChatScreen(
     Scaffold(modifier = modifier) { padding ->
       Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-          .padding(padding).padding(horizontal = 16.dp, vertical = 8.dp),
+          .padding(padding).padding(horizontal = 16.dp, vertical = 8.dp).imePadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Row(
