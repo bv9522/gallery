@@ -132,3 +132,19 @@ fun SharedChatAgentMessageFooter(
     }
   }
 }
+
+/** Shared user-message retry action; the caller owns provider-specific replay semantics. */
+@Composable
+fun SharedChatUserMessageFooter(
+  visible: Boolean,
+  enabled: Boolean,
+  onRunAgain: () -> Unit,
+) {
+  if (visible) {
+    androidx.compose.material3.TextButton(onClick = onRunAgain, enabled = enabled) {
+      androidx.compose.material3.Text(
+        androidx.compose.ui.res.stringResource(com.google.ai.edge.gallery.R.string.run_again)
+      )
+    }
+  }
+}
