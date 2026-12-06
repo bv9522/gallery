@@ -110,12 +110,20 @@ message CloudToolCallProto {
 }
 
 // A provider-neutral transcript message, including structured tool calls and tool results.
+message CloudAttachmentProto {
+  string display_name = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
+// A provider-neutral transcript message, including structured tool calls and tool results.
 message CloudConversationMessageProto {
   CloudConversationRoleProto role = 1;
   string content = 2;
   string tool_call_id = 3;
   string tool_name = 4;
   repeated CloudToolCallProto tool_calls = 5;
+  repeated CloudAttachmentProto attachments = 6;
 }
 
 // Represents a saved chat session containing a history of messages.
