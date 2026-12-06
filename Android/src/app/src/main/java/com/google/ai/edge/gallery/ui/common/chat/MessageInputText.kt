@@ -579,25 +579,12 @@ fun MessageInputText(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 // Text field.
-                val cdPromptInput = stringResource(R.string.cd_prompt_input_text_field)
-                TextField(
+                SharedChatComposerTextField(
                   value = curMessage,
-                  minLines = 1,
-                  maxLines = 3,
                   onValueChange = onValueChanged,
                   enabled = !isResettingSession && !modelInitializing,
-                  colors =
-                    TextFieldDefaults.colors(
-                      unfocusedContainerColor = Color.Transparent,
-                      focusedContainerColor = Color.Transparent,
-                      focusedIndicatorColor = Color.Transparent,
-                      unfocusedIndicatorColor = Color.Transparent,
-                      disabledIndicatorColor = Color.Transparent,
-                      disabledContainerColor = Color.Transparent,
-                    ),
-                  textStyle = bodyLargeNarrow,
-                  modifier = Modifier.weight(1f).semantics { contentDescription = cdPromptInput },
-                  placeholder = { Text(stringResource(textFieldPlaceHolderRes)) },
+                  placeholder = stringResource(textFieldPlaceHolderRes),
+                  modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
               }
