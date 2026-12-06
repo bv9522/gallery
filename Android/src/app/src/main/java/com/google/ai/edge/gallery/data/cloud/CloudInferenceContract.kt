@@ -122,7 +122,12 @@ interface CloudInferenceSource {
 
   /** Emits provider text deltas, complete structured tool calls, and exactly one terminal result. */
   fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    throw UnsupportedOperationException("This cloud inference source does not implement streaming.")
+    // Compatibility fallback for deterministic test doubles and future non-streaming sources.
+    // Production Gemini/OpenRouter adapters override this with their native provider transports.
+    val result = generate(request.copy(stream = false))
+    if (result.text.isNotEmpty()) emit(CloudStreamEvent.TextDelta(result.text))
+    result.toolCalls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
+    emit(CloudStreamEvent.Completed(result))
   }
 
   /**
