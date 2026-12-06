@@ -1588,3 +1588,18 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Active Phase 2 status:** Contract and non-streaming adapters exist. Streaming transport, streaming ViewModel integration, normalized errors/retry metadata and end-to-end multi-turn streaming tool-call handling remain incomplete. This phase is not complete.
 
 **Validation hold:** No builds, tests, code reviews, CI checks, provider requests or device validation were run while making this roadmap update. Phase 6 remains deferred under Brian's explicit instruction.
+
+
+### Phase 2 progress update — normalized provider failures (2026-12-05)
+
+**Implemented in source:**
+- Extended `CloudProviderException` to expose a normalized `CloudProviderError` while preserving the existing provider/status/message compatibility surface.
+- Added status/message classification for authentication (401), permission (403), model unavailable (404), network timeout (408), invalid request (400/422), rate limit or quota exhaustion (429), server errors (5xx), content-policy hints, and unknown failures.
+- Preserved optional `Retry-After` seconds and provider request IDs in the normalized error when supplied by the response.
+- Updated Gemini Developer API and OpenRouter inference error paths to capture those response headers and attach them to the exception.
+
+**Remaining Phase 2 work:** This is an error-contract improvement only. It does not implement automatic retries, real streaming, streaming UI consumption, or multi-turn streaming tool-call handling. Retry policy must be bounded and must never replay a request after a tool call/partial turn has been committed. Both inference adapters still reject streaming requests.
+
+**Phase status:** Active; partially implemented. Normalized HTTP failure metadata now has a source implementation. Streaming transport and caller integration remain the largest open dependency.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed. The changes are unverified source edits under the validation hold.
