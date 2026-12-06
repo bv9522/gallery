@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.ui.llmchat
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +46,8 @@ import com.google.ai.edge.gallery.customtasks.agentchat.CloudAgentApprovalHost
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,6 +99,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.IconButton
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.NumberSliderConfig
 import com.google.ai.edge.gallery.data.ValueType
@@ -106,6 +111,7 @@ import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageImage
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageFile
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
@@ -220,6 +226,33 @@ fun CloudChatScreen(
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
   val scope = rememberCoroutineScope()
   val ttsController = rememberChatTtsController(context)
+  val pendingCloudAttachments = remember(selection) { mutableStateListOf<Attachment.File>() }
+  var cloudAttachmentError by remember(selection) { mutableStateOf<String?>(null) }
+  val cloudAttachmentPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument(),
+  ) { uri ->
+    if (uri != null) {
+      val mimeType = context.contentResolver.getType(uri).orEmpty()
+      val modality = when {
+        mimeType.startsWith("image/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE
+        mimeType.startsWith("audio/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
+        mimeType.startsWith("video/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
+        else -> null
+      }
+      cloudAttachmentError = when {
+        modality == null -> "That file type is not supported. Choose an image, audio, or video file."
+        modality !in selection.model.capabilities.inputModalities ->
+          "${selection.model.displayName} does not report support for ${modality.name.lowercase()} input."
+        selection.model.provider == com.google.ai.edge.gallery.data.cloud.CloudProvider.OPENROUTER &&
+          modality == com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO ->
+          "OpenRouter video input is not supported by this adapter. Choose a Gemini model with video input support."
+        else -> null
+      }
+      if (cloudAttachmentError == null) {
+        pendingCloudAttachments.add(Attachment.File(uri.toString(), mimeType))
+      }
+    }
+  }
 
   DisposableEffect(viewModel, selection) {
     onDispose {
@@ -734,23 +767,51 @@ fun CloudChatScreen(
                 }
               }
             }
+            if (selection.model.capabilities.inputModalities.any { it != com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT }) {
+              TextButton(
+                onClick = {
+                  cloudAttachmentPicker.launch(arrayOf("image/*", "audio/*", "video/*"))
+                },
+                enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              ) { Text("Attach") }
+            }
             SharedChatComposerPrimaryAction(
               inProgress = uiState.inProgress,
               showStopButtonWhenInProgress = true,
               stopEnabled = initialized,
-              sendEnabled = initialized && input.isNotBlank() && !uiState.isResettingSession,
+              sendEnabled = initialized && (input.isNotBlank() || pendingCloudAttachments.isNotEmpty()) && !uiState.isResettingSession,
               containerColor = MaterialTheme.colorScheme.primary,
               onStop = { viewModel.stopCloudResponse(selection) },
               onSend = {
                 val prompt = input.trim()
+                val attachments = pendingCloudAttachments.toList()
                 input = ""
-                viewModel.addMessage(
-                  identity,
-                  ChatMessageText(content = prompt, side = ChatSide.USER),
-                )
+                pendingCloudAttachments.clear()
+                cloudAttachmentError = null
+                val effectivePrompt = prompt.ifBlank { "Please analyze the attached media." }
+                if (prompt.isNotBlank()) {
+                  viewModel.addMessage(
+                    identity,
+                    ChatMessageText(content = prompt, side = ChatSide.USER),
+                  )
+                }
+                attachments.forEach { attachment ->
+                  val uri = Uri.parse(attachment.path)
+                  val displayName = uri.lastPathSegment ?: "Attached media"
+                  viewModel.addMessage(
+                    identity,
+                    ChatMessageFile(
+                      name = displayName,
+                      content = "[Attached media: $displayName]",
+                      uri = uri,
+                      localPath = attachment.path,
+                    ),
+                  )
+                }
                 viewModel.generateCloudResponse(
                   selection = selection,
-                  input = prompt,
+                  input = effectivePrompt,
+                  attachments = attachments,
                   onError = { error -> Log.e("CloudChatScreen", error) },
                 )
               },
@@ -758,12 +819,28 @@ fun CloudChatScreen(
             TextButton(onClick = onBack) { Text("Back") }
           }
         }
+        cloudAttachmentError?.let { error ->
+          Text(
+            text = error,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          )
+        }
+        if (pendingCloudAttachments.isNotEmpty()) {
+          Text(
+            text = "Attached: " + pendingCloudAttachments.joinToString { Uri.parse(it.path).lastPathSegment ?: it.mimeType },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          )
+        }
         Text(
           text =
             if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-              "Cloud Agent: Native Commands, Skills, and MCP are connected. Cloud input is text-only; image/audio attachments and local-model-only controls are unavailable. Native actions continue through Gallery approvals."
+              "Cloud Agent: Native Commands, Skills, and MCP are connected. Media attachments are sent only when the selected provider/model reports the matching input modality. Native actions continue through Gallery approvals."
             } else {
-              "Cloud text transport: attachments and local-only configuration controls are not yet available."
+              "Cloud media attachments are available only for modalities reported by the selected provider/model. Local-only controls remain unavailable."
             },
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
