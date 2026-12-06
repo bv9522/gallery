@@ -69,6 +69,13 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
+  fun refreshGenerationRejectsOldKeysAndAcceptsOnlyTheCurrentCredential() {
+    assertTrue(isCloudCatalogRefreshCurrent(3L, 3L, "current", "current"))
+    assertFalse(isCloudCatalogRefreshCurrent(2L, 3L, "old", "current"))
+    assertFalse(isCloudCatalogRefreshCurrent(3L, 3L, "current", null))
+  }
+
+  @Test
   fun catalogResponseIsDiscardedWhenCredentialWasChangedOrRemoved() {
     assertTrue(isCloudCatalogCredentialCurrent("same-key", "same-key"))
     assertFalse(isCloudCatalogCredentialCurrent("old-key", "new-key"))
