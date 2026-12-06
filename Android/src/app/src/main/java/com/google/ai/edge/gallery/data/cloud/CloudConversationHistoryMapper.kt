@@ -59,13 +59,9 @@ object CloudConversationHistoryMapper {
             argumentsJson = call.argumentsJson,
           )
         },
-        attachments = message.attachmentsList.filter { it.data.size() > 0 }.map { attachment ->
-          CloudChatAttachment(
-            displayName = attachment.displayName,
-            mimeType = attachment.mimeType,
-            bytes = attachment.data.toByteArray(),
-          )
-        },
+        // Older app versions may have persisted raw media bytes. Drop legacy payloads
+        // on restore; attachments are turn-scoped and must never be replayed implicitly.
+        attachments = emptyList(),
       )
     }
 
