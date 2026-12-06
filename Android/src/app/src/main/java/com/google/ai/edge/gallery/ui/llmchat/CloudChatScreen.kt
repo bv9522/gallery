@@ -432,7 +432,7 @@ fun CloudChatScreen(
         Text(
           text =
             if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-              "Cloud Agent: skills and MCP server selection are not yet connected to this session. Native tool execution remains governed by the app's coordinator and approval policy."
+              "Cloud Agent: Native Commands and MCP selection are connected. Skill/JavaScript execution and some device-action surfaces are still being integrated; unsupported actions are denied rather than executed."
             } else {
               "Cloud text transport: attachments and local-only configuration controls are not yet available."
             },
@@ -444,7 +444,7 @@ fun CloudChatScreen(
   }
 
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
-    CloudAgentApprovalHost(\n      actionChannel = agentTools.receiveActionChannel,\n      mcpManagerViewModel = mcpManagerViewModel,\n    )
+    CloudAgentApprovalHost(\n      actionChannel = agentTools.receiveActionChannel,\n      mcpManagerViewModel = mcpManagerViewModel,\n      ttsController = ttsController,\n    )
     if (showNativeCommandsSheet) {
       ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
         NativeCommandSuggestions(
