@@ -212,6 +212,7 @@ fun CloudChatScreen(
   }
 
   fun initialize(session: ChatSessionProto? = null, useCurrentCapabilities: Boolean = false) {
+    viewModel.clearCloudInferenceMetrics()
     input = ""
     initialized = false
     initializationError = null
