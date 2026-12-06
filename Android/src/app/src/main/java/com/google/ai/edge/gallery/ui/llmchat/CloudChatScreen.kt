@@ -69,6 +69,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
@@ -218,8 +219,14 @@ fun CloudChatScreen(
             Text("History")
           }
         }
-        initializationError?.let {
-          Text("Unable to start cloud session: $it", color = MaterialTheme.colorScheme.error)
+        initializationError?.let { error ->
+          SharedChatErrorState(
+            title = "Unable to start chat",
+            description = error,
+            actionLabel = "Retry",
+            onAction = { initialize() },
+            modifier = Modifier.padding(horizontal = 24.dp),
+          )
         }
         SharedChatTimeline(
           scrollState = listState,
