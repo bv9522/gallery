@@ -43,12 +43,33 @@ data class CloudToolCall(
   val argumentsJson: String,
 )
 
+/** Bounded attachment bytes for provider-native multimodal message serialization. */
+data class CloudChatAttachment(
+  val displayName: String,
+  val mimeType: String,
+  val bytes: ByteArray,
+) {
+  init {
+    require(displayName.isNotBlank()) { "Attachment display name must not be blank." }
+    require(mimeType.contains("/") && !mimeType.startsWith("text/html")) {
+      "Attachment MIME type must be a supported media type."
+    }
+    require(bytes.isNotEmpty()) { "Attachment content must not be empty." }
+    require(bytes.size <= MAX_CLOUD_ATTACHMENT_BYTES) {
+      "Cloud attachments must not exceed 16 MiB each."
+    }
+  }
+}
+
+const val MAX_CLOUD_ATTACHMENT_BYTES = 16 * 1024 * 1024
+
 data class CloudChatMessage(
   val role: CloudMessageRole,
   val content: String,
   val toolCallId: String? = null,
   val toolName: String? = null,
   val toolCalls: List<CloudToolCall> = emptyList(),
+  val attachments: List<CloudChatAttachment> = emptyList(),
 )
 
 data class CloudInferenceRequest(
