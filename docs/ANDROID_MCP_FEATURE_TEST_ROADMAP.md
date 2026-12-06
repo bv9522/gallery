@@ -1802,7 +1802,7 @@ The Phase 2 implementation gate is now met in source:
 - `CloudAgentModelAdapter` implements the observer and appends the exact tool result, call ID and tool name to its provider-neutral conversation history.
 - A session saved immediately after a tool completes, including when the app is interrupted before the next provider request, now retains the assistant tool-call envelope and its matching tool result. This closes a transcript-loss window in multi-step cloud Agent turns.
 
-**Remaining Phase 2 work:** A source-only pass remains for restored-session edge cases and provider-specific terminal/usage behavior. Streaming cancellation and post-delta failures intentionally do not replay or persist incomplete assistant turns; completed tool results are preserved before persistence.
+**Post-closure hardening:** This implementation closes the previously identified mid-turn persistence gap. Streaming cancellation and failures after visible deltas intentionally do not replay or persist incomplete assistant turns; completed tool results are preserved before persistence.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
 ### Phase 2 progress update — provider error classification and transcript checkpoint ordering (2026-12-05)
@@ -1814,6 +1814,21 @@ The Phase 2 implementation gate is now met in source:
 - Added an optional coordinator-to-model transcript observer. The coordinator now appends a completed tool result to its own transcript, notifies the cloud adapter, and only then publishes the result callback that triggers session persistence.
 - Cloud adapter transcript history now includes the exact tool result and matching namespaced call ID before mid-turn persistence. This protects restore behavior if the process stops after a tool finishes but before the next model request.
 
-**Phase 2 status:** Core Gemini/OpenRouter streaming, coordinator consumption, chat token events, complete tool-call assembly, pre-commit retry, terminal validation, and mid-turn tool-result persistence are now represented in source. Remaining work is a final source-only pass over restored sessions with several tool batches and provider-specific usage/finish-reason edge cases. Phase 2 remains active and unverified.
+**Phase 2 status:** The canonical status remains **SOURCE IMPLEMENTATION COMPLETE — UNVERIFIED**. This follow-up hardens nested transport-error normalization, moderation classification, OpenRouter terminal compatibility, and mid-turn transcript persistence. It does not change the validation hold.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
+### Phase 2 post-closure implementation confirmation (2026-12-05)
+
+**Final source status: SOURCE IMPLEMENTATION COMPLETE — UNVERIFIED.**
+
+The final source-only implementation pass added:
+- Gemini prompt-block and safety finish-reason handling.
+- OpenRouter in-band error-event handling and safe inference of TOOL_CALLS for complete validated tool batches when an upstream omits finish_reason.
+- Per-generation namespaced cloud tool-call IDs to prevent false duplicate-call rejection across turns.
+- Nested transport-cause normalization and explicit moderation/content-policy classification.
+- A 120-second idle timeout applied to both Gemini and OpenRouter SSE line readers.
+- Coordinator-to-adapter tool-result transcript observation, ordered before the chat persistence callback, so interrupted multi-step turns retain completed tool results.
+
+These changes complete the remaining Phase 2 source implementation items. **They do not establish compile, test, provider, or device correctness.** The user-imposed validation hold remains in force: no builds, tests, code reviews, CI checks, provider requests or device validation until the consolidated Phase 6 gate is explicitly authorized after Phases 1–5 are implemented.
+
+**Next canonical phase:** Phase 3 — complete shared local/cloud chat experience. Phase 2 should not be reopened for validation until Phase 6.
