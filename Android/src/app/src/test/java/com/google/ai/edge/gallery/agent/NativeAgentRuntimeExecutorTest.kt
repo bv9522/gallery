@@ -17,6 +17,8 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.coordinator.AgentMessage
+import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,10 +36,12 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("android_security"))
     assertTrue(instruction.contains("android_media"))
     assertTrue(instruction.contains("android_downloads"))
-    assertTrue(instruction.contains("termux_api: allowlist only"))
+    assertTrue(instruction.contains("termux_api is allowlist-only"))
     assertTrue(instruction.contains("Preserve TERMUX/SHIZUKU/TERMUX_RISH identity"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
-    assertTrue(instruction.contains("provider errors fail closed"))
+    assertTrue(instruction.contains("fail closed on denial, dismissal, timeout, cancellation, stale handles, or provider errors"))
+    assertTrue(instruction.contains("Claim completion only with this turn's successful authoritative result for that operation"))
+    assertTrue(instruction.contains("Otherwise state not completed; never infer success or rely on earlier turns"))
   }
 
   @Test
@@ -89,4 +93,30 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("TERMUX_RISH"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
   }
+  @Test
+  fun cloudRuntimeConfigUsesProviderNativeModelWithoutLocalModel() {
+    val cloudModel = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-test-model",
+      displayName = "Gemini test model",
+    )
+
+    val config = AgentRuntimeConfig(taskId = "test", cloudModel = cloudModel)
+
+    assertTrue(config.model == null)
+    assertTrue(config.cloudModel == cloudModel)
+  }
+
+  @Test
+  fun runtimeConfigRejectsMissingModelSelection() {
+    var rejected = false
+    try {
+      AgentRuntimeConfig(taskId = "test")
+    } catch (error: IllegalArgumentException) {
+      rejected = error.message?.contains("exactly one") == true
+    }
+
+    assertTrue(rejected)
+  }
+
 }

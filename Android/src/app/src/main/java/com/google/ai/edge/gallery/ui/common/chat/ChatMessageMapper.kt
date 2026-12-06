@@ -28,6 +28,7 @@ import com.google.ai.edge.gallery.agent.coordinator.AgentToolOutcome
 import com.google.ai.edge.gallery.agent.coordinator.ShellToolResultDetails
 import com.google.gson.JsonParser
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.withLock
@@ -115,6 +116,7 @@ object ChatMessageMapper {
             isMarkdown = protoMsg.isMarkdown,
             accelerator = protoMsg.accelerator,
             hideSenderLabel = protoMsg.hideSenderLabel,
+            id = protoMsg.messageId.takeIf { it.isNotEmpty() } ?: UUID.randomUUID().toString(),
           )
         "FILE" ->
           ChatMessageFile(
@@ -270,6 +272,7 @@ object ChatMessageMapper {
             .setAccelerator(msg.accelerator)
             .setHideSenderLabel(msg.hideSenderLabel)
             .setIsMarkdown(msg.isMarkdown)
+            .setMessageId(msg.id)
         }
         is ChatMessageThinking -> {
           builder

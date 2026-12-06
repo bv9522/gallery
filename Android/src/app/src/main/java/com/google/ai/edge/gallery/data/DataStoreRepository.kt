@@ -173,6 +173,27 @@ interface DataStoreRepository {
 
   /** Returns the name of the main model last launched for each task, by task id. */
   suspend fun readLastMainModels(): Map<String, String>
+
+  /** Persists a provider's last successful public cloud catalog snapshot as JSON. */
+  suspend fun saveCloudCatalogSnapshot(provider: String, snapshotJson: String) {}
+
+  /** Reads a provider's cached cloud catalog snapshot JSON, if one exists. */
+  suspend fun readCloudCatalogSnapshot(provider: String): String? = null
+
+  /** Removes a provider's cached cloud catalog snapshot. */
+  suspend fun clearCloudCatalogSnapshot(provider: String) {}
+
+  /** Persists decoding preferences for one provider-qualified cloud model identity. */
+  suspend fun saveCloudModelSettings(identity: String, settingsJson: String) {}
+
+  /** Reads decoding preferences for one provider-qualified cloud model identity. */
+  suspend fun readCloudModelSettings(identity: String): String? = null
+
+  /** Persists local feedback for one cloud assistant message; feedback is not sent to a provider. */
+  suspend fun saveCloudMessageFeedback(identity: String, messageId: String, rating: String) {}
+
+  /** Reads local feedback for one cloud assistant message. */
+  suspend fun readCloudMessageFeedback(identity: String, messageId: String): String? = null
 }
 
 /** Repository for managing data using Proto DataStore. */
@@ -573,4 +594,41 @@ class DefaultDataStoreRepository(
 
   override suspend fun readLastMainModels(): Map<String, String> =
     dataStore.data.first().lastMainModelByTaskMap
+
+  override suspend fun saveCloudCatalogSnapshot(provider: String, snapshotJson: String) {
+    dataStore.updateData { settings ->
+      settings.copy { cloudCatalogSnapshotJsonByProvider[provider] = snapshotJson }
+    }
+  }
+
+  override suspend fun readCloudCatalogSnapshot(provider: String): String? =
+    dataStore.data.first().cloudCatalogSnapshotJsonByProviderMap[provider]
+
+  override suspend fun clearCloudCatalogSnapshot(provider: String) {
+    dataStore.updateData { settings ->
+      settings.toBuilder().removeCloudCatalogSnapshotJsonByProvider(provider).build()
+    }
+  }
+
+  override suspend fun saveCloudModelSettings(identity: String, settingsJson: String) {
+    dataStore.updateData { settings ->
+      settings.copy { cloudCatalogSnapshotJsonByProvider["cloud_model_settings:$identity"] = settingsJson }
+    }
+  }
+
+  override suspend fun readCloudModelSettings(identity: String): String? =
+    dataStore.data.first().cloudCatalogSnapshotJsonByProviderMap["cloud_model_settings:$identity"]
+
+  override suspend fun saveCloudMessageFeedback(identity: String, messageId: String, rating: String) {
+    require(rating == "helpful" || rating == "not_helpful")
+    dataStore.updateData { settings ->
+      settings.copy {
+        cloudCatalogSnapshotJsonByProvider["cloud_message_feedback:$identity:$messageId"] = rating
+      }
+    }
+  }
+
+  override suspend fun readCloudMessageFeedback(identity: String, messageId: String): String? =
+    dataStore.data.first()
+      .cloudCatalogSnapshotJsonByProviderMap["cloud_message_feedback:$identity:$messageId"]
 }

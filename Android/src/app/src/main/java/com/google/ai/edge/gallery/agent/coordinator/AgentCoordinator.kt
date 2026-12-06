@@ -16,7 +16,6 @@
 
 package com.google.ai.edge.gallery.agent.coordinator
 
-import com.google.ai.edge.gallery.agent.AgentExecutionDiagnostics
 import com.google.ai.edge.litertlm.Contents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -49,6 +48,9 @@ class AgentCoordinator(
 ) {
   private val runMutex = Mutex()
   private val conversationMessages = mutableListOf<AgentMessage>()
+  // Call IDs are protocol identifiers. Reuse within a conversation must not repeat side effects.
+  private val observedToolCallIds = mutableSetOf<String>()
+  private val toolExecutor = AgentToolExecutor(tools, resultBudget)
 
   init {
     require(maxModelTurns > 0) { "maxModelTurns must be greater than zero." }
@@ -65,6 +67,8 @@ class AgentCoordinator(
     extraContext: Map<String, Any> = emptyMap(),
     sessionId: String? = null,
     userTurnId: String? = null,
+    onModelTurnStarted: () -> Unit = {},
+    onModelTextDelta: suspend (String) -> Unit = {},
     onToolResult: suspend (AuthoritativeToolResult) -> Unit = {},
   ): AgentRunResult =
     runMutex.withLock {
@@ -72,7 +76,7 @@ class AgentCoordinator(
         "User input or multimodal contents must not be empty."
       }
       val previousSize = conversationMessages.size
-      resultBudget.reset()
+      toolExecutor.resetBudget()
       conversationMessages += AgentMessage(
         AgentMessage.Role.USER,
         content = userInput,
@@ -87,7 +91,12 @@ class AgentCoordinator(
         while (modelTurns < maxModelTurns) {
           val pendingMessages = conversationMessages.toList()
           val response = try {
-            model.generate(pendingMessages)
+            onModelTurnStarted()
+            if (model is StreamingAgentModel) {
+              model.generate(pendingMessages, onModelTextDelta)
+            } else {
+              model.generate(pendingMessages)
+            }
           } finally {
             clearTransientToolImages()
           }
@@ -108,10 +117,22 @@ class AgentCoordinator(
               )
             }
             is AgentModelResponse.ToolCall -> {
+              if (response.precedingText.isNotEmpty()) {
+                conversationMessages += AgentMessage(
+                  AgentMessage.Role.ASSISTANT,
+                  content = response.precedingText,
+                )
+              }
               executeToolCalls(listOf(response), conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
               toolCalls++
             }
             is AgentModelResponse.ToolCalls -> {
+              if (response.precedingText.isNotEmpty()) {
+                conversationMessages += AgentMessage(
+                  AgentMessage.Role.ASSISTANT,
+                  content = response.precedingText,
+                )
+              }
               executeToolCalls(response.calls, conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
               toolCalls += response.calls.size
             }
@@ -143,6 +164,7 @@ class AgentCoordinator(
     runMutex.withLock {
       conversationMessages.forEach { it.toolImageBytes?.fill(0) }
       conversationMessages.clear()
+      observedToolCallIds.clear()
     }
   }
 
@@ -158,91 +180,50 @@ class AgentCoordinator(
     calls.forEach { call ->
       messages += AgentMessage(
         role = AgentMessage.Role.ASSISTANT,
-        toolCallId = call.callId,
+        toolCallId = retainedCallId(call.callId),
         toolName = call.name,
         toolArguments = call.arguments.deepCopy(),
       )
     }
     // Execute sequentially: shell sessions are stateful and ordering must be deterministic.
     calls.forEach { call ->
-      val result = executeToolCall(call)
-      val authoritative = AuthoritativeToolResult.capture(
-        call, result, result.content, sessionId, userTurnId,
+      val invocation = AgentToolInvocation(
+        toolName = call.name,
+        arguments = call.arguments.deepCopy(),
+        callId = call.callId,
       )
+      val execution = when {
+        call.callId.isBlank() || call.callId.length > AgentToolExecutor.MAX_CALL_ID_LENGTH ->
+          toolExecutor.rejectInvalidCallId(invocation, sessionId, userTurnId)
+        !observedToolCallIds.add(call.callId) -> toolExecutor.rejectDuplicateCallId(invocation, sessionId, userTurnId)
+        else -> toolExecutor.execute(
+          invocation = invocation,
+          sessionId = sessionId,
+          userTurnId = userTurnId,
+          allowedToolNames = visibleToolNames?.invoke(),
+        )
+      }
+      val result = execution.result
+      val authoritative = execution.authoritativeResult
       authoritativeResults += authoritative
-      onToolResult(authoritative)
-      messages += AgentMessage(
+      val toolMessage = AgentMessage(
         role = AgentMessage.Role.TOOL,
         content = result.content,
-        toolCallId = call.callId,
+        toolCallId = retainedCallId(call.callId),
         toolName = call.name,
         toolSucceeded = result.isSuccessful,
         toolImageBytes = result.imageBytes,
       )
+      messages += toolMessage
+      (model as? AgentConversationHistoryObserver)?.onToolResult(toolMessage)
+      // Publish/persist only after the provider-native transcript observer has received the
+      // correlated result, so an interrupted multi-step turn can be restored faithfully.
+      onToolResult(authoritative)
     }
   }
 
-  private suspend fun executeToolCall(call: AgentModelResponse.ToolCall): AgentToolResult {
-    val startedAtNanos = System.nanoTime()
-    val visibleNames = visibleToolNames?.invoke()
-    if (visibleNames != null && call.name !in visibleNames) {
-      val rejected = AgentToolResult(
-        content = "Tool '" + call.name + "' is not currently exposed for this task. Discover and activate its capability group first.",
-        isSuccessful = false,
-      )
-      AgentExecutionDiagnostics.recordToolDispatch(call.name, call.arguments, "rejected_not_exposed", false, elapsedMs(startedAtNanos), rejected.content)
-      return rejected
-    }
-    val tool = tools.find(call.name) ?: run {
-      val rejected = AgentToolResult(
-        content = "Unknown tool '" + call.name +
-          "'. Use the available discovery tools to find the correct capability before retrying.",
-        isSuccessful = false,
-      )
-      AgentExecutionDiagnostics.recordToolDispatch(call.name, call.arguments, "rejected_unknown_tool", false, elapsedMs(startedAtNanos), rejected.content)
-      return rejected
-    }
-    val result = try {
-      tool.execute(call.arguments.deepCopy())
-    } catch (cancelled: CancellationException) {
-      AgentExecutionDiagnostics.recordToolDispatch(call.name, call.arguments, "cancelled", false, elapsedMs(startedAtNanos), "cancelled")
-      throw cancelled
-    } catch (error: Exception) {
-      AgentToolResult(
-        content = "Tool '" + call.name + "' failed: " +
-          (error.message ?: error.javaClass.simpleName),
-        isSuccessful = false,
-      )
-    }
-    val boundedImage = result.imageBytes?.let(resultBudget::constrainImage)
-    val imageRejected = result.imageBytes != null && boundedImage == null
-    if (imageRejected) result.imageBytes?.fill(0)
-    val boundedContent = resultBudget.constrain(
-      if (imageRejected) result.content + "\nImage payload omitted because the multimodal result budget was exceeded."
-      else result.content
-    )
-    val finalResult = result.copy(
-      content = boundedContent,
-      isSuccessful = result.isSuccessful && !imageRejected,
-      outcome = if (imageRejected) AgentToolOutcome.FAILED else result.outcome,
-      imageBytes = boundedImage,
-      structuredContent = result.structuredContent?.takeIf {
-        boundedContent == result.content && it.toString() == boundedContent
-      }?.deepCopy(),
-      shellDetails = result.shellDetails?.let { details ->
-        if (boundedContent == result.content) details
-        else details.copy(stdout = "", stderr = "", outputTruncated = true)
-      },
-    )
-    AgentExecutionDiagnostics.recordToolDispatch(
-      call.name, call.arguments, "dispatched", finalResult.isSuccessful,
-      elapsedMs(startedAtNanos), if (finalResult.isSuccessful) null else finalResult.content,
-    )
-    return finalResult
-  }
-
-  private fun elapsedMs(startedAtNanos: Long): Long =
-    ((System.nanoTime() - startedAtNanos) / 1_000_000).coerceAtLeast(0)
+  private fun retainedCallId(callId: String): String =
+    if (callId.isBlank() || callId.length > AgentToolExecutor.MAX_CALL_ID_LENGTH) "" else callId
 
   /** Erases image payloads from a failed/cancelled turn before rolling history back. */
   private fun rollbackTo(previousSize: Int) {

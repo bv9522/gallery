@@ -1,0 +1,168 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import com.google.ai.edge.gallery.data.Model
+
+/** Cloud inference providers supported by Gallery. */
+enum class CloudProvider {
+  GEMINI_DEVELOPER,
+  OPENROUTER,
+}
+
+/**
+ * Pricing classification is informational. It must never be used as a model-selection or
+ * transport-authorization gate: Paid and Unknown models remain selectable.
+ */
+enum class PricingClass {
+  FREE,
+  PAID,
+  UNKNOWN,
+}
+
+/** A provider capability can be absent, present, or not reported by the provider. */
+enum class CapabilitySupport {
+  SUPPORTED,
+  UNSUPPORTED,
+  UNKNOWN,
+}
+
+enum class ModelModality {
+  TEXT,
+  IMAGE,
+  AUDIO,
+  VIDEO,
+}
+
+enum class CloudModelAvailability {
+  AVAILABLE,
+  UNAVAILABLE,
+  UNKNOWN,
+}
+
+/** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
+data class CloudModelPricing(
+  val classification: PricingClass,
+  val inputUsdPerMillionTokens: Double? = null,
+  val outputUsdPerMillionTokens: Double? = null,
+  val notes: String? = null,
+  val sourceUrl: String? = null,
+  /** Null means the provider did not disclose whether a funded account is required. */
+  val requiresFundedAccount: Boolean? = null,
+)
+
+/** Capabilities used to decide whether a model can handle a particular chat operation. */
+data class CloudModelCapabilities(
+  // Empty means the provider did not report the modality; never infer text support by default.
+  val inputModalities: Set<ModelModality> = emptySet(),
+  val outputModalities: Set<ModelModality> = emptySet(),
+  val streaming: CapabilitySupport = CapabilitySupport.UNKNOWN,
+  val functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
+  val structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
+  val contextWindowTokens: Long? = null,
+  val maxOutputTokens: Long? = null,
+)
+
+/**
+ * Provider-native model identity and normalized catalog metadata.
+ *
+ * [id] is the exact canonical ID returned by the provider. Do not rewrite it into a display alias
+ * before making requests.
+ */
+data class CloudModel(
+  val provider: CloudProvider,
+  val id: String,
+  val displayName: String,
+  val description: String? = null,
+  val providerAttribution: String? = null,
+  val pricing: CloudModelPricing = CloudModelPricing(PricingClass.UNKNOWN),
+  val capabilities: CloudModelCapabilities = CloudModelCapabilities(),
+  val availability: CloudModelAvailability = CloudModelAvailability.UNKNOWN,
+)
+
+/** Last successful provider catalog snapshot, including cache freshness metadata. */
+data class CloudCatalogSnapshot(
+  val provider: CloudProvider,
+  val models: List<CloudModel>,
+  val fetchedAtEpochMillis: Long,
+  val isStale: Boolean = false,
+  val refreshError: String? = null,
+)
+
+/**
+ * Provider-neutral selection passed from the model picker toward chat.
+ *
+ * Local Gemma keeps the existing [Model] object and inference lifecycle. Cloud models are kept
+ * outside the local Model/download/initialization lifecycle.
+ */
+sealed interface ChatModelSelection {
+  data class Local(val model: Model) : ChatModelSelection
+
+  data class Cloud(val model: CloudModel) : ChatModelSelection
+}
+
+/**
+ * Stable identity for a conversation's selected inference model.
+ *
+ * The provider and canonical model ID are stored separately from the display label. Local models
+ * use the reserved provider key "local" and their existing Gallery model name.
+ */
+data class ChatModelIdentity(
+  val provider: String,
+  val modelId: String,
+  val displayName: String,
+) {
+  init {
+    require(provider.isNotBlank()) { "Conversation model provider must not be blank." }
+    require(modelId.isNotBlank()) { "Conversation model ID must not be blank." }
+  }
+
+  /** Collision-safe key for in-memory chat state. */
+  val storageKey: String
+    get() = "$provider:$modelId"
+}
+
+/** Provider-neutral identity for either a local or cloud chat selection. */
+val ChatModelSelection.identity: ChatModelIdentity
+  get() = when (this) {
+    is ChatModelSelection.Local ->
+      ChatModelIdentity(provider = "local", modelId = model.name, displayName = model.displayName.ifEmpty { model.name })
+    is ChatModelSelection.Cloud ->
+      ChatModelIdentity(
+        provider = model.provider.name.lowercase(),
+        modelId = model.id,
+        displayName = model.displayName,
+      )
+  }
+
+
+/** OpenRouter free-model request quota for the current API key (counter resets at 00:00 UTC). */
+data class OpenRouterFreeRequestQuota(
+  val usedToday: Int,
+  val dailyLimit: Int,
+  val remainingToday: Int,
+  val requestsPerMinuteLimit: Int = 20,
+  val resetsAtUtc: String? = null,
+)
+
+/** Usage and quota metadata returned by OpenRouter's GET /api/v1/key endpoint. */
+data class OpenRouterUsageSnapshot(
+  val freeModelQuota: OpenRouterFreeRequestQuota?,
+  val usageUsdToday: Double? = null,
+  val remainingCreditUsd: Double? = null,
+  val fetchedAtEpochMillis: Long,
+)

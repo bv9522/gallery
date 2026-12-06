@@ -29,6 +29,8 @@ import com.google.ai.edge.gallery.GalleryLifecycleProvider
 import com.google.ai.edge.gallery.SettingsSerializer
 import com.google.ai.edge.gallery.SkillsSerializer
 import com.google.ai.edge.gallery.UserDataSerializer
+import com.google.ai.edge.gallery.data.cloud.CloudCredentialStore
+import com.google.ai.edge.gallery.data.cloud.EncryptedCloudCredentialStore
 import com.google.ai.edge.gallery.data.ChatSessionRepository
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.DefaultChatSessionRepository
@@ -48,6 +50,8 @@ import com.google.ai.edge.gallery.proto.Skills
 import com.google.ai.edge.gallery.proto.UserData
 import com.google.ai.edge.gallery.runtime.aicore.AICoreModelDownloader
 import com.squareup.moshi.Moshi
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -59,6 +63,26 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 internal object AppModule {
+
+
+  @Provides
+  @Singleton
+  fun provideCloudHttpClient(): HttpClient {
+    return HttpClient(Android) {
+      expectSuccess = false
+      engine {
+        connectTimeout = 30_000
+        // Keep the socket timeout above the provider SSE idle-read deadline (120 seconds).
+        socketTimeout = 150_000
+      }
+    }
+  }
+
+  @Provides
+  @Singleton
+  fun provideCloudCredentialStore(
+    encryptedStore: EncryptedCloudCredentialStore,
+  ): CloudCredentialStore = encryptedStore
 
   // Provides the SettingsSerializer
   @Provides

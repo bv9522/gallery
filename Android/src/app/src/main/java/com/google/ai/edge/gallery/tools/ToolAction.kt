@@ -24,6 +24,7 @@ import kotlinx.coroutines.CompletableDeferred
 enum class ToolActionName() {
   CALL_JS_SKILL,
   SKILL_PROGRESS,
+  SKILL_RESULT,
   ASK_INFO,
   REQUEST_PERMISSION,
   ASK_MCP_TOOL_CALL_PERMISSION,
@@ -90,6 +91,11 @@ class AskInfoToolAction(
  *   [addItemTitle].
  * @property customData Optional tool or skill metadata associated with this progress item.
  */
+class SkillResultToolAction(
+  val image: CallJsSkillResultImage?,
+  val webview: CallJsSkillResultWebview?,
+) : ToolAction(name = ToolActionName.SKILL_RESULT)
+
 class SkillProgressToolAction(
   val label: String,
   val inProgress: Boolean,
