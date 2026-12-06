@@ -47,13 +47,25 @@ class CloudAgentModelAdapter(
   private val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   private val maxOutputTokens: Int? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
-) : OptionalAgentModelSession, StreamingAgentModel {
+) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver {
   private val turnSequence = AtomicLong(0)
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
 
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
+
+  override fun onToolResult(message: AgentMessage) {
+    require(message.role == AgentMessage.Role.TOOL) {
+      "Only completed tool messages can be appended to cloud conversation history."
+    }
+    latestConversationHistory = latestConversationHistory + CloudChatMessage(
+      role = CloudMessageRole.TOOL,
+      content = message.content,
+      toolCallId = message.toolCallId,
+      toolName = message.toolName,
+    )
+  }
 
   override fun visibleToolNames(): Set<String> =
     if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptySet()
