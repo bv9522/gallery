@@ -17,10 +17,22 @@
 package com.google.ai.edge.gallery.customtasks.agentchat
 
 import android.content.Context
+import android.content.ClipData
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.foundation.layout.size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalContext
 import com.google.ai.edge.gallery.ui.common.BaseGalleryWebViewClient
 import com.google.ai.edge.gallery.ui.common.GalleryWebView
@@ -49,6 +61,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.MaterialTheme
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.tools.*
+import com.google.ai.edge.gallery.tools.CapturePhotoToolAction
+import com.google.ai.edge.gallery.tools.OpenDocumentTreeToolAction
+import com.google.ai.edge.gallery.tools.PlayMediaToolAction
+import com.google.ai.edge.gallery.tools.ShareContentToolAction
+import com.google.ai.edge.gallery.tools.OpenMediaSessionSettingsToolAction
+import com.google.ai.edge.gallery.tools.OpenAccessibilitySettingsToolAction
 import com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController
 import kotlinx.coroutines.channels.ReceiveChannel
 
@@ -72,6 +90,22 @@ fun CloudAgentApprovalHost(
   var askInfoValue by remember { mutableStateOf("") }
   var jsAction by remember { mutableStateOf<CallJsToolAction?>(null) }
   var skillWebView by remember { mutableStateOf<WebView?>(null) }
+  var permissionAction by remember { mutableStateOf<RequestPermissionToolAction?>(null) }
+  var photoAction by remember { mutableStateOf<CapturePhotoToolAction?>(null) }
+  var documentTreeAction by remember { mutableStateOf<OpenDocumentTreeToolAction?>(null) }
+  var mediaAction by remember { mutableStateOf<PlayMediaToolAction?>(null) }
+  val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    permissionAction?.result?.complete(granted)
+    permissionAction = null
+  }
+  val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+    photoAction?.result?.complete(success)
+    photoAction = null
+  }
+  val documentTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+    documentTreeAction?.result?.complete(uri?.toString())
+    documentTreeAction = null
+  }
   val context = LocalContext.current
   val skillWebViewClient = remember(context) { CloudSkillWebViewClient(context) }
   val skillJavascriptBridge = remember { CloudSkillJavascriptBridge() }
@@ -105,7 +139,12 @@ fun CloudAgentApprovalHost(
           action.result.await()
           mcpAction = null
         }
-        is RequestPermissionToolAction -> action.result.complete(false)
+        is RequestPermissionToolAction -> {
+          permissionAction = action
+          permissionLauncher.launch(action.permission)
+          action.result.await()
+          permissionAction = null
+        }
         is AskInfoToolAction -> {
           askInfoValue = ""
           askInfoAction = action
@@ -117,10 +156,59 @@ fun CloudAgentApprovalHost(
           action.result.await()
           jsAction = null
         }
-        is AuthenticateBiometricToolAction -> action.result.complete(null)
-        is CapturePhotoToolAction -> action.result.complete(false)
-        is OpenDocumentTreeToolAction -> action.result.complete(null)
-        is PlayMediaToolAction -> action.result.complete(false)
+        is AuthenticateBiometricToolAction -> {
+          val activity = context.findFragmentActivity()
+          if (activity == null) {
+            action.result.complete(null)
+          } else {
+            runCatching {
+              val prompt = BiometricPrompt(
+                activity,
+                ContextCompat.getMainExecutor(activity),
+                object : BiometricPrompt.AuthenticationCallback() {
+                  override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    action.result.complete(result)
+                    action.cancelPrompt = null
+                  }
+                  override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    action.result.complete(null)
+                    action.cancelPrompt = null
+                  }
+                },
+              )
+              action.cancelPrompt = { activity.runOnUiThread { prompt.cancelAuthentication() } }
+              val promptInfo = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(action.title)
+                .setSubtitle(action.subtitle)
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButtonText("Cancel")
+                .build()
+              if (action.cryptoObject == null) prompt.authenticate(promptInfo)
+              else prompt.authenticate(promptInfo, action.cryptoObject)
+            }.onFailure {
+              action.cancelPrompt = null
+              action.result.complete(null)
+            }
+            action.result.await()
+          }
+        }
+        is CapturePhotoToolAction -> {
+          photoAction = action
+          photoLauncher.launch(Uri.parse(action.contentUri))
+          action.result.await()
+          photoAction = null
+        }
+        is OpenDocumentTreeToolAction -> {
+          documentTreeAction = action
+          documentTreeLauncher.launch(null)
+          action.result.await()
+          documentTreeAction = null
+        }
+        is PlayMediaToolAction -> {
+          mediaAction = action
+          action.result.await()
+          mediaAction = null
+        }
         is SpeakTextToolAction -> {
           val controller = ttsController
           if (controller != null && controller.isAvailable) {
@@ -135,9 +223,34 @@ fun CloudAgentApprovalHost(
             action.result.complete(false)
           }
         }
-        is ShareContentToolAction -> action.result.complete(false)
-        is OpenMediaSessionSettingsToolAction -> action.result.complete(false)
-        is OpenAccessibilitySettingsToolAction -> action.result.complete(false)
+        is ShareContentToolAction -> {
+          runCatching {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+              type = action.mimeType
+              action.text?.let { putExtra(Intent.EXTRA_TEXT, it) }
+              action.contentUri?.let { value ->
+                val uri = Uri.parse(value)
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(context.contentResolver, action.displayName ?: "Shared file", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+              }
+            }
+            context.startActivity(Intent.createChooser(sendIntent, action.chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          }.onSuccess { action.result.complete(true) }
+            .onFailure { action.result.complete(false) }
+        }
+        is OpenMediaSessionSettingsToolAction -> {
+          val opened = runCatching {
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          }.isSuccess
+          action.result.complete(opened)
+        }
+        is OpenAccessibilitySettingsToolAction -> {
+          val opened = runCatching {
+            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+          }.isSuccess
+          action.result.complete(opened)
+        }
         is SkillProgressToolAction -> Unit
       }
     }
@@ -222,6 +335,13 @@ fun CloudAgentApprovalHost(
         action.result.complete("")
         askInfoAction = null
       },
+    )
+  }
+
+  mediaAction?.let { action ->
+    AgentMediaPlaybackDialog(
+      action = action,
+      onDismiss = { mediaAction = null },
     )
   }
 
@@ -319,3 +439,11 @@ private class CloudSkillJavascriptBridge {
     onResult?.invoke(result)
   }
 }
+
+
+private fun Context.findFragmentActivity(): FragmentActivity? =
+  when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+  }
