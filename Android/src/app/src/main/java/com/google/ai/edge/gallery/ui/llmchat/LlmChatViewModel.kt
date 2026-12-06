@@ -118,6 +118,10 @@ open class LlmChatViewModelBase(
   override val liveMetrics: StateFlow<InferenceMetrics?> = _liveMetrics.asStateFlow()
   private val _cloudInferenceMetrics = MutableStateFlow<CloudInferenceMetrics?>(null)
   val cloudInferenceMetrics: StateFlow<CloudInferenceMetrics?> = _cloudInferenceMetrics.asStateFlow()
+
+  fun clearCloudInferenceMetrics() {
+    _cloudInferenceMetrics.value = null
+  }
   private var liveMetricsJob: Job? = null
   private var observedLiveMetricsModel: Model? = null
   // Map to track if the session was stopped by the model for a given model name.
