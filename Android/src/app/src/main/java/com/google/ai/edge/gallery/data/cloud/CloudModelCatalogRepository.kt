@@ -133,7 +133,7 @@ class OpenRouterCatalogSource @Inject constructor(
           contextWindowTokens = contextLength,
           maxOutputTokens = topProvider?.long("max_completion_tokens"),
         ),
-        availability = openRouterChatAvailability(inputModalities),
+        availability = openRouterChatAvailability(inputModalities, outputModalities),
       )
     }
   }
@@ -326,21 +326,23 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
 
 
 /**
- * Gemini models.list does not expose a function-calling capability field. Keep this explicit
- * compatibility set synchronized with Google's published Gemini function-calling model list;
- * newly listed models remain UNKNOWN until documented support is established.
- */
-/**
  * Gemini models.list reports generation methods, but does not report per-model
  * function-calling support. Do not infer Agent tool support from model names.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport =
   CapabilitySupport.UNKNOWN
 
 /** Text chat requires an explicitly reported text input modality. */
-internal fun openRouterChatAvailability(inputModalities: Set<ModelModality>): CloudModelAvailability =
-  when {
-    ModelModality.TEXT in inputModalities -> CloudModelAvailability.AVAILABLE
-    inputModalities.isEmpty() -> CloudModelAvailability.UNKNOWN
-    else -> CloudModelAvailability.UNAVAILABLE
-  }
+internal fun openRouterChatAvailability(
+  inputModalities: Set<ModelModality>,
+  outputModalities: Set<ModelModality>,
+): CloudModelAvailability = when {
+  ModelModality.TEXT !in inputModalities && inputModalities.isNotEmpty() ->
+    CloudModelAvailability.UNAVAILABLE
+  ModelModality.TEXT !in outputModalities && outputModalities.isNotEmpty() ->
+    CloudModelAvailability.UNAVAILABLE
+  ModelModality.TEXT in inputModalities && ModelModality.TEXT in outputModalities ->
+    CloudModelAvailability.AVAILABLE
+  else -> CloudModelAvailability.UNKNOWN
+}
