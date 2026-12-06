@@ -391,7 +391,7 @@ class OpenRouterInferenceSource @Inject constructor(
         val fragment = element as? JsonObject ?: return@forEach
         val index = fragment.long("index")?.toInt() ?: return@forEach
         val partial = partialCalls.getOrPut(index) { PartialCall() }
-        fragment.string("id")?.let { partial.id += it }
+        fragment.string("id")?.let { if (partial.id.isBlank()) partial.id = it }
         val function = fragment["function"] as? JsonObject
         function?.string("name")?.let { partial.name += it }
         function?.string("arguments")?.let { partial.arguments.append(it) }
