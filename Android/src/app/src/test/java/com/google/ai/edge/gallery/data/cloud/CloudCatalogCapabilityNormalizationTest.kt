@@ -52,10 +52,9 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
-  fun geminiFunctionCallingUsesOnlyDocumentedModelIds() {
-    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-3.8-flash"))
-    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-4-hydrogen"))
-    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-9.9-preview"))
+  fun geminiFunctionCallingRemainsUnknownWhenCatalogOmitsCapabilityMetadata() {
+    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-2.5-flash"))
+    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-2.0-flash"))
     assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemma-3-4b-it"))
   }
 
