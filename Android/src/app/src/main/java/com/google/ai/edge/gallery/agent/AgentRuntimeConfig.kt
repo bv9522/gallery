@@ -16,6 +16,9 @@
 
 package com.google.ai.edge.gallery.agent
 
+import com.google.ai.edge.gallery.proto.CloudAgentMcpToolSelectionProto
+import com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto
+
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
@@ -89,3 +92,26 @@ data class AgentRuntimeConfig(
     }
   }
 }
+
+
+fun CloudAgentSessionConfiguration.toProto(): CloudAgentSessionConfigurationProto =
+  CloudAgentSessionConfigurationProto.newBuilder()
+    .addAllSelectedSkillNames(selectedSkillNames.sorted())
+    .addAllEnabledMcpServerUrls(enabledMcpServerUrls.sorted())
+    .addAllEnabledMcpTools(enabledMcpTools.sortedWith(compareBy({ it.serverUrl }, { it.toolName })).map {
+      CloudAgentMcpToolSelectionProto.newBuilder()
+        .setServerUrl(it.serverUrl)
+        .setToolName(it.toolName)
+        .build()
+    })
+    .build()
+
+fun CloudAgentSessionConfigurationProto.toDomain(): CloudAgentSessionConfiguration =
+  CloudAgentSessionConfiguration(
+    selectedSkillNames = selectedSkillNamesList.filter { it.isNotBlank() }.toSet(),
+    enabledMcpServerUrls = enabledMcpServerUrlsList.filter { it.isNotBlank() }.toSet(),
+    enabledMcpTools = enabledMcpToolsList.mapNotNull { tool ->
+      if (tool.serverUrl.isBlank() || tool.toolName.isBlank()) null
+      else CloudAgentMcpToolSelection(tool.serverUrl, tool.toolName)
+    }.toSet(),
+  )
