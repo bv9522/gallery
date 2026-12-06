@@ -89,7 +89,7 @@ class CloudAgentModelAdapter(
         jsonSchema = tool.parametersSchema.toString(),
       )
     }
-    val response = inferenceSource.generate(
+    val response = inferenceSource.generateWithBoundedRetry(
       CloudInferenceRequest(
         model = model,
         messages = cloudMessages,
