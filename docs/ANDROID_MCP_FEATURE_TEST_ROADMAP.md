@@ -1870,3 +1870,5 @@ These changes complete the remaining Phase 2 source implementation items. **They
 **Phase 3 remains in progress.** Empty-state/prompt parity, consistent first-use/loading/error presentation, composer accessibility/state details, and history/new-chat transition consistency remain open. Agent skill/MCP controls remain Phase 4; multimodal attachments and voice parity remain Phase 5.
 
 **Verification:** Source changes committed through GitHub only. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active.
+
+- Follow-up source-only correction: 89fce8d28748c550767912e81ad8c5169d4e963a adds the explicit Compose icon/size imports used by the shared footer. This is a source edit only, not compile verification.
