@@ -184,6 +184,7 @@ fun CloudChatScreen(
     agentTools.taskId = task.id
   }
   val uiState by viewModel.uiState.collectAsState()
+  val cloudInferenceMetrics by viewModel.cloudInferenceMetrics.collectAsState()
   val messages = uiState.messagesByModel[identity.storageKey].orEmpty()
   val allHistorySessions by viewModel.historySessions.collectAsState()
   val historySessions =
@@ -543,6 +544,28 @@ fun CloudChatScreen(
                 )
               }
             }
+          }
+        }
+        cloudInferenceMetrics?.let { metrics ->
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(
+              text = "Cloud inference · ${metrics.requestCount} provider request${if (metrics.requestCount == 1) "" else "s"}",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = "Tokens in: ${metrics.inputTokens?.toString() ?: "not reported"}  ·  out: ${metrics.outputTokens?.toString() ?: "not reported"}  ·  total: ${metrics.totalTokens?.toString() ?: "not reported"}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = "Provider request time: ${metrics.elapsedMillis} ms  ·  first text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
         SharedChatComposerSurface(
