@@ -452,7 +452,7 @@ class OpenRouterInferenceSource @Inject constructor(
     }
     val channel = response.bodyAsChannel()
     while (true) {
-      val line = channel.readUTF8Line() ?: break
+      val line = readCloudSseLine(channel) ?: break
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
         if (data.isNotEmpty()) data.append('\n')
