@@ -67,9 +67,9 @@ class AgentCoordinator(
     extraContext: Map<String, Any> = emptyMap(),
     sessionId: String? = null,
     userTurnId: String? = null,
-    onToolResult: suspend (AuthoritativeToolResult) -> Unit = {},
     onModelTurnStarted: () -> Unit = {},
     onModelTextDelta: suspend (String) -> Unit = {},
+    onToolResult: suspend (AuthoritativeToolResult) -> Unit = {},
   ): AgentRunResult =
     runMutex.withLock {
       require(userInput.isNotBlank() || userContents != null) {
