@@ -68,7 +68,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -95,6 +94,10 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.IconButton
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.data.ConfigKeys
+import com.google.ai.edge.gallery.data.NumberSliderConfig
+import com.google.ai.edge.gallery.data.ValueType
+import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
@@ -622,46 +625,44 @@ fun CloudChatScreen(
 
 
   if (showCloudSettingsDialog) {
-    AlertDialog(
-      onDismissRequest = { showCloudSettingsDialog = false },
-      title = { Text("Cloud model settings") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          Text("Temperature: ${"%.1f".format(cloudTemperature)}")
-          Slider(
-            value = cloudTemperature,
-            onValueChange = { cloudTemperature = it },
-            valueRange = 0f..2f,
-            enabled = !uiState.inProgress && initialized,
-          )
-          Text("Maximum output tokens: $cloudMaxOutputTokens")
-          Slider(
-            value = cloudMaxOutputTokens.toFloat(),
-            onValueChange = { cloudMaxOutputTokens = it.toInt().coerceIn(1, cloudOutputTokenLimit) },
-            valueRange = 1f..cloudOutputTokenLimit.toFloat(),
-            enabled = !uiState.inProgress && initialized && cloudOutputTokenLimit > 1,
-          )
-          Text(
-            "The output limit cannot exceed this model's reported maximum of $cloudOutputTokenLimit tokens. Changes apply when the chat session is reinitialized.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+    val cloudSettingsConfigs = remember(selection, cloudOutputTokenLimit) {
+      listOf(
+        NumberSliderConfig(
+          key = ConfigKeys.TEMPERATURE,
+          sliderMin = 0f,
+          sliderMax = 2f,
+          defaultValue = 0.7f,
+          valueType = ValueType.FLOAT,
+        ),
+        NumberSliderConfig(
+          key = ConfigKeys.MAX_OUTPUT_TOKENS,
+          sliderMin = 1f,
+          sliderMax = cloudOutputTokenLimit.toFloat(),
+          defaultValue = cloudOutputTokenLimit.toFloat(),
+          valueType = ValueType.INT,
+        ),
+      )
+    }
+    ConfigDialog(
+      title = "Model settings",
+      subtitle = selection.model.displayName,
+      configs = cloudSettingsConfigs,
+      initialValues = mapOf(
+        ConfigKeys.TEMPERATURE.label to cloudTemperature,
+        ConfigKeys.MAX_OUTPUT_TOKENS.label to cloudMaxOutputTokens.toFloat(),
+      ),
+      onDismissed = { showCloudSettingsDialog = false },
+      onOk = { values, _, _ ->
+        cloudTemperature = (values[ConfigKeys.TEMPERATURE.label] as Number).toFloat()
+        cloudMaxOutputTokens = (values[ConfigKeys.MAX_OUTPUT_TOKENS.label] as Number)
+          .toInt().coerceIn(1, cloudOutputTokenLimit)
+        showCloudSettingsDialog = false
+        val activeSession = allHistorySessions.firstOrNull {
+          it.sessionId == viewModel.currentSessionId
         }
+        initialize(activeSession)
       },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            showCloudSettingsDialog = false
-            val activeSession = allHistorySessions.firstOrNull {
-              it.sessionId == viewModel.currentSessionId
-            }
-            initialize(activeSession)
-          },
-        ) { Text("Apply") }
-      },
-      dismissButton = {
-        TextButton(onClick = { showCloudSettingsDialog = false }) { Text("Cancel") }
-      },
+      okBtnLabel = "Apply",
     )
   }
 
