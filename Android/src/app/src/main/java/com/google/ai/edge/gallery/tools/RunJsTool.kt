@@ -101,7 +101,7 @@ class RunJsTool(
               key = getSkillSecretKey(skillName = skillName),
               value = secret,
             )
-            Log.d(TAG, "Got Secret from ask info dialog: ${secret.substring(0, 3)}")
+            Log.d(TAG, "Secret supplied for JS skill; value omitted.")
           } else {
             Log.d(TAG, "The ask info dialog got cancelled. No secret.")
           }
@@ -116,7 +116,7 @@ class RunJsTool(
           ?: return@runBlocking mapOf(
             "result" to "JS Skill URL not set properly or skill not found"
           )
-      Log.d(TAG, "Calling JS script.\n- url: $url\n- data: $data")
+      Log.d(TAG, "Calling JS script for skill '$skillName' and script '$scriptName'; input omitted.")
 
       // Update progress.
       executionContext
@@ -126,7 +126,7 @@ class RunJsTool(
             label = "Calling JS script \"${skillName}/${scriptName}\"",
             inProgress = true,
             addItemTitle = "Call JS script: \"${skillName}/${scriptName}\"",
-            addItemDescription = "- URL: ${url.replace(LOCAL_URL_BASE, "")}\n- Data: $data",
+            addItemDescription = "- URL: ${url.replace(LOCAL_URL_BASE, "")}\n- Input data omitted for privacy.",
             customData = skill,
           )
         )
@@ -177,7 +177,7 @@ class RunJsTool(
             SkillResultToolAction(image = image, webview = resolvedWebview)
           )
         }
-        Log.d(TAG, "Result: ${resultJson.result}")
+        Log.d(TAG, "JS skill returned a structured result; payload omitted.")
         mapOf("result" to (resultJson.result ?: ""), "status" to "succeeded")
       }
     }
