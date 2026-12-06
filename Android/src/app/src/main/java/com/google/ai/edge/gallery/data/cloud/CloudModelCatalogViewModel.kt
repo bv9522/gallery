@@ -78,7 +78,11 @@ class CloudModelCatalogViewModel @Inject constructor(
     if (provider == CloudProvider.OPENROUTER) openRouterUsageJob?.cancel()
     credentialStore.setApiKey(provider, apiKey)
     _uiState.update { state ->
-      state.copy(configuredProviders = state.configuredProviders + provider, errors = state.errors - provider)
+      state.copy(
+        configuredProviders = state.configuredProviders + provider,
+        errors = state.errors - provider,
+        loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
+      )
     }
   }
 
@@ -95,6 +99,7 @@ class CloudModelCatalogViewModel @Inject constructor(
         errors = state.errors - provider,
         openRouterUsage = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsage,
         openRouterUsageError = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsageError,
+        loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
       )
     }
   }
