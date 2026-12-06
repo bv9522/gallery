@@ -68,6 +68,8 @@ class AgentCoordinator(
     sessionId: String? = null,
     userTurnId: String? = null,
     onToolResult: suspend (AuthoritativeToolResult) -> Unit = {},
+    onModelTurnStarted: () -> Unit = {},
+    onModelTextDelta: suspend (String) -> Unit = {},
   ): AgentRunResult =
     runMutex.withLock {
       require(userInput.isNotBlank() || userContents != null) {
@@ -89,7 +91,12 @@ class AgentCoordinator(
         while (modelTurns < maxModelTurns) {
           val pendingMessages = conversationMessages.toList()
           val response = try {
-            model.generate(pendingMessages)
+            onModelTurnStarted()
+            if (model is StreamingAgentModel) {
+              model.generate(pendingMessages, onModelTextDelta)
+            } else {
+              model.generate(pendingMessages)
+            }
           } finally {
             clearTransientToolImages()
           }
@@ -110,10 +117,22 @@ class AgentCoordinator(
               )
             }
             is AgentModelResponse.ToolCall -> {
+              if (response.precedingText.isNotEmpty()) {
+                conversationMessages += AgentMessage(
+                  AgentMessage.Role.ASSISTANT,
+                  content = response.precedingText,
+                )
+              }
               executeToolCalls(listOf(response), conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
               toolCalls++
             }
             is AgentModelResponse.ToolCalls -> {
+              if (response.precedingText.isNotEmpty()) {
+                conversationMessages += AgentMessage(
+                  AgentMessage.Role.ASSISTANT,
+                  content = response.precedingText,
+                )
+              }
               executeToolCalls(response.calls, conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
               toolCalls += response.calls.size
             }
