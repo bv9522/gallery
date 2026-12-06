@@ -1894,3 +1894,21 @@ These changes complete the remaining Phase 2 source implementation items. **They
 - Keep unsupported cloud attachments and local-only controls undisplayed; Agent skills/MCP selection and approval UI remain Phase 4, and multimodal parity remains Phase 5.
 
 **Verification:** Source-only commits through GitHub. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active; no runtime behavior is claimed as verified.
+
+### Phase 3 progress update — recoverable session initialization errors (2026-12-05)
+
+**Implemented in source:**
+- Added SharedChatErrorState to the provider-neutral chat session-state components. It presents an error title, detail, and explicit action while leaving retry ownership with the caller.
+- CloudChatScreen now renders initialization failures through the shared error component and exposes Retry, which reruns the existing initialize() flow for the selected provider/model/task. No provider transport or inference adapter behavior was changed.
+- The error state is distinct from the empty state; failed initialization does not falsely imply that a new conversation is ready.
+
+**Commits:**
+- f3c86f0aea93e4b7140e149f13218407abaf799a — add shared recoverable session error state.
+- 334da4f4bdaad2b688359457a9e6f78a32236dd9 — integrate retry presentation into cloud chat.
+
+**Phase 3 remaining:**
+- Add task-appropriate first-use prompt affordances without fabricating local Model dependencies or exposing unsupported controls.
+- Complete composer accessibility/state parity and review history/new-chat transition handling as source implementation only.
+- Keep Agent skill/MCP controls in Phase 4 and multimodal attachment/voice parity in Phase 5.
+
+**Verification:** Source-only GitHub commits. No build, test, code review, CI, provider request, or device validation was performed. Validation remains held until the authorized Phase 6 gate.
