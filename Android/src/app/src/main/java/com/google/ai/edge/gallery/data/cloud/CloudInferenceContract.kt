@@ -78,7 +78,7 @@ data class CloudInferenceMetrics(
   val outputTokens: Long? = null,
   val totalTokens: Long? = null,
   val elapsedMillis: Long,
-  /** Time to first visible text delta for the first model request, when text was emitted. */
+  /** Time to first visible text delta across this user turn, when text was emitted. */
   val timeToFirstTokenMillis: Long? = null,
 )
 
