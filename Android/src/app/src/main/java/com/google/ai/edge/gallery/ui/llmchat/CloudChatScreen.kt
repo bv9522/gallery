@@ -121,6 +121,7 @@ import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /**
  * Cloud sessions use the same message-body renderers and history drawer as local Gemma sessions.
@@ -150,10 +151,24 @@ fun CloudChatScreen(
   var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   var showCloudSettingsDialog by remember { mutableStateOf(false) }
-  var cloudTemperature by remember(selection) { mutableStateOf(0.7f) }
+  val identity = selection.identity
+  val dataStoreRepository = skillManagerViewModel.skillManager.dataStoreRepository
+  var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
     .coerceIn(1L, 8192L).toInt()
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
+  var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
+  LaunchedEffect(identity.storageKey, cloudOutputTokenLimit) {
+    cloudSettingsLoaded = false
+    val saved = dataStoreRepository.readCloudModelSettings(identity.storageKey)
+    val settings = saved?.let { runCatching { JSONObject(it) }.getOrNull() }
+    cloudTemperature = settings?.let {
+      if (it.has("temperature") && !it.isNull("temperature")) it.optDouble("temperature").toFloat() else null
+    }
+    cloudMaxOutputTokens = (settings?.optInt("maxOutputTokens", cloudOutputTokenLimit)
+      ?: cloudOutputTokenLimit).coerceIn(1, cloudOutputTokenLimit)
+    cloudSettingsLoaded = true
+  }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
     agentTools.context = context
     agentTools.skillsProvider = skillManagerViewModel.skillManager
@@ -163,7 +178,6 @@ fun CloudChatScreen(
     agentTools.taskId = task.id
   }
   val uiState by viewModel.uiState.collectAsState()
-  val identity = selection.identity
   val messages = uiState.messagesByModel[identity.storageKey].orEmpty()
   val allHistorySessions by viewModel.historySessions.collectAsState()
   val historySessions =
@@ -231,7 +245,7 @@ fun CloudChatScreen(
       task = task,
       session = if (useCurrentCapabilities) session?.toBuilder()?.clearCloudAgentSessionConfiguration()?.build() else session,
       cloudAgentSessionConfiguration = cloudAgentConfiguration,
-      cloudTemperature = cloudTemperature.toDouble(),
+      cloudTemperature = cloudTemperature?.toDouble(),
       cloudMaxOutputTokens = cloudMaxOutputTokens,
       systemInstruction = run {
         val initialPrompt = viewModel.uiSystemPrompt.value.ifBlank { task.defaultSystemPrompt }
@@ -344,7 +358,7 @@ fun CloudChatScreen(
           Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
               onClick = { showCloudSettingsDialog = true },
-              enabled = !uiState.inProgress && !uiState.isResettingSession,
+              enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
             ) { Text("Model settings") }
             TextButton(onClick = { scope.launch { drawerState.open() } }) {
               Text("History")
@@ -648,7 +662,7 @@ fun CloudChatScreen(
       subtitle = selection.model.displayName,
       configs = cloudSettingsConfigs,
       initialValues = mapOf(
-        ConfigKeys.TEMPERATURE.label to cloudTemperature,
+        ConfigKeys.TEMPERATURE.label to (cloudTemperature ?: 0.7f),
         ConfigKeys.MAX_OUTPUT_TOKENS.label to cloudMaxOutputTokens.toFloat(),
       ),
       onDismissed = { showCloudSettingsDialog = false },
@@ -656,6 +670,15 @@ fun CloudChatScreen(
         cloudTemperature = (values[ConfigKeys.TEMPERATURE.label] as Number).toFloat()
         cloudMaxOutputTokens = (values[ConfigKeys.MAX_OUTPUT_TOKENS.label] as Number)
           .toInt().coerceIn(1, cloudOutputTokenLimit)
+        scope.launch {
+          dataStoreRepository.saveCloudModelSettings(
+            identity.storageKey,
+            JSONObject()
+              .put("temperature", cloudTemperature)
+              .put("maxOutputTokens", cloudMaxOutputTokens)
+              .toString(),
+          )
+        }
         showCloudSettingsDialog = false
         val activeSession = allHistorySessions.firstOrNull {
           it.sessionId == viewModel.currentSessionId
