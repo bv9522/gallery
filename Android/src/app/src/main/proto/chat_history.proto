@@ -138,4 +138,19 @@ message ChatSessionProto {
   string model_id = 8;
   // Structured provider-neutral transcript; UI messages remain in `messages`.
   repeated CloudConversationMessageProto cloud_conversation_messages = 9;
+  // Absent on older sessions; those restore using the current UI selection.
+  CloudAgentSessionConfigurationProto cloud_agent_session_configuration = 10;
+}
+
+
+// Frozen Agent capability selection persisted with a cloud conversation.
+message CloudAgentMcpToolSelectionProto {
+  string server_url = 1;
+  string tool_name = 2;
+}
+
+message CloudAgentSessionConfigurationProto {
+  repeated string selected_skill_names = 1;
+  repeated string enabled_mcp_server_urls = 2;
+  repeated CloudAgentMcpToolSelectionProto enabled_mcp_tools = 3;
 }
