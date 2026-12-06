@@ -47,6 +47,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 
 /**
@@ -156,6 +157,13 @@ fun CloudModelPickerScreen(
               },
               style = MaterialTheme.typography.labelMedium,
             )
+            modelCapabilitySummary(model).forEach { detail ->
+              Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             model.pricing.notes?.let {
               Text(it, style = MaterialTheme.typography.bodySmall)
             }
@@ -210,3 +218,35 @@ fun CloudModelPickerScreen(
     )
   }
 }
+
+
+/** Human-readable catalog facts; UNKNOWN is shown explicitly rather than treated as unsupported. */
+private fun modelCapabilitySummary(model: CloudModel): List<String> = buildList {
+  val capabilities = model.capabilities
+  add("Input: ${capabilities.inputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }}")
+  add("Output: ${capabilities.outputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }}")
+  add(
+    "Streaming: ${capabilities.streaming.label()} • Function calling: ${capabilities.functionCalling.label()} • Structured output: ${capabilities.structuredOutput.label()}"
+  )
+  capabilities.contextWindowTokens?.let { add("Context window: ${it} tokens") }
+  capabilities.maxOutputTokens?.let { add("Maximum output: ${it} tokens") }
+  val inputPrice = model.pricing.inputUsdPerMillionTokens
+  val outputPrice = model.pricing.outputUsdPerMillionTokens
+  if (inputPrice != null || outputPrice != null) {
+    add(
+      "Listed price per 1M tokens: input ${inputPrice?.let(::formatUsd) ?: "not reported"} • output ${outputPrice?.let(::formatUsd) ?: "not reported"}"
+    )
+  }
+  model.pricing.requiresFundedAccount?.let { requiresFunding ->
+    add(if (requiresFunding) "Funded provider account required" else "No funded account requirement reported")
+  }
+}
+
+private fun CapabilitySupport.label(): String = when (this) {
+  CapabilitySupport.SUPPORTED -> "supported"
+  CapabilitySupport.UNSUPPORTED -> "not supported"
+  CapabilitySupport.UNKNOWN -> "not reported"
+}
+
+private fun formatUsd(value: Double): String =
+  "$" + java.text.DecimalFormat("0.######").format(value)
