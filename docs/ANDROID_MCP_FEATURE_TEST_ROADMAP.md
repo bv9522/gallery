@@ -2039,3 +2039,13 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Updated the capability disclosure to accurately state that cloud input is text-only while Gallery native actions remain approval-gated.
 - Source-only changes; no builds, tests, reviews, CI, provider calls, or device validation performed.
 - Commits: `5808ff9f957b0fed275b93a6a1f449d2fbc71f8f`, `c30e3a2b7d930f42034a3cb89aae9e0b03ad8824`.
+
+
+### Phase 4 follow-up — persisted Cloud Agent capability snapshots and transcript-safe rebuilds
+- Extended the chat-history protobuf with an optional provider-neutral Cloud Agent capability snapshot containing selected skill names, enabled MCP server URLs, and enabled server/tool pairs. The field is optional so previously saved conversations remain readable.
+- Added deterministic domain/protobuf conversion for capability snapshots. Snapshot writes are included in the same ChatSessionProto update as UI messages and the structured cloud transcript; ordinary later saves preserve the existing snapshot when no replacement is supplied.
+- Cloud session initialization now restores the saved snapshot when present and falls back to the current UI selection for older conversations without the field.
+- Skill/MCP selection changes explicitly rebuild the runtime using the newly selected capabilities while retaining the selected conversation's persisted UI transcript and provider-neutral transcript. Ordinary history restoration continues to use the original saved capability snapshot.
+- Existing cloud session transition cancellation, screen-disposal action denial, structured transcript restoration, provider/model/task keyed history, new-chat reset, approval-gated native actions, and text-only capability disclosure remain in place.
+- Phase 4 source implementation is now recorded as complete. This is an implementation milestone only: UNVERIFIED. No builds, tests, code reviews, CI, provider calls, or device validation were run, per the project validation hold. Phase 6 remains reserved for consolidated integration/acceptance after explicit authorization.
+- Commits: 7c34efe056b32aa36ecf55c58501777594016b59, bed824e561f2a4d1be6c1a4a6224578fde99a7b8, aba0296a93c7e99179fc23c0ddb1abce4be651cc, 34a15714aaccfb0b3a03b8e1aaf2d37148474cdc, b603ed9ac2872485fb41d9e611bd6cd34f28e53e, fccd9d75ad08e57419e6aac0065cf064d4a20a83, 924105783c0ea895a07b8c0ff1a58340170cddc5, 6fba9e67f0da889024f4b7d005d7e88cf75d0eda.
