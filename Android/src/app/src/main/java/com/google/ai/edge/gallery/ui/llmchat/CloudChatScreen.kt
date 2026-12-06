@@ -21,14 +21,12 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +90,7 @@ fun CloudChatScreen(
   var input by remember { mutableStateOf("") }
   var initializationError by remember { mutableStateOf<String?>(null) }
   var initialized by remember(selection) { mutableStateOf(false) }
-  val listState = rememberLazyListState()
+  val listState = rememberScrollState()
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
   val scope = rememberCoroutineScope()
   val ttsController = rememberChatTtsController(context)
@@ -124,7 +122,9 @@ fun CloudChatScreen(
 
   LaunchedEffect(selection, task.id) { initialize() }
   LaunchedEffect(messages.size) {
-    if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    if (messages.isNotEmpty()) {
+      listState.animateScrollTo(listState.maxValue)
+    }
   }
   BackHandler(enabled = true) {
     if (drawerState.isOpen) {
@@ -199,12 +199,12 @@ fun CloudChatScreen(
         initializationError?.let {
           Text("Unable to start cloud session: $it", color = MaterialTheme.colorScheme.error)
         }
-        LazyColumn(
+        SharedChatTimeline(
+          scrollState = listState,
           modifier = Modifier.weight(1f).fillMaxWidth(),
-          state = listState,
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          itemsIndexed(messages) { index, message ->
+          messages.forEachIndexed { index, message ->
             SharedChatMessageBody(
               message = message,
               inProgress = uiState.inProgress && index == messages.lastIndex,
