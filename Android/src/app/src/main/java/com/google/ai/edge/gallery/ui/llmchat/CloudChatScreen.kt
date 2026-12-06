@@ -35,6 +35,8 @@ import com.google.ai.edge.gallery.customtasks.agentchat.getTryOutChips
 import com.google.ai.edge.gallery.customtasks.agentchat.decodeBase64ToBitmap
 import com.google.ai.edge.gallery.customtasks.agentchat.getEffectiveBaseSystemPrompt
 import com.google.ai.edge.gallery.agent.PromptExpander
+import com.google.ai.edge.gallery.agent.CloudAgentSessionConfiguration
+import com.google.ai.edge.gallery.agent.CloudAgentMcpToolSelection
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerBottomSheet
 import com.google.ai.edge.gallery.customtasks.agentchat.CloudAgentApprovalHost
@@ -178,11 +180,34 @@ fun CloudChatScreen(
     input = ""
     initialized = false
     initializationError = null
+    val cloudAgentConfiguration =
+      if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+        val currentMcpState = mcpManagerViewModel.uiState.value.mcpServers
+        val enabledServers = currentMcpState.filter { it.mcpServer.enabled && it.client != null }
+        CloudAgentSessionConfiguration(
+          selectedSkillNames = skillManagerViewModel.getSelectedSkills()
+            .map { it.name }
+            .filter { it.isNotBlank() }
+            .toSet(),
+          enabledMcpServerUrls = enabledServers.map { it.mcpServer.url }.toSet(),
+          enabledMcpTools = enabledServers.flatMap { state ->
+            state.mcpServer.toolsList.filter { it.enabled }.map { tool ->
+              CloudAgentMcpToolSelection(
+                serverUrl = state.mcpServer.url,
+                toolName = tool.name,
+              )
+            }
+          }.toSet(),
+        )
+      } else {
+        null
+      }
     viewModel.initializeCloudSession(
       context = context,
       selection = selection,
       task = task,
       session = session,
+      cloudAgentSessionConfiguration = cloudAgentConfiguration,
       systemInstruction = run {
         val initialPrompt = viewModel.uiSystemPrompt.value.ifBlank { task.defaultSystemPrompt }
         if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
