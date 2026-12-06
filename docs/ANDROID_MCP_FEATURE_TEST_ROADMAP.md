@@ -2083,3 +2083,16 @@ The Phase 3 source implementation now provides a common local/cloud chat present
   - `24cddd96b4d74948fd3f89335a05d2c38e5f2d28` — preserve nullable provider metadata when decoding cached catalog entries.
 - Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
 
+### Slice 4 — provider-aware inference decoding and catalog-bounded output
+- Extended the cloud runtime configuration with optional provider-neutral temperature and requested maximum-output-token settings. Validation rejects non-finite/out-of-range temperature values and non-positive output limits; local runtime configurations cannot carry these cloud-only settings.
+- Wired these settings through the existing cloud optional-session factory into `CloudAgentModelAdapter` and then into the common `CloudInferenceRequest`, keeping provider-specific parameter translation inside the Gemini/OpenRouter adapters.
+- Cloud output length is now bounded by both the requested ceiling and the selected model's catalog-reported maximum output tokens. When no explicit ceiling is supplied, a reported provider maximum is still applied; unknown limits remain unknown rather than fabricated.
+- The default temperature remains provider-controlled unless a caller explicitly supplies a value. This preserves provider defaults instead of imposing an arbitrary global sampling choice.
+- This slice establishes the runtime path for user-facing per-model decoding controls. Persistent UI controls and context-window budgeting remain open; this is not yet a claim that users can adjust these settings in the chat screen.
+- Source commits:
+  - `f4223097150801365fff39905294b3fd70c2f3fc` — add validated cloud decoding fields to runtime configuration.
+  - `976e6c9d3c81538ac195852747fdf01810ad9e57` — apply temperature and catalog-bounded output limits in the cloud adapter.
+  - `8bee87cdd073641ed8ddd6ec0a0f6fe0b21c6f01` — wire settings through the cloud Agent session factory.
+  - `8f05aee900d77d17d2c69e114fed23a11fe98056` — expose decoding settings at cloud session initialization.
+- Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
+
