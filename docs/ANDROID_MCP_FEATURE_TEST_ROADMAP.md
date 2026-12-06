@@ -1,3 +1,8 @@
+
+## Cloud LLM implementation validation policy
+
+**User-directed hold (2026-12-05):** Do not run builds, tests, code-review passes, CI checks, or device validation while Cloud LLM implementation is in progress. Continue source implementation and roadmap maintenance only. After all planned Cloud LLM implementation slices are complete, perform the consolidated review/build/test/device-validation phase. Keep source status explicitly marked as unverified until then.
+
 # Android MCP — Feature-by-Feature Test Roadmap
 
 **Status (owner-confirmed checkpoint, 2026-12-05):** Chunk 00 is CLOSED. Chunk 01 is CLOSED per Brian's explicit owner confirmation; older detailed entries below may retain historical intermediate statuses and must not reopen the chunk. Chunk 02 is the CURRENT ACTIVE CHUNK and remains OPEN. Its 31 core PC/JVM methods have recorded exact-method PASS evidence; 16 additional unique supplementary PC/JVM methods remain to be executed before any Chunk 02 S21/device or real-Gemma testing. The earlier model-mediated TERMUX call supplied `timeout_ms=200` instead of the requested 2,000; retain this as a separate Chunk 02 model/tool-argument fidelity issue. Preserve the existing 12-chunk sequence.
@@ -1321,7 +1326,7 @@ The initial shared-renderer extraction is now implemented on the existing branch
 |---|---|---|
 | 1. Shared message rendering | Extract provider-neutral rendering for text, thinking, loading, error, and authoritative tool-result messages; use it from both local `ChatPanel` and cloud chat. | **Implemented in source; build verification pending** |
 | 2. Shared conversation timeline | Extract the message timeline layout, sender/bubble presentation, scrolling, empty state, and message actions into a provider-neutral component used by both routes. | **In progress** — shared scroll container, sender header, and bubble treatment are now used by local and cloud chat; empty-state parity and common footer/action extraction remain. |
-| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **In progress** — provider-neutral text-field component is now used by local and cloud composers; toolbar/action parity remains. |
+| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **In progress** — shared text field, bordered composer surface, and action-row layout are now used by local and cloud; provider-specific action slots and Agent affordances remain. |
 | 4. Agent skills/MCP and native approvals | Expose the same Agent skills/MCP selection, prompt/tool projection, permission prompts, and native approval/confirmation UI to cloud Agent sessions. All execution remains in the native dispatcher/coordinator. | **Not started** |
 | 5. Capability parity and polish | Share history/session actions, TTS, feedback, model configuration, metrics, benchmarking, and context controls where supported; clearly disable or explain provider limitations. | **Partially implemented** — cloud history drawer and TTS reuse exist; remaining controls need capability-aware integration. |
 | 6. Validation and closure | Gradle compile, generated-protobuf build, JVM tests, runner-driven PC/S21 tests, UI parity checks, and CI confirmation. | **Not started** |
@@ -1385,6 +1390,24 @@ The initial shared-renderer extraction is now implemented on the existing branch
 
 
 ### Shared composer text entry — Phase 3 foundation (2026-12-05)
+
+### Shared composer surface and action-row layout — Phase 3 progress (2026-12-05)
+
+**Implemented source work:**
+- Added `SharedChatComposerLayout.kt` with a shared bordered composer surface and a shared horizontal action-row layout. Both expose composable slots so each provider can supply only actions it genuinely supports.
+- Updated local `MessageInputText` to use the shared surface and action-row layout without replacing its existing local action implementations.
+- Updated cloud `CloudChatScreen` to use the same surface and action-row layout around the shared text field and its cloud-native Send/Stop actions.
+- This shares the composer geometry without pretending that cloud already supports local camera, image/audio/file attachment, dictation, live-metrics, or other local-only actions.
+
+**Agent integration discovery:**
+- The cloud route currently constructs `CloudChatScreen` directly in `GalleryNavGraph` for Agent Chat and Standard Chat. It does not pass the existing Agent Chat `onSkillClicked` / `onMcpClicked` callbacks or skill/MCP counts used by the local `LlmChatScreen` / `ChatViewWrapper` path.
+- `CloudOptionalAgentModelSessionFactory` projects native Android capability groups into cloud tool schemas and supports model-requested group activation, but this is not a substitute for the app's existing skill/MCP selection UI.
+- Next implementation slice: trace the app-level skill and MCP picker owners/state into the cloud route, then expose the same selection affordances for cloud Agent Chat. Keep provider schemas as a projection only; all tool execution and approval must remain in `AgentCoordinator` and the authoritative native dispatcher.
+
+**Phase status:** In progress. Shared composer structure is now used on both routes, but local and cloud action contents are not yet equivalent. Agent skills/MCP UI and native approval presentation remain outstanding.
+
+**Verification:** As explicitly requested, build, test, review, and device-validation work is deferred until the full Cloud LLM implementation is complete. No Gradle, JVM, instrumentation, PC runner, S21, or CI verification was performed or claimed for these changes.
+
 
 **Implemented source work:**
 - Added `ui/common/chat/SharedChatComposerTextField.kt`, a provider-neutral text field with Gallery's shared prompt accessibility description, typography, transparent Material text-field container/indicators, one-to-three-line sizing, and placeholder treatment.
