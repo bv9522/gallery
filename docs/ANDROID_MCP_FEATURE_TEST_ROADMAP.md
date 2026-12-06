@@ -2383,3 +2383,11 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - This first durable feedback implementation records a binary rating only; optional written comments and any future external feedback destination require a separate explicit privacy/consent design.
 - Source commits: `37dae45455d607f29dc3f97d8e3d53c95abe4ce2` (DataStore persistence), `c52c37dcb1c733f1630a5b92fea3f3b19adf7b72` (cloud chat controls).
 - Source-only implementation; unverified. No builds, tests, reviews, CI, provider calls, or device validation performed.
+
+**Follow-up commit references:**
+- `bcd05e4f81dc63702117f6120679ff7d344bedba` — gate cloud Skills/MCP controls on reported function-calling support; disable History until settings restoration completes; propagate settings-save cancellation.
+- `af8aad71b0faf96eab5d03dedd859c24df3e8421` — clear pending/active cloud media buffers on failed or cancelled inference turns.
+- `64f718cce94a9f93fc7c00919c966072d8503e30` — correct the media adapter test fixture to explicitly report image input.
+- `7218998402f157d04abc80be67a2573e4b2ba004` — add failed-turn media cleanup regression coverage.
+- `0df5d79f630e98e69fc18b88795b4aa2fb43d693` — format the media cleanup block; no behavior change.
+- The source commits above and all focused tests remain unbuilt and unexecuted.
