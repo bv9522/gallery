@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 data class CloudCatalogUiState(
@@ -51,6 +52,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     )
   )
   val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
+  private val refreshJobs = mutableMapOf<CloudProvider, Job>()
 
   init {
     // Restore last-known catalogs immediately as stale data while fresh provider data is pending.
@@ -65,6 +67,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   }
 
   fun saveApiKey(provider: CloudProvider, apiKey: String) {
+    refreshJobs.remove(provider)?.cancel()
     credentialStore.setApiKey(provider, apiKey)
     _uiState.update { state ->
       state.copy(configuredProviders = state.configuredProviders + provider, errors = state.errors - provider)
@@ -72,6 +75,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   }
 
   fun clearApiKey(provider: CloudProvider) {
+    refreshJobs.remove(provider)?.cancel()
     credentialStore.clearApiKey(provider)
     viewModelScope.launch { catalogRepository.clearCached(provider) }
     _uiState.update { state ->
@@ -86,11 +90,14 @@ class CloudModelCatalogViewModel @Inject constructor(
   }
 
   fun refresh(provider: CloudProvider) {
-    if (provider in _uiState.value.loadingProviders) return
-    viewModelScope.launch {
+    if (refreshJobs[provider]?.isActive == true) return
+    val job = viewModelScope.launch {
       _uiState.update { it.copy(loadingProviders = it.loadingProviders + provider, errors = it.errors - provider) }
       try {
         val snapshot = catalogRepository.refresh(provider)
+        // A key change cancels this job. Keep this guard as a second line of defense against
+        // a late response updating the screen after credentials have been replaced.
+        if (credentialStore.getApiKey(provider) == null) return@launch
         _uiState.update {
           it.copy(
             snapshots = it.snapshots + (provider to snapshot),
@@ -113,6 +120,10 @@ class CloudModelCatalogViewModel @Inject constructor(
       } finally {
         _uiState.update { it.copy(loadingProviders = it.loadingProviders - provider) }
       }
+    }
+    refreshJobs[provider] = job
+    job.invokeOnCompletion {
+      if (refreshJobs[provider] === job) refreshJobs.remove(provider)
     }
   }
 
