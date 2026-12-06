@@ -29,6 +29,7 @@ import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.collect
 
 /**
  * Adapts a cloud provider to Gallery's existing model-neutral AgentCoordinator contract.
