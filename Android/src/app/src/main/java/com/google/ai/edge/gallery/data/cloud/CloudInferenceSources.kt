@@ -72,6 +72,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 })
               } else {
                 if (message.content.isNotEmpty()) add(buildJsonObject { put("text", message.content) })
+                message.attachments.forEach { attachment ->
+                  add(buildJsonObject {
+                    putJsonObject("inlineData") {
+                      put("mimeType", attachment.mimeType)
+                      put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
+                    }
+                  })
+                }
                 if (message.role == CloudMessageRole.ASSISTANT) message.toolCalls.forEach { call ->
                   add(buildJsonObject {
                     putJsonObject("functionCall") {
@@ -240,6 +248,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 if (message.content.isNotEmpty()) {
                   add(buildJsonObject { put("text", message.content) })
                 }
+                message.attachments.forEach { attachment ->
+                  add(buildJsonObject {
+                    putJsonObject("inlineData") {
+                      put("mimeType", attachment.mimeType)
+                      put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
+                    }
+                  })
+                }
                 if (message.role == CloudMessageRole.ASSISTANT) {
                   message.toolCalls.forEach { call ->
                     add(buildJsonObject {
@@ -354,7 +370,39 @@ class OpenRouterInferenceSource @Inject constructor(
               CloudMessageRole.SYSTEM -> "system"; CloudMessageRole.USER -> "user"
               CloudMessageRole.ASSISTANT -> "assistant"; CloudMessageRole.TOOL -> "tool"
             })
-            if (message.content.isNotEmpty()) put("content", message.content)
+            if (message.attachments.isEmpty()) {
+              if (message.content.isNotEmpty()) put("content", message.content)
+            } else {
+              require(message.role == CloudMessageRole.USER) {
+                "Only user messages may contain cloud attachments."
+              }
+              require(message.attachments.none { it.mimeType.startsWith("video/") }) {
+                "OpenRouter video input is not supported by this Gallery adapter yet. Choose a Gemini model with video input support."
+              }
+              putJsonArray("content") {
+                if (message.content.isNotEmpty()) {
+                  add(buildJsonObject { put("type", "text"); put("text", message.content) })
+                }
+                message.attachments.forEach { attachment ->
+                  when {
+                    attachment.mimeType.startsWith("image/") -> add(buildJsonObject {
+                      put("type", "image_url")
+                      putJsonObject("image_url") {
+                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                      }
+                    })
+                    attachment.mimeType == "audio/wav" || attachment.mimeType == "audio/mpeg" -> add(buildJsonObject {
+                      put("type", "input_audio")
+                      putJsonObject("input_audio") {
+                        put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
+                        put("format", if (attachment.mimeType == "audio/wav") "wav" else "mp3")
+                      }
+                    })
+                    else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
+                  }
+                }
+              }
+            }
             message.toolCallId?.let { put("tool_call_id", it) }
             message.toolName?.let { put("name", it) }
             if (message.role == CloudMessageRole.ASSISTANT && message.toolCalls.isNotEmpty()) putJsonArray("tool_calls") {
@@ -515,7 +563,39 @@ class OpenRouterInferenceSource @Inject constructor(
               CloudMessageRole.ASSISTANT -> "assistant"
               CloudMessageRole.TOOL -> "tool"
             })
-            if (message.content.isNotEmpty()) put("content", message.content)
+            if (message.attachments.isEmpty()) {
+              if (message.content.isNotEmpty()) put("content", message.content)
+            } else {
+              require(message.role == CloudMessageRole.USER) {
+                "Only user messages may contain cloud attachments."
+              }
+              require(message.attachments.none { it.mimeType.startsWith("video/") }) {
+                "OpenRouter video input is not supported by this Gallery adapter yet. Choose a Gemini model with video input support."
+              }
+              putJsonArray("content") {
+                if (message.content.isNotEmpty()) {
+                  add(buildJsonObject { put("type", "text"); put("text", message.content) })
+                }
+                message.attachments.forEach { attachment ->
+                  when {
+                    attachment.mimeType.startsWith("image/") -> add(buildJsonObject {
+                      put("type", "image_url")
+                      putJsonObject("image_url") {
+                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                      }
+                    })
+                    attachment.mimeType == "audio/wav" || attachment.mimeType == "audio/mpeg" -> add(buildJsonObject {
+                      put("type", "input_audio")
+                      putJsonObject("input_audio") {
+                        put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
+                        put("format", if (attachment.mimeType == "audio/wav") "wav" else "mp3")
+                      }
+                    })
+                    else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
+                  }
+                }
+              }
+            }
             message.toolCallId?.let { put("tool_call_id", it) }
             message.toolName?.let { put("name", it) }
             if (message.role == CloudMessageRole.ASSISTANT && message.toolCalls.isNotEmpty()) {
