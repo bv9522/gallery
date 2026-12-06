@@ -2183,3 +2183,11 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Existing cloud session disposal already stops chat TTS and cleans up the optional runtime; pending cloud approval/action cleanup remains fail-closed as recorded in Phase 4. No additional lifecycle behavior is claimed without source evidence.
 - Phase 5 remains **SOURCE IMPLEMENTATION IN PROGRESS — UNVERIFIED** until the remaining scope is either implemented or explicitly descoped by Brian. Phase 6 remains reserved for consolidated integration/acceptance and requires explicit authorization.
 
+### Phase 5 slice — durable cloud assistant feedback
+
+- Added per-message **Helpful / Not helpful** controls beneath completed cloud assistant responses.
+- Ratings are persisted locally in Gallery's existing Proto DataStore under provider-qualified conversation identity plus message ID, and restored when the conversation is reopened.
+- Feedback is not silently uploaded to Gemini, OpenRouter, analytics, or any external service. A persistence failure is surfaced in the chat UI; the selected in-memory state is not represented as successfully saved.
+- This first durable feedback implementation records a binary rating only; optional written comments and any future external feedback destination require a separate explicit privacy/consent design.
+- Source commits: `37dae45455d607f29dc3f97d8e3d53c95abe4ce2` (DataStore persistence), `c52c37dcb1c733f1630a5b92fea3f3b19adf7b72` (cloud chat controls).
+- Source-only implementation; unverified. No builds, tests, reviews, CI, provider calls, or device validation performed.
