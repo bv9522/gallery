@@ -1748,3 +1748,15 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Still open before phase closure:** A final source-only pass remains for Gemini multi-candidate/part identity assumptions, OpenRouter providers that omit finish reasons or usage chunks, stream failure after visible partial text, and restored transcript round trips with multiple tool batches. Phase 2 remains active pending that pass and later explicit validation authorization.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — capability-safe text-only cloud models (2026-12-05)
+
+**Implemented in source:**
+- Cloud models that do not support function calling are no longer rejected for ordinary text inference.
+- Such models receive no provider tool schemas, and the adapter exposes an empty model-visible tool allowlist to the coordinator. A hallucinated/unsolicited tool call therefore cannot be dispatched through the normal visible-tool policy.
+- Models advertising function-calling support retain the existing native tool schema and coordinator execution path.
+
+**Why this belongs in Phase 2:** Provider capability declarations must govern which request features are sent without disabling otherwise-supported text chat. This preserves a common chat experience while failing closed for unsupported Agent tool execution.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed.
