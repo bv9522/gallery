@@ -202,11 +202,12 @@ fun CloudChatScreen(
       .filter { it.side == ChatSide.AGENT }
       .forEach { message ->
         if (!cloudMessageFeedback.containsKey(message.id)) {
-          runCatching {
-            dataStoreRepository.readCloudMessageFeedback(identity.storageKey, message.id)
-          }.onSuccess { rating ->
+          try {
+            val rating = dataStoreRepository.readCloudMessageFeedback(identity.storageKey, message.id)
             if (rating != null) cloudMessageFeedback[message.id] = rating
-          }.onFailure {
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (error: Exception) {
             cloudFeedbackError = "Saved message feedback could not be loaded."
           }
         }
