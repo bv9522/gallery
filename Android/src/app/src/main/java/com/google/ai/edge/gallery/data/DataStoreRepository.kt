@@ -188,6 +188,12 @@ interface DataStoreRepository {
 
   /** Reads decoding preferences for one provider-qualified cloud model identity. */
   suspend fun readCloudModelSettings(identity: String): String? = null
+
+  /** Persists local feedback for one cloud assistant message; feedback is not sent to a provider. */
+  suspend fun saveCloudMessageFeedback(identity: String, messageId: String, rating: String) {}
+
+  /** Reads local feedback for one cloud assistant message. */
+  suspend fun readCloudMessageFeedback(identity: String, messageId: String): String? = null
 }
 
 /** Repository for managing data using Proto DataStore. */
@@ -612,4 +618,17 @@ class DefaultDataStoreRepository(
 
   override suspend fun readCloudModelSettings(identity: String): String? =
     dataStore.data.first().cloudCatalogSnapshotJsonByProviderMap["cloud_model_settings:$identity"]
+
+  override suspend fun saveCloudMessageFeedback(identity: String, messageId: String, rating: String) {
+    require(rating == "helpful" || rating == "not_helpful")
+    dataStore.updateData { settings ->
+      settings.copy {
+        cloudCatalogSnapshotJsonByProvider["cloud_message_feedback:$identity:$messageId"] = rating
+      }
+    }
+  }
+
+  override suspend fun readCloudMessageFeedback(identity: String, messageId: String): String? =
+    dataStore.data.first()
+      .cloudCatalogSnapshotJsonByProviderMap["cloud_message_feedback:$identity:$messageId"]
 }
