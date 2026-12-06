@@ -1134,7 +1134,7 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? =
     else -> null
   }
 @Composable
-private fun AgentMediaPlaybackDialog(
+internal fun AgentMediaPlaybackDialog(
   action: PlayMediaToolAction,
   onDismiss: () -> Unit,
 ) {
