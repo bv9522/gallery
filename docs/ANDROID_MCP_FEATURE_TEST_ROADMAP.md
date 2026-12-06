@@ -1658,3 +1658,22 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Important integration gap:** This commit adds provider transport and event assembly only. The cloud Agent adapter and Standard/Agent chat event pipeline still consume the completed-response interface; they have not yet been connected to `CloudInferenceSource.stream`. Therefore this is not end-to-end token streaming and does not close Phase 2. Next implementation slice is to add a coordinator-safe model streaming callback, connect the cloud adapter to the stream flow, and ensure partial text/tool-call turns are represented and persisted without duplicating final text or bypassing native execution.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed. Source changes remain unverified under the owner-imposed validation hold.
+
+
+### Phase 2 progress update — end-to-end cloud Agent/chat stream consumption (2026-12-05)
+
+**Implemented in source after the provider transport slice:**
+- Added an optional `StreamingAgentModel` contract without changing the existing `AgentModel` functional interface. Non-streaming model adapters remain compatible.
+- Extended `AgentCoordinator.run` with model-turn-start and text-delta callbacks. It forwards deltas while retaining its existing sole authority over tool execution.
+- Cloud `CloudAgentModelAdapter` now consumes `CloudInferenceSource.streamWithBoundedRetry`, forwards text deltas, collects complete structured tool-call events, and returns only fully assembled calls to the coordinator. It never executes tools.
+- Assistant text accompanying a tool-call response is retained in the coordinator transcript and serialized together with the corresponding structured tool-call envelope for the next provider request.
+- The coordinator's existing model-turn budget and the cloud adapter's 24-call-per-user-turn cap remain active. Provider tool-call batches are checked before being returned to the coordinator.
+- `NativeAgentRuntimeExecutor` now forwards model text deltas as the existing `AgentEvent.StreamToken` events. It tracks the final model turn's streamed text and emits only any unstreamed suffix with the terminal event, avoiding the previous full-response duplication. Local models retain their existing non-streaming behavior.
+- Because Standard Chat and Agent Chat both use the same cloud runtime/coordinator path, this connects provider deltas to the shared Gallery chat event pipeline without creating a separate cloud chat execution path.
+- Added OpenRouter's `stream_options.include_usage` request flag so providers that support it can return usage metadata in the final stream chunk.
+
+**Retry/cancellation safety:** Streaming retry is limited to transient failures before the first event escapes to the caller. After the first text/tool-call event, no automatic replay occurs. Coroutine cancellation is propagated; HTTP response failures preserve status, Retry-After and request ID. Native tool execution still begins only after the complete tool-call response returns to `AgentCoordinator`.
+
+**Remaining Phase 2 work:** Source-level implementation now covers provider streaming and coordinator/UI event consumption, but phase closure still requires a focused pass over edge cases: transport error normalization for non-HTTP disconnects, Gemini function-call chunk identity/assembly guarantees, OpenRouter fragmented-call ordering/validation, usage/finish-reason consistency, and transcript correlation across restored sessions and multiple tool batches. The stream contract and adapter integration have not been validated. Phase 2 remains active and unverified.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed. The owner-imposed validation hold remains in effect.
