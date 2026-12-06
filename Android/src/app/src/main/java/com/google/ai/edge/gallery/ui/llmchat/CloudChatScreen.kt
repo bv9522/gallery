@@ -424,7 +424,10 @@ fun CloudChatScreen(
               onClick = { showCloudSettingsDialog = true },
               enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
             ) { Text("Model settings") }
-            TextButton(onClick = { scope.launch { drawerState.open() } }) {
+            TextButton(
+              onClick = { scope.launch { drawerState.open() } },
+              enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
+            ) {
               Text("History")
             }
           }
@@ -753,7 +756,7 @@ fun CloudChatScreen(
               ) {
                 OutlinedButton(
                   onClick = { showSkillManagerSheet = true },
-                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
                   contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
@@ -775,7 +778,7 @@ fun CloudChatScreen(
                 }
                 OutlinedButton(
                   onClick = { showMcpManagerSheet = true },
-                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
                   contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
@@ -922,7 +925,7 @@ fun CloudChatScreen(
           .toInt().coerceIn(1, cloudOutputTokenLimit)
         cloudSettingsError = null
         scope.launch {
-          runCatching {
+          try {
             dataStoreRepository.saveCloudModelSettings(
               identity.storageKey,
               JSONObject()
@@ -930,7 +933,9 @@ fun CloudChatScreen(
                 .put("maxOutputTokens", cloudMaxOutputTokens)
                 .toString(),
             )
-          }.onFailure {
+          } catch (cancelled: CancellationException) {
+            throw cancelled
+          } catch (error: Exception) {
             cloudSettingsError = "Settings apply to this session, but could not be saved for future chats."
           }
         }
