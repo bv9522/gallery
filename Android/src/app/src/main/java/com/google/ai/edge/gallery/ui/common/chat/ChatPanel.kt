@@ -569,35 +569,22 @@ fun ChatPanel(
               if (message.accelerator.isNotEmpty()) {
                 agentName = "$agentName on ${message.accelerator}"
               }
-              if (!message.hideSenderLabel) {
-                if (message.side == ChatSide.AGENT && ttsController != null) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    MessageSender(
-                      message = message,
-                      agentName = agentName,
-                      imageHistoryCurIndex = imageHistoryCurIndex.intValue,
-                    )
-                    if (
-                      ttsController.isAvailable &&
-                        message is ChatMessageText &&
-                        message.content.isNotBlank()
-                    ) {
-                      TtsSpeakerButton(
-                        messageId = message.id,
-                        messageText = message.content,
-                        controller = ttsController,
-                          )
-                    }
-                  }
-                } else {
-                  MessageSender(
-                    message = message,
-                    agentName = agentName,
-                    imageHistoryCurIndex = imageHistoryCurIndex.intValue,
+              SharedChatMessageHeader(
+                message = message,
+                agentName = agentName,
+                imageHistoryCurIndex = imageHistoryCurIndex.intValue,
+              ) {
+                if (
+                  message.side == ChatSide.AGENT &&
+                    ttsController != null &&
+                    ttsController.isAvailable &&
+                    message is ChatMessageText &&
+                    message.content.isNotBlank()
+                ) {
+                  TtsSpeakerButton(
+                    messageId = message.id,
+                    messageText = message.content,
+                    controller = ttsController,
                   )
                 }
               }
@@ -648,29 +635,16 @@ fun ChatPanel(
 
                 // Non-system messages.
                 else -> {
-                  // The bubble shape around the message body.
-                  var messageBubbleModifier: Modifier = Modifier
-                  // No bubble shape for agent response text messages.
                   val isAgentResponseText =
                     message.type == ChatMessageType.TEXT && message.side == ChatSide.AGENT
-                  if (!message.disableBubbleShape && !isAgentResponseText) {
-                    // Use a rounded rectangle clip for multi-image image message.
-                    if (message is ChatMessageImage && message.bitmaps.size > 1) {
-                      messageBubbleModifier = messageBubbleModifier.clip(RoundedCornerShape(6.dp))
-                    }
-                    // For other messages, use a bubble shape to clip.
-                    else {
-                      messageBubbleModifier =
-                        messageBubbleModifier.clip(
-                          MessageBubbleShape(
-                            radius = bubbleBorderRadius,
-                            hardCornerAtLeftOrRight = hardCornerAtLeftOrRight,
-                          )
-                        )
-                    }
-                    messageBubbleModifier = messageBubbleModifier.background(backgroundColor)
-                  }
-                  Box(modifier = messageBubbleModifier) {
+                  SharedChatMessageBubble(
+                    message = message,
+                    backgroundColor = backgroundColor,
+                    radius = bubbleBorderRadius,
+                    hardCornerAtLeftOrRight = hardCornerAtLeftOrRight,
+                    useSimpleRoundedRectangle =
+                      message is ChatMessageImage && message.bitmaps.size > 1,
+                  ) {
                     when (message) {
                       // Text
                       is ChatMessageText, is ChatMessageThinking ->
