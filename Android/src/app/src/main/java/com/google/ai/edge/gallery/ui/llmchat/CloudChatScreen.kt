@@ -289,20 +289,17 @@ fun CloudChatScreen(
                   capabilityName = task.id,
                 )
               } else if (message.side == ChatSide.USER && message is ChatMessageText) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  TextButton(
-                    onClick = {
-                      viewModel.generateCloudResponse(
-                        selection = selection,
-                        input = message.content,
-                        onError = { error -> Log.e("CloudChatScreen", error) },
-                      )
-                    },
-                    enabled = !uiState.inProgress && initialized,
-                  ) {
-                    Text(stringResource(R.string.run_again))
-                  }
-                }
+                com.google.ai.edge.gallery.ui.common.chat.SharedChatUserMessageFooter(
+                  visible = true,
+                  enabled = !uiState.inProgress && initialized,
+                  onRunAgain = {
+                    viewModel.generateCloudResponse(
+                      selection = selection,
+                      input = message.content,
+                      onError = { error -> Log.e("CloudChatScreen", error) },
+                    )
+                  },
+                )
               }
             }
           }
