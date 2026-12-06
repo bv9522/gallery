@@ -314,7 +314,11 @@ fun CloudChatScreen(
                   description = "Send a message to begin chatting with ${selection.model.displayName}.",
                   modifier = Modifier.padding(horizontal = 24.dp),
                 )
-                if (!WindowInsets.isImeVisible) {
+                if (
+                  !WindowInsets.isImeVisible &&
+                    task.id == BuiltInTaskId.LLM_AGENT_CHAT &&
+                    agentTools != null
+                ) {
                   Row(
                     modifier = Modifier.align(Alignment.BottomCenter)
                       .horizontalScroll(rememberScrollState())
@@ -331,31 +335,31 @@ fun CloudChatScreen(
                       Spacer(modifier = Modifier.width(4.dp))
                       Text("Native Commands")
                     }
-                  }
-                  for (promptChip in getTryOutChips(context)) {
-                    FilledTonalButton(
-                      enabled = initialized && !uiState.isResettingSession,
-                      onClick = {
-                        if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
-                          viewModel.addMessage(
-                            identity,
-                            ChatMessageText(content = promptChip.prompt, side = ChatSide.USER),
-                          )
-                          viewModel.generateCloudResponse(
-                            selection = selection,
-                            input = promptChip.prompt,
-                            onError = { error -> Log.e("CloudChatScreen", error) },
-                          )
-                        } else {
-                          disabledSkillName = promptChip.skillName
-                          showAlertForDisabledSkill = true
-                        }
-                      },
-                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                    ) {
-                      Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                      Spacer(modifier = Modifier.width(4.dp))
-                      Text(promptChip.label)
+                    for (promptChip in getTryOutChips(context)) {
+                      FilledTonalButton(
+                        enabled = initialized && !uiState.isResettingSession,
+                        onClick = {
+                          if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
+                            viewModel.addMessage(
+                              identity,
+                              ChatMessageText(content = promptChip.prompt, side = ChatSide.USER),
+                            )
+                            viewModel.generateCloudResponse(
+                              selection = selection,
+                              input = promptChip.prompt,
+                              onError = { error -> Log.e("CloudChatScreen", error) },
+                            )
+                          } else {
+                            disabledSkillName = promptChip.skillName
+                            showAlertForDisabledSkill = true
+                          }
+                        },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                      ) {
+                        Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(promptChip.label)
+                      }
                     }
                   }
                 }
