@@ -786,11 +786,14 @@ internal fun geminiToolResponsePayload(content: String): JsonObject {
   }
 }
 
-private const val CLOUD_STREAM_IDLE_TIMEOUT_MILLIS = 120_000L
+internal const val CLOUD_STREAM_IDLE_TIMEOUT_MILLIS = 120_000L
 
-private suspend fun readCloudSseLine(channel: ByteReadChannel): String? =
+internal suspend fun readCloudSseLine(
+  channel: ByteReadChannel,
+  idleTimeoutMillis: Long = CLOUD_STREAM_IDLE_TIMEOUT_MILLIS,
+): String? =
   try {
-    withTimeout(CLOUD_STREAM_IDLE_TIMEOUT_MILLIS) {
+    withTimeout(idleTimeoutMillis) {
       channel.readUTF8Line()
     }
   } catch (timeout: TimeoutCancellationException) {
