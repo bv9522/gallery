@@ -468,6 +468,18 @@ class OpenRouterInferenceSource @Inject constructor(
         providerRequestId = requestId,
       )
     }
+    val calls = partialCalls.map { (index, partial) ->
+      require(partial.name.isNotBlank()) { "OpenRouter streamed tool call $index has no function name." }
+      val arguments = partial.arguments.toString().ifBlank { "{}" }
+      val parsed = Json.parseToJsonElement(arguments)
+      require(parsed is JsonObject) { "OpenRouter streamed tool arguments must be a JSON object." }
+      CloudToolCall(partial.id.ifBlank { "openrouter-$index" }, partial.name, parsed.toString())
+    }
+    if (calls.isNotEmpty() && finishReason == CloudFinishReason.UNKNOWN) {
+      // Some OpenAI-compatible upstreams omit finish_reason while still sending a complete,
+      // validated tool-call batch followed by [DONE]. The structured batch is unambiguous.
+      finishReason = CloudFinishReason.TOOL_CALLS
+    }
     if (finishReason == CloudFinishReason.UNKNOWN) {
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER,
@@ -475,13 +487,6 @@ class OpenRouterInferenceSource @Inject constructor(
         message = "OpenRouter stream completed without a terminal finish reason.",
         providerRequestId = requestId,
       )
-    }
-    val calls = partialCalls.map { (index, partial) ->
-      require(partial.name.isNotBlank()) { "OpenRouter streamed tool call $index has no function name." }
-      val arguments = partial.arguments.toString().ifBlank { "{}" }
-      val parsed = Json.parseToJsonElement(arguments)
-      require(parsed is JsonObject) { "OpenRouter streamed tool arguments must be a JSON object." }
-      CloudToolCall(partial.id.ifBlank { "openrouter-$index" }, partial.name, parsed.toString())
     }
     calls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     if (calls.isNotEmpty() && finishReason == CloudFinishReason.STOP) finishReason = CloudFinishReason.TOOL_CALLS
