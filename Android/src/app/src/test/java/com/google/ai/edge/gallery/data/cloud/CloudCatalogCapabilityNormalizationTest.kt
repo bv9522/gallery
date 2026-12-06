@@ -37,6 +37,13 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
+  fun defaultCloudCapabilitiesDoNotInventTextModalities() {
+    val capabilities = CloudModelCapabilities()
+    assertTrue(capabilities.inputModalities.isEmpty())
+    assertTrue(capabilities.outputModalities.isEmpty())
+  }
+
+  @Test
   fun omittedOpenRouterModalitiesRemainUnknownInsteadOfDefaultingToText() {
     assertTrue(parseCloudModelModalities(emptySet()).isEmpty())
     assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE),
