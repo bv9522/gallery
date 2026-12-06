@@ -248,6 +248,36 @@ abstract class ChatViewModel(
    * Local-model overloads remain intact for existing Gallery tasks. Cloud conversations use the
    * provider-qualified [ChatModelIdentity.storageKey], never a synthetic local Model.
    */
+  fun updateCloudSkillProgress(
+    identity: ChatModelIdentity,
+    action: com.google.ai.edge.gallery.tools.SkillProgressToolAction,
+  ) {
+    _uiState.update { state ->
+      val messagesByModel = state.messagesByModel.toMutableMap()
+      val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+      val panelIndex = messages.indexOfLast {
+        it is ChatMessageCollapsableProgressPanel && !it.copyLogsEnabled
+      }
+      val previous = messages.getOrNull(panelIndex) as? ChatMessageCollapsableProgressPanel
+      val items = previous?.items.orEmpty() + if (action.addItemTitle.isNotEmpty()) {
+        listOf(ProgressPanelItem(action.addItemTitle, action.addItemDescription))
+      } else {
+        emptyList()
+      }
+      val updated = ChatMessageCollapsableProgressPanel(
+        title = action.label,
+        inProgress = action.inProgress,
+        accelerator = "",
+        doneIcon = previous?.doneIcon ?: androidx.compose.material.icons.Icons.Rounded.Check,
+        items = items,
+        customData = action.customData ?: previous?.customData,
+      )
+      if (panelIndex >= 0) messages[panelIndex] = updated else messages.add(updated)
+      messagesByModel[identity.storageKey] = messages
+      state.copy(messagesByModel = messagesByModel)
+    }
+  }
+
   fun addMessage(identity: ChatModelIdentity, message: ChatMessage) {
     _uiState.update { state ->
       val messagesByModel = state.messagesByModel.toMutableMap()
