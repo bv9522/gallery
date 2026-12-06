@@ -32,6 +32,8 @@ import com.google.ai.edge.gallery.agent.AgentPromptComponentSize
 import com.google.ai.edge.gallery.agent.AgentExecutionDiagnosticsUi
 import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
 import com.google.ai.edge.gallery.agent.CloudAgentSessionConfiguration
+import com.google.ai.edge.gallery.agent.toProto
+import com.google.ai.edge.gallery.agent.toDomain
 import com.google.ai.edge.gallery.agent.AgentRuntimeExecutor
 import com.google.ai.edge.gallery.agent.AiChatExecutor
 import com.google.ai.edge.gallery.agent.Attachment
@@ -265,6 +267,10 @@ open class LlmChatViewModelBase(
   ) {
     val identity = selection.identity
     currentTaskId = task.id
+    currentCloudAgentSessionConfiguration =
+      session?.takeIf { it.hasCloudAgentSessionConfiguration() }
+        ?.cloudAgentSessionConfiguration
+        ?: cloudAgentSessionConfiguration?.toProto()
     loadAutoCompact(task.id)
     sessionTransitionJob?.cancel()
     sessionTransitionJob = viewModelScope.launch(Dispatchers.Default) {
@@ -318,7 +324,7 @@ open class LlmChatViewModelBase(
             systemInstruction = systemInstruction,
             initialCloudMessages = initialCloudMessages,
             paidOrUnknownCloudCostAcknowledged = paidOrUnknownCostAcknowledged,
-            cloudAgentSessionConfiguration = cloudAgentSessionConfiguration,
+            cloudAgentSessionConfiguration = currentCloudAgentSessionConfiguration?.toDomain(),
           )
         var initializationError = ""
         runtimeExecutor.initialize(context, config) { error ->
