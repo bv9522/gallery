@@ -40,6 +40,22 @@ import kotlinx.coroutines.channels.SendChannel
  *   turn.
  * @property initialMessages Messages used to seed or reinitialize conversation history upon reset.
  */
+/** Provider-neutral identity for one enabled MCP tool in a cloud Agent session snapshot. */
+data class CloudAgentMcpToolSelection(
+  val serverUrl: String,
+  val toolName: String,
+)
+
+/**
+ * Snapshot of cloud Agent capabilities at session initialization. Selection changes rebuild the
+ * session rather than silently changing the model-visible tool surface of an active conversation.
+ */
+data class CloudAgentSessionConfiguration(
+  val selectedSkillNames: Set<String> = emptySet(),
+  val enabledMcpServerUrls: Set<String> = emptySet(),
+  val enabledMcpTools: Set<CloudAgentMcpToolSelection> = emptySet(),
+)
+
 data class AgentRuntimeConfig(
   val model: Model? = null,
   val taskId: String,
@@ -58,10 +74,15 @@ data class AgentRuntimeConfig(
   val paidOrUnknownCloudCostAcknowledged: Boolean = false,
   /** Provider-neutral transcript used to restore cloud conversations without LiteRT messages. */
   val initialCloudMessages: List<CloudChatMessage> = emptyList(),
+  /** Frozen selected skills and enabled MCP inventory for a cloud Agent session. */
+  val cloudAgentSessionConfiguration: CloudAgentSessionConfiguration? = null,
 ) {
   init {
     require((model == null) xor (cloudModel == null)) {
       "Agent runtime configuration must select exactly one local or cloud model."
+    }
+    require(cloudAgentSessionConfiguration == null || cloudModel != null) {
+      "Cloud Agent capability snapshots can only be used with a cloud model session."
     }
     require(initialCloudMessages.isEmpty() || cloudModel != null) {
       "Provider-neutral cloud history can only be restored into a cloud model session."
