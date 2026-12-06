@@ -22,9 +22,12 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -173,7 +176,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     }
     val channel = response.bodyAsChannel()
     while (true) {
-      val line = channel.readUTF8Line() ?: break
+      val line = readCloudSseLine(channel) ?: break
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
         if (data.isNotEmpty()) data.append('\n')
@@ -646,3 +649,15 @@ private fun mergeCloudJsonObjects(
   }
   return JsonObject(merged)
 }
+
+
+private const val CLOUD_STREAM_IDLE_TIMEOUT_MILLIS = 120_000L
+
+private suspend fun readCloudSseLine(channel: ByteReadChannel): String? =
+  try {
+    withTimeout(CLOUD_STREAM_IDLE_TIMEOUT_MILLIS) {
+      channel.readUTF8Line()
+    }
+  } catch (timeout: TimeoutCancellationException) {
+    throw IOException("Cloud provider stream was idle for too long.", timeout)
+  }
