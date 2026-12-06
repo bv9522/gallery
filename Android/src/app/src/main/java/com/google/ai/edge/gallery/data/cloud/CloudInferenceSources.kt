@@ -115,9 +115,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val responseText = response.bodyAsText()
     if (!response.status.isSuccess()) {
       throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER,
-        response.status.value,
-        "Gemini inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        statusCode = response.status.value,
+        message = "Gemini inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
     val root = Json.parseToJsonElement(responseText) as JsonObject
@@ -222,9 +224,11 @@ class OpenRouterInferenceSource @Inject constructor(
     val responseText = response.bodyAsText()
     if (!response.status.isSuccess()) {
       throw CloudProviderException(
-        CloudProvider.OPENROUTER,
-        response.status.value,
-        "OpenRouter inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+        provider = CloudProvider.OPENROUTER,
+        statusCode = response.status.value,
+        message = "OpenRouter inference failed (HTTP ${response.status.value}): ${responseText.take(500)}",
+        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
     val root = Json.parseToJsonElement(responseText) as JsonObject
