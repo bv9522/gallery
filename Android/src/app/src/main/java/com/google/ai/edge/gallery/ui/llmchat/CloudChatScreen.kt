@@ -71,6 +71,8 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
@@ -322,11 +324,10 @@ fun CloudChatScreen(
             }
           }
         }
-        Column(
+        SharedChatComposerSurface(
           modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .padding(vertical = 8.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+            .padding(vertical = 8.dp),
         ) {
           SharedChatComposerTextField(
             value = input,
@@ -335,10 +336,9 @@ fun CloudChatScreen(
             placeholder = stringResource(task.textInputPlaceHolderRes),
             modifier = Modifier.fillMaxWidth(),
           )
-          Row(
+          SharedChatComposerActionRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
           ) {
             if (uiState.inProgress) {
               Button(onClick = { viewModel.stopCloudResponse(selection) }) { Text("Stop") }
