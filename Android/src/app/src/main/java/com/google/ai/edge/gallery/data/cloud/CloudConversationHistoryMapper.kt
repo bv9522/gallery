@@ -79,7 +79,8 @@ object CloudConversationHistoryMapper {
       CloudConversationRoleProto.CLOUD_ROLE_USER -> CloudMessageRole.USER
       CloudConversationRoleProto.CLOUD_ROLE_ASSISTANT -> CloudMessageRole.ASSISTANT
       CloudConversationRoleProto.CLOUD_ROLE_TOOL -> CloudMessageRole.TOOL
+      // Unknown/corrupt roles must never be promoted to privileged system instructions.
       CloudConversationRoleProto.CLOUD_ROLE_UNSPECIFIED,
-      CloudConversationRoleProto.UNRECOGNIZED -> CloudMessageRole.SYSTEM
+      CloudConversationRoleProto.UNRECOGNIZED -> CloudMessageRole.USER
     }
 }
