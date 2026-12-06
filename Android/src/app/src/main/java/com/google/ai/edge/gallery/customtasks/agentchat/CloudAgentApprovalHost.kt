@@ -20,16 +20,14 @@ import android.content.Context
 import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalContext
-import com.google.ai.edge.gallery.common.LOCAL_URL_BASE
 import com.google.ai.edge.gallery.ui.common.BaseGalleryWebViewClient
 import com.google.ai.edge.gallery.ui.common.GalleryWebView
 import org.json.JSONObject
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CancellationException
 import kotlin.coroutines.resume
 
 import androidx.compose.material3.AlertDialog
@@ -40,7 +38,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,7 +51,6 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.tools.*
 import com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController
 import kotlinx.coroutines.channels.ReceiveChannel
-import kotlinx.coroutines.launch
 
 /**
  * Approval surface for cloud Agent sessions. Tool execution remains in the native coordinator;
@@ -139,7 +135,6 @@ fun CloudAgentApprovalHost(
             action.result.complete(false)
           }
         }
-        is CallJsToolAction -> action.result.complete("{\"error\":\"This action is not available in cloud Agent chat yet.\"}")
         is ShareContentToolAction -> action.result.complete(false)
         is OpenMediaSessionSettingsToolAction -> action.result.complete(false)
         is OpenAccessibilitySettingsToolAction -> action.result.complete(false)
@@ -192,6 +187,8 @@ fun CloudAgentApprovalHost(
         }
       }
       action.result.complete(result)
+    } catch (cancelled: CancellationException) {
+      throw cancelled
     } catch (error: Exception) {
       Log.w("CloudAgentApprovalHost", "Cloud Agent skill JavaScript execution failed.", error)
       val message = JSONObject.quote(error.message ?: error.javaClass.simpleName)
