@@ -288,7 +288,7 @@ class CloudModelCatalogRepository @Inject constructor(
     }
     // A key may be removed or rotated while the network request is in flight. Never allow
     // a response authenticated with an obsolete key to repopulate the persisted catalog.
-    if (credentials.getApiKey(provider) != key) {
+    if (!isCloudCatalogCredentialCurrent(key, credentials.getApiKey(provider))) {
       throw CloudProviderException(provider, null, "API key changed during catalog refresh; response discarded.")
     }
     val snapshot = CloudCatalogSnapshot(
