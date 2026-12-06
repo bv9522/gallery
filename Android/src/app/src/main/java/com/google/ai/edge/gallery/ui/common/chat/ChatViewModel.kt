@@ -37,6 +37,7 @@ import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.proto.ChatSessionProto
+import com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +158,8 @@ abstract class ChatViewModel(
 
   /** The current task ID for the session. */
   protected var currentTaskId: String = ""
+  /** Frozen capability snapshot associated with the active cloud conversation. */
+  protected var currentCloudAgentSessionConfiguration: CloudAgentSessionConfigurationProto? = null
 
   private val _uiState = MutableStateFlow(createUiState())
   val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -357,6 +360,7 @@ abstract class ChatViewModel(
         modelId = identity.modelId,
         cloudConversation =
           runtimeExecutor?.cloudConversationHistory()?.let(CloudConversationHistoryMapper::toProto),
+        cloudAgentSessionConfiguration = currentCloudAgentSessionConfiguration,
       )
     } catch (e: CancellationException) {
       throw e
