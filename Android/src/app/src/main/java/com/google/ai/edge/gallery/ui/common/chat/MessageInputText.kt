@@ -134,6 +134,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.TextFile
 import com.google.ai.edge.gallery.common.convertWavToMonoWithMaxSeconds
@@ -567,11 +569,8 @@ fun MessageInputText(
         when (curInputMode) {
           // Input
           InputMode.TEXT ->
-            Column(
-              modifier =
-                Modifier.padding(horizontal = 12.dp)
-                  .padding(vertical = 8.dp)
-                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            SharedChatComposerSurface(
+              modifier = Modifier.padding(horizontal = 12.dp).padding(vertical = 8.dp),
             ) {
               // First row: text field for input.
               Row(
@@ -608,10 +607,8 @@ fun MessageInputText(
                   }
                 }
               }
-              Row(
+              SharedChatComposerActionRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = (-8).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Row(
                   modifier = Modifier.weight(1f).horizontalScroll(toolbarScrollState),
