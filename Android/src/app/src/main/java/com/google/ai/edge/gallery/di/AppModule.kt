@@ -70,6 +70,11 @@ internal object AppModule {
   fun provideCloudHttpClient(): HttpClient {
     return HttpClient(Android) {
       expectSuccess = false
+      engine {
+        connectTimeout = 30_000
+        // Keep the socket timeout above the provider SSE idle-read deadline (120 seconds).
+        socketTimeout = 150_000
+      }
     }
   }
 
