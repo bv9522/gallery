@@ -35,6 +35,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentChatViewModel
+import com.google.ai.edge.gallery.customtasks.agentchat.AgentToolsEntryPoint
+import dagger.hilt.android.EntryPointAccessors
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
 import com.google.ai.edge.gallery.ui.llmchat.CloudChatScreen
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
@@ -362,12 +364,21 @@ fun GalleryNavHost(
       } else {
         val selection = com.google.ai.edge.gallery.data.cloud.ChatModelSelection.Cloud(model)
         if (taskId == BuiltInTaskId.LLM_AGENT_CHAT) {
+          val appContext = LocalContext.current.applicationContext
+          val agentTools = remember(appContext) {
+            EntryPointAccessors.fromApplication(
+              appContext,
+              AgentToolsEntryPoint::class.java,
+            ).agentTools()
+          }
           CloudChatScreen(
             task = task,
             selection = selection,
             viewModel = hiltViewModel<AgentChatViewModel>(),
             paidOrUnknownCostAcknowledged = acknowledged,
             onBack = { navController.navigateUp() },
+            agentTools = agentTools,
+            modelManagerViewModel = modelManagerViewModel,
           )
         } else {
           CloudChatScreen(
