@@ -696,37 +696,13 @@ fun ChatPanel(
                   }
 
                   if (message.side == ChatSide.AGENT) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                      LatencyText(message = message)
-                      if (message is ChatMessageText && !uiState.inProgress) {
-                        IconButton(
-                          onClick = { copyToClipboard(message.content) },
-                          modifier = Modifier.size(28.dp),
-                        ) {
-                          Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.copy),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(18.dp),
-                          )
-                        }
-                        if (
-                          ttsController != null &&
-                            ttsController.isAvailable &&
-                            message.content.isNotBlank()
-                        ) {
-                          TtsSpeakerButton(
-                            messageId = message.id,
-                            messageText = message.content,
-                            controller = ttsController,
-                            capabilityName = task.id,
-                          )
-                        }
-                      }
-                    }
+                    SharedChatAgentMessageFooter(
+                      message = message,
+                      isInProgress = uiState.inProgress,
+                      onCopyClicked = copyToClipboard,
+                      ttsController = ttsController,
+                      capabilityName = task.id,
+                    )
                   } else if (message.side == ChatSide.USER) {
                     Row(
                       verticalAlignment = Alignment.CenterVertically,
