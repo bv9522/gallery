@@ -175,13 +175,13 @@ interface DataStoreRepository {
   suspend fun readLastMainModels(): Map<String, String>
 
   /** Persists a provider's last successful public cloud catalog snapshot as JSON. */
-  suspend fun saveCloudCatalogSnapshot(provider: String, snapshotJson: String)
+  suspend fun saveCloudCatalogSnapshot(provider: String, snapshotJson: String) {}
 
   /** Reads a provider's cached cloud catalog snapshot JSON, if one exists. */
-  suspend fun readCloudCatalogSnapshot(provider: String): String?
+  suspend fun readCloudCatalogSnapshot(provider: String): String? = null
 
   /** Removes a provider's cached cloud catalog snapshot. */
-  suspend fun clearCloudCatalogSnapshot(provider: String)
+  suspend fun clearCloudCatalogSnapshot(provider: String) {}
 }
 
 /** Repository for managing data using Proto DataStore. */
