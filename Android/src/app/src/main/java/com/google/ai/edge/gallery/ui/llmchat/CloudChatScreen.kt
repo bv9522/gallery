@@ -18,6 +18,23 @@ package com.google.ai.edge.gallery.ui.llmchat
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
+import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerViewModel
+import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
+import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerBottomSheet
+import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerBottomSheet
+import com.google.ai.edge.gallery.customtasks.agentchat.CloudAgentApprovalHost
+import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -96,8 +113,25 @@ fun CloudChatScreen(
   paidOrUnknownCostAcknowledged: Boolean,
   onBack: () -> Unit,
   modifier: Modifier = Modifier,
+  agentTools: AgentTools? = null,
+  modelManagerViewModel: ModelManagerViewModel? = null,
 ) {
   val context = LocalContext.current
+  val skillManagerViewModel: SkillManagerViewModel = hiltViewModel()
+  val mcpManagerViewModel: McpManagerViewModel = hiltViewModel()
+  val skillUiState by skillManagerViewModel.uiState.collectAsState()
+  val mcpUiState by mcpManagerViewModel.uiState.collectAsState()
+  var showNativeCommandsSheet by remember { mutableStateOf(false) }
+  var showSkillManagerSheet by remember { mutableStateOf(false) }
+  var showMcpManagerSheet by remember { mutableStateOf(false) }
+  if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+    agentTools.context = context
+    agentTools.skillsProvider = skillManagerViewModel.skillManager
+    agentTools.dataStoreRepository = skillManagerViewModel.skillManager.dataStoreRepository
+    agentTools.mcpManagerViewModel = mcpManagerViewModel
+    modelManagerViewModel?.let { agentTools.modelManagerViewModel = it }
+    agentTools.taskId = task.id
+  }
   val uiState by viewModel.uiState.collectAsState()
   val identity = selection.identity
   val messages = uiState.messagesByModel[identity.storageKey].orEmpty()
@@ -144,7 +178,13 @@ fun CloudChatScreen(
     )
   }
 
-  LaunchedEffect(selection, task.id) { initialize() }
+  LaunchedEffect(selection, task.id, agentTools) {
+    if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+      skillManagerViewModel.loadSkills(model = null)
+      mcpManagerViewModel.loadMcpServers()
+    }
+    initialize()
+  }
   LaunchedEffect(messages.size) {
     if (messages.isNotEmpty()) {
       withFrameNanos { }
@@ -337,6 +377,32 @@ fun CloudChatScreen(
             }
           }
         }
+        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            FilledTonalButton(
+              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              onClick = { showNativeCommandsSheet = true },
+            ) {
+              Icon(Icons.Outlined.Terminal, contentDescription = null)
+              Text("Native Commands", modifier = Modifier.padding(start = 6.dp))
+            }
+            FilledTonalButton(
+              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              onClick = { showSkillManagerSheet = true },
+            ) {
+              Text("Skills (${skillUiState.skills.count { it.skill.selected }})")
+            }
+            FilledTonalButton(
+              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              onClick = { showMcpManagerSheet = true },
+            ) {
+              Text("MCP (${mcpUiState.mcpServers.count { it.mcpServer.enabled }})")
+            }
+          }
+        }
         SharedChatComposerSurface(
           modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 12.dp)
@@ -388,6 +454,51 @@ fun CloudChatScreen(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+    }
+  }
+
+  if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+    CloudAgentApprovalHost(actionChannel = agentTools.receiveActionChannel)
+    if (showNativeCommandsSheet) {
+      ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
+        NativeCommandSuggestions(
+          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+          onCommandSelected = { prompt ->
+            viewModel.addMessage(identity, ChatMessageText(content = prompt, side = ChatSide.USER))
+            viewModel.generateCloudResponse(
+              selection = selection,
+              input = prompt,
+              onError = { error -> Log.e("CloudChatScreen", error) },
+            )
+            showNativeCommandsSheet = false
+          },
+        )
+      }
+    }
+    if (showSkillManagerSheet) {
+      SkillManagerBottomSheet(
+        agentTools = agentTools,
+        skillManagerViewModel = skillManagerViewModel,
+        onDismiss = { changed ->
+          showSkillManagerSheet = false
+          if (changed) {
+            val activeSession = allHistorySessions.firstOrNull { it.sessionId == viewModel.currentSessionId }
+            initialize(activeSession)
+          }
+        },
+      )
+    }
+    if (showMcpManagerSheet) {
+      McpManagerBottomSheet(
+        mcpManagerViewModel = mcpManagerViewModel,
+        onDismiss = { changed ->
+          showMcpManagerSheet = false
+          if (changed) {
+            val activeSession = allHistorySessions.firstOrNull { it.sessionId == viewModel.currentSessionId }
+            initialize(activeSession)
+          }
+        },
+      )
     }
   }
 }
