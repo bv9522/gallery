@@ -80,6 +80,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     _uiState.update { state ->
       state.copy(
         configuredProviders = state.configuredProviders + provider,
+        loadingProviders = state.loadingProviders - provider,
         errors = state.errors - provider,
         loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
       )
@@ -95,6 +96,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     _uiState.update { state ->
       state.copy(
         configuredProviders = state.configuredProviders - provider,
+        loadingProviders = state.loadingProviders - provider,
         snapshots = state.snapshots - provider,
         errors = state.errors - provider,
         openRouterUsage = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsage,
@@ -126,17 +128,21 @@ class CloudModelCatalogViewModel @Inject constructor(
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
-        _uiState.update { state ->
-          val previous = state.snapshots[provider]
-          state.copy(
-            snapshots = if (previous == null) state.snapshots else state.snapshots + (
-              provider to previous.copy(isStale = true, refreshError = error.message)
-            ),
-            errors = state.errors + (provider to (error.message ?: "Catalog refresh failed.")),
-          )
+        if ((credentialVersions[provider] ?: 0L) == requestedCredentialVersion) {
+          _uiState.update { state ->
+            val previous = state.snapshots[provider]
+            state.copy(
+              snapshots = if (previous == null) state.snapshots else state.snapshots + (
+                provider to previous.copy(isStale = true, refreshError = error.message)
+              ),
+              errors = state.errors + (provider to (error.message ?: "Catalog refresh failed.")),
+            )
+          }
         }
       } finally {
-        _uiState.update { it.copy(loadingProviders = it.loadingProviders - provider) }
+        if ((credentialVersions[provider] ?: 0L) == requestedCredentialVersion) {
+          _uiState.update { it.copy(loadingProviders = it.loadingProviders - provider) }
+        }
       }
     }
     refreshJobs[provider] = job
