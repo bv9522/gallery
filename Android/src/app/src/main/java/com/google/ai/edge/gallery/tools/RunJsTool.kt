@@ -121,7 +121,7 @@ class RunJsTool(
             label = "Calling JS script \"${skillName}/${scriptName}\"",
             inProgress = true,
             addItemTitle = "Call JS script: \"${skillName}/${scriptName}\"",
-            addItemDescription = "- URL: ${url.replace(LOCAL_URL_BASE, "")}\n- Input data omitted for privacy.",
+            addItemDescription = "- Script URL and input data omitted for privacy.",
             customData = skill,
           )
         )
