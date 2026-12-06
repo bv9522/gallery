@@ -47,6 +47,8 @@ class CloudAgentModelAdapter(
   private val selectGroupHandler: (String) -> Boolean = { false },
 ) : OptionalAgentModelSession {
   private val turnSequence = AtomicLong(0)
+  private var budgetUserTurnCount = -1
+  private var toolCallsInCurrentTurn = 0
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
 
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
@@ -75,6 +77,11 @@ class CloudAgentModelAdapter(
 
     // AgentCoordinator retains its complete in-memory conversation across turns. Restored
     // history is supplied separately because the coordinator starts empty after session restore.
+    val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
+    if (userTurnCount != budgetUserTurnCount) {
+      budgetUserTurnCount = userTurnCount
+      toolCallsInCurrentTurn = 0
+    }
     val transcript = initialCloudMessages + toCloudMessages(messages)
     val cloudMessages = buildList {
       systemInstruction?.takeIf { it.isNotBlank() }?.let {
@@ -102,6 +109,10 @@ class CloudAgentModelAdapter(
     )
 
     if (response.toolCalls.isNotEmpty()) {
+      require(toolCallsInCurrentTurn + response.toolCalls.size <= MAX_TOOL_CALLS_PER_USER_TURN) {
+        "Cloud agent stopped after reaching the limit of $MAX_TOOL_CALLS_PER_USER_TURN tool calls in one user turn."
+      }
+      toolCallsInCurrentTurn += response.toolCalls.size
       // Persist the assistant's structured call envelope before AgentCoordinator executes the
       // calls. The next coordinator turn will add the correlated tool results to its transcript.
       // This keeps restored cloud history faithful even when a turn contains multiple tool calls.
@@ -200,5 +211,10 @@ class CloudAgentModelAdapter(
       "Cloud tool '${call.name}' arguments must be a JSON object."
     }
     return parsed.asJsonObject.deepCopy()
+  }
+
+  companion object {
+    /** Coordinator still enforces its model-turn limit; this bounds provider call batches per turn. */
+    const val MAX_TOOL_CALLS_PER_USER_TURN = 24
   }
 }
