@@ -326,6 +326,42 @@ class CloudAgentModelAdapterTest {
     assertTrue(adapter.conversationHistory().flatMap { it.attachments }.isEmpty())
   }
 
+  @Test
+  fun failedMediaTurnDoesNotRetainAttachmentsForTheNextAttempt() = runBlocking {
+    val attachment = CloudChatAttachment(
+      displayName = "private-photo.jpg",
+      mimeType = "image/jpeg",
+      bytes = byteArrayOf(1, 2, 3),
+    )
+    var calls = 0
+    var retryRequest: CloudInferenceRequest? = null
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        calls++
+        if (calls == 1) error("simulated provider failure")
+        retryRequest = request
+        CloudInferenceResult(text = "Retry succeeded.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(attachment))
+    val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
+
+    try {
+      adapter.generate(listOf(userMessage))
+      throw AssertionError("Expected the simulated provider failure.")
+    } catch (failure: IllegalStateException) {
+      assertEquals("simulated provider failure", failure.message)
+    }
+
+    adapter.generate(listOf(userMessage))
+    assertTrue(
+      retryRequest!!.messages.flatMap { it.attachments }.isEmpty()
+    )
+  }
+
   private fun freeToolModel() = CloudModel(
     provider = CloudProvider.OPENROUTER,
     id = "test-model:free",
