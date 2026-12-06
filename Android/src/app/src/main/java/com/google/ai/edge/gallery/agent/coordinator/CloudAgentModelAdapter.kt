@@ -125,6 +125,7 @@ class CloudAgentModelAdapter(
     messages: List<AgentMessage>,
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
+    try {
     val requestStartedAt = System.nanoTime() / NANOS_PER_MILLISECOND
     var firstTextDeltaAt: Long? = null
     // Models without function-calling support can still provide ordinary chat responses. They
@@ -298,6 +299,13 @@ class CloudAgentModelAdapter(
       else completedTranscript
     activeTurnAttachments = emptyList()
     return AgentModelResponse.FinalAnswer(response.text)
+    } catch (failure: Throwable) {
+      // A failed or cancelled turn must not retain potentially sensitive media bytes until
+      // another turn or session close. Successful tool-call returns keep the buffers alive.
+      pendingAttachments = emptyList()
+      activeTurnAttachments = emptyList()
+      throw failure
+    }
   }
 
   private fun toCloudMessages(
