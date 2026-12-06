@@ -159,15 +159,23 @@ class RunJsTool(
         // Handle image and webview in result.
         val image = resultJson.image
         val webview = resultJson.webview
+        val resolvedWebview = webview?.let {
+          val webviewUrl = skill.getJsSkillWebviewUrl(url = it.url ?: "")
+          Log.d(TAG, "Webview url: $webviewUrl")
+          it.copy(url = webviewUrl)
+        }
         if (image != null) {
           Log.d(TAG, "Got an image response.")
           resultImageToShow = image
         }
-        if (webview != null) {
-          Log.d(TAG, "Got an webview response.")
-          val webviewUrl = skill.getJsSkillWebviewUrl(url = webview.url ?: "")
-          Log.d(TAG, "Webview url: $webviewUrl")
-          resultWebviewToShow = webview.copy(url = webviewUrl)
+        if (resolvedWebview != null) {
+          Log.d(TAG, "Got a webview response.")
+          resultWebviewToShow = resolvedWebview
+        }
+        if (image != null || resolvedWebview != null) {
+          executionContext?.actionChannel?.send(
+            SkillResultToolAction(image = image, webview = resolvedWebview)
+          )
         }
         Log.d(TAG, "Result: ${resultJson.result}")
         mapOf("result" to (resultJson.result ?: ""), "status" to "succeeded")
