@@ -301,12 +301,6 @@ class CloudAgentModelAdapter(
             require(modality in model.capabilities.inputModalities) {
               "${model.displayName} does not report support for ${modality.name.lowercase()} input."
             }
-            require(
-              model.provider != com.google.ai.edge.gallery.data.cloud.CloudProvider.OPENROUTER ||
-                modality != com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
-            ) {
-              "OpenRouter video input is not supported by this Gallery adapter. Choose a Gemini model with video input support."
-            }
           }
           output += CloudChatMessage(
             CloudMessageRole.USER,
