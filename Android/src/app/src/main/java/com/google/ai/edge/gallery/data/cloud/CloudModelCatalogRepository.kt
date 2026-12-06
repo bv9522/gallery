@@ -33,6 +33,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.json.JSONArray
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -248,6 +250,7 @@ class CloudModelCatalogRepository @Inject constructor(
   private val credentials: CloudCredentialStore,
   private val gemini: GeminiDeveloperCatalogSource,
   private val openRouter: OpenRouterCatalogSource,
+  private val dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository,
 ) {
   suspend fun refresh(provider: CloudProvider): CloudCatalogSnapshot {
     val key = credentials.getApiKey(provider)
@@ -256,12 +259,118 @@ class CloudModelCatalogRepository @Inject constructor(
       CloudProvider.GEMINI_DEVELOPER -> gemini.fetchCatalog(key)
       CloudProvider.OPENROUTER -> openRouter.fetchCatalog(key)
     }
-    return CloudCatalogSnapshot(
+    val snapshot = CloudCatalogSnapshot(
       provider = provider,
       models = models,
       fetchedAtEpochMillis = System.currentTimeMillis(),
     )
+    dataStoreRepository.saveCloudCatalogSnapshot(provider.name, snapshot.toCacheJson())
+    return snapshot
   }
+
+  /** Returns the last successful snapshot as stale; cached data is never presented as live. */
+  suspend fun readCached(provider: CloudProvider): CloudCatalogSnapshot? {
+    val cached = dataStoreRepository.readCloudCatalogSnapshot(provider.name) ?: return null
+    return runCatching { cached.toCloudCatalogSnapshot(provider) }.getOrNull()
+  }
+
+  suspend fun clearCached(provider: CloudProvider) {
+    dataStoreRepository.clearCloudCatalogSnapshot(provider.name)
+  }
+}
+
+private fun CloudCatalogSnapshot.toCacheJson(): String {
+  val root = JSONObject().put("fetchedAtEpochMillis", fetchedAtEpochMillis)
+  val modelsJson = JSONArray()
+  models.forEach { model ->
+    val pricing = JSONObject()
+      .put("classification", model.pricing.classification.name)
+      .put("inputUsdPerMillionTokens", model.pricing.inputUsdPerMillionTokens ?: JSONObject.NULL)
+      .put("outputUsdPerMillionTokens", model.pricing.outputUsdPerMillionTokens ?: JSONObject.NULL)
+      .put("notes", model.pricing.notes ?: JSONObject.NULL)
+      .put("sourceUrl", model.pricing.sourceUrl ?: JSONObject.NULL)
+      .put("requiresFundedAccount", model.pricing.requiresFundedAccount ?: JSONObject.NULL)
+    val capabilities = JSONObject()
+      .put("inputModalities", JSONArray(model.capabilities.inputModalities.map { it.name }))
+      .put("outputModalities", JSONArray(model.capabilities.outputModalities.map { it.name }))
+      .put("streaming", model.capabilities.streaming.name)
+      .put("functionCalling", model.capabilities.functionCalling.name)
+      .put("structuredOutput", model.capabilities.structuredOutput.name)
+      .put("contextWindowTokens", model.capabilities.contextWindowTokens ?: JSONObject.NULL)
+      .put("maxOutputTokens", model.capabilities.maxOutputTokens ?: JSONObject.NULL)
+    modelsJson.put(JSONObject()
+      .put("id", model.id)
+      .put("displayName", model.displayName)
+      .put("description", model.description ?: JSONObject.NULL)
+      .put("providerAttribution", model.providerAttribution ?: JSONObject.NULL)
+      .put("pricing", pricing)
+      .put("capabilities", capabilities)
+      .put("availability", model.availability.name))
+  }
+  return root.put("models", modelsJson).toString()
+}
+
+private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalogSnapshot {
+  val root = JSONObject(this)
+  val models = root.optJSONArray("models") ?: JSONArray()
+  val decoded = buildList {
+    for (index in 0 until models.length()) {
+      val item = models.optJSONObject(index) ?: continue
+      val pricing = item.optJSONObject("pricing") ?: JSONObject()
+      val capabilities = item.optJSONObject("capabilities") ?: JSONObject()
+      fun enumValue(value: String?, fallback: String): String = value ?: fallback
+      fun modalities(key: String): Set<ModelModality> {
+        val values = capabilities.optJSONArray(key) ?: JSONArray()
+        return buildSet {
+          for (i in 0 until values.length()) {
+            runCatching { ModelModality.valueOf(values.optString(i)) }.getOrNull()?.let(::add)
+          }
+        }.ifEmpty { setOf(ModelModality.TEXT) }
+      }
+      val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+      add(CloudModel(
+        provider = provider,
+        id = id,
+        displayName = item.optString("displayName", id),
+        description = item.optString("description").takeIf { it.isNotBlank() },
+        providerAttribution = item.optString("providerAttribution").takeIf { it.isNotBlank() },
+        pricing = CloudModelPricing(
+          classification = runCatching { PricingClass.valueOf(pricing.optString("classification")) }.getOrDefault(PricingClass.UNKNOWN),
+          inputUsdPerMillionTokens = pricing.optNullableDouble("inputUsdPerMillionTokens"),
+          outputUsdPerMillionTokens = pricing.optNullableDouble("outputUsdPerMillionTokens"),
+          notes = pricing.optString("notes").takeIf { it.isNotBlank() },
+          sourceUrl = pricing.optString("sourceUrl").takeIf { it.isNotBlank() },
+          requiresFundedAccount = pricing.optNullableBoolean("requiresFundedAccount"),
+        ),
+        capabilities = CloudModelCapabilities(
+          inputModalities = modalities("inputModalities"),
+          outputModalities = modalities("outputModalities"),
+          streaming = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("streaming").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
+          functionCalling = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("functionCalling").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
+          structuredOutput = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("structuredOutput").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
+          contextWindowTokens = capabilities.optNullableLong("contextWindowTokens"),
+          maxOutputTokens = capabilities.optNullableLong("maxOutputTokens"),
+        ),
+        availability = runCatching { CloudModelAvailability.valueOf(item.optString("availability")) }.getOrDefault(CloudModelAvailability.UNKNOWN),
+      ))
+    }
+  }
+  return CloudCatalogSnapshot(
+    provider = provider,
+    models = decoded,
+    fetchedAtEpochMillis = root.optLong("fetchedAtEpochMillis"),
+    isStale = true,
+  )
+}
+
+private fun JSONObject.optNullableDouble(key: String): Double? =
+  if (!has(key) || isNull(key)) null else optDouble(key).takeIf { it.isFinite() }
+
+private fun JSONObject.optNullableLong(key: String): Long? =
+  if (!has(key) || isNull(key)) null else optLong(key)
+
+private fun JSONObject.optNullableBoolean(key: String): Boolean? =
+  if (!has(key) || isNull(key)) null else optBoolean(key)
 }
 
 private fun JsonObject.string(name: String): String? =
