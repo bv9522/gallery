@@ -300,7 +300,7 @@ fun CloudAgentApprovalHost(
           is AskArtifactGenerationPermissionAction -> pending.result.complete(false)
           is AskRemoteImageGenerationPermissionAction -> pending.result.complete(false)
           is AskInfoToolAction -> pending.result.complete("")
-          is CallJsToolAction -> pending.result.complete("{\\"error\\":\\"Cloud Agent screen closed during skill execution.\\"}")
+          is CallJsToolAction -> pending.result.complete("{\"error\":\"Cloud Agent screen closed during skill execution.\"}")
           is RequestPermissionToolAction -> pending.result.complete(false)
           is CapturePhotoToolAction -> pending.result.complete(false)
           is OpenDocumentTreeToolAction -> pending.result.complete(null)
@@ -363,7 +363,7 @@ fun CloudAgentApprovalHost(
     } catch (error: Exception) {
       Log.w("CloudAgentApprovalHost", "Cloud Agent skill JavaScript execution failed.", error)
       val message = JSONObject.quote(error.message ?: error.javaClass.simpleName)
-      action.result.complete("{\\"error\\":$message}")
+      action.result.complete("{\"error\":$message}")
     } finally {
       skillJavascriptBridge.onResult = null
       skillWebViewClient.setPageLoadListener(null)
