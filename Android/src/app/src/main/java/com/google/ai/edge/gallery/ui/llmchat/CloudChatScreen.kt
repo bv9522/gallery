@@ -825,12 +825,19 @@ fun CloudChatScreen(
           )
         }
         if (pendingCloudAttachments.isNotEmpty()) {
-          Text(
-            text = "Attached: " + pendingCloudAttachments.joinToString { Uri.parse(it.path).lastPathSegment ?: it.mimeType },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-          )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = "Attached: " + pendingCloudAttachments.joinToString { Uri.parse(it.path).lastPathSegment ?: it.mimeType },
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { pendingCloudAttachments.clear() }) { Text("Clear") }
+          }
         }
         Text(
           text =
