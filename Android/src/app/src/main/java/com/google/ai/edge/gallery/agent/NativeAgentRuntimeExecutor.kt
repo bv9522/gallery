@@ -728,8 +728,8 @@ class NativeAgentRuntimeExecutor(
   private fun buildCloudAttachments(
     context: Context,
     attachments: List<Attachment>,
-  ): List<CloudChatAttachment> =
-    attachments.mapIndexed { index, attachment ->
+  ): List<CloudChatAttachment> {
+    val result = attachments.mapIndexed { index, attachment ->
       val (displayName, mimeType, bytes) = when (attachment) {
         is Attachment.ImageBitmap ->
           Triple("image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
@@ -770,6 +770,11 @@ class NativeAgentRuntimeExecutor(
       }
       CloudChatAttachment(displayName, mimeType, bytes)
     }
+    require(result.sumOf { it.bytes.size.toLong() } <= MAX_ATTACHMENT_BYTES.toLong()) {
+      "Combined cloud attachments must not exceed 16 MiB per message."
+    }
+    return result
+  }
 
   private fun buildUserContents(context: Context, request: AgentRequest): Contents? {
     if (request.attachments.isEmpty()) return null
