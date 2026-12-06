@@ -1643,3 +1643,18 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Remaining Phase 2 work:** Provider streaming transport and true caller consumption remain the largest blockers. Streaming-safe cancellation/error behavior and complete multi-step transcript handling still need implementation and integration. The cloud adapter call cap is an additional provider-side guard, not a replacement for coordinator execution policy.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — Gemini and OpenRouter streaming transports (2026-12-05)
+
+**Implemented in source:**
+- Extended `CloudInferenceSource` with a provider-neutral cold `Flow<CloudStreamEvent>` streaming contract. Collection cancellation propagates through the coroutine/HTTP request path; the existing completed-response `generate` contract remains available.
+- Implemented Gemini Developer API `streamGenerateContent?alt=sse` transport. It reads SSE incrementally from Ktor's response channel, emits text deltas, captures usage/finish metadata, and returns structured function calls only after the provider event stream is assembled.
+- Implemented OpenRouter Chat Completions SSE transport with `stream=true`. It incrementally emits text deltas, assembles fragmented tool-call IDs/names/argument JSON by provider call index, validates each completed argument payload as a JSON object, and emits complete structured calls before the terminal result.
+- Both transports preserve HTTP status, Retry-After and provider request ID on non-success responses.
+- Added incomplete-stream guards: Gemini must provide a terminal candidate/finish reason, and OpenRouter must provide its `[DONE]` marker. Incomplete responses are not presented as successful completed turns.
+- No streaming retry is applied. Once any delta has been emitted, automatically restarting the request could duplicate visible output or tool-call intent; this remains deliberately fail-closed.
+
+**Important integration gap:** This commit adds provider transport and event assembly only. The cloud Agent adapter and Standard/Agent chat event pipeline still consume the completed-response interface; they have not yet been connected to `CloudInferenceSource.stream`. Therefore this is not end-to-end token streaming and does not close Phase 2. Next implementation slice is to add a coordinator-safe model streaming callback, connect the cloud adapter to the stream flow, and ensure partial text/tool-call turns are represented and persisted without duplicating final text or bypassing native execution.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed. Source changes remain unverified under the owner-imposed validation hold.
