@@ -20,6 +20,7 @@ import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
@@ -30,6 +31,11 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.collect
+
+/** Exposes actual provider usage and client-observed timing for the active user turn. */
+interface CloudInferenceMetricsProvider {
+  fun currentTurnMetrics(): CloudInferenceMetrics?
+}
 
 /**
  * Adapts a cloud provider to Gallery's existing model-neutral AgentCoordinator contract.
@@ -48,12 +54,15 @@ class CloudAgentModelAdapter(
   private val maxOutputTokens: Int? = null,
   private val temperature: Double? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
-) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver {
+) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, CloudInferenceMetricsProvider {
   private val turnSequence = AtomicLong(0)
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
   @Volatile private var latestInputTokenCount: Int? = null
+  @Volatile private var turnMetrics: CloudInferenceMetrics? = null
+
+  override fun currentTurnMetrics(): CloudInferenceMetrics? = turnMetrics
 
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
@@ -99,6 +108,8 @@ class CloudAgentModelAdapter(
     messages: List<AgentMessage>,
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
+    val requestStartedAt = System.currentTimeMillis()
+    var firstTextDeltaAt: Long? = null
     // Models without function-calling support can still provide ordinary chat responses. They
     // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
     // AgentCoordinator retains its complete in-memory conversation across turns. Restored
@@ -107,6 +118,7 @@ class CloudAgentModelAdapter(
     if (userTurnCount != budgetUserTurnCount) {
       budgetUserTurnCount = userTurnCount
       toolCallsInCurrentTurn = 0
+      turnMetrics = null
     }
     val transcript = initialCloudMessages + toCloudMessages(messages)
     val cloudMessages = buildList {
@@ -152,6 +164,7 @@ class CloudAgentModelAdapter(
       }
       when (event) {
         is CloudStreamEvent.TextDelta -> {
+          if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.currentTimeMillis()
           streamedText.append(event.text)
           onTextDelta(event.text)
         }
@@ -166,6 +179,24 @@ class CloudAgentModelAdapter(
     latestInputTokenCount = terminal.usage.inputTokens
       ?.takeIf { it in 0..Int.MAX_VALUE.toLong() }
       ?.toInt()
+    val requestMetrics = CloudInferenceMetrics(
+      requestCount = 1,
+      inputTokens = terminal.usage.inputTokens,
+      outputTokens = terminal.usage.outputTokens,
+      totalTokens = terminal.usage.totalTokens,
+      elapsedMillis = (System.currentTimeMillis() - requestStartedAt).coerceAtLeast(0L),
+      timeToFirstTokenMillis = firstTextDeltaAt?.let { (it - requestStartedAt).coerceAtLeast(0L) },
+    )
+    val previousMetrics = turnMetrics
+    turnMetrics = if (previousMetrics == null) requestMetrics else CloudInferenceMetrics(
+      requestCount = previousMetrics.requestCount + requestMetrics.requestCount,
+      inputTokens = addReportedUsage(previousMetrics.inputTokens, requestMetrics.inputTokens),
+      outputTokens = addReportedUsage(previousMetrics.outputTokens, requestMetrics.outputTokens),
+      totalTokens = addReportedUsage(previousMetrics.totalTokens, requestMetrics.totalTokens),
+      elapsedMillis = previousMetrics.elapsedMillis + requestMetrics.elapsedMillis,
+      timeToFirstTokenMillis = previousMetrics.timeToFirstTokenMillis
+        ?: requestMetrics.timeToFirstTokenMillis,
+    )
     val response = terminal.copy(
       text = terminal.text.ifEmpty { streamedText.toString() },
       toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
@@ -316,3 +347,8 @@ class CloudAgentModelAdapter(
     const val MAX_TOOL_CALLS_PER_USER_TURN = 24
   }
 }
+
+
+/** Sums only when both provider reports exist; missing usage never becomes a false zero. */
+private fun addReportedUsage(previous: Long?, current: Long?): Long? =
+  if (previous == null || current == null) null else previous + current
