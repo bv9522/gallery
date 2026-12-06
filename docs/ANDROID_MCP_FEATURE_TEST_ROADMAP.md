@@ -1326,7 +1326,7 @@ The initial shared-renderer extraction is now implemented on the existing branch
 |---|---|---|
 | 1. Shared message rendering | Extract provider-neutral rendering for text, thinking, loading, error, and authoritative tool-result messages; use it from both local `ChatPanel` and cloud chat. | **Implemented in source; build verification pending** |
 | 2. Shared conversation timeline | Extract the message timeline layout, sender/bubble presentation, scrolling, empty state, and message actions into a provider-neutral component used by both routes. | **In progress** — shared scroll container, sender header, and bubble treatment are now used by local and cloud chat; empty-state parity and common footer/action extraction remain. |
-| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **In progress** — shared text field, bordered composer surface, and action-row layout are now used by local and cloud; provider-specific action slots and Agent affordances remain. |
+| 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **In progress** — shared text field, bordered surface, action-row layout, and send/stop control are now used by local and cloud; provider-specific action slots and Agent affordances remain. |
 | 4. Agent skills/MCP and native approvals | Expose the same Agent skills/MCP selection, prompt/tool projection, permission prompts, and native approval/confirmation UI to cloud Agent sessions. All execution remains in the native dispatcher/coordinator. | **Not started** |
 | 5. Capability parity and polish | Share history/session actions, TTS, feedback, model configuration, metrics, benchmarking, and context controls where supported; clearly disable or explain provider limitations. | **Partially implemented** — cloud history drawer and TTS reuse exist; remaining controls need capability-aware integration. |
 | 6. Validation and closure | Gradle compile, generated-protobuf build, JVM tests, runner-driven PC/S21 tests, UI parity checks, and CI confirmation. | **Not started** |
@@ -1449,3 +1449,13 @@ The provider-backed Agent session already has a separate native capability-group
 4. Add the shared Agent affordance row to the shared composer only when the active task is Agent Chat; keep Standard Chat free of Agent-only controls.
 
 **Phase 4 status:** Not started for UI integration. Cloud native tool-schema projection exists at the model adapter layer, but local skill/MCP management and native approval presentation are not yet wired into the cloud route.
+
+
+### Shared composer send/stop control — Phase 3 progress (2026-12-05)
+
+- Added `SharedChatComposerPrimaryAction` to the shared composer layout. It owns Gallery's send/stop icon, enabled/disabled treatment, and accessible labels while accepting provider-owned callbacks and task/provider color.
+- Local `MessageInputText` now uses the shared action component while preserving local image/audio/file payload construction, reset behavior, and model-initialization stop gating.
+- Cloud `CloudChatScreen` now uses the same send/stop component and provider-native send/stop callbacks. The cloud route no longer substitutes text-labelled Material buttons for the local composer primary action.
+- The shared composer now consists of common text entry, surface, action-row geometry, and primary send/stop action. The surrounding toolbar and optional actions remain provider/task-owned.
+
+**Phase 3 status:** In progress; common composer primitives are shared, but Agent skills/MCP buttons, prompt affordances, and capability-aware attachment/voice actions are not yet connected to cloud.
