@@ -40,7 +40,56 @@ class CloudProviderException(
   val provider: CloudProvider,
   val statusCode: Int?,
   message: String,
-) : Exception(message)
+  retryAfterSeconds: Long? = null,
+  providerRequestId: String? = null,
+) : Exception(message) {
+  val normalizedError: CloudProviderError =
+    normalizeCloudProviderError(
+      provider = provider,
+      httpStatus = statusCode,
+      message = message,
+      retryAfterSeconds = retryAfterSeconds,
+      providerRequestId = providerRequestId,
+    )
+}
+
+internal fun normalizeCloudProviderError(
+  provider: CloudProvider,
+  httpStatus: Int?,
+  message: String,
+  retryAfterSeconds: Long? = null,
+  providerRequestId: String? = null,
+): CloudProviderError {
+  val lowerMessage = message.lowercase()
+  val kind = when (httpStatus) {
+    401 -> CloudProviderErrorKind.AUTHENTICATION
+    403 -> CloudProviderErrorKind.PERMISSION
+    404 -> CloudProviderErrorKind.MODEL_UNAVAILABLE
+    408 -> CloudProviderErrorKind.NETWORK
+    400, 422 -> CloudProviderErrorKind.INVALID_REQUEST
+    429 -> if (lowerMessage.contains("quota") || lowerMessage.contains("credit")) {
+      CloudProviderErrorKind.QUOTA_EXHAUSTED
+    } else {
+      CloudProviderErrorKind.RATE_LIMIT
+    }
+    in 500..599 -> CloudProviderErrorKind.SERVER
+    else -> when {
+      lowerMessage.contains("safety") || lowerMessage.contains("content filter") ->
+        CloudProviderErrorKind.CONTENT_POLICY
+      lowerMessage.contains("timeout") || lowerMessage.contains("network") ->
+        CloudProviderErrorKind.NETWORK
+      else -> CloudProviderErrorKind.UNKNOWN
+    }
+  }
+  return CloudProviderError(
+    provider = provider,
+    kind = kind,
+    message = message,
+    httpStatus = httpStatus,
+    retryAfterSeconds = retryAfterSeconds,
+    providerRequestId = providerRequestId,
+  )
+}
 
 interface CloudModelCatalogSource {
   suspend fun fetchCatalog(apiKey: String): List<CloudModel>
