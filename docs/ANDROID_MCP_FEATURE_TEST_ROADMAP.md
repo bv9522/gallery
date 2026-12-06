@@ -1631,3 +1631,15 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Remaining Phase 2 work:** This improves transcript fidelity but does not yet establish a complete bounded multi-call policy. Explicit coordinator turn/call budgets, real streaming transport and caller consumption, partial tool-call assembly, and streaming-safe cancellation/error behavior remain open.
 
 **Verification:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — bounded cloud Agent tool calls (2026-12-05)
+
+**Implemented in source:**
+- Added a cloud Agent adapter limit of 24 provider-returned tool calls per user turn. The count is reset when the coordinator transcript advances to a new user turn, and is retained across intermediate model/tool-result cycles in the same turn.
+- The limit is checked on the complete returned batch before it is handed back to `AgentCoordinator`, so an oversized batch is rejected before any member of that batch can execute.
+- The existing `AgentCoordinator` model-turn limit (eight turns by default) remains in force. Actual tool execution and permission/approval handling remain in the coordinator.
+
+**Remaining Phase 2 work:** Provider streaming transport and true caller consumption remain the largest blockers. Streaming-safe cancellation/error behavior and complete multi-step transcript handling still need implementation and integration. The cloud adapter call cap is an additional provider-side guard, not a replacement for coordinator execution policy.
+
+**Verification:** No build, test, code review, CI, provider request or device validation was performed.
