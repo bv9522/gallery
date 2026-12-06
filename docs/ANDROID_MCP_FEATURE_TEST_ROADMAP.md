@@ -2079,5 +2079,7 @@ The Phase 3 source implementation now provides a common local/cloud chat present
   - `30e2eb664cae19b7d028424cda36df23a1a169c8` — add DataStore snapshot read/write/clear operations.
   - `d6b780f765293f2d143f319c2f28bb17dd3ab768` — serialize and restore complete normalized catalog snapshots.
   - `59b180a2ed24a702f67399983c8e10119c3803fb` — restore cached snapshots as stale picker data and clear cache with credentials.
+  - `4febed3838f8444b73db37e58b4d878dba0b7400` — keep the new DataStore cache methods source-compatible with existing repository implementations.
+  - `24cddd96b4d74948fd3f89335a05d2c38e5f2d28` — preserve nullable provider metadata when decoding cached catalog entries.
 - Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
 
