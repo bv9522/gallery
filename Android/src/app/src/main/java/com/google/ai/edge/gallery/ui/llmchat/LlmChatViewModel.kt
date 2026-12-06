@@ -366,6 +366,7 @@ open class LlmChatViewModelBase(
   fun generateCloudResponse(
     selection: ChatModelSelection.Cloud,
     input: String,
+    attachments: List<Attachment> = emptyList(),
     onFirstToken: () -> Unit = {},
     onDone: () -> Unit = {},
     onError: (String) -> Unit,
@@ -383,6 +384,7 @@ open class LlmChatViewModelBase(
         val request =
           AgentRequest(
             query = input,
+            attachments = attachments,
             metadata = mapOf(AgentRequest.SESSION_ID to currentSessionId),
           )
         runtimeExecutor.executeStream(AgentExecutionContext(), request).collect { event ->
