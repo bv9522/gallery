@@ -21,6 +21,7 @@ import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
@@ -66,6 +68,8 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
@@ -222,6 +226,26 @@ fun CloudChatScreen(
           modifier = Modifier.weight(1f).fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          if (messages.isEmpty() && initializationError == null) {
+            Box(
+              modifier = Modifier.fillMaxSize(),
+              contentAlignment = Alignment.Center,
+            ) {
+              if (initialized) {
+                SharedChatEmptyState(
+                  title = "Start a conversation",
+                  description = "Send a message to begin chatting with ${selection.model.displayName}.",
+                  modifier = Modifier.padding(horizontal = 24.dp),
+                )
+              } else {
+                SharedChatLoadingState(
+                  title = "Preparing your chat",
+                  description = "Connecting to ${selection.model.provider.name} and restoring your conversation.",
+                  modifier = Modifier.padding(horizontal = 24.dp),
+                )
+              }
+            }
+          }
           messages.forEachIndexed { index, message ->
             val isAgent = message.side == ChatSide.AGENT
             val isSystem = message.side == ChatSide.SYSTEM
