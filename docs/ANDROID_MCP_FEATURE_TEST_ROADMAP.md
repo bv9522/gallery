@@ -1980,3 +1980,10 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 5. Complete cloud Agent capability-disclosure and unavailable-feature messaging once the supported action surface is final.
 
 **Verification:** Source edits committed through GitHub only. No builds, tests, code reviews, CI, provider requests, or device validation were run. The owner-imposed validation hold remains active. Phase 4 is not complete and runtime success is not claimed.
+
+
+**Phase 4 follow-up — native command and speech affordance closure:**
+- The cloud Agent control row uses the existing Native Commands sheet and exact deterministic catalog phrases; this is not the Task example-prompt template list.
+- The cloud approval host now routes SpeakTextToolAction through Gallery's shared TtsPlaybackController when available; unavailable TTS completes the action as unsupported rather than claiming speech occurred.
+- The cloud Agent capability disclosure now accurately distinguishes connected Native Commands/MCP from the still-pending skill/JavaScript and other device-action surfaces.
+- Follow-up commits: 53ad6d2343a6f9d12612dd6e0efbda963bbbbaf3 (cloud Agent speech action support), 6135a310384165b748ac75e4bfe55580034c9131 (capability disclosure), 94f8bf2d303711dd80288ea0a87c854aed91df1d (approval host call formatting).
