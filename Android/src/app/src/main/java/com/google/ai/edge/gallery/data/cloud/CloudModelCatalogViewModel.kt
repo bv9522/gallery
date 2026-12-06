@@ -53,6 +53,11 @@ class CloudModelCatalogViewModel @Inject constructor(
   )
   val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
   private val refreshJobs = mutableMapOf<CloudProvider, Job>()
+  private val credentialVersions = mutableMapOf<CloudProvider, Long>()
+
+  private fun advanceCredentialVersion(provider: CloudProvider) {
+    credentialVersions[provider] = (credentialVersions[provider] ?: 0L) + 1L
+  }
 
   init {
     // Restore last-known catalogs immediately as stale data while fresh provider data is pending.
@@ -67,6 +72,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   }
 
   fun saveApiKey(provider: CloudProvider, apiKey: String) {
+    advanceCredentialVersion(provider)
     refreshJobs.remove(provider)?.cancel()
     credentialStore.setApiKey(provider, apiKey)
     _uiState.update { state ->
@@ -75,6 +81,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   }
 
   fun clearApiKey(provider: CloudProvider) {
+    advanceCredentialVersion(provider)
     refreshJobs.remove(provider)?.cancel()
     credentialStore.clearApiKey(provider)
     viewModelScope.launch { catalogRepository.clearCached(provider) }
@@ -91,13 +98,16 @@ class CloudModelCatalogViewModel @Inject constructor(
 
   fun refresh(provider: CloudProvider) {
     if (refreshJobs[provider]?.isActive == true) return
+    val requestedCredentialVersion = credentialVersions[provider] ?: 0L
     val job = viewModelScope.launch {
       _uiState.update { it.copy(loadingProviders = it.loadingProviders + provider, errors = it.errors - provider) }
       try {
         val snapshot = catalogRepository.refresh(provider)
         // A key change cancels this job. Keep this guard as a second line of defense against
         // a late response updating the screen after credentials have been replaced.
-        if (credentialStore.getApiKey(provider) == null) return@launch
+        if ((credentialVersions[provider] ?: 0L) != requestedCredentialVersion ||
+          credentialStore.getApiKey(provider) == null
+        ) return@launch
         _uiState.update {
           it.copy(
             snapshots = it.snapshots + (provider to snapshot),
