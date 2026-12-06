@@ -32,6 +32,7 @@ import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
 import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerBottomSheet
 import com.google.ai.edge.gallery.customtasks.agentchat.getTryOutChips
+import com.google.ai.edge.gallery.customtasks.agentchat.decodeBase64ToBitmap
 import com.google.ai.edge.gallery.customtasks.agentchat.getEffectiveBaseSystemPrompt
 import com.google.ai.edge.gallery.agent.PromptExpander
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
@@ -77,6 +78,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -90,6 +93,8 @@ import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageImage
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
@@ -123,6 +128,7 @@ fun CloudChatScreen(
   modelManagerViewModel: ModelManagerViewModel? = null,
 ) {
   val context = LocalContext.current
+  val screenWidthDp = LocalConfiguration.current.screenWidthDp
   val skillManagerViewModel: SkillManagerViewModel = hiltViewModel()
   val mcpManagerViewModel: McpManagerViewModel = hiltViewModel()
   val mcpUiState by mcpManagerViewModel.uiState.collectAsState()
@@ -547,6 +553,33 @@ fun CloudChatScreen(
       mcpManagerViewModel = mcpManagerViewModel,
       ttsController = ttsController,
       onSkillProgress = { action -> viewModel.updateCloudSkillProgress(identity, action) },
+      onSkillResult = { action ->
+        action.image?.base64?.let { base64 ->
+          decodeBase64ToBitmap(base64)?.let { bitmap ->
+            viewModel.addMessage(
+              identity,
+              ChatMessageImage(
+                bitmaps = listOf(bitmap),
+                imageBitMaps = listOf(bitmap.asImageBitmap()),
+                side = ChatSide.AGENT,
+                maxSize = (screenWidthDp * 0.8).toInt(),
+                hideSenderLabel = true,
+              ),
+            )
+          }
+        }
+        action.webview?.let { webview ->
+          viewModel.addMessage(
+            identity,
+            ChatMessageWebView(
+              url = webview.url.orEmpty(),
+              iframe = webview.iframe == true,
+              aspectRatio = webview.aspectRatio ?: 1.333f,
+              hideSenderLabel = true,
+            ),
+          )
+        }
+      },
     )
     if (showNativeCommandsSheet) {
       ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
