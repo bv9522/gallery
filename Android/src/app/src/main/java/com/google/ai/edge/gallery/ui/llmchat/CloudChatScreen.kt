@@ -593,11 +593,13 @@ fun CloudChatScreen(
                       onClick = {
                         cloudMessageFeedback[message.id] = "helpful"
                         scope.launch {
-                          runCatching {
+                          try {
                             dataStoreRepository.saveCloudMessageFeedback(
                               identity.storageKey, message.id, "helpful"
                             )
-                          }.onFailure {
+                          } catch (cancelled: CancellationException) {
+                            throw cancelled
+                          } catch (error: Exception) {
                             cloudFeedbackError = "Feedback is selected for this session but could not be saved."
                           }
                         }
@@ -609,11 +611,13 @@ fun CloudChatScreen(
                       onClick = {
                         cloudMessageFeedback[message.id] = "not_helpful"
                         scope.launch {
-                          runCatching {
+                          try {
                             dataStoreRepository.saveCloudMessageFeedback(
                               identity.storageKey, message.id, "not_helpful"
                             )
-                          }.onFailure {
+                          } catch (cancelled: CancellationException) {
+                            throw cancelled
+                          } catch (error: Exception) {
                             cloudFeedbackError = "Feedback is selected for this session but could not be saved."
                           }
                         }
