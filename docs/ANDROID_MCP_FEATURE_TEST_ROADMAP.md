@@ -2165,3 +2165,21 @@ The Phase 3 source implementation now provides a common local/cloud chat present
   - `7fd8a534967ba0cb6fc397089c0cd7fef8ef869b`, `011c504775ff42d558e3f3a3142e9c990a7eddb4`, `d38bbfb5febabd0cfa85ae47863d6c9dd6312eaf` — render metrics and clear stale session values.
   - `e37592822edd0c06ca7e44a8c71c5c4838c768f1` — clarify first-text timing semantics.
 - Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active; Phase 6 remains deferred pending explicit authorization.
+
+### Phase 5 slice — provider-reported context-window budget visibility
+
+- Cloud Chat now combines the latest provider-reported prompt-token count with the selected model's catalog-reported context-window size and the user's configured maximum-output-token ceiling.
+- The UI labels the distinction explicitly: the prompt count is provider-reported, while prompt-plus-output is a conservative projection based on the configured output ceiling, not a prediction of actual generation or provider billing.
+- At 90% projected use, Cloud Chat displays a caution; at or above 100%, it advises reducing the output ceiling or starting a new conversation if the provider rejects the request. No automatic truncation, history deletion, or compaction is performed.
+- If either provider usage or context-window metadata is unavailable, the UI says so rather than estimating from characters or inventing a context size.
+- Source commit: `b2a0078176c060f452c7988f56a1d9e586e6d536`.
+- Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed.
+
+### Phase 5 remaining scope and boundary
+
+- The cloud inference request/transcript contract currently carries text-only message content. Although model catalogs expose modality metadata, that metadata alone is not an implementation of image/audio/video serialization, upload policy, response decoding, or attachment rendering. Multimodal attachments therefore remain explicitly unsupported; the UI continues to disclose this rather than presenting nonfunctional attachment controls.
+- Durable user-feedback capture and its destination/retention policy have not been defined. No decorative thumbs-up/down controls are being added that would imply feedback was transmitted or persisted when it was not.
+- Context observability and a conservative output-headroom warning are now implemented. Automatic context compaction/truncation remains intentionally absent; it could silently remove conversation context and needs a separately approved policy.
+- Existing cloud session disposal already stops chat TTS and cleans up the optional runtime; pending cloud approval/action cleanup remains fail-closed as recorded in Phase 4. No additional lifecycle behavior is claimed without source evidence.
+- Phase 5 remains **SOURCE IMPLEMENTATION IN PROGRESS — UNVERIFIED** until the remaining scope is either implemented or explicitly descoped by Brian. Phase 6 remains reserved for consolidated integration/acceptance and requires explicit authorization.
+
