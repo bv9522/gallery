@@ -2051,7 +2051,7 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Commits: 7c34efe056b32aa36ecf55c58501777594016b59, bed824e561f2a4d1be6c1a4a6224578fde99a7b8, aba0296a93c7e99179fc23c0ddb1abce4be651cc, 34a15714aaccfb0b3a03b8e1aaf2d37148474cdc, b603ed9ac2872485fb41d9e611bd6cd34f28e53e, fccd9d75ad08e57419e6aac0065cf064d4a20a83, 924105783c0ea895a07b8c0ff1a58340170cddc5, 6fba9e67f0da889024f4b7d005d7e88cf75d0eda.
 
 
-## Phase 5 implementation record — in progress
+## Phase 5 implementation record — source complete, unverified
 
 ### Slice 1 — capability and pricing transparency in the cloud model picker
 - Cloud model entries now surface the catalog's normalized input/output modalities, streaming/function-calling/structured-output support state, context-window and maximum-output limits when reported, per-million-token input/output prices, and funded-account requirement metadata when available.
