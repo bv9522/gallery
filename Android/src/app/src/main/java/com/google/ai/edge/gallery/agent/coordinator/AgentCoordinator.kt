@@ -206,8 +206,7 @@ class AgentCoordinator(
       val result = execution.result
       val authoritative = execution.authoritativeResult
       authoritativeResults += authoritative
-      onToolResult(authoritative)
-      messages += AgentMessage(
+      val toolMessage = AgentMessage(
         role = AgentMessage.Role.TOOL,
         content = result.content,
         toolCallId = retainedCallId(call.callId),
@@ -215,6 +214,11 @@ class AgentCoordinator(
         toolSucceeded = result.isSuccessful,
         toolImageBytes = result.imageBytes,
       )
+      messages += toolMessage
+      (model as? AgentConversationHistoryObserver)?.onToolResult(toolMessage)
+      // Publish/persist only after the provider-native transcript observer has received the
+      // correlated result, so an interrupted multi-step turn can be restored faithfully.
+      onToolResult(authoritative)
     }
   }
 
