@@ -2096,3 +2096,13 @@ The Phase 3 source implementation now provides a common local/cloud chat present
   - `8f05aee900d77d17d2c69e114fed23a11fe98056` — expose decoding settings at cloud session initialization.
 - Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
 
+### Slice 5 — cloud chat decoding controls
+- Added a Cloud Chat "Model settings" dialog with a temperature slider (0.0–2.0) and maximum-output-token slider.
+- The output slider is bounded by the selected model's reported maximum when available, with a conservative UI ceiling when the provider has not reported one. A reported limit below the ordinary slider range is honored exactly; the UI does not raise it to an arbitrary minimum.
+- Applying settings reinitializes the selected cloud session and restores its active transcript/capability snapshot, so the next turn uses the selected decoding parameters. Controls are disabled while a response or session transition is active.
+- Settings are currently screen-scoped and reset when the cloud chat screen is recreated. Durable per-provider/model preference persistence is still open.
+- Source commits:
+  - `8a039362a3fe22a0659e118851958d41c3c2fa46` — add cloud model temperature and output limit controls.
+  - `f0f853dbd900cf70c400a9d2ddb8acc26d29fab2` — honor small provider-reported output limits exactly.
+- Source-only implementation. No builds, tests, code reviews, CI, provider calls, or device validation performed. The validation hold remains active.
+
