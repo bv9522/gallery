@@ -51,8 +51,12 @@ data class CloudChatAttachment(
 ) {
   init {
     require(displayName.isNotBlank()) { "Attachment display name must not be blank." }
-    require(mimeType.contains("/") && !mimeType.startsWith("text/html")) {
-      "Attachment MIME type must be a supported media type."
+    require(
+      mimeType.startsWith("image/") ||
+        mimeType.startsWith("audio/") ||
+        mimeType.startsWith("video/")
+    ) {
+      "Cloud attachments are limited to image, audio, and video media."
     }
     require(bytes.isNotEmpty()) { "Attachment content must not be empty." }
     require(bytes.size <= MAX_CLOUD_ATTACHMENT_BYTES) {
