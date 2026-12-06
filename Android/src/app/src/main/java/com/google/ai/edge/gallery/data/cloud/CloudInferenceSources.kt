@@ -394,7 +394,7 @@ class OpenRouterInferenceSource @Inject constructor(
                         put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
-                    attachment.mimeType == "audio/wav" || attachment.mimeType == "audio/mpeg" -> add(buildJsonObject {
+                    attachment.mimeType.startsWith("audio/") -> add(buildJsonObject {
                       put("type", "input_audio")
                       putJsonObject("input_audio") {
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
@@ -602,7 +602,7 @@ class OpenRouterInferenceSource @Inject constructor(
                         put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
-                    attachment.mimeType == "audio/wav" || attachment.mimeType == "audio/mpeg" -> add(buildJsonObject {
+                    attachment.mimeType.startsWith("audio/") -> add(buildJsonObject {
                       put("type", "input_audio")
                       putJsonObject("input_audio") {
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
