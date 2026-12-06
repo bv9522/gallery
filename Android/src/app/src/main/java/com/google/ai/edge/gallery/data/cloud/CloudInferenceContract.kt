@@ -20,6 +20,8 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 
 /** Provider-neutral conversation role. Tool results are kept distinct from assistant prose. */
 enum class CloudMessageRole {
@@ -120,6 +122,42 @@ interface CloudInferenceSource {
 
   /** Emits provider text deltas, complete structured tool calls, and exactly one terminal result. */
   fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent>
+
+  /**
+   * Retries a stream only while no event has escaped to the caller. Once text or a structured
+   * call delta is emitted, the request is committed to the visible conversation and cannot replay.
+   */
+  fun streamWithBoundedRetry(
+    request: CloudInferenceRequest,
+    maxAttempts: Int = 2,
+  ): Flow<CloudStreamEvent> = flow {
+    require(maxAttempts in 1..3) { "Cloud streaming retry attempts must be between 1 and 3." }
+    var attempt = 0
+    while (true) {
+      attempt++
+      var emittedAnyEvent = false
+      try {
+        stream(request).collect { event ->
+          emittedAnyEvent = true
+          emit(event)
+        }
+        return@flow
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Exception) {
+        if (emittedAnyEvent || attempt >= maxAttempts || !failure.isSafeCloudInferenceRetry()) {
+          throw failure
+        }
+        val retryAfterSeconds =
+          (failure as? CloudProviderException)?.normalizedError?.retryAfterSeconds
+        val waitMillis = retryAfterSeconds
+          ?.coerceIn(0L, MAX_CLOUD_RETRY_AFTER_SECONDS)
+          ?.times(1_000L)
+          ?: DEFAULT_CLOUD_RETRY_DELAY_MILLIS
+        delay(waitMillis)
+      }
+    }
+  }
 
   /**
    * Retries only failures that are safe to retry before a provider response is committed.
