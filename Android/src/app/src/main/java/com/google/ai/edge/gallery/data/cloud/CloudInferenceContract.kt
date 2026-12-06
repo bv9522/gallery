@@ -154,6 +154,34 @@ data class CloudProviderError(
   val providerRequestId: String? = null,
 )
 
+/** Provider failure with a stable, provider-neutral error classification. */
+class CloudProviderException(
+  provider: CloudProvider,
+  statusCode: Int?,
+  message: String,
+  retryAfterSeconds: Long? = null,
+  providerRequestId: String? = null,
+) : Exception(message) {
+  val normalizedError = CloudProviderError(
+    provider = provider,
+    kind = when (statusCode) {
+      401 -> CloudProviderErrorKind.AUTHENTICATION
+      403 -> CloudProviderErrorKind.PERMISSION
+      404 -> CloudProviderErrorKind.MODEL_UNAVAILABLE
+      408 -> CloudProviderErrorKind.NETWORK
+      402 -> CloudProviderErrorKind.QUOTA_EXHAUSTED
+      429 -> CloudProviderErrorKind.RATE_LIMIT
+      400, 413, 422 -> CloudProviderErrorKind.INVALID_REQUEST
+      in 500..599 -> CloudProviderErrorKind.SERVER
+      else -> CloudProviderErrorKind.UNKNOWN
+    },
+    message = message,
+    httpStatus = statusCode,
+    retryAfterSeconds = retryAfterSeconds,
+    providerRequestId = providerRequestId,
+  )
+}
+
 /**
  * The adapter boundary deliberately exposes normalized contracts only. Android tools are not
  * executed by this interface; callers must route returned tool calls through the native registry.
