@@ -102,6 +102,8 @@ data class CloudInferenceMetrics(
   val inputTokens: Long? = null,
   val outputTokens: Long? = null,
   val totalTokens: Long? = null,
+  /** Provider-reported prompt tokens for the most recent request in this user turn. */
+  val latestPromptTokens: Long? = null,
   val elapsedMillis: Long,
   /** Time to first visible text delta across this user turn, when text was emitted. */
   val timeToFirstTokenMillis: Long? = null,
