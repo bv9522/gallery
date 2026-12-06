@@ -398,7 +398,19 @@ class OpenRouterInferenceSource @Inject constructor(
                       put("type", "input_audio")
                       putJsonObject("input_audio") {
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
-                        put("format", if (attachment.mimeType == "audio/wav") "wav" else "mp3")
+                        put(
+                          "format",
+                          when (attachment.mimeType.lowercase()) {
+                            "audio/wav", "audio/x-wav" -> "wav"
+                            "audio/mpeg", "audio/mp3" -> "mp3"
+                            "audio/mp4", "audio/x-m4a" -> "m4a"
+                            "audio/aac" -> "aac"
+                            "audio/ogg" -> "ogg"
+                            "audio/flac" -> "flac"
+                            "audio/aiff", "audio/x-aiff" -> "aiff"
+                            else -> error("Unsupported OpenRouter audio MIME type: ${attachment.mimeType}")
+                          },
+                        )
                       }
                     })
                     else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
@@ -594,7 +606,19 @@ class OpenRouterInferenceSource @Inject constructor(
                       put("type", "input_audio")
                       putJsonObject("input_audio") {
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
-                        put("format", if (attachment.mimeType == "audio/wav") "wav" else "mp3")
+                        put(
+                          "format",
+                          when (attachment.mimeType.lowercase()) {
+                            "audio/wav", "audio/x-wav" -> "wav"
+                            "audio/mpeg", "audio/mp3" -> "mp3"
+                            "audio/mp4", "audio/x-m4a" -> "m4a"
+                            "audio/aac" -> "aac"
+                            "audio/ogg" -> "ogg"
+                            "audio/flac" -> "flac"
+                            "audio/aiff", "audio/x-aiff" -> "aiff"
+                            else -> error("Unsupported OpenRouter audio MIME type: ${attachment.mimeType}")
+                          },
+                        )
                       }
                     })
                     else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
