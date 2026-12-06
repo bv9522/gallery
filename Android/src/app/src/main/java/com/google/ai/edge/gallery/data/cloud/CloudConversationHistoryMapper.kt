@@ -19,6 +19,8 @@ package com.google.ai.edge.gallery.data.cloud
 import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
 import com.google.ai.edge.gallery.proto.CloudConversationRoleProto
 import com.google.ai.edge.gallery.proto.CloudToolCallProto
+import com.google.ai.edge.gallery.proto.CloudAttachmentProto
+import com.google.protobuf.ByteString
 
 /** Lossless mapping for provider-neutral conversation history stored with a chat session. */
 object CloudConversationHistoryMapper {
@@ -38,6 +40,15 @@ object CloudConversationHistoryMapper {
               .build()
           }
         )
+        .addAllAttachments(
+          message.attachments.map { attachment ->
+            CloudAttachmentProto.newBuilder()
+              .setDisplayName(attachment.displayName)
+              .setMimeType(attachment.mimeType)
+              .setData(ByteString.copyFrom(attachment.bytes))
+              .build()
+          }
+        )
         .build()
     }
 
@@ -53,6 +64,13 @@ object CloudConversationHistoryMapper {
             id = call.id,
             name = call.name,
             argumentsJson = call.argumentsJson,
+          )
+        },
+        attachments = message.attachmentsList.map { attachment ->
+          CloudChatAttachment(
+            displayName = attachment.displayName,
+            mimeType = attachment.mimeType,
+            bytes = attachment.data.toByteArray(),
           )
         },
       )
