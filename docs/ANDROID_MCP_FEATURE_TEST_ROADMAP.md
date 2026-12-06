@@ -1717,6 +1717,17 @@ These are source-review observations, not runtime failures. They have not been t
 - **Build gate:** ready to begin the first Shizuku debug APK build. The build is the next authorized action; it has not yet run.
 - **Validation status:** all new/updated tests remain unexecuted; no APK has been produced. Build/compiler output will determine whether additional source corrections are needed before PC/JVM regression and CI.
 - **Device/provider gates:** S21 installation and live Gemini/OpenRouter requests remain separate approval steps. No installation or provider call is authorized by the current build authorization.
+**Second-pass follow-up corrections (after the inspection record above):**
+- Rechecked CloudChatScreen settings restoration: initial session initialization is sequenced behind cloudSettingsLoaded; read failures use a visible defaults fallback and cancellation is rethrown. The History entry point is now disabled until settings restoration finishes, preventing a history-selection callback from initializing a session with transient defaults.
+- Corrected the capability-disabled Agent UI: the Skills and MCP controls, like Native Commands and quick-command chips, are now disabled when the selected model does not explicitly report function-calling support. The prior pass had disabled only Native Commands/quick chips while leaving Skills/MCP controls interactive; this was caught and fixed.
+- Corrected the model-settings persistence coroutine to rethrow CancellationException rather than swallowing cancellation in runCatching.
+- Extended CloudAgentModelAdapter.generate cleanup so any failed or cancelled inference turn clears pending and active media buffers. Successful tool-call returns retain media across the same user turn; completed answers and session close continue to clear it.
+- Added a regression test for failed-turn media cleanup. Static inspection also caught that the media round-trip test fixture did not declare image input despite the adapter's fail-closed MIME capability check; the fixture now explicitly reports IMAGE input.
+- These changes are source corrections only. The new/updated tests remain NOT EXECUTED.
+
+**Updated review disposition:** The requested source-review corrections are now complete for the reviewed paths, with the following deliberate limitation: Gemini's current catalog metadata does not establish per-model function-calling support, so Gemini Agent tool use remains unavailable rather than being falsely advertised. OpenRouter models may expose tools only when the provider catalog explicitly reports the relevant supported parameter. Do not call this full Gemini Agent capability parity.
+
+**Build preparation:** The source review and focused test-source inspection are complete enough to begin the first Shizuku debug APK build. No Gradle build, test, CI run, APK generation, install, S21 action, or provider request has yet been performed. The build is the next gate; compile/test failures must be fixed and recorded before broader regression testing. S21 installation and live provider calls remain separately gated by explicit approval.
 
 ### Legacy progress crosswalk
 
