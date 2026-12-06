@@ -88,3 +88,47 @@ fun SharedChatMessageBubble(
 
   androidx.compose.foundation.layout.Box(modifier = bubbleModifier) { content() }
 }
+
+
+/**
+ * Shared assistant-message footer for local and cloud chat.
+ *
+ * Keeps latency, copy, and optional speech playback behavior consistent while leaving the
+ * underlying inference/session implementation provider-owned.
+ */
+@Composable
+fun SharedChatAgentMessageFooter(
+  message: ChatMessage,
+  isInProgress: Boolean,
+  onCopyClicked: (String) -> Unit,
+  ttsController: com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController?,
+  capabilityName: String,
+) {
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    LatencyText(message = message)
+    if (message is ChatMessageText && !isInProgress) {
+      androidx.compose.material3.IconButton(
+        onClick = { onCopyClicked(message.content) },
+        modifier = Modifier.size(28.dp),
+      ) {
+        androidx.compose.material3.Icon(
+          imageVector = androidx.compose.material.icons.Icons.Rounded.ContentCopy,
+          contentDescription = androidx.compose.ui.res.stringResource(com.google.ai.edge.gallery.R.string.copy),
+          tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+          modifier = Modifier.size(18.dp),
+        )
+      }
+      if (ttsController != null && ttsController.isAvailable && message.content.isNotBlank()) {
+        com.google.ai.edge.gallery.ui.common.tts.TtsSpeakerButton(
+          messageId = message.id,
+          messageText = message.content,
+          controller = ttsController,
+          capabilityName = capabilityName,
+        )
+      }
+    }
+  }
+}
