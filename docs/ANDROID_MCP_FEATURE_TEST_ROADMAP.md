@@ -1706,3 +1706,17 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 **Remaining Phase 2 work:** Provider-specific semantics and transcript restoration still need a focused source pass, especially Gemini multi-part function-call identity and OpenRouter usage/finish-reason edge cases. The source implementation is still unverified and Phase 2 remains active.
 
 **Validation:** No build, test, code review, CI, provider request or device validation was performed.
+
+
+### Phase 2 progress update — Gemini function-call and compatibility hardening (2026-12-05)
+
+**Implemented in source:**
+- Gemini streamed function calls are now accumulated by candidate-part index. Argument objects are recursively merged across fragments before a complete `CloudToolCall` is emitted, rather than overwriting earlier fragments.
+- Gemini assistant function-call and function-response serialization now carries the synthetic/provider-neutral call ID where the API supports it, preserving the same ID across the request/result round trip.
+- OpenRouter call IDs are retained from their first ID fragment; fragmented function names and JSON arguments continue to be assembled by call index.
+- Added a compatibility fallback to the streaming contract for existing non-streaming inference-source test doubles/future adapters. Production Gemini and OpenRouter sources continue to use native SSE overrides.
+- Added the missing Flow collector import for the cloud Agent adapter.
+
+**Current status:** The provider streams are now consumed by the shared coordinator path and forwarded into Gallery's existing token events. The implementation still needs a source-only lifecycle/transcript edge-case pass before Phase 2 can be called complete. In particular, provider-specific call-ID semantics and all cancellation/error paths need to be checked together with restored sessions.
+
+**Validation:** No build, test, code review, CI, provider request or device validation was performed.
