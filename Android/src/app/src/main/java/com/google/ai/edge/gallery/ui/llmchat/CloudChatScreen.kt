@@ -28,6 +28,9 @@ import androidx.compose.material3.Icon
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
 import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerViewModel
+import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerBottomSheet
+import com.google.ai.edge.gallery.customtasks.agentchat.getEffectiveBaseSystemPrompt
+import com.google.ai.edge.gallery.agent.PromptExpander
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerBottomSheet
 import com.google.ai.edge.gallery.customtasks.agentchat.CloudAgentApprovalHost
@@ -120,6 +123,8 @@ fun CloudChatScreen(
   val skillManagerViewModel: SkillManagerViewModel = hiltViewModel()
   val mcpManagerViewModel: McpManagerViewModel = hiltViewModel()
   val mcpUiState by mcpManagerViewModel.uiState.collectAsState()
+  val skillUiState by skillManagerViewModel.uiState.collectAsState()
+  var showSkillManagerSheet by remember { mutableStateOf(false) }
   var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
@@ -167,8 +172,28 @@ fun CloudChatScreen(
       selection = selection,
       task = task,
       session = session,
-      systemInstruction = viewModel.uiSystemPrompt.value.ifBlank {
-        task.defaultSystemPrompt.ifBlank { null }
+      systemInstruction = run {
+        val initialPrompt = viewModel.uiSystemPrompt.value.ifBlank { task.defaultSystemPrompt }
+        if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
+          initialPrompt.ifBlank { null }
+        } else {
+          val toolsPrompt = mcpManagerViewModel.getMcpDiscoveryPrompt()
+          val skillsPrompt =
+            if (skillManagerViewModel.getSelectedSkills().isEmpty()) {
+              ""
+            } else {
+              "SKILL DISCOVERY\\nUse discover_skills with words describing the task. " +
+                "Load full instructions only for a relevant skill by calling load_skill with its exact name."
+            }
+          val basePrompt = getEffectiveBaseSystemPrompt(initialPrompt, toolsPrompt.isNotEmpty())
+          PromptExpander().formatSystemInstructions(
+            template = basePrompt,
+            substitutions = mapOf(
+              "___SKILLS___" to skillsPrompt,
+              "___TOOLS___" to toolsPrompt,
+            ),
+          )
+        }
       },
       paidOrUnknownCostAcknowledged = paidOrUnknownCostAcknowledged,
       onDone = { initialized = true },
@@ -178,6 +203,7 @@ fun CloudChatScreen(
 
   LaunchedEffect(selection, task.id, agentTools) {
     if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+      skillManagerViewModel.loadSkills(model = null)
       mcpManagerViewModel.loadMcpServers()
     }
     initialize()
@@ -400,6 +426,12 @@ fun CloudChatScreen(
           ) {
             FilledTonalButton(
               enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              onClick = { showSkillManagerSheet = true },
+            ) {
+              Text("Skills (${skillUiState.skills.count { it.skill.selected }})")
+            }
+            FilledTonalButton(
+              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
               onClick = { showMcpManagerSheet = true },
             ) {
               Text("MCP (${mcpUiState.mcpServers.count { it.mcpServer.enabled }})")
@@ -449,7 +481,7 @@ fun CloudChatScreen(
         Text(
           text =
             if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-              "Cloud Agent: Native Commands and MCP selection are connected. Skill/JavaScript execution and some device-action surfaces are still being integrated; unsupported actions are denied rather than executed."
+              "Cloud Agent: Native Commands, Skills, and MCP selection are connected. Some device-action surfaces are still being integrated; unsupported actions are denied rather than executed."
             } else {
               "Cloud text transport: attachments and local-only configuration controls are not yet available."
             },
@@ -481,6 +513,21 @@ fun CloudChatScreen(
           },
         )
       }
+    }
+    if (showSkillManagerSheet) {
+      SkillManagerBottomSheet(
+        agentTools = agentTools,
+        skillManagerViewModel = skillManagerViewModel,
+        onDismiss = { changed ->
+          showSkillManagerSheet = false
+          if (changed) {
+            val activeSession = allHistorySessions.firstOrNull {
+              it.sessionId == viewModel.currentSessionId
+            }
+            initialize(activeSession)
+          }
+        },
+      )
     }
     if (showMcpManagerSheet) {
       McpManagerBottomSheet(
