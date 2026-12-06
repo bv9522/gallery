@@ -186,6 +186,8 @@ fun CloudModelPickerScreen(
       CircularProgressIndicator()
     } else if (configured) {
       Text("No catalog loaded yet. Refresh to try again.")
+    } else {
+      Unit
     }
     if (provider == CloudProvider.OPENROUTER) {
       state.openRouterUsage?.let { usage ->
