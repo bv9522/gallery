@@ -89,6 +89,7 @@ fun CloudAgentApprovalHost(
   actionChannel: ReceiveChannel<ToolAction>?,
   mcpManagerViewModel: McpManagerViewModel,
   ttsController: TtsPlaybackController?,
+  onSkillProgress: (SkillProgressToolAction) -> Unit,
 ) {
   var mcpAction by remember { mutableStateOf<AskMcpToolCallPermissionAction?>(null) }
   var nativeAction by remember { mutableStateOf<AskNativeCapabilityPermissionAction?>(null) }
@@ -260,7 +261,7 @@ fun CloudAgentApprovalHost(
           }.isSuccess
           action.result.complete(opened)
         }
-        is SkillProgressToolAction -> Unit
+        is SkillProgressToolAction -> onSkillProgress(action)
       }
     }
   }
