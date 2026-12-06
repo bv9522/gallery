@@ -20,7 +20,7 @@ import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
 import com.google.ai.edge.gallery.proto.CloudConversationRoleProto
 import com.google.ai.edge.gallery.proto.CloudToolCallProto
 
-/** Lossless mapping for provider-neutral conversation history stored with a chat session. */
+/** Maps provider-neutral text/tool history; media attachments remain scoped to the active turn. */
 object CloudConversationHistoryMapper {
   fun toProto(messages: List<CloudChatMessage>): List<CloudConversationMessageProto> =
     messages.map { message ->
