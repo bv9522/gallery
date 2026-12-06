@@ -1,135 +1,3 @@
-/*
- * Copyright 2026 Google LLC
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
-package com.google.ai.edge.gallery.data.cloud
-
-import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.request.parameter
-import io.ktor.http.HttpHeaders
-import io.ktor.http.isSuccess
-import io.ktor.client.statement.bodyAsText
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import org.json.JSONArray
-import org.json.JSONObject
-import javax.inject.Inject
-import javax.inject.Singleton
-
-class CloudProviderException(
-  val provider: CloudProvider,
-  val statusCode: Int?,
-  message: String,
-  retryAfterSeconds: Long? = null,
-  providerRequestId: String? = null,
-) : Exception(message) {
-  val normalizedError: CloudProviderError =
-    normalizeCloudProviderError(
-      provider = provider,
-      httpStatus = statusCode,
-      message = message,
-      retryAfterSeconds = retryAfterSeconds,
-      providerRequestId = providerRequestId,
-    )
-}
-
-internal fun normalizeCloudProviderError(
-  provider: CloudProvider,
-  httpStatus: Int?,
-  message: String,
-  retryAfterSeconds: Long? = null,
-  providerRequestId: String? = null,
-): CloudProviderError {
-  val lowerMessage = message.lowercase()
-  val isContentPolicyFailure =
-    lowerMessage.contains("safety") ||
-      lowerMessage.contains("content filter") ||
-      lowerMessage.contains("content policy") ||
-      lowerMessage.contains("moderation") ||
-      lowerMessage.contains("blocked by policy")
-  val kind = when (httpStatus) {
-    401 -> CloudProviderErrorKind.AUTHENTICATION
-    403 -> CloudProviderErrorKind.PERMISSION
-    404 -> CloudProviderErrorKind.MODEL_UNAVAILABLE
-    408 -> CloudProviderErrorKind.NETWORK
-    429 -> if (lowerMessage.contains("quota") || lowerMessage.contains("credit")) {
-      CloudProviderErrorKind.QUOTA_EXHAUSTED
-    } else {
-      CloudProviderErrorKind.RATE_LIMIT
-    }
-    in 500..599 -> CloudProviderErrorKind.SERVER
-    else -> when {
-      isContentPolicyFailure -> CloudProviderErrorKind.CONTENT_POLICY
-      httpStatus == 400 || httpStatus == 422 -> CloudProviderErrorKind.INVALID_REQUEST
-      lowerMessage.contains("timeout") || lowerMessage.contains("network") ->
-        CloudProviderErrorKind.NETWORK
-      else -> CloudProviderErrorKind.UNKNOWN
-    }
-  }
-  return CloudProviderError(
-    provider = provider,
-    kind = kind,
-    message = message,
-    httpStatus = httpStatus,
-    retryAfterSeconds = retryAfterSeconds,
-    providerRequestId = providerRequestId,
-  )
-}
-
-/** Provider metadata may omit modality fields; an empty result means not reported. */
-internal fun parseCloudModelModalities(values: Set<String>): Set<ModelModality> =
-  values.mapNotNull { modality ->
-    when (modality.lowercase()) {
-      "text" -> ModelModality.TEXT
-      "image" -> ModelModality.IMAGE
-      "audio" -> ModelModality.AUDIO
-      "video" -> ModelModality.VIDEO
-      else -> null
-    }
-  }.toSet()
-
-internal fun geminiStreamingSupport(methods: Set<String>): CapabilitySupport = when {
-  "streamGenerateContent" in methods -> CapabilitySupport.SUPPORTED
-  methods.isNotEmpty() -> CapabilitySupport.UNSUPPORTED
-  else -> CapabilitySupport.UNKNOWN
-}
-
-internal fun geminiChatAvailability(methods: Set<String>): CloudModelAvailability = when {
-  "generateContent" in methods -> CloudModelAvailability.AVAILABLE
-  methods.isNotEmpty() -> CloudModelAvailability.UNAVAILABLE
-  else -> CloudModelAvailability.UNKNOWN
-}
-
-internal fun isCloudCatalogCredentialCurrent(requestedKey: String, currentKey: String?): Boolean =
-  currentKey == requestedKey
-
-interface CloudModelCatalogSource {
-  suspend fun fetchCatalog(apiKey: String): List<CloudModel>
-}
-
-@Singleton
 class GeminiDeveloperCatalogSource @Inject constructor(
   private val httpClient: HttpClient,
 ) : CloudModelCatalogSource {
@@ -185,7 +53,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           // Gemini models.list does not report per-model image/audio/video input support.
           // Do not advertise image input based on the model family or generateContent method.
           inputModalities = setOf(ModelModality.TEXT),
-          outputModalities = outputModalities,
+          outputModalities = setOf(ModelModality.TEXT),
           streaming = geminiStreamingSupport(methods),
           // models.list has no function-calling capability field; retain UNKNOWN rather than
           // deriving tool support from generateContent availability.
@@ -257,7 +125,7 @@ class OpenRouterCatalogSource @Inject constructor(
         ),
         capabilities = CloudModelCapabilities(
           inputModalities = inputModalities,
-          outputModalities = setOf(ModelModality.TEXT),
+          outputModalities = outputModalities,
           streaming = CapabilitySupport.SUPPORTED,
           functionCalling = if ("tools" in supportedParameters || "tool_choice" in supportedParameters)
             CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
