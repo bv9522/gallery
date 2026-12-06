@@ -42,7 +42,11 @@ import kotlinx.coroutines.channels.ReceiveChannel
  * Actions without a cloud-capable UI handler fail closed rather than being silently accepted.
  */
 @Composable
-fun CloudAgentApprovalHost(actionChannel: ReceiveChannel<ToolAction>?) {
+fun CloudAgentApprovalHost(
+  actionChannel: ReceiveChannel<ToolAction>?,
+  mcpManagerViewModel: McpManagerViewModel,
+) {
+  var mcpAction by remember { mutableStateOf<AskMcpToolCallPermissionAction?>(null) }
   var nativeAction by remember { mutableStateOf<AskNativeCapabilityPermissionAction?>(null) }
   var shellAction by remember { mutableStateOf<AskShellCommandPermissionAction?>(null) }
   var artifactAction by remember { mutableStateOf<AskArtifactGenerationPermissionAction?>(null) }
@@ -72,9 +76,11 @@ fun CloudAgentApprovalHost(actionChannel: ReceiveChannel<ToolAction>?) {
           action.result.await()
           remoteImageAction = null
         }
-        // Cloud MCP/legacy Gallery tools are not exposed in this first integration slice.
-        // Keep every unsupported action fail-closed until its matching UI host is connected.
-        is AskMcpToolCallPermissionAction -> action.result.complete(PermissionResult.DENY)
+        is AskMcpToolCallPermissionAction -> {
+          mcpAction = action
+          action.result.await()
+          mcpAction = null
+        }
         is RequestPermissionToolAction -> action.result.complete(false)
         is AskInfoToolAction -> action.result.complete("")
         is AuthenticateBiometricToolAction -> action.result.complete(null)
@@ -91,6 +97,23 @@ fun CloudAgentApprovalHost(actionChannel: ReceiveChannel<ToolAction>?) {
     }
   }
 
+  mcpAction?.let { action ->
+    McpToolCallPermissionDialog(
+      toolName = action.toolName,
+      argument = action.argument,
+      onResult = { result ->
+        action.result.complete(result)
+        if (result == PermissionResult.ALWAYS_ALLOW) {
+          val server = mcpManagerViewModel.uiState.value.mcpServers.firstOrNull { state ->
+            state.mcpServer.toolsList.any { it.name == action.toolName }
+          }
+          server?.mcpServer?.url?.let { url ->
+            mcpManagerViewModel.setMcpToolAlwaysAllow(url, action.toolName, true)
+          }
+        }
+      },
+    )
+  }
   nativeAction?.let { action ->
     NativeCapabilityPermissionDialog(
       capability = action.capability,
