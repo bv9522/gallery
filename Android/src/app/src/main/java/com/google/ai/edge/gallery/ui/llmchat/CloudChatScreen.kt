@@ -149,7 +149,7 @@ fun CloudChatScreen(
   var showCloudSettingsDialog by remember { mutableStateOf(false) }
   var cloudTemperature by remember(selection) { mutableStateOf(0.7f) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
-    .coerceIn(256L, 8192L).toInt()
+    .coerceIn(1L, 8192L).toInt()
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
     agentTools.context = context
@@ -637,9 +637,9 @@ fun CloudChatScreen(
           Text("Maximum output tokens: $cloudMaxOutputTokens")
           Slider(
             value = cloudMaxOutputTokens.toFloat(),
-            onValueChange = { cloudMaxOutputTokens = it.toInt().coerceIn(256, cloudOutputTokenLimit) },
-            valueRange = 256f..cloudOutputTokenLimit.toFloat(),
-            enabled = !uiState.inProgress && initialized && cloudOutputTokenLimit > 256,
+            onValueChange = { cloudMaxOutputTokens = it.toInt().coerceIn(1, cloudOutputTokenLimit) },
+            valueRange = 1f..cloudOutputTokenLimit.toFloat(),
+            enabled = !uiState.inProgress && initialized && cloudOutputTokenLimit > 1,
           )
           Text(
             "The output limit cannot exceed this model's reported maximum of $cloudOutputTokenLimit tokens. Changes apply when the chat session is reinitialized.",
