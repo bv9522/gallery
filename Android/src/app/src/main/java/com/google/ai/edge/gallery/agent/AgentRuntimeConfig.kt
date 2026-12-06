@@ -79,6 +79,10 @@ data class AgentRuntimeConfig(
   val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   /** Frozen selected skills and enabled MCP inventory for a cloud Agent session. */
   val cloudAgentSessionConfiguration: CloudAgentSessionConfiguration? = null,
+  /** Provider-neutral sampling temperature; null preserves the provider default. */
+  val cloudTemperature: Double? = null,
+  /** Requested cloud output-token ceiling, further bounded by provider catalog metadata. */
+  val cloudMaxOutputTokens: Int? = null,
 ) {
   init {
     require((model == null) xor (cloudModel == null)) {
@@ -89,6 +93,12 @@ data class AgentRuntimeConfig(
     }
     require(initialCloudMessages.isEmpty() || cloudModel != null) {
       "Provider-neutral cloud history can only be restored into a cloud model session."
+    }
+    require(cloudTemperature == null || (cloudModel != null && cloudTemperature.isFinite() && cloudTemperature in 0.0..2.0)) {
+      "Cloud temperature must be between 0 and 2 and is valid only for cloud sessions."
+    }
+    require(cloudMaxOutputTokens == null || (cloudModel != null && cloudMaxOutputTokens > 0)) {
+      "Cloud output-token limits must be positive and are valid only for cloud sessions."
     }
   }
 }
