@@ -1459,3 +1459,6 @@ The provider-backed Agent session already has a separate native capability-group
 - The shared composer now consists of common text entry, surface, action-row geometry, and primary send/stop action. The surrounding toolbar and optional actions remain provider/task-owned.
 
 **Phase 3 status:** In progress; common composer primitives are shared, but Agent skills/MCP buttons, prompt affordances, and capability-aware attachment/voice actions are not yet connected to cloud.
+
+
+**Cloud Agent capability disclosure:** Updated `CloudChatScreen` so Agent Chat explicitly states that Gallery skill and MCP server selection are not yet connected to the cloud session, and clarifies that native tool execution remains governed by the app coordinator and approval policy. This is a temporary capability disclosure, not a substitute for implementing the controls.
