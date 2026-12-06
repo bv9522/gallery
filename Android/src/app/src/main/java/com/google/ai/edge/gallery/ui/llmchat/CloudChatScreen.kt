@@ -77,6 +77,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -186,6 +187,23 @@ fun CloudChatScreen(
   val uiState by viewModel.uiState.collectAsState()
   val cloudInferenceMetrics by viewModel.cloudInferenceMetrics.collectAsState()
   val messages = uiState.messagesByModel[identity.storageKey].orEmpty()
+  val cloudMessageFeedback = remember(identity.storageKey) { mutableStateMapOf<String, String>() }
+  var cloudFeedbackError by remember(identity.storageKey) { mutableStateOf<String?>(null) }
+  LaunchedEffect(identity.storageKey, messages) {
+    messages.filterIsInstance<ChatMessageText>()
+      .filter { it.side == ChatSide.AGENT }
+      .forEach { message ->
+        if (!cloudMessageFeedback.containsKey(message.id)) {
+          runCatching {
+            dataStoreRepository.readCloudMessageFeedback(identity.storageKey, message.id)
+          }.onSuccess { rating ->
+            if (rating != null) cloudMessageFeedback[message.id] = rating
+          }.onFailure {
+            cloudFeedbackError = "Saved message feedback could not be loaded."
+          }
+        }
+      }
+  }
   val allHistorySessions by viewModel.historySessions.collectAsState()
   val historySessions =
     remember(allHistorySessions, task.id, identity) {
@@ -531,6 +549,42 @@ fun CloudChatScreen(
                   ttsController = ttsController,
                   capabilityName = task.id,
                 )
+                if (message is ChatMessageText && !uiState.inProgress) {
+                  Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                      onClick = {
+                        cloudMessageFeedback[message.id] = "helpful"
+                        scope.launch {
+                          runCatching {
+                            dataStoreRepository.saveCloudMessageFeedback(
+                              identity.storageKey, message.id, "helpful"
+                            )
+                          }.onFailure {
+                            cloudFeedbackError = "Feedback is selected for this session but could not be saved."
+                          }
+                        }
+                      },
+                    ) {
+                      Text(if (cloudMessageFeedback[message.id] == "helpful") "Helpful ✓" else "Helpful")
+                    }
+                    TextButton(
+                      onClick = {
+                        cloudMessageFeedback[message.id] = "not_helpful"
+                        scope.launch {
+                          runCatching {
+                            dataStoreRepository.saveCloudMessageFeedback(
+                              identity.storageKey, message.id, "not_helpful"
+                            )
+                          }.onFailure {
+                            cloudFeedbackError = "Feedback is selected for this session but could not be saved."
+                          }
+                        }
+                      },
+                    ) {
+                      Text(if (cloudMessageFeedback[message.id] == "not_helpful") "Not helpful ✓" else "Not helpful")
+                    }
+                  }
+                }
               } else if (message.side == ChatSide.USER && message is ChatMessageText) {
                 com.google.ai.edge.gallery.ui.common.chat.SharedChatUserMessageFooter(
                   visible = true,
@@ -546,6 +600,14 @@ fun CloudChatScreen(
               }
             }
           }
+        }
+        cloudFeedbackError?.let { error ->
+          Text(
+            text = error,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          )
         }
         cloudInferenceMetrics?.let { metrics ->
           val contextWindow = selection.model.capabilities.contextWindowTokens
