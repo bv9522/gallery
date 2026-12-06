@@ -44,6 +44,7 @@ import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelSessionReq
 import com.google.ai.edge.gallery.agent.coordinator.createOptionalAgentModelSession
 import com.google.ai.edge.gallery.agent.coordinator.closeOptionalAgentModelSessionSafely
 import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelInitializationException
+import com.google.ai.edge.gallery.agent.coordinator.OptionalAgentModelUnavailableException
 import com.google.ai.edge.gallery.agent.coordinator.LegacyGalleryToolDispatcher
 import com.google.ai.edge.gallery.agent.coordinator.ShizukuShellTransport
 import com.google.ai.edge.gallery.agent.coordinator.ShellExecutionBackend
