@@ -1534,7 +1534,7 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 | Phase | Scope and completion gate | Status |
 |---|---|---|
 | **1. Provider foundation** | Provider-neutral identity/contracts; encrypted credentials; complete Gemini Developer API and OpenRouter catalogs; pricing classification and acknowledgement; catalog refresh and quota foundations. | **Source implemented; unverified.** Catalog caching, pricing metadata completeness and quota presentation are carried into Phase 5 polish where appropriate. |
-| **2. Cloud inference completeness** | Production-ready request/response handling for both providers; real streaming; cancellation; normalized provider errors and retry metadata; robust structured tool-call/tool-result round trips; bounded multi-turn Agent calls; usage/finish-reason handling. Exit only when both providers implement the same normalized contract and the caller consumes streaming correctly. | **ACTIVE — partially implemented.** Non-streaming text and structured tool serialization exist; streaming is explicitly rejected, and retry/error normalization plus end-to-end streaming are incomplete. |
+| **2. Cloud inference completeness** | Production-ready request/response handling for both providers; real streaming; cancellation; normalized provider errors and retry metadata; robust structured tool-call/tool-result round trips; bounded multi-turn Agent calls; usage/finish-reason handling. Exit only when both providers implement the same normalized contract and the caller consumes streaming correctly. | **SOURCE IMPLEMENTATION COMPLETE — unverified.** Gemini/OpenRouter SSE, coordinator/chat delta consumption, bounded pre-commit retries, cancellation/idle handling, normalized errors, structured tool-call round trips and budgets are implemented in source. Runtime validation remains deferred to Phase 6. |
 | **3. Shared local/cloud chat experience** | Shared message rendering, timeline, message actions, empty/loading/error states, composer, history and task behavior. Provider capability differences must be explicit; do not show inert controls. Exit when Standard Chat parity is complete and Agent-specific controls are correctly separated for Phase 4. | **Partially implemented; blocked from closure by Phase 2.** Shared message body, history, scroll host, sender/bubble chrome, composer text field/surface/action row and Send/Stop control exist in source. Timeline/footer/empty-state parity and remaining action parity are open. |
 | **4. Cloud Agent integration** | Provider-neutral Agent session configuration; selected Gallery skills and MCP server/tool projection; prompt/schema updates; Agent-only selection UI; session rebuild/restore behavior; coordinator-owned tool execution and exact-operation native approval UI. | **Discovery complete; implementation not yet started.** The local manager state and coupling constraints are mapped; cloud route integration remains open. |
 | **5. Capability parity and polish** | Capability-aware attachments and multimodal serialization where provider/model support exists; TTS, model settings, feedback, metrics, context controls; catalog persistence/pricing metadata/quota presentation; accessibility, error and lifecycle polish. | **Partially implemented.** Cloud history/TTS and initial quota retrieval exist; remaining capability work is open. |
@@ -1585,7 +1585,7 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 6. Add bounded retry only for safe transient failures before a response/tool call is committed. Never automatically replay a request after a tool call or partial turn in a way that could duplicate side effects. Cancellation must never be converted into a retry.
 7. Ensure both providers preserve tool call IDs, arguments and tool-result correlation across multi-step conversations, with strict JSON object validation and coordinator-enforced turn/call budgets.
 
-**Active Phase 2 status:** Contract and non-streaming adapters exist. Streaming transport, streaming ViewModel integration, normalized errors/retry metadata and end-to-end multi-turn streaming tool-call handling remain incomplete. This phase is not complete.
+**Phase 2 status:** Source implementation is complete and the phase's implementation exit criteria are represented in source: both providers implement native streaming under the normalized contract; Standard/Agent cloud runtime consumes deltas through the coordinator; structured calls are fully assembled before dispatch; retries are bounded to pre-first-event failures; cancellation, idle timeout, normalized errors, usage/finish reasons, transcript correlation and coordinator/call budgets are handled. This is an implementation-status declaration only, not a claim of compile/runtime correctness. All validation remains deferred to Phase 6 under Brian's instruction.
 
 **Validation hold:** No builds, tests, code reviews, CI checks, provider requests or device validation were run while making this roadmap update. Phase 6 remains deferred under Brian's explicit instruction.
 
@@ -1765,3 +1765,24 @@ The earlier work was grouped by subsystem (provider foundation, chat parity, Age
 ### Phase 2 clarification — unknown tool capability fails closed (2026-12-05)
 
 The capability gate now exposes/sends native tool schemas only when the provider catalog explicitly declares function calling as **supported**. Both **unsupported** and **unknown** capability states remain usable for text chat but receive no tool schemas and have an empty coordinator-visible tool allowlist. This avoids assuming that an unverified model capability is available.
+
+
+### Phase 2 implementation closure (2026-12-05)
+
+**Status: SOURCE IMPLEMENTATION COMPLETE — UNVERIFIED.**
+
+The Phase 2 implementation gate is now met in source:
+- Gemini Developer API and OpenRouter both expose native SSE streaming through the provider-neutral `CloudInferenceSource` contract.
+- UTF-8 line/event consumption, text deltas, usage and finish metadata, provider request IDs, partial tool-call assembly, JSON object validation and terminal-event checks are implemented.
+- Cloud Standard/Agent inference consumes provider streams through `StreamingAgentModel` and `AgentCoordinator`; Gallery's existing `AgentEvent.StreamToken` pipeline receives deltas.
+- Complete structured tool calls are returned to the coordinator only after the stream terminates. Native tools are never executed by the provider adapter.
+- Transient retries are bounded and permitted only before the first stream event; non-streaming retries are bounded; cancellation is propagated; stream idle timeout is bounded.
+- HTTP and transport failures are normalized, and response status, Retry-After and provider request IDs are preserved where available.
+- Tool-call/result IDs and structured transcript entries are retained across provider requests and persisted cloud session history. Existing coordinator model-turn limits and the cloud per-user-turn call cap remain active.
+- Unsupported/unknown function-calling capability states remain usable for text chat while tool schemas and dispatch visibility fail closed.
+
+**Known scope boundary:** Multimodal attachments and other capability-specific polish are Phase 5 work, not Phase 2 blockers. This closure does not claim any build, test, static review, provider, or device success.
+
+**Validation hold remains active:** No build, test, code review, CI, provider request or device validation was performed. Phase 6 remains deferred until Phases 1–5 implementation is complete and Brian explicitly authorizes validation.
+
+**Next canonical phase:** Phase 3 — finish shared local/cloud chat experience (timeline, empty/loading/error states, footer/actions, composer and history/task behavior). Phase 4 Agent skill/MCP selection and approval UI remains dependent on Phase 3 completion.
