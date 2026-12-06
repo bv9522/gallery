@@ -54,7 +54,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -497,12 +496,12 @@ fun ChatPanel(
             .then(ttsViewportPositionModifier),
       ) {
         val cdChatPanel = stringResource(R.string.cd_chat_panel)
-        Column(
+        SharedChatTimeline(
+          scrollState = listState,
           modifier =
             Modifier.fillMaxSize()
               .nestedScroll(nestedScrollConnection)
               .nestedScroll(ttsUserScrollConnection)
-              .verticalScroll(state = listState)
               .semantics { contentDescription = cdChatPanel },
           verticalArrangement = Arrangement.Top,
         ) {
