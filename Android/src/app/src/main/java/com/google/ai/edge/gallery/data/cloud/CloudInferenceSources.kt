@@ -376,9 +376,6 @@ class OpenRouterInferenceSource @Inject constructor(
               require(message.role == CloudMessageRole.USER) {
                 "Only user messages may contain cloud attachments."
               }
-              require(message.attachments.none { it.mimeType.startsWith("video/") }) {
-                "OpenRouter video input is not supported by this Gallery adapter yet. Choose a Gemini model with video input support."
-              }
               putJsonArray("content") {
                 if (message.content.isNotEmpty()) {
                   add(buildJsonObject { put("type", "text"); put("text", message.content) })
@@ -388,6 +385,12 @@ class OpenRouterInferenceSource @Inject constructor(
                     attachment.mimeType.startsWith("image/") -> add(buildJsonObject {
                       put("type", "image_url")
                       putJsonObject("image_url") {
+                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                      }
+                    })
+                    attachment.mimeType.startsWith("video/") -> add(buildJsonObject {
+                      put("type", "video_url")
+                      putJsonObject("video_url") {
                         put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
@@ -569,9 +572,6 @@ class OpenRouterInferenceSource @Inject constructor(
               require(message.role == CloudMessageRole.USER) {
                 "Only user messages may contain cloud attachments."
               }
-              require(message.attachments.none { it.mimeType.startsWith("video/") }) {
-                "OpenRouter video input is not supported by this Gallery adapter yet. Choose a Gemini model with video input support."
-              }
               putJsonArray("content") {
                 if (message.content.isNotEmpty()) {
                   add(buildJsonObject { put("type", "text"); put("text", message.content) })
@@ -581,6 +581,12 @@ class OpenRouterInferenceSource @Inject constructor(
                     attachment.mimeType.startsWith("image/") -> add(buildJsonObject {
                       put("type", "image_url")
                       putJsonObject("image_url") {
+                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                      }
+                    })
+                    attachment.mimeType.startsWith("video/") -> add(buildJsonObject {
+                      put("type", "video_url")
+                      putJsonObject("video_url") {
                         put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
