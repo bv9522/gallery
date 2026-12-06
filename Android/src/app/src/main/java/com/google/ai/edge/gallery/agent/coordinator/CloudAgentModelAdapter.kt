@@ -196,7 +196,7 @@ class CloudAgentModelAdapter(
       // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
       val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
       if (result.text.isNotEmpty()) {
-        firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
+        // A non-streaming response has no observable first-token timestamp.
         streamedText.append(result.text)
         onTextDelta(result.text)
       }
