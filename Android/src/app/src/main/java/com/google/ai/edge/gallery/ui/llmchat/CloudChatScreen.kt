@@ -546,6 +546,7 @@ fun CloudChatScreen(
       actionChannel = agentTools.receiveActionChannel,
       mcpManagerViewModel = mcpManagerViewModel,
       ttsController = ttsController,
+      onSkillProgress = { action -> viewModel.updateCloudSkillProgress(identity, action) },
     )
     if (showNativeCommandsSheet) {
       ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
