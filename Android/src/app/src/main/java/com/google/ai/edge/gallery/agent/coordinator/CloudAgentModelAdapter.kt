@@ -56,7 +56,7 @@ class CloudAgentModelAdapter(
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
   override fun visibleToolNames(): Set<String> =
-    if (model.capabilities.functionCalling == CapabilitySupport.UNSUPPORTED) emptySet()
+    if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptySet()
     else visibleTools().names()
 
   override suspend fun currentTokenCount(): Int =
@@ -98,7 +98,7 @@ class CloudAgentModelAdapter(
       addAll(transcript)
     }
     val toolDefinitions =
-      if (model.capabilities.functionCalling == CapabilitySupport.UNSUPPORTED) emptyList()
+      if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptyList()
       else visibleTools().all().map { tool ->
       CloudToolDefinition(
         name = tool.name,
