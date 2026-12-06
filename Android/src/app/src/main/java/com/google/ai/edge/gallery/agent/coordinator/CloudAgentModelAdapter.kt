@@ -110,7 +110,12 @@ class CloudAgentModelAdapter(
   }
 
   override fun close() {
-    // HttpClient and credential storage are application-scoped and are not owned by this session.
+    // Drop per-session media buffers promptly; application-scoped transport and credentials survive.
+    pendingAttachments = emptyList()
+    activeTurnAttachments = emptyList()
+    latestConversationHistory = emptyList()
+    latestInputTokenCount = null
+    turnMetrics = null
   }
 
   override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse =
