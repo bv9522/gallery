@@ -68,6 +68,20 @@ data class CloudTokenUsage(
   val totalTokens: Long? = null,
 )
 
+/**
+ * Provider-reported usage plus client-observed request timing for one cloud user turn.
+ * Token values remain nullable when the provider omits them; elapsed time is measured locally.
+ */
+data class CloudInferenceMetrics(
+  val requestCount: Int,
+  val inputTokens: Long? = null,
+  val outputTokens: Long? = null,
+  val totalTokens: Long? = null,
+  val elapsedMillis: Long,
+  /** Time to first visible text delta for the first model request, when text was emitted. */
+  val timeToFirstTokenMillis: Long? = null,
+)
+
 enum class CloudFinishReason {
   STOP,
   LENGTH,
