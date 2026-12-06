@@ -289,6 +289,33 @@ private fun JsonElement?.stringSet(): Set<String> =
     (it as? JsonPrimitive)?.contentOrNull
   }?.toSet().orEmpty()
 
+/** Provider modality metadata is explicit; absent or unknown values remain unreported. */
+internal fun parseCloudModelModalities(values: Set<String>): Set<ModelModality> =
+  values.mapNotNull { modality ->
+    when (modality.lowercase()) {
+      "text" -> ModelModality.TEXT
+      "image" -> ModelModality.IMAGE
+      "audio" -> ModelModality.AUDIO
+      "video" -> ModelModality.VIDEO
+      else -> null
+    }
+  }.toSet()
+
+internal fun geminiStreamingSupport(methods: Set<String>): CapabilitySupport = when {
+  "streamGenerateContent" in methods -> CapabilitySupport.SUPPORTED
+  methods.isNotEmpty() -> CapabilitySupport.UNSUPPORTED
+  else -> CapabilitySupport.UNKNOWN
+}
+
+internal fun geminiChatAvailability(methods: Set<String>): CloudModelAvailability = when {
+  "generateContent" in methods -> CloudModelAvailability.AVAILABLE
+  methods.isNotEmpty() -> CloudModelAvailability.UNAVAILABLE
+  else -> CloudModelAvailability.UNKNOWN
+}
+
+internal fun isCloudCatalogCredentialCurrent(requestedKey: String, currentKey: String?): Boolean =
+  currentKey == requestedKey
+
 /** Conservative pricing classification: missing or invalid rates are Unknown, never Free. */
 internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?): PricingClass {
   if (inputPrice == null || outputPrice == null || inputPrice < 0.0 || outputPrice < 0.0) {
