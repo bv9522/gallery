@@ -50,6 +50,7 @@ import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.identity
@@ -115,6 +116,8 @@ open class LlmChatViewModelBase(
   val uiSystemPrompt: StateFlow<String> = _uiSystemPrompt.asStateFlow()
   private val _liveMetrics = MutableStateFlow<InferenceMetrics?>(null)
   override val liveMetrics: StateFlow<InferenceMetrics?> = _liveMetrics.asStateFlow()
+  private val _cloudInferenceMetrics = MutableStateFlow<CloudInferenceMetrics?>(null)
+  val cloudInferenceMetrics: StateFlow<CloudInferenceMetrics?> = _cloudInferenceMetrics.asStateFlow()
   private var liveMetricsJob: Job? = null
   private var observedLiveMetricsModel: Model? = null
   // Map to track if the session was stopped by the model for a given model name.
@@ -365,6 +368,7 @@ open class LlmChatViewModelBase(
   ) {
     val identity = selection.identity
     val accelerator = "cloud"
+    _cloudInferenceMetrics.value = null
     viewModelScope.launch(Dispatchers.Default) {
       setInProgress(true)
       setPreparing(true)
@@ -380,6 +384,9 @@ open class LlmChatViewModelBase(
         runtimeExecutor.executeStream(AgentExecutionContext(), request).collect { event ->
           when (event) {
             is AgentEvent.LoopInitiated -> Unit
+            is AgentEvent.CloudMetrics -> {
+              _cloudInferenceMetrics.value = event.metrics
+            }
             is AgentEvent.ToolResult -> {
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
