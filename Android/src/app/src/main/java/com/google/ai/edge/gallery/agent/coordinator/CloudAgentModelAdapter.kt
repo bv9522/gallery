@@ -198,6 +198,7 @@ class CloudAgentModelAdapter(
       inputTokens = terminal.usage.inputTokens,
       outputTokens = terminal.usage.outputTokens,
       totalTokens = terminal.usage.totalTokens,
+      latestPromptTokens = terminal.usage.inputTokens,
       elapsedMillis = ((System.nanoTime() / NANOS_PER_MILLISECOND) - requestStartedAt).coerceAtLeast(0L),
       timeToFirstTokenMillis = firstTextDeltaAt?.let { (it - requestStartedAt).coerceAtLeast(0L) },
     )
@@ -207,6 +208,7 @@ class CloudAgentModelAdapter(
       inputTokens = addReportedUsage(previousMetrics.inputTokens, requestMetrics.inputTokens),
       outputTokens = addReportedUsage(previousMetrics.outputTokens, requestMetrics.outputTokens),
       totalTokens = addReportedUsage(previousMetrics.totalTokens, requestMetrics.totalTokens),
+      latestPromptTokens = requestMetrics.latestPromptTokens,
       elapsedMillis = previousMetrics.elapsedMillis + requestMetrics.elapsedMillis,
       timeToFirstTokenMillis = previousMetrics.timeToFirstTokenMillis
         ?: requestMetrics.timeToFirstTokenMillis,
