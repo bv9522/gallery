@@ -303,22 +303,12 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
  * compatibility set synchronized with Google's published Gemini function-calling model list;
  * newly listed models remain UNKNOWN until documented support is established.
  */
+/**
+ * Gemini models.list reports generation methods, but does not report per-model
+ * function-calling support. Do not infer Agent tool support from model names.
+ */
 internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport =
-  if (modelId in GEMINI_FUNCTION_CALLING_MODEL_IDS) CapabilitySupport.SUPPORTED
-  else CapabilitySupport.UNKNOWN
-
-private val GEMINI_FUNCTION_CALLING_MODEL_IDS = setOf(
-  "gemini-4-hydrogen",
-  "gemini-4-neon",
-  "gemini-4-argon",
-  "gemini-4-carbon",
-  "gemini-3.8-flash",
-  "gemini-3.7-flash",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
-)
+  CapabilitySupport.UNKNOWN
 
 /** Text chat requires an explicitly reported text input modality. */
 internal fun openRouterChatAvailability(inputModalities: Set<ModelModality>): CloudModelAvailability =
