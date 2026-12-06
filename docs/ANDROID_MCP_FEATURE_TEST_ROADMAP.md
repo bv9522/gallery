@@ -1832,3 +1832,24 @@ The final source-only implementation pass added:
 These changes complete the remaining Phase 2 source implementation items. **They do not establish compile, test, provider, or device correctness.** The user-imposed validation hold remains in force: no builds, tests, code reviews, CI checks, provider requests or device validation until the consolidated Phase 6 gate is explicitly authorized after Phases 1–5 are implemented.
 
 **Next canonical phase:** Phase 3 — complete shared local/cloud chat experience. Phase 2 should not be reopened for validation until Phase 6.
+
+### Phase 3 progress update — shared assistant message footer (2026-12-05)
+
+**Implemented in source:**
+- Added SharedChatAgentMessageFooter to ui/common/chat/SharedChatMessageChrome.kt as the single provider-neutral assistant footer.
+- Migrated local ChatPanel and cloud CloudChatScreen to the shared footer. Both now use the same latency presentation, copy action sizing/icon/accessibility label, and optional TTS availability/content gating.
+- Kept clipboard ownership and session/provider callbacks in each screen. The shared component presents actions; it does not own a model, session, clipboard service, or inference runtime.
+- This removes a visible local/cloud difference in assistant-message footer controls without changing cloud execution or the local Gemma path.
+
+**Commits:**
+- 4cda9d4b20ba2929843d84bfd9f3af996c377e0f — add shared assistant message footer.
+- 607e3144196073f9acb3fc3abbc214eff406fca9 — use shared footer in cloud chat.
+- 1f7837dd2b6abc01e007489788c7d5447c6076d7 — use shared footer in local chat.
+
+**Remaining Phase 3 implementation work:**
+- Finish shared empty-state and prompt-affordance behavior, including consistent first-use/loading/error presentation.
+- Consolidate user-message actions (including Run again) where provider semantics permit.
+- Complete composer state/accessibility parity and identify which optional actions are provider-capability-specific. Do not expose unsupported or inert attachment/voice controls; Agent skill/MCP selection and approvals remain Phase 4, and multimodal support remains Phase 5.
+- Review conversation restore/new-chat/history transitions for consistent task/model identity and state reset behavior.
+
+**Verification:** Source changes committed through GitHub only. No build, test, code review, CI, provider request, or device validation was performed. The owner-imposed validation hold remains active; this is not a runtime-success claim.
