@@ -2391,3 +2391,29 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - `7218998402f157d04abc80be67a2573e4b2ba004` — add failed-turn media cleanup regression coverage.
 - `0df5d79f630e98e69fc18b88795b4aa2fb43d693` — format the media cleanup block; no behavior change.
 - The source commits above and all focused tests remain unbuilt and unexecuted.
+
+### Phase 6 — first integrated compile failure and source remediation (2026-12-05)
+
+- The first normal Shizuku debug build after the catalog-repository package/import correction progressed through KSP and failed at :app:compileShizukuDebugKotlin. This confirms the original KSP symbol-resolution blocker was cleared; it does **not** establish build success.
+- The compiler exposed multiple independent integration defects that the prior source-only review had missed:
+  - malformed Kotlin JSON error literals in CloudAgentApprovalHost.kt;
+  - missing CloudProviderException normalized error wrapper and missing CloudModelCatalogSource interface;
+  - missing imports for the existing CloudToolCall and OptionalAgentModelUnavailableException types;
+  - missing SharedChatTimeline and Compose rounded Check imports;
+  - a missing AgentEvent.CloudMetrics branch in the second chat event collector;
+  - a cloud model picker if expression without a final else;
+  - experimental Compose layout/material APIs used without opt-in annotations.
+- Corrected these defects directly on phase-10j-authoritative-ui-and-model-baseline. The provider exception maps HTTP status to the existing normalized error kinds and retains retry-after/request-ID metadata; it does not expose provider response bodies.
+- Commits:
+  - 2c67cd5239fbec7a1641f46fac4726084b2d8a69 — fix cloud skill approval host JSON error strings.
+  - 8b54f63cd97ff4d9587ce496d95f4701ed95b5d3 — restore normalized cloud provider exception contract.
+  - 45720d0314eafe5cc6eca23ecd52dc440a4acca3 — restore cloud model catalog source interface.
+  - f954942de05b12b53a96dc25ac4f045b7da0e872 — import cloud structured tool-call contract.
+  - 90772eaebdd493c057ae9232fce973b976b11dac — import optional model unavailable exception.
+  - 9189aa4f44f4076b22eb1efe78e272ea24e42c86 and c9ebdff8ca0a7f6ed0f4aa4c7427443218574fce — restore shared chat timeline import and opt in to required Compose APIs.
+  - 8fa2864b304865476622fbef9c5e5cde094b9c6f — import rounded Check icon.
+  - 52ce529b1a677152971a92f57bc1ce5fd3b5dc0 — handle cloud metrics in the second chat event collector.
+  - e2f23a665b36f8bd11a9c46cd019346e58b3f45e — complete the model picker fallback expression.
+- All edited files were re-fetched from the target branch and the intended declarations/imports/expressions were checked after commit. This is a source-level verification only.
+- **Current gate:** Brian must pull the latest branch commits and rerun :app:assembleShizukuDebug with KSP enabled. No build, unit tests, instrumentation tests, CI, APK installation, S21 validation, or live provider requests have yet been confirmed after these corrections. Do not mark Phase 6 complete until those gates pass.
+- Review-process correction: future Phase 6 inspections must verify complete changed-file boundaries, imports, symbol definitions, call-site signatures, Compose opt-ins, and all exhaustive event branches, then compile before declaring the source review complete.
