@@ -178,13 +178,36 @@ fun CloudModelPickerScreen(
     }
     if (provider == CloudProvider.OPENROUTER) {
       state.openRouterUsage?.let { usage ->
-        Text(
-          usage.freeModelQuota?.let {
-            "OpenRouter free-model quota: ${it.remainingToday} of ${it.dailyLimit} requests remaining today (UTC reset)."
-          } ?: "OpenRouter usage data is available.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+          Text("OpenRouter account usage", style = MaterialTheme.typography.titleSmall)
+          usage.freeModelQuota?.let { quota ->
+            Text(
+              "Free-model requests today: ${quota.usedToday} used • ${quota.remainingToday} remaining • ${quota.dailyLimit} daily limit (UTC reset)",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              "Free-model rate limit: ${quota.requestsPerMinuteLimit} requests per minute",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } ?: Text(
+            "Free-model daily request quota was not reported.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          usage.usageUsdToday?.let {
+            Text("Usage today: ${formatUsd(it)}", style = MaterialTheme.typography.bodySmall)
+          }
+          usage.remainingCreditUsd?.let {
+            Text("Remaining account credit/limit: ${formatUsd(it)}", style = MaterialTheme.typography.bodySmall)
+          }
+          Text(
+            "Updated ${java.text.DateFormat.getTimeInstance().format(java.util.Date(usage.fetchedAtEpochMillis))}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
       state.openRouterUsageError?.let {
         Text("Usage information unavailable: $it", color = MaterialTheme.colorScheme.error)
