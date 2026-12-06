@@ -1320,7 +1320,7 @@ The initial shared-renderer extraction is now implemented on the existing branch
 | Phase | Scope | Status |
 |---|---|---|
 | 1. Shared message rendering | Extract provider-neutral rendering for text, thinking, loading, error, and authoritative tool-result messages; use it from both local `ChatPanel` and cloud chat. | **Implemented in source; build verification pending** |
-| 2. Shared conversation timeline | Extract the message timeline layout, sender/bubble presentation, scrolling, empty state, and message actions into a provider-neutral component used by both routes. | **In progress** — shared scroll/timeline container is now used by local and cloud chat; message-row presentation, empty state, and shared actions remain. |
+| 2. Shared conversation timeline | Extract the message timeline layout, sender/bubble presentation, scrolling, empty state, and message actions into a provider-neutral component used by both routes. | **In progress** — shared scroll container, sender header, and bubble treatment are now used by local and cloud chat; empty-state parity and common footer/action extraction remain. |
 | 3. Shared composer and input actions | Adapt the existing `MessageInputText`/composer architecture so local and cloud sessions share input, stop, prompt, skills/MCP affordances, and capability-gated attachment actions without requiring a cloud model to masquerade as `Model`. | **Not started** |
 | 4. Agent skills/MCP and native approvals | Expose the same Agent skills/MCP selection, prompt/tool projection, permission prompts, and native approval/confirmation UI to cloud Agent sessions. All execution remains in the native dispatcher/coordinator. | **Not started** |
 | 5. Capability parity and polish | Share history/session actions, TTS, feedback, model configuration, metrics, benchmarking, and context controls where supported; clearly disable or explain provider limitations. | **Partially implemented** — cloud history drawer and TTS reuse exist; remaining controls need capability-aware integration. |
@@ -1357,3 +1357,22 @@ The initial shared-renderer extraction is now implemented on the existing branch
 **Phase status:** In progress, not complete. This is the shared timeline foundation; it is not yet a full shared message-row or full parity extraction.
 
 **Verification:** Source changes were committed through GitHub. No Gradle compile, protobuf generation, JVM/instrumented tests, PC runner, S21 test, or successful CI result is claimed for this slice. Build verification remains pending.
+
+
+### Shared sender and bubble chrome — Phase 2 progress (2026-12-05)
+
+**Implemented source work:**
+- Added `ui/common/chat/SharedChatMessageChrome.kt` with provider-neutral `SharedChatMessageHeader` and `SharedChatMessageBubble` components.
+- Refactored local `ChatPanel` to use the shared sender header and bubble component while preserving its local-only message-body dispatch, image-history presentation, TTS controls, dynamic bottom padding, and existing message actions.
+- Updated `CloudChatScreen` to use the same sender header and bubble treatment, including local-equivalent alignment, message gutters, agent/user bubble colors, corner treatment, and assistant text's unboxed presentation.
+- Cloud message rows now include the common latency display and copy action for completed assistant text. TTS remains capability-gated by the shared controller.
+- Shared chrome accepts message content through caller-owned composable slots; it does not create or require a local `Model`.
+
+**Remaining Phase 2 work:**
+- Extract and align the common footer/action row, including consistent copy, TTS, and run-again behavior.
+- Provide an equivalent cloud empty state and align empty/loading/error presentation with the local task-specific empty state.
+- Review edge cases for system-side messages and special local message types; keep unsupported local-only bodies in the local extension path.
+
+**Phase status:** In progress. The scroll host, sender header, and bubble treatment are now shared by both local and cloud chat. This is not yet full message-row/action/empty-state parity.
+
+**Verification:** GitHub source commits were made for the shared chrome component and its local/cloud integrations. No Gradle compile, protobuf generation, JVM/instrumented tests, PC runner, S21 validation, or successful CI result is claimed for this slice.
