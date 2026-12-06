@@ -65,7 +65,7 @@ data class CloudChatAttachment(
   }
 }
 
-const val MAX_CLOUD_ATTACHMENT_BYTES = 16 * 1024 * 1024
+const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
 
 data class CloudChatMessage(
   val role: CloudMessageRole,
