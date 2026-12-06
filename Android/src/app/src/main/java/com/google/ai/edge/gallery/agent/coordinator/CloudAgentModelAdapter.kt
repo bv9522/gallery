@@ -108,7 +108,7 @@ class CloudAgentModelAdapter(
     messages: List<AgentMessage>,
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
-    val requestStartedAt = System.currentTimeMillis()
+    val requestStartedAt = System.nanoTime() / NANOS_PER_MILLISECOND
     var firstTextDeltaAt: Long? = null
     // Models without function-calling support can still provide ordinary chat responses. They
     // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
@@ -164,7 +164,7 @@ class CloudAgentModelAdapter(
       }
       when (event) {
         is CloudStreamEvent.TextDelta -> {
-          if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.currentTimeMillis()
+          if (firstTextDeltaAt == null && event.text.isNotEmpty()) firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
           streamedText.append(event.text)
           onTextDelta(event.text)
         }
@@ -184,7 +184,7 @@ class CloudAgentModelAdapter(
       inputTokens = terminal.usage.inputTokens,
       outputTokens = terminal.usage.outputTokens,
       totalTokens = terminal.usage.totalTokens,
-      elapsedMillis = (System.currentTimeMillis() - requestStartedAt).coerceAtLeast(0L),
+      elapsedMillis = ((System.nanoTime() / NANOS_PER_MILLISECOND) - requestStartedAt).coerceAtLeast(0L),
       timeToFirstTokenMillis = firstTextDeltaAt?.let { (it - requestStartedAt).coerceAtLeast(0L) },
     )
     val previousMetrics = turnMetrics
@@ -352,3 +352,5 @@ class CloudAgentModelAdapter(
 /** Sums only when both provider reports exist; missing usage never becomes a false zero. */
 private fun addReportedUsage(previous: Long?, current: Long?): Long? =
   if (previous == null || current == null) null else previous + current
+
+private const val NANOS_PER_MILLISECOND = 1_000_000L
