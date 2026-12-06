@@ -1376,3 +1376,9 @@ The initial shared-renderer extraction is now implemented on the existing branch
 **Phase status:** In progress. The scroll host, sender header, and bubble treatment are now shared by both local and cloud chat. This is not yet full message-row/action/empty-state parity.
 
 **Verification:** GitHub source commits were made for the shared chrome component and its local/cloud integrations. No Gradle compile, protobuf generation, JVM/instrumented tests, PC runner, S21 validation, or successful CI result is claimed for this slice.
+
+
+**Action-parity follow-up (2026-12-05):**
+- Cloud assistant rows now show latency, copy, and TTS controls using the existing Gallery components/controller; copy is available only for completed assistant text.
+- Cloud user text rows now expose Run again, reusing the original prompt through the cloud-native generation path.
+- These actions bring the cloud row behavior closer to local chat, but their footer layout and visibility rules have not yet been extracted into one shared footer component. Phase 2 therefore remains in progress.
