@@ -158,9 +158,15 @@ fun CloudChatScreen(
     .coerceIn(1L, 8192L).toInt()
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
   var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
+  var cloudSettingsError by remember(selection) { mutableStateOf<String?>(null) }
   LaunchedEffect(identity.storageKey, cloudOutputTokenLimit) {
     cloudSettingsLoaded = false
-    val saved = dataStoreRepository.readCloudModelSettings(identity.storageKey)
+    cloudSettingsError = null
+    val saved = runCatching {
+      dataStoreRepository.readCloudModelSettings(identity.storageKey)
+    }.onFailure {
+      cloudSettingsError = "Saved model settings could not be read. Current session defaults are in use."
+    }.getOrNull()
     val settings = saved?.let { runCatching { JSONObject(it) }.getOrNull() }
     cloudTemperature = settings?.let {
       if (it.has("temperature") && !it.isNull("temperature")) it.optDouble("temperature").toFloat() else null
@@ -364,6 +370,14 @@ fun CloudChatScreen(
               Text("History")
             }
           }
+        }
+        cloudSettingsError?.let { error ->
+          Text(
+            text = error,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+          )
         }
         initializationError?.let { error ->
           SharedChatErrorState(
@@ -670,14 +684,19 @@ fun CloudChatScreen(
         cloudTemperature = (values[ConfigKeys.TEMPERATURE.label] as Number).toFloat()
         cloudMaxOutputTokens = (values[ConfigKeys.MAX_OUTPUT_TOKENS.label] as Number)
           .toInt().coerceIn(1, cloudOutputTokenLimit)
+        cloudSettingsError = null
         scope.launch {
-          dataStoreRepository.saveCloudModelSettings(
-            identity.storageKey,
-            JSONObject()
-              .put("temperature", cloudTemperature)
-              .put("maxOutputTokens", cloudMaxOutputTokens)
-              .toString(),
-          )
+          runCatching {
+            dataStoreRepository.saveCloudModelSettings(
+              identity.storageKey,
+              JSONObject()
+                .put("temperature", cloudTemperature)
+                .put("maxOutputTokens", cloudMaxOutputTokens)
+                .toString(),
+            )
+          }.onFailure {
+            cloudSettingsError = "Settings apply to this session, but could not be saved for future chats."
+          }
         }
         showCloudSettingsDialog = false
         val activeSession = allHistorySessions.firstOrNull {
