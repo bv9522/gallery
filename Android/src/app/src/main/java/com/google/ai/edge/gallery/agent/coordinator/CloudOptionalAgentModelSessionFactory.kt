@@ -44,15 +44,29 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
     }
     val selectedGroups = request.initialGroupIds.toMutableSet()
     val legacyDispatcher = LegacyGalleryToolDispatcher(request.additionalToolProviders)
+    val sessionCapabilities = request.runtimeConfig.cloudAgentSessionConfiguration
+    val skillToolNames = setOf("discover_skills", "load_skill", "run_js")
+    val mcpToolNames = setOf("discover_mcp_tools", "get_mcp_tool_schema", "run_mcp_tool")
+    val allowedLegacyToolNames = buildSet {
+      if (sessionCapabilities == null || sessionCapabilities.selectedSkillNames.isNotEmpty()) {
+        addAll(skillToolNames)
+      }
+      if (
+        sessionCapabilities == null ||
+          sessionCapabilities.enabledMcpTools.isNotEmpty()
+      ) {
+        addAll(mcpToolNames)
+      }
+    }
     return CloudAgentModelAdapter(
       model = model,
       inferenceSource = source,
       visibleTools = {
         val projectedNative = AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
-        val mcpTools = legacyDispatcher.registry(projectedNative).all().filter { tool ->
-          tool.name in setOf("discover_skills", "load_skill", "run_js", "discover_mcp_tools", "get_mcp_tool_schema", "run_mcp_tool")
+        val legacyTools = legacyDispatcher.registry(projectedNative).all().filter { tool ->
+          tool.name in allowedLegacyToolNames
         }
-        AgentToolRegistry(projectedNative.all() + mcpTools)
+        AgentToolRegistry(projectedNative.all() + legacyTools)
       },
       paidOrUnknownAcknowledged = request.runtimeConfig.paidOrUnknownCloudCostAcknowledged,
       systemInstruction = request.systemInstruction,
