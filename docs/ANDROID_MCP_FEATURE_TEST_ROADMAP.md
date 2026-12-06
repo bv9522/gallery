@@ -1987,3 +1987,13 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - The cloud approval host now routes SpeakTextToolAction through Gallery's shared TtsPlaybackController when available; unavailable TTS completes the action as unsupported rather than claiming speech occurred.
 - The cloud Agent capability disclosure now accurately distinguishes connected Native Commands/MCP from the still-pending skill/JavaScript and other device-action surfaces.
 - Follow-up commits: 53ad6d2343a6f9d12612dd6e0efbda963bbbbaf3 (cloud Agent speech action support), 6135a310384165b748ac75e4bfe55580034c9131 (capability disclosure), 94f8bf2d303711dd80288ea0a87c854aed91df1d (approval host call formatting).
+
+
+### Phase 4 UI parity correction — Native Commands placement
+- Compared the existing local Gemma Agent UI in `AgentChatScreen.kt` with the Cloud Agent UI in `CloudChatScreen.kt`.
+- Confirmed the canonical Gemma Native Commands affordance is part of the bottom quick-action row in the empty-chat state, alongside the Agent skill prompt chips. It is not a persistent toolbar row above the composer.
+- The Cloud implementation had introduced a separate, always-visible row button. Corrected it: Cloud now places Native Commands at the bottom of the empty-chat state, reuses the exact existing `NativeCommandSuggestions` sheet/catalog, and matches the local FilledTonalButton icon size, spacing, content padding, label, and enabled-state rule.
+- Cloud retains its provider-native send path after a command is selected; it adds the exact catalog prompt to the Cloud transcript and submits it to the Cloud runtime. No separate command catalog or fabricated command list was created.
+- The Cloud empty-state row currently contains Native Commands only; the local row also contains skill prompt chips. Those remain a distinct Phase 4 skill integration item and are not represented as functional Cloud controls until skill execution is connected.
+- Source-only change; no builds, tests, reviews, CI, provider calls, or device validation performed.
+- Commits: `586e7da97309d2ca8f01c74ef297ff91facfa778`, `0f75681f8c3482e5eeb5be80159c9aec6c9efc09`, `e3b12959435bce6be85e0ae62d5c37e3e4386fa4`.
