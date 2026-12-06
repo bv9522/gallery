@@ -1999,3 +1999,16 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Commits: `586e7da97309d2ca8f01c74ef297ff91facfa778`, `0f75681f8c3482e5eeb5be80159c9aec6c9efc09`, `e3b12959435bce6be85e0ae62d5c37e3e4386fa4`.
 
 - Follow-up parity detail: Cloud now also hides the empty-state Native Commands quick action while the IME is visible, matching Gemma's empty-state visibility behavior. Commit: `09cdd49ab5ce0a1c360e128b485ac02837423ce4`.
+
+
+### Phase 4 progress — Gallery skill execution and selection bridged into Cloud Agent
+- Cloud Agent now exposes the existing Gallery skill tools from the same `AgentTools` provider: `discover_skills`, `load_skill`, and `run_js`, alongside the existing MCP discovery/schema/run tools. The provider adapter only exposes their schemas; actual calls still flow through the existing coordinator and Gallery tool dispatcher.
+- Replaced the cloud approval host's unconditional rejection of `CallJsToolAction` with a Gallery `GalleryWebView`-backed JS execution surface using the existing local-asset-aware `BaseGalleryWebViewClient`, the `AiEdgeGallery.onResultReady` bridge, safely quoted JSON arguments/secrets, bounded page-load and execution waits, and cancellation propagation.
+- Replaced the cloud approval host's empty response to `AskInfoToolAction` with the existing `SecretEditorDialog`; the skill receives the user's value through the existing deferred action result and retains the existing secure DataStore secret persistence in `RunJsTool`.
+- Cloud Agent now loads skills through `SkillManagerViewModel.loadSkills(model = null)` before initializing the cloud session; it does not create or fabricate a local `Model`.
+- Cloud Agent now expands the existing Gallery Agent system prompt with the same skill-discovery instruction and MCP discovery prompt used by local Agent Chat. Full skill instructions remain on-demand through `load_skill`.
+- Reconnected the existing `SkillManagerBottomSheet` and the existing skill try-out chips to Cloud Agent. Selecting skills rebuilds the cloud session from the active persisted transcript where available. The default-disabled `learn-something-new` chip remains hidden for Cloud, matching non-E4B local behavior.
+- The Cloud skill JS host currently returns the skill's raw result to the coordinator. Rich image/webview result presentation and live skill progress-panel rendering remain outstanding parity work; these must be connected before claiming full skill UI parity.
+- Remaining Phase 4 work: complete cloud native action-host parity (runtime permission, biometric, photo capture, document tree, media playback, sharing, and settings); render skill progress and rich skill image/webview outputs; finalize provider-neutral immutable skill/MCP session snapshot and safe rebuild semantics; then reconcile approval/cancellation and transcript restoration behavior.
+- Source-only changes; no builds, tests, reviews, CI, provider calls, or device validation performed.
+- Implementation commits: `c665a88d443a58e2f79218e217812de592b3fde8`, `221f86131b59108e403599bbb5163f8012af1415`, `83e18a83b58f87bb69abe68b37f4df3c0409903b`, `3040978596bf90f75efe472d2535b45171dd9b1e`, `2ce687d7f1f25851b19d362d72f30b48cb07ae1b`, `4290292d714f9ecfc6b42e386bf794d88e1bcba9`, `f7c7cc8979222c317e8bb54942cd7744e7b56d15`.
