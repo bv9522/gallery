@@ -20,6 +20,7 @@ import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
+import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.CloudModel
@@ -45,7 +46,7 @@ class CloudAgentModelAdapter(
   private val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   private val maxOutputTokens: Int? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
-) : OptionalAgentModelSession {
+) : OptionalAgentModelSession, StreamingAgentModel {
   private val turnSequence = AtomicLong(0)
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
@@ -70,7 +71,13 @@ class CloudAgentModelAdapter(
     // HttpClient and credential storage are application-scoped and are not owned by this session.
   }
 
-  override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse {
+  override suspend fun generate(messages: List<AgentMessage>): AgentModelResponse =
+    generate(messages) {}
+
+  override suspend fun generate(
+    messages: List<AgentMessage>,
+    onTextDelta: suspend (String) -> Unit,
+  ): AgentModelResponse {
     require(model.capabilities.functionCalling != CapabilitySupport.UNSUPPORTED) {
       "The selected cloud model does not support function calling."
     }
@@ -96,16 +103,34 @@ class CloudAgentModelAdapter(
         jsonSchema = tool.parametersSchema.toString(),
       )
     }
-    val response = inferenceSource.generateWithBoundedRetry(
+    var completed: com.google.ai.edge.gallery.data.cloud.CloudInferenceResult? = null
+    val streamedToolCalls = mutableListOf<com.google.ai.edge.gallery.data.cloud.CloudToolCall>()
+    val streamedText = StringBuilder()
+    inferenceSource.stream(
       CloudInferenceRequest(
         model = model,
         messages = cloudMessages,
         tools = toolDefinitions,
         maxOutputTokens = maxOutputTokens,
-        stream = false,
+        stream = true,
         paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
           model.pricing.classification == PricingClass.FREE,
       )
+    ).collect { event ->
+      when (event) {
+        is CloudStreamEvent.TextDelta -> {
+          streamedText.append(event.text)
+          onTextDelta(event.text)
+        }
+        is CloudStreamEvent.ToolCallDelta -> streamedToolCalls += event.call
+        is CloudStreamEvent.Completed -> completed = event.result
+      }
+    }
+    val terminal = completed
+      ?: error("Cloud provider stream ended without a completed inference result.")
+    val response = terminal.copy(
+      text = terminal.text.ifEmpty { streamedText.toString() },
+      toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
     )
 
     if (response.toolCalls.isNotEmpty()) {
@@ -129,13 +154,14 @@ class CloudAgentModelAdapter(
           name = call.name,
           arguments = arguments,
           callId = call.id.ifBlank { "cloud-$turnId-$index" },
+          precedingText = response.text,
         )
       }
       return if (calls.size == 1) {
         val call = calls.single()
-        AgentModelResponse.ToolCall(call.name, call.arguments, call.callId)
+        AgentModelResponse.ToolCall(call.name, call.arguments, call.callId, response.text)
       } else {
-        AgentModelResponse.ToolCalls(calls)
+        AgentModelResponse.ToolCalls(calls, response.text)
       }
     }
 
