@@ -1997,3 +1997,5 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - The Cloud empty-state row currently contains Native Commands only; the local row also contains skill prompt chips. Those remain a distinct Phase 4 skill integration item and are not represented as functional Cloud controls until skill execution is connected.
 - Source-only change; no builds, tests, reviews, CI, provider calls, or device validation performed.
 - Commits: `586e7da97309d2ca8f01c74ef297ff91facfa778`, `0f75681f8c3482e5eeb5be80159c9aec6c9efc09`, `e3b12959435bce6be85e0ae62d5c37e3e4386fa4`.
+
+- Follow-up parity detail: Cloud now also hides the empty-state Native Commands quick action while the IME is visible, matching Gemma's empty-state visibility behavior. Commit: `09cdd49ab5ce0a1c360e128b485ac02837423ce4`.
