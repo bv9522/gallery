@@ -274,6 +274,11 @@ class CloudModelCatalogRepository @Inject constructor(
       CloudProvider.GEMINI_DEVELOPER -> gemini.fetchCatalog(key)
       CloudProvider.OPENROUTER -> openRouter.fetchCatalog(key)
     }
+    // A key may be removed or rotated while the network request is in flight. Never allow
+    // a response authenticated with an obsolete key to repopulate the persisted catalog.
+    if (credentials.getApiKey(provider) != key) {
+      throw CloudProviderException(provider, null, "API key changed during catalog refresh; response discarded.")
+    }
     val snapshot = CloudCatalogSnapshot(
       provider = provider,
       models = models,
