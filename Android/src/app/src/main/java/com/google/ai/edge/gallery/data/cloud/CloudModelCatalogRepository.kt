@@ -38,7 +38,6 @@ class GeminiDeveloperCatalogSource @Inject constructor(
       val methods = item["supportedGenerationMethods"].stringSet()
       val inputLimit = item.long("inputTokenLimit")
       val outputLimit = item.long("outputTokenLimit")
-      val supportsGenerate = methods.contains("generateContent")
       CloudModel(
         provider = CloudProvider.GEMINI_DEVELOPER,
         id = id,
