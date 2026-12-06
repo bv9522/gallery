@@ -121,6 +121,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val toolCalls = linkedMapOf<Int, CloudToolCall>()
     var usage = CloudTokenUsage()
     var finishReason = CloudFinishReason.UNKNOWN
+    var sawCandidate = false
     val data = StringBuilder()
     suspend fun dispatchEvent() {
       if (data.isEmpty()) return
@@ -129,6 +130,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       if (payload == "[DONE]") return
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
       val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
+      if (candidate != null) sawCandidate = true
       val parts = (candidate?.get("content") as? JsonObject)?.get("parts") as? JsonArray
       parts.orEmpty().forEachIndexed { index, part ->
         val item = part as? JsonObject ?: return@forEachIndexed
@@ -167,6 +169,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     dispatchEvent()
+    if (!sawCandidate || finishReason == CloudFinishReason.UNKNOWN) {
+      throw CloudProviderException(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        statusCode = null,
+        message = "Gemini streaming ended before a terminal candidate was received.",
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
     toolCalls.values.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     emit(CloudStreamEvent.Completed(
       CloudInferenceResult(text.toString(), toolCalls.values.toList(), usage, finishReason,
@@ -357,12 +367,13 @@ class OpenRouterInferenceSource @Inject constructor(
     var usage = CloudTokenUsage()
     var finishReason = CloudFinishReason.UNKNOWN
     var requestId: String? = response.headers["x-request-id"] ?: response.headers["request-id"]
+    var sawDone = false
     val data = StringBuilder()
     suspend fun dispatchEvent() {
       if (data.isEmpty()) return
       val payload = data.toString().trim()
       data.clear()
-      if (payload == "[DONE]") return
+      if (payload == "[DONE]") { sawDone = true; return }
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
       requestId = root.string("id") ?: requestId
       val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
@@ -404,6 +415,14 @@ class OpenRouterInferenceSource @Inject constructor(
       }
     }
     dispatchEvent()
+    if (!sawDone) {
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER,
+        statusCode = null,
+        message = "OpenRouter streaming connection ended before its [DONE] marker.",
+        providerRequestId = requestId,
+      )
+    }
     val calls = partialCalls.map { (index, partial) ->
       require(partial.name.isNotBlank()) { "OpenRouter streamed tool call $index has no function name." }
       val arguments = partial.arguments.toString().ifBlank { "{}" }
