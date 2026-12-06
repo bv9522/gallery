@@ -24,6 +24,7 @@ import com.google.ai.edge.gallery.agent.coordinator.AgentToolExecutor
 import com.google.ai.edge.gallery.agent.coordinator.CloudInferenceMetricsProvider
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
+import com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_ATTACHMENT_BYTES
 import com.google.ai.edge.gallery.agent.coordinator.CloudAttachmentAwareAgentModel
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicOperationDispatcher
@@ -770,8 +771,8 @@ class NativeAgentRuntimeExecutor(
       }
       CloudChatAttachment(displayName, mimeType, bytes)
     }
-    require(result.sumOf { it.bytes.size.toLong() } <= MAX_ATTACHMENT_BYTES.toLong()) {
-      "Combined cloud attachments must not exceed 16 MiB per message."
+    require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
+      "Combined cloud attachments must not exceed 12 MiB per message."
     }
     return result
   }
