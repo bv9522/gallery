@@ -144,6 +144,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
       val inputLimit = item.long("inputTokenLimit")
       val outputLimit = item.long("outputTokenLimit")
       val supportsGenerate = methods.contains("generateContent")
+      val supportsStreaming = methods.contains("streamGenerateContent")
       CloudModel(
         provider = CloudProvider.GEMINI_DEVELOPER,
         id = id,
@@ -155,14 +156,26 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           sourceUrl = "https://ai.google.dev/gemini-api/docs/pricing",
         ),
         capabilities = CloudModelCapabilities(
-          inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
-          outputModalities = setOf(ModelModality.TEXT),
-          streaming = if (supportsGenerate) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
-          functionCalling = if (supportsGenerate) CapabilitySupport.UNKNOWN else CapabilitySupport.UNSUPPORTED,
+          // Gemini models.list does not report per-model image/audio/video input support.
+          // Do not advertise image input based on the model family or generateContent method.
+          inputModalities = setOf(ModelModality.TEXT),
+          outputModalities = outputModalities,
+          streaming = when {
+            supportsStreaming -> CapabilitySupport.SUPPORTED
+            methods.isNotEmpty() -> CapabilitySupport.UNSUPPORTED
+            else -> CapabilitySupport.UNKNOWN
+          },
+          // models.list has no function-calling capability field; retain UNKNOWN rather than
+          // deriving tool support from generateContent availability.
+          functionCalling = CapabilitySupport.UNKNOWN,
           contextWindowTokens = inputLimit,
           maxOutputTokens = outputLimit,
         ),
-        availability = if (supportsGenerate) CloudModelAvailability.AVAILABLE else CloudModelAvailability.UNKNOWN,
+        availability = when {
+          supportsGenerate -> CloudModelAvailability.AVAILABLE
+          methods.isNotEmpty() -> CloudModelAvailability.UNAVAILABLE
+          else -> CloudModelAvailability.UNKNOWN
+        },
       )
     }.distinctBy { it.id }
   }
@@ -194,8 +207,8 @@ class OpenRouterCatalogSource @Inject constructor(
       val completionPrice = pricingObject?.decimal("completion")
       val priceClass = classifyOpenRouterPricing(promptPrice, completionPrice)
       val architecture = item["architecture"] as? JsonObject
-      val inputModalities = architecture?.get("input_modalities").stringSet()
-        .mapNotNull { modality ->
+      fun parseModalities(element: JsonElement?): Set<ModelModality> =
+        element.stringSet().mapNotNull { modality ->
           when (modality.lowercase()) {
             "text" -> ModelModality.TEXT
             "image" -> ModelModality.IMAGE
@@ -203,7 +216,9 @@ class OpenRouterCatalogSource @Inject constructor(
             "video" -> ModelModality.VIDEO
             else -> null
           }
-        }.toSet().ifEmpty { setOf(ModelModality.TEXT) }
+        }.toSet()
+      val inputModalities = parseModalities(architecture?.get("input_modalities"))
+      val outputModalities = parseModalities(architecture?.get("output_modalities"))
       val supportedParameters = item["supported_parameters"].stringSet()
       val contextLength = item.long("context_length")
       val topProvider = item["top_provider"] as? JsonObject
@@ -325,7 +340,7 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
           for (i in 0 until values.length()) {
             runCatching { ModelModality.valueOf(values.optString(i)) }.getOrNull()?.let(::add)
           }
-        }.ifEmpty { setOf(ModelModality.TEXT) }
+        }
       }
       val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
       add(CloudModel(
