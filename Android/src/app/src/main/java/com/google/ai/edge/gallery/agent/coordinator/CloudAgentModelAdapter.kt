@@ -55,7 +55,9 @@ class CloudAgentModelAdapter(
 
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
-  override fun visibleToolNames(): Set<String> = visibleTools().names()
+  override fun visibleToolNames(): Set<String> =
+    if (model.capabilities.functionCalling == CapabilitySupport.UNSUPPORTED) emptySet()
+    else visibleTools().names()
 
   override suspend fun currentTokenCount(): Int =
     throw UnsupportedOperationException("Cloud provider token counts are available only after inference usage metadata is returned.")
@@ -79,10 +81,8 @@ class CloudAgentModelAdapter(
     messages: List<AgentMessage>,
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
-    require(model.capabilities.functionCalling != CapabilitySupport.UNSUPPORTED) {
-      "The selected cloud model does not support function calling."
-    }
-
+    // Models without function-calling support can still provide ordinary chat responses. They
+    // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
     // AgentCoordinator retains its complete in-memory conversation across turns. Restored
     // history is supplied separately because the coordinator starts empty after session restore.
     val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
@@ -97,7 +97,9 @@ class CloudAgentModelAdapter(
       }
       addAll(transcript)
     }
-    val toolDefinitions = visibleTools().all().map { tool ->
+    val toolDefinitions =
+      if (model.capabilities.functionCalling == CapabilitySupport.UNSUPPORTED) emptyList()
+      else visibleTools().all().map { tool ->
       CloudToolDefinition(
         name = tool.name,
         description = tool.description,
