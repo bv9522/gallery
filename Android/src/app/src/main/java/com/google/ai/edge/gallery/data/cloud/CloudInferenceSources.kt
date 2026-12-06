@@ -21,6 +21,8 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.readUTF8Line
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -33,6 +35,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,6 +45,135 @@ class GeminiDeveloperInferenceSource @Inject constructor(
   private val httpClient: HttpClient,
   private val credentials: CloudCredentialStore,
 ) : CloudInferenceSource {
+  override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
+    require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
+    requirePricingAcknowledgement(request)
+    val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
+      ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
+    val body = buildJsonObject {
+      putJsonArray("contents") {
+        request.messages.filter { it.role != CloudMessageRole.SYSTEM }.forEach { message ->
+          add(buildJsonObject {
+            put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
+            putJsonArray("parts") {
+              if (message.role == CloudMessageRole.TOOL) {
+                add(buildJsonObject {
+                  putJsonObject("functionResponse") {
+                    put("name", message.toolName ?: message.toolCallId ?: "tool")
+                    put("response", Json.parseToJsonElement(message.content))
+                  }
+                })
+              } else {
+                if (message.content.isNotEmpty()) add(buildJsonObject { put("text", message.content) })
+                if (message.role == CloudMessageRole.ASSISTANT) message.toolCalls.forEach { call ->
+                  add(buildJsonObject {
+                    putJsonObject("functionCall") {
+                      put("name", call.name)
+                      put("args", Json.parseToJsonElement(call.argumentsJson))
+                    }
+                  })
+                }
+              }
+            }
+          })
+        }
+      }
+      request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
+        putJsonObject("systemInstruction") {
+          putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
+        }
+      }
+      if (request.maxOutputTokens != null || request.temperature != null) putJsonObject("generationConfig") {
+        request.maxOutputTokens?.let { put("maxOutputTokens", it) }
+        request.temperature?.let { put("temperature", it) }
+      }
+      if (request.tools.isNotEmpty()) putJsonArray("tools") {
+        add(buildJsonObject {
+          putJsonArray("functionDeclarations") {
+            request.tools.forEach { tool ->
+              add(buildJsonObject {
+                put("name", tool.name); put("description", tool.description)
+                put("parameters", Json.parseToJsonElement(tool.jsonSchema))
+              })
+            }
+          }
+        })
+      }
+    }
+    val response = httpClient.post(
+      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:streamGenerateContent?alt=sse&key=$apiKey"
+    ) {
+      contentType(ContentType.Application.Json)
+      setBody(body.toString())
+      header(HttpHeaders.Accept, "text/event-stream")
+    }
+    if (!response.status.isSuccess()) {
+      val errorBody = response.bodyAsText()
+      throw CloudProviderException(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        statusCode = response.status.value,
+        message = "Gemini streaming failed (HTTP ${response.status.value}): ${errorBody.take(500)}",
+        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
+    val text = StringBuilder()
+    val toolCalls = linkedMapOf<Int, CloudToolCall>()
+    var usage = CloudTokenUsage()
+    var finishReason = CloudFinishReason.UNKNOWN
+    val data = StringBuilder()
+    suspend fun dispatchEvent() {
+      if (data.isEmpty()) return
+      val payload = data.toString().trim()
+      data.clear()
+      if (payload == "[DONE]") return
+      val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
+      val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
+      val parts = (candidate?.get("content") as? JsonObject)?.get("parts") as? JsonArray
+      parts.orEmpty().forEachIndexed { index, part ->
+        val item = part as? JsonObject ?: return@forEachIndexed
+        item.string("text")?.takeIf { it.isNotEmpty() }?.let { delta ->
+          text.append(delta)
+          emit(CloudStreamEvent.TextDelta(delta))
+        }
+        (item["functionCall"] as? JsonObject)?.let { fn ->
+          val name = fn.string("name") ?: return@let
+          val call = CloudToolCall(
+            id = "gemini-$index-$name", name = name,
+            argumentsJson = fn["args"]?.toString() ?: "{}",
+          )
+          toolCalls[index] = call
+        }
+      }
+      val metadata = root["usageMetadata"] as? JsonObject
+      if (metadata != null) usage = CloudTokenUsage(
+        metadata.long("promptTokenCount"), metadata.long("candidatesTokenCount"),
+        metadata.long("totalTokenCount"),
+      )
+      finishReason = when (candidate?.string("finishReason")) {
+        "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
+        "MAX_TOKENS" -> CloudFinishReason.LENGTH
+        "SAFETY" -> CloudFinishReason.CONTENT_FILTER
+        else -> finishReason
+      }
+    }
+    val channel = response.bodyAsChannel()
+    while (true) {
+      val line = channel.readUTF8Line() ?: break
+      if (line.isEmpty()) dispatchEvent()
+      else if (line.startsWith("data:")) {
+        if (data.isNotEmpty()) data.append('\n')
+        data.append(line.removePrefix("data:").trimStart())
+      }
+    }
+    dispatchEvent()
+    toolCalls.values.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
+    emit(CloudStreamEvent.Completed(
+      CloudInferenceResult(text.toString(), toolCalls.values.toList(), usage, finishReason,
+        response.headers["x-request-id"] ?: response.headers["request-id"])
+    ))
+  }
+
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
     require(!request.stream) { "Gemini streaming is not implemented in this adapter yet." }
