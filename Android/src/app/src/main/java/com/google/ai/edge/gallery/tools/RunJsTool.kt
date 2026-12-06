@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.tools
 
 import android.util.Log
-import com.google.ai.edge.gallery.common.LOCAL_URL_BASE
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.skills.SkillsProvider
 import com.google.ai.edge.gallery.skills.getJsSkillUrl
