@@ -641,6 +641,20 @@ fun CloudChatScreen(
           )
         }
         cloudInferenceMetrics?.let { metrics ->
+          val estimatedTokenCostUsd =
+            if (
+              metrics.inputTokens != null &&
+                metrics.outputTokens != null &&
+                selection.model.pricing.inputUsdPerMillionTokens != null &&
+                selection.model.pricing.outputUsdPerMillionTokens != null
+            ) {
+              (
+                metrics.inputTokens * selection.model.pricing.inputUsdPerMillionTokens +
+                  metrics.outputTokens * selection.model.pricing.outputUsdPerMillionTokens
+                ) / 1_000_000.0
+            } else {
+              null
+            }
           val contextWindow = selection.model.capabilities.contextWindowTokens
           val reportedPromptTokens = metrics.latestPromptTokens
           val projectedWithOutput = reportedPromptTokens?.let { prompt ->
@@ -667,6 +681,13 @@ fun CloudChatScreen(
             )
             Text(
               text = "Request elapsed: ${metrics.elapsedMillis} ms  ·  first text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = estimatedTokenCostUsd?.let {
+                "Estimated token cost: ${String.format(java.util.Locale.US, "\$%.6f", it)} · catalog rates, before provider-specific adjustments"
+              } ?: "Estimated token cost: unavailable (usage or catalog pricing not reported)",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
