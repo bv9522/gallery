@@ -38,6 +38,11 @@ import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Provider adapter contract for retrieving a normalized model catalog. */
+interface CloudModelCatalogSource {
+  suspend fun fetchCatalog(apiKey: String): List<CloudModel>
+}
+
 class GeminiDeveloperCatalogSource @Inject constructor(
   private val httpClient: HttpClient,
 ) : CloudModelCatalogSource {
