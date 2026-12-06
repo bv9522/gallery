@@ -136,7 +136,7 @@ interface CloudInferenceSource {
         return generate(request)
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (failure: Throwable) {
+      } catch (failure: Exception) {
         if (attempt >= maxAttempts || !failure.isSafeCloudInferenceRetry()) throw failure
         val retryAfterSeconds =
           (failure as? CloudProviderException)?.normalizedError?.retryAfterSeconds
