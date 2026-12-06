@@ -54,6 +54,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
   private val refreshJobs = mutableMapOf<CloudProvider, Job>()
   private val credentialVersions = mutableMapOf<CloudProvider, Long>()
+  private var openRouterUsageJob: Job? = null
 
   private fun advanceCredentialVersion(provider: CloudProvider) {
     credentialVersions[provider] = (credentialVersions[provider] ?: 0L) + 1L
@@ -74,6 +75,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   fun saveApiKey(provider: CloudProvider, apiKey: String) {
     advanceCredentialVersion(provider)
     refreshJobs.remove(provider)?.cancel()
+    if (provider == CloudProvider.OPENROUTER) openRouterUsageJob?.cancel()
     credentialStore.setApiKey(provider, apiKey)
     _uiState.update { state ->
       state.copy(configuredProviders = state.configuredProviders + provider, errors = state.errors - provider)
@@ -83,6 +85,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   fun clearApiKey(provider: CloudProvider) {
     advanceCredentialVersion(provider)
     refreshJobs.remove(provider)?.cancel()
+    if (provider == CloudProvider.OPENROUTER) openRouterUsageJob?.cancel()
     credentialStore.clearApiKey(provider)
     viewModelScope.launch { catalogRepository.clearCached(provider) }
     _uiState.update { state ->
@@ -139,19 +142,32 @@ class CloudModelCatalogViewModel @Inject constructor(
 
 
   fun refreshOpenRouterUsage() {
-    if (_uiState.value.loadingOpenRouterUsage) return
-    viewModelScope.launch {
+    if (openRouterUsageJob?.isActive == true) return
+    val requestedCredentialVersion = credentialVersions[CloudProvider.OPENROUTER] ?: 0L
+    val job = viewModelScope.launch {
       _uiState.update { it.copy(loadingOpenRouterUsage = true, openRouterUsageError = null) }
       try {
         val usage = openRouterUsageRepository.refresh()
-        _uiState.update { it.copy(openRouterUsage = usage, openRouterUsageError = null) }
+        if ((credentialVersions[CloudProvider.OPENROUTER] ?: 0L) == requestedCredentialVersion &&
+          credentialStore.getApiKey(CloudProvider.OPENROUTER) != null
+        ) {
+          _uiState.update { it.copy(openRouterUsage = usage, openRouterUsageError = null) }
+        }
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (error: Exception) {
-        _uiState.update { it.copy(openRouterUsageError = error.message ?: "Usage refresh failed.") }
+        if ((credentialVersions[CloudProvider.OPENROUTER] ?: 0L) == requestedCredentialVersion) {
+          _uiState.update { it.copy(openRouterUsageError = error.message ?: "Usage refresh failed.") }
+        }
       } finally {
-        _uiState.update { it.copy(loadingOpenRouterUsage = false) }
+        if ((credentialVersions[CloudProvider.OPENROUTER] ?: 0L) == requestedCredentialVersion) {
+          _uiState.update { it.copy(loadingOpenRouterUsage = false) }
+        }
       }
+    }
+    openRouterUsageJob = job
+    job.invokeOnCompletion {
+      if (openRouterUsageJob === job) openRouterUsageJob = null
     }
   }
 
