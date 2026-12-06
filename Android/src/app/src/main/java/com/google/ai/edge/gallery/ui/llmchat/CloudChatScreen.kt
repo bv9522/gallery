@@ -458,7 +458,7 @@ fun CloudChatScreen(
   }
 
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
-    CloudAgentApprovalHost(actionChannel = agentTools.receiveActionChannel)
+    CloudAgentApprovalHost(\n      actionChannel = agentTools.receiveActionChannel,\n      mcpManagerViewModel = mcpManagerViewModel,\n    )
     if (showNativeCommandsSheet) {
       ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
         NativeCommandSuggestions(
