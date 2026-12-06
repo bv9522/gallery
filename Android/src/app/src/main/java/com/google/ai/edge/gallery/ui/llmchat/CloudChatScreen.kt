@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +49,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
@@ -58,6 +68,10 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatHistorySideSheetContent
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
+import com.google.ai.edge.gallery.ui.common.chat.LatencyText
+import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import kotlinx.coroutines.launch
 
@@ -207,11 +221,80 @@ fun CloudChatScreen(
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           messages.forEachIndexed { index, message ->
-            SharedChatMessageBody(
-              message = message,
-              inProgress = uiState.inProgress && index == messages.lastIndex,
-              ttsController = ttsController,
-            )
+            val isAgent = message.side == ChatSide.AGENT
+            val isSystem = message.side == ChatSide.SYSTEM
+            val isAgentText = message.type == com.google.ai.edge.gallery.ui.common.chat.ChatMessageType.TEXT && isAgent
+            val horizontalAlignment = if (isAgent) Alignment.Start else Alignment.End
+            val backgroundColor =
+              if (isAgent) MaterialTheme.customColors.agentBubbleBgColor
+              else MaterialTheme.customColors.userBubbleBgColor
+            val extraStart = if (isAgent || isSystem) 0.dp else 48.dp
+            val extraEnd = if (isAgent && !isAgentText) 48.dp else 0.dp
+            val agentName = stringResource(task.agentNameRes)
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(
+                start = 16.dp + extraStart,
+                end = 12.dp + extraEnd,
+                top = 6.dp,
+                bottom = 6.dp,
+              ),
+              horizontalAlignment = horizontalAlignment,
+            ) {
+              SharedChatMessageHeader(
+                message = message,
+                agentName = agentName,
+              ) {
+                if (
+                  isAgent &&
+                    ttsController?.isAvailable == true &&
+                    message is ChatMessageText &&
+                    message.content.isNotBlank()
+                ) {
+                  com.google.ai.edge.gallery.ui.common.tts.TtsSpeakerButton(
+                    messageId = message.id,
+                    messageText = message.content,
+                    controller = ttsController,
+                    capabilityName = task.id,
+                  )
+                }
+              }
+              SharedChatMessageBubble(
+                message = message,
+                backgroundColor = backgroundColor,
+                radius = dimensionResource(R.dimen.chat_bubble_corner_radius),
+                hardCornerAtLeftOrRight = isAgent,
+              ) {
+                SharedChatMessageBody(
+                  message = message,
+                  inProgress = uiState.inProgress && index == messages.lastIndex,
+                  ttsController = ttsController,
+                  horizontalPadding = if (isAgentText) 0.dp else 12.dp,
+                )
+              }
+              if (isAgent) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  LatencyText(message = message)
+                  if (message is ChatMessageText && !uiState.inProgress) {
+                    IconButton(
+                      onClick = {
+                        val clipboard =
+                          context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(
+                          android.content.ClipData.newPlainText("message", message.content)
+                        )
+                      },
+                      modifier = Modifier.height(28.dp),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.copy),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                      )
+                    }
+                  }
+                }
+              }
+            }
           }
         }
         OutlinedTextField(
