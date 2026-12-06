@@ -26,6 +26,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.gson.JsonObject
