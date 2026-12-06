@@ -53,6 +53,7 @@ class CloudAgentModelAdapter(
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
+  @Volatile private var latestInputTokenCount: Int? = null
 
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
@@ -72,8 +73,12 @@ class CloudAgentModelAdapter(
     if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptySet()
     else visibleTools().names()
 
+  /** Returns the latest provider-reported prompt size; never substitutes a character estimate. */
   override suspend fun currentTokenCount(): Int =
-    throw UnsupportedOperationException("Cloud provider token counts are available only after inference usage metadata is returned.")
+    latestInputTokenCount
+      ?: throw UnsupportedOperationException(
+        "The cloud provider has not reported prompt-token usage for this session yet."
+      )
 
   override suspend fun selectGroup(groupId: String): Boolean = selectGroupHandler(groupId)
 
@@ -156,6 +161,11 @@ class CloudAgentModelAdapter(
     }
     val terminal = completed
       ?: error("Cloud provider stream ended without a completed inference result.")
+    // Usage is provider-authoritative. Keep the most recent prompt count available to Gallery's
+    // context-aware Agent surfaces; leave it unavailable when a provider omits usage metadata.
+    latestInputTokenCount = terminal.usage.inputTokens
+      ?.takeIf { it in 0..Int.MAX_VALUE.toLong() }
+      ?.toInt()
     val response = terminal.copy(
       text = terminal.text.ifEmpty { streamedText.toString() },
       toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
