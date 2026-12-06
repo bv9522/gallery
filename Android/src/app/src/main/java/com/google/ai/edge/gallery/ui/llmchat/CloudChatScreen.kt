@@ -20,6 +20,7 @@ import android.content.Context
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
@@ -33,7 +34,6 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
 import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
@@ -320,35 +322,46 @@ fun CloudChatScreen(
             }
           }
         }
-        OutlinedTextField(
-          value = input,
-          onValueChange = { input = it },
-          modifier = Modifier.fillMaxWidth(),
-          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-          label = { Text("Message") },
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (uiState.inProgress) {
-            Button(onClick = { viewModel.stopCloudResponse(selection) }) { Text("Stop") }
-          } else {
-            Button(
-              enabled = initialized && input.isNotBlank() && !uiState.isResettingSession,
-              onClick = {
-                val prompt = input.trim()
-                input = ""
-                viewModel.addMessage(
-                  identity,
-                  ChatMessageText(content = prompt, side = ChatSide.USER),
-                )
-                viewModel.generateCloudResponse(
-                  selection = selection,
-                  input = prompt,
-                  onError = { error -> Log.e("CloudChatScreen", error) },
-                )
-              },
-            ) { Text("Send") }
+        Column(
+          modifier = Modifier.fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(vertical = 8.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+        ) {
+          SharedChatComposerTextField(
+            value = input,
+            onValueChange = { input = it },
+            enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+            placeholder = stringResource(task.textInputPlaceHolderRes),
+            modifier = Modifier.fillMaxWidth(),
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            if (uiState.inProgress) {
+              Button(onClick = { viewModel.stopCloudResponse(selection) }) { Text("Stop") }
+            } else {
+              Button(
+                enabled = initialized && input.isNotBlank() && !uiState.isResettingSession,
+                onClick = {
+                  val prompt = input.trim()
+                  input = ""
+                  viewModel.addMessage(
+                    identity,
+                    ChatMessageText(content = prompt, side = ChatSide.USER),
+                  )
+                  viewModel.generateCloudResponse(
+                    selection = selection,
+                    input = prompt,
+                    onError = { error -> Log.e("CloudChatScreen", error) },
+                  )
+                },
+              ) { Text("Send") }
+            }
+            TextButton(onClick = onBack) { Text("Back") }
           }
-          TextButton(onClick = onBack) { Text("Back") }
         }
         Text(
           "Cloud text transport: attachments and local-only configuration controls are not yet available.",
