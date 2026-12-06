@@ -624,9 +624,7 @@ private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
   when {
     failure is CancellationException -> throw failure
     failure is CloudProviderException -> throw failure
-    failure is IOException ||
-      failure.javaClass.simpleName.contains("timeout", ignoreCase = true) ||
-      failure.javaClass.simpleName.contains("connect", ignoreCase = true) -> {
+    failure.isCloudStreamTransportFailure() -> {
       throw CloudProviderException(
         provider = provider,
         statusCode = null,
@@ -635,6 +633,20 @@ private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
     }
     else -> throw failure
   }
+}
+
+private fun Throwable.isCloudStreamTransportFailure(): Boolean {
+  var current: Throwable? = this
+  while (current != null) {
+    if (current is IOException) return true
+    val typeName = current.javaClass.simpleName
+    if (typeName.contains("timeout", ignoreCase = true) ||
+      typeName.contains("connect", ignoreCase = true) ||
+      typeName == "UnresolvedAddressException"
+    ) return true
+    current = current.cause
+  }
+  return false
 }
 
 
