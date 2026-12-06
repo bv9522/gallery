@@ -59,18 +59,26 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
-  fun openRouterChatEligibilityRequiresReportedTextInput() {
+  fun openRouterChatEligibilityRequiresReportedTextInputAndOutput() {
     assertEquals(
       CloudModelAvailability.AVAILABLE,
-      openRouterChatAvailability(setOf(ModelModality.TEXT, ModelModality.IMAGE)),
+      openRouterChatAvailability(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
     )
     assertEquals(
       CloudModelAvailability.UNAVAILABLE,
-      openRouterChatAvailability(setOf(ModelModality.IMAGE)),
+      openRouterChatAvailability(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelAvailability.UNAVAILABLE,
+      openRouterChatAvailability(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
       CloudModelAvailability.UNKNOWN,
-      openRouterChatAvailability(emptySet()),
+      openRouterChatAvailability(emptySet(), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelAvailability.UNKNOWN,
+      openRouterChatAvailability(setOf(ModelModality.TEXT), emptySet()),
     )
   }
 
