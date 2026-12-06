@@ -35,6 +35,26 @@ class GeminiToolResponseSerializationTest {
   }
 
   @Test
+  fun preservesFunctionNameAndCallIdInResponseEnvelope() {
+    val payload = geminiFunctionResponsePayload(
+      name = "read_battery",
+      callId = "cloud-4-0-call",
+      content = "battery is 80 percent",
+    )
+    assertEquals(JsonPrimitive("read_battery"), payload["name"])
+    assertEquals(JsonPrimitive("cloud-4-0-call"), payload["id"])
+    assertEquals(JsonPrimitive("battery is 80 percent"), payload["response"]?.let {
+      (it as kotlinx.serialization.json.JsonObject)["result"]
+    })
+  }
+
+  @Test
+  fun wrapsEmptyToolOutputAsAValidResponseObject() {
+    val payload = geminiToolResponsePayload("")
+    assertEquals(JsonPrimitive(""), payload["result"])
+  }
+
+  @Test
   fun wrapsJsonArraysAndScalarsInTheRequiredResponseObject() {
     val arrayPayload = geminiToolResponsePayload("""[1,2,3]""")
     val scalarPayload = geminiToolResponsePayload("42")
