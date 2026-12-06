@@ -31,6 +31,7 @@ import com.google.ai.edge.gallery.agent.AgentRequest
 import com.google.ai.edge.gallery.agent.AgentPromptComponentSize
 import com.google.ai.edge.gallery.agent.AgentExecutionDiagnosticsUi
 import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
+import com.google.ai.edge.gallery.agent.CloudAgentSessionConfiguration
 import com.google.ai.edge.gallery.agent.AgentRuntimeExecutor
 import com.google.ai.edge.gallery.agent.AiChatExecutor
 import com.google.ai.edge.gallery.agent.Attachment
@@ -258,6 +259,7 @@ open class LlmChatViewModelBase(
     session: ChatSessionProto? = null,
     systemInstruction: String? = _uiSystemPrompt.value.ifEmpty { null },
     paidOrUnknownCostAcknowledged: Boolean = false,
+    cloudAgentSessionConfiguration: CloudAgentSessionConfiguration? = null,
     onDone: () -> Unit = {},
     onError: (String) -> Unit = {},
   ) {
@@ -316,6 +318,7 @@ open class LlmChatViewModelBase(
             systemInstruction = systemInstruction,
             initialCloudMessages = initialCloudMessages,
             paidOrUnknownCloudCostAcknowledged = paidOrUnknownCostAcknowledged,
+            cloudAgentSessionConfiguration = cloudAgentSessionConfiguration,
           )
         var initializationError = ""
         runtimeExecutor.initialize(context, config) { error ->
