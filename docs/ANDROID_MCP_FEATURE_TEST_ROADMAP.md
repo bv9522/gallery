@@ -2030,3 +2030,12 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Cloud skill progress panels now start a fresh panel for each user turn rather than appending new-turn activity to a previous turn's panel.
 - Source-only changes; no builds, tests, reviews, CI, provider calls, or device validation performed.
 - Commits: `a57bf0e14e99277bfb73942f0bf74b6bbf6df669`, `5dce8bb4af6c0dd258e18cc8ba29e014db42acb7`.
+
+
+### Phase 4 UI parity follow-up — skill/MCP composer controls
+- Compared the local Gemma `MessageInputText` toolbar with Cloud Agent's custom shared composer.
+- Moved Cloud Skills and MCP selectors into the composer action row and matched the local OutlinedButton treatment, localized labels, circular count badges, content padding, spacing, and enabled-state behavior. Removed the separate FilledTonalButton row above the composer.
+- Cloud Agent empty-state quick actions continue to reuse the exact Native Commands catalog and the same skill try-out chips as Gemma.
+- Updated the capability disclosure to accurately state that cloud input is text-only while Gallery native actions remain approval-gated.
+- Source-only changes; no builds, tests, reviews, CI, provider calls, or device validation performed.
+- Commits: `5808ff9f957b0fed275b93a6a1f449d2fbc71f8f`, `c30e3a2b7d930f42034a3cb89aae9e0b03ad8824`.
