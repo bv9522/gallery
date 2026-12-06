@@ -58,6 +58,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.proto.ChatSessionProto
@@ -363,7 +364,12 @@ fun CloudChatScreen(
           }
         }
         Text(
-          "Cloud text transport: attachments and local-only configuration controls are not yet available.",
+          text =
+            if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+              "Cloud Agent: skills and MCP server selection are not yet connected to this session. Native tool execution remains governed by the app's coordinator and approval policy."
+            } else {
+              "Cloud text transport: attachments and local-only configuration controls are not yet available."
+            },
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
