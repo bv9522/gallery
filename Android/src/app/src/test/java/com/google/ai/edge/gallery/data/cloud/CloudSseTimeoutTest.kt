@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import io.ktor.utils.io.ByteChannel
-import io.ktor.utils.io.close
 import io.ktor.utils.io.writeStringUtf8
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
