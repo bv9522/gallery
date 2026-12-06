@@ -332,6 +332,7 @@ class CloudAgentModelAdapterTest {
     displayName = "Test model",
     pricing = CloudModelPricing(PricingClass.FREE),
     capabilities = CloudModelCapabilities(
+      inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE),
       functionCalling = CapabilitySupport.SUPPORTED,
     ),
   )
