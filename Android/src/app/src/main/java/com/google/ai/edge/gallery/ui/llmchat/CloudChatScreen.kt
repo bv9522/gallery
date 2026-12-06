@@ -23,12 +23,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Icon
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
 import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerViewModel
 import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerBottomSheet
+import com.google.ai.edge.gallery.customtasks.agentchat.getTryOutChips
 import com.google.ai.edge.gallery.customtasks.agentchat.getEffectiveBaseSystemPrompt
 import com.google.ai.edge.gallery.agent.PromptExpander
 import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
@@ -125,6 +128,8 @@ fun CloudChatScreen(
   val mcpUiState by mcpManagerViewModel.uiState.collectAsState()
   val skillUiState by skillManagerViewModel.uiState.collectAsState()
   var showSkillManagerSheet by remember { mutableStateOf(false) }
+  var showAlertForDisabledSkill by remember { mutableStateOf(false) }
+  var disabledSkillName by remember { mutableStateOf("") }
   var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
@@ -327,6 +332,32 @@ fun CloudChatScreen(
                       Text("Native Commands")
                     }
                   }
+                  for (promptChip in getTryOutChips(context)) {
+                    FilledTonalButton(
+                      enabled = initialized && !uiState.isResettingSession,
+                      onClick = {
+                        if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
+                          viewModel.addMessage(
+                            identity,
+                            ChatMessageText(content = promptChip.prompt, side = ChatSide.USER),
+                          )
+                          viewModel.generateCloudResponse(
+                            selection = selection,
+                            input = promptChip.prompt,
+                            onError = { error -> Log.e("CloudChatScreen", error) },
+                          )
+                        } else {
+                          disabledSkillName = promptChip.skillName
+                          showAlertForDisabledSkill = true
+                        }
+                      },
+                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    ) {
+                      Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text(promptChip.label)
+                    }
+                  }
                 }
               } else {
                 SharedChatLoadingState(
@@ -490,6 +521,19 @@ fun CloudChatScreen(
         )
       }
     }
+  }
+
+  if (showAlertForDisabledSkill) {
+    AlertDialog(
+      onDismissRequest = { showAlertForDisabledSkill = false },
+      title = { Text(stringResource(R.string.disabled_skill_dialog_title, disabledSkillName)) },
+      text = { Text(stringResource(R.string.enable_skill_dialog_content)) },
+      confirmButton = {
+        Button(onClick = { showAlertForDisabledSkill = false }) {
+          Text(stringResource(R.string.ok))
+        }
+      },
+    )
   }
 
   if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
