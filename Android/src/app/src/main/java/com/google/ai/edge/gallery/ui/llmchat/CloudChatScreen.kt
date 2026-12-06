@@ -243,9 +243,6 @@ fun CloudChatScreen(
         modality == null -> "That file type is not supported. Choose an image, audio, or video file."
         modality !in selection.model.capabilities.inputModalities ->
           "${selection.model.displayName} does not report support for ${modality.name.lowercase()} input."
-        selection.model.provider == com.google.ai.edge.gallery.data.cloud.CloudProvider.OPENROUTER &&
-          modality == com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO ->
-          "OpenRouter video input is not supported by this adapter. Choose a Gemini model with video input support."
         else -> null
       }
       if (cloudAttachmentError == null) {
