@@ -67,7 +67,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                   putJsonObject("functionResponse") {
                     put("name", message.toolName ?: message.toolCallId ?: "tool")
                     message.toolCallId?.let { put("id", it) }
-                    put("response", Json.parseToJsonElement(message.content))
+                    put("response", geminiToolResponsePayload(message.content))
                   }
                 })
               } else {
@@ -241,7 +241,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 add(buildJsonObject {
                   putJsonObject("functionResponse") {
                     put("name", message.toolName ?: message.toolCallId ?: "tool")
-                    put("response", Json.parseToJsonElement(message.content))
+                    put("response", geminiToolResponsePayload(message.content))
                   }
                 })
               } else {
@@ -777,6 +777,14 @@ private fun mergeCloudJsonObjects(
   return JsonObject(merged)
 }
 
+
+/** Gemini functionResponse.response is a JSON object; wrap scalar, array, or plain-text tool output. */
+internal fun geminiToolResponsePayload(content: String): JsonObject {
+  val parsed = runCatching { Json.parseToJsonElement(content) }.getOrNull()
+  return parsed as? JsonObject ?: buildJsonObject {
+    put("result", parsed ?: JsonPrimitive(content))
+  }
+}
 
 private const val CLOUD_STREAM_IDLE_TIMEOUT_MILLIS = 120_000L
 
