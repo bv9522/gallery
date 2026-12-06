@@ -259,7 +259,8 @@ open class LlmChatViewModelBase(
    * Gallery Model. When restoring, the structured provider transcript is preferred; legacy UI text
    * history is used as a best-effort fallback for older sessions that predate transcript storage.
    *
-   * Multimodal input remains disabled until the cloud adapter supports safe attachment encoding.
+   * Media attachments are serialized only when the selected provider/model reports the matching
+   * input modality; the runtime enforces bounded payload size before provider dispatch.
    */
   fun initializeCloudSession(
     context: Context,
@@ -359,8 +360,9 @@ open class LlmChatViewModelBase(
   }
 
   /**
-   * Runs one text-only cloud turn through the same native AgentRuntimeExecutor used by local
-   * models. Tool calls still pass through AgentCoordinator and the authoritative native registry.
+   * Runs one cloud turn, optionally with capability-gated media attachments, through the same
+   * native AgentRuntimeExecutor used by local models. Tool calls still pass through AgentCoordinator
+   * and the authoritative native registry.
    * The selected provider/model identity owns the UI transcript bucket; no local Model is created.
    */
   fun generateCloudResponse(
