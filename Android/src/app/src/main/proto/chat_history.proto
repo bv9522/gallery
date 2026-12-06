@@ -83,6 +83,8 @@ message ChatMessageProto {
   bool shell_unavailable = 29;
   string session_id = 30;
   string user_turn_id = 31;
+  // Stable UI message identity, used to restore per-message feedback across sessions.
+  string message_id = 32;
 }
 
 // Represents an audio recording associated with a chat session message.
