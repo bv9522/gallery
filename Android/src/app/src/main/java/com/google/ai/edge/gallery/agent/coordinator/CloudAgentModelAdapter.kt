@@ -117,6 +117,9 @@ class CloudAgentModelAdapter(
           model.pricing.classification == PricingClass.FREE,
       )
     ).collect { event ->
+      require(completed == null) {
+        "Cloud provider emitted an event after its terminal completion event."
+      }
       when (event) {
         is CloudStreamEvent.TextDelta -> {
           streamedText.append(event.text)
@@ -133,6 +136,13 @@ class CloudAgentModelAdapter(
       toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
     )
 
+    require(
+      response.finishReason != CloudFinishReason.CONTENT_FILTER &&
+        response.finishReason != CloudFinishReason.PROVIDER_ERROR &&
+        response.finishReason != CloudFinishReason.LENGTH || response.toolCalls.isEmpty()
+    ) {
+      "Cloud provider returned an incomplete or policy-blocked response; structured tool calls were not dispatched."
+    }
     if (response.toolCalls.isNotEmpty()) {
       require(toolCallsInCurrentTurn + response.toolCalls.size <= MAX_TOOL_CALLS_PER_USER_TURN) {
         "Cloud agent stopped after reaching the limit of $MAX_TOOL_CALLS_PER_USER_TURN tool calls in one user turn."
