@@ -21,6 +21,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolExecutor
+import com.google.ai.edge.gallery.agent.coordinator.CloudInferenceMetricsProvider
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicOperationDispatcher
@@ -340,6 +341,9 @@ class NativeAgentRuntimeExecutor(
           "Coordinator finished",
           "status=${result.status}, modelTurns=${result.modelTurns}, toolCalls=${result.toolCalls}",
         )
+        (activeModel as? CloudInferenceMetricsProvider)?.currentTurnMetrics()?.let { metrics ->
+          emit(AgentEvent.CloudMetrics(metrics))
+        }
         if (result.isSuccessful) {
           // Assemble source facts independently of model prose. Validation flags unsupported
           // numeric claims; it never silently edits the model's response.
