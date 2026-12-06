@@ -288,9 +288,15 @@ class CloudAgentModelAdapter(
     if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
       error("Provider reported tool calls but returned no structured tool-call payload.")
     }
+    // Once the user turn is complete, retain only text/tool transcript data. Media bytes are
+    // needed across tool round-trips, but must not linger in the session history after the answer.
+    val completedTranscript = transcript.map { message ->
+      if (message.attachments.isEmpty()) message else message.copy(attachments = emptyList())
+    }
     latestConversationHistory =
-      if (response.text.isNotEmpty()) transcript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
-      else transcript
+      if (response.text.isNotEmpty()) completedTranscript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
+      else completedTranscript
+    activeTurnAttachments = emptyList()
     return AgentModelResponse.FinalAnswer(response.text)
   }
 
