@@ -2604,3 +2604,6 @@ No real network transport, provider credential, paid/unknown model, or Android d
 **CI validation:** The Android build workflow now includes `:app:assembleShizukuDebugAndroidTest` after JVM unit tests so instrumentation test sources are compiled as part of CI. Workflow [47943090569](https://github.com/bv9522/gallery/actions/runs/47943090569), commit `12055c87f4eafcee24820e5c3d24095cd91dc7b5`, is in progress; do not count the new instrumentation tests as compiled or passing until that step completes successfully. This compiles the test APK but does not execute these Compose tests on a device.
 
 **Scope:** Synthetic model/catalog data only. No API keys, provider calls, paid/unknown model requests, or S21 activity. Cloud chat entry and full screen navigation coverage remain open.
+
+
+**Instrumentation compile correction:** The first run of the new CI compile step ([47943090569](https://github.com/bv9522/gallery/actions/runs/47943090569), commit `12055c87f4eafcee24820e5c3d24095cd91dc7b5)) passed the JVM unit-test step but failed Android-test Kotlin compilation because this project's Compose test library does not expose `assertDoesNotExist`. Removed that unnecessary assertion in commit `6cd683285271691d33e1c8c2175f164455762a41`. This is a test-only compatibility correction; the new instrumentation suite remains unverified until the next CI compile succeeds.
