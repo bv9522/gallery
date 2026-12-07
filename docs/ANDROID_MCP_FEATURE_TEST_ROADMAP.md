@@ -2555,3 +2555,19 @@ These tests exercise the existing retry contract only; they do not make network 
 **Validation status:** Test source added in commit `9052c7530a156d329f0e14e57d0e0ced84be5593`. It has **not yet been compiled or executed** in this environment. The GitHub Actions run #985 was still executing the parent commit `6dc53f9fcb261490c2fc2be2a66f14887809980e` when this test was added, so that run cannot validate the new file. The new branch head should be validated by its own subsequent workflow run; record the exact result before counting these five tests as PASS.
 
 **Next test increments:** Add deterministic fake-HTTP transport coverage for Gemini and OpenRouter request serialization, SSE event assembly (including fragmented tool-call arguments), terminal markers, provider error responses, request IDs and usage metadata. Add Compose/UI tests around the cloud picker and chat entry points using fake catalog/credential state. Keep provider credentials and live requests out of automated tests. Current branch still has no Cloud-specific Android instrumentation class.
+
+
+### Phase 6 test-coverage increment — fake provider HTTP transports (2026-12-07)
+
+**Added:** `Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudInferenceTransportTest.kt` exercises the production Gemini and OpenRouter streaming adapters through Ktor `MockEngine`; all HTTP responses and credentials are synthetic. Added the Ktor MockEngine test dependency to the version catalog and app JVM-test configuration.
+
+Coverage added:
+- Gemini: endpoint/model path, API-key header, serialized user content, SSE text, terminal finish reason, token usage and provider request ID.
+- OpenRouter: endpoint, bearer authorization, serialized model/stream fields, text delta, fragmented tool-call argument reassembly, terminal finish reason, token usage and provider request ID.
+- Gemini HTTP 401: normalized authentication classification, HTTP status and provider request ID.
+
+No real network transport, provider credential, paid/unknown model, or Android device is used. No production source was changed. The test validates the existing adapter implementation; it does not yet exhaustively cover every serialization modality or provider error code.
+
+**Validation:** Pending CI for the latest branch head. The earlier retry-test workflow run is attached to its own earlier commit and cannot be treated as validation of this additional transport test or the dependency changes. Do not mark either increment PASS until a workflow for the latest commit completes successfully.
+
+**Remaining Phase 6 gaps:** Compose/UI tests for cloud model selection and cloud chat entry; broader fake-HTTP coverage for Gemini/OpenRouter non-streaming generation, multimodal payloads, provider-specific error bodies, fragmented Gemini function-call arguments, missing terminal markers, cancellation and partial-stream failures; source/security review; and separately authorized live provider/S21 acceptance. These are distinct from Android MCP Chunk 02 evidence.
