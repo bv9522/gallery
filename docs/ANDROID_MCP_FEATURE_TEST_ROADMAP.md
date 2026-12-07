@@ -2417,3 +2417,14 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - All edited files were re-fetched from the target branch and the intended declarations/imports/expressions were checked after commit. This is a source-level verification only.
 - **Current gate:** Brian must pull the latest branch commits and rerun :app:assembleShizukuDebug with KSP enabled. No build, unit tests, instrumentation tests, CI, APK installation, S21 validation, or live provider requests have yet been confirmed after these corrections. Do not mark Phase 6 complete until those gates pass.
 - Review-process correction: future Phase 6 inspections must verify complete changed-file boundaries, imports, symbol definitions, call-site signatures, Compose opt-ins, and all exhaustive event branches, then compile before declaring the source review complete.
+
+
+### Phase 6 — first Shizuku build success and regression-test compile fixes (2026-12-07)
+
+- Brian ran the normal `:app:assembleShizukuDebug` task with KSP enabled. **BUILD SUCCESSFUL** in 18m 15s (50 actionable tasks: 11 executed, 39 up-to-date). The previous Kotlin production-source compile errors are cleared. Compiler output contains warnings only (deprecated AndroidX security APIs, Ktor line reader, Hilt Compose package migration, coroutine opt-in, and existing Shizuku callback deprecations); none blocked packaging.
+- The first focused unit-test invocation reached `:app:compileShizukuDebugUnitTestKotlin` but failed before executing tests. Three test-source issues were identified:
+  - `CloudAgentModelAdapterTest.kt`: a `CloudInferenceResult` fixture omitted its required `text` argument.
+  - `CloudPricingAcknowledgementTest.kt`: imported `assertDoesNotThrow`, which is not part of the project's JUnit 4 Assert API. Successful calls are now invoked directly; unexpected exceptions still fail the test, while existing `assertThrows` assertions remain.
+  - `CloudSseTimeoutTest.kt`: Ktor `ByteChannel.cancel` requires a cancellation cause; the cleanup now supplies an `IOException` cause.
+- Fix commits: `f94755ff1ae2e5dcc819aa16d84257e64c36c180`, `7dee48317fe935623457aa631ab4bb750c515371`, and `16c8329b99aa0ce9c0e80b3e93ea27ababf38bb2`.
+- **Current gate:** these three source fixes are committed but have not yet been pulled or compiled locally. The focused tests have not executed. Ask Brian to pull, then rerun the same focused unit-test command. Do not treat the compile failure as a test assertion failure or claim any regression test passed. Instrumentation/device checks, CI, APK installation, and live provider requests remain unconfirmed.
