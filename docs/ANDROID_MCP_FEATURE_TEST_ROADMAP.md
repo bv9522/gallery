@@ -2437,3 +2437,11 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - Failure 2: `CloudModelSettingsRestoreTest.invalidOrMissingValuesFallBackWithoutInventingTemperature` exposed that `coerceIn(1, outputTokenLimit)` converted a persisted zero into 1. Zero/negative values are invalid and must fall back to the current model output-token limit; valid positive values above the current model limit are clamped down. Updated restoration to accept only positive saved values, clamp those with `coerceAtMost(outputTokenLimit)`, and otherwise use `outputTokenLimit`.
 - Fixes committed: see the two immediately preceding source commits on `phase-10j-authoritative-ui-and-model-baseline`.
 - **Current gate:** these fixes are not yet pulled or locally executed. Brian should pull and rerun the focused regression command. Do not mark the tests passing until the rerun reports zero failures. The full unit suite, instrumentation, CI, APK installation, S21 acceptance, and live provider requests remain unconfirmed.
+
+
+### Phase 6 — focused cloud regression suite passes (2026-12-07)
+
+- Brian pulled the two regression fixes and reran the focused Shizuku JVM unit-test command covering cloud catalog capability normalization, Gemini tool-response serialization, cloud conversation-history media policy, cloud Agent tool round-trips, chat message identity mapping, SSE idle timeout, and cloud model-settings restoration.
+- **BUILD SUCCESSFUL** in 2m 9s (43 actionable tasks: 9 executed, 34 up-to-date). The task reached and completed `:app:testShizukuDebugUnitTest`; Gradle reported no test failures. This confirms the previously failing tool-call correlation and invalid-settings fallback regressions are now passing, along with the other selected tests in this focused invocation.
+- Remaining output consists of non-fatal Kotlin unnecessary-`!!` warnings and the protobuf Java `Unsafe.arrayBaseOffset` terminal-deprecation warning. No warning prevented test execution.
+- **Current status:** production Shizuku debug assembly has passed, and this focused JVM regression set has passed. The full unit-test suite, instrumentation tests, CI, APK installation, S21 acceptance, and live provider requests remain unconfirmed. No device installation or live provider request was performed as part of this test run.
