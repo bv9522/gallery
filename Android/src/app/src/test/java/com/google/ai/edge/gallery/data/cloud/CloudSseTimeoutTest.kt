@@ -42,7 +42,7 @@ class CloudSseTimeoutTest {
     } catch (error: IOException) {
       assertEquals("Cloud provider stream was idle for too long.", error.message)
     } finally {
-      channel.cancel()
+      channel.cancel(IOException("Test channel cleanup."))
     }
   }
 }
