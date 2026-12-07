@@ -217,9 +217,15 @@ class CloudAgentModelAdapterTest {
     assertTrue(result.isSuccessful)
     assertEquals(1, executions)
     assertEquals(1, result.toolCalls)
+    // The adapter namespaces provider call IDs before handing them to the coordinator.
+    // Verify that the authoritative tool result reuses the exact ID returned to the coordinator,
+    // rather than incorrectly expecting the provider's original, un-namespaced ID.
+    val coordinatorCallId = result.messages.single {
+      it.role == AgentMessage.Role.ASSISTANT && it.toolCallId != null
+    }.toolCallId
     assertTrue(providerRequests[1].messages.any {
       it.role == com.google.ai.edge.gallery.data.cloud.CloudMessageRole.TOOL &&
-        it.toolCallId == "native-call-1" &&
+        it.toolCallId == coordinatorCallId &&
         it.content.contains("battery_percent")
     })
     assertEquals("The device is ready.", result.finalText)
