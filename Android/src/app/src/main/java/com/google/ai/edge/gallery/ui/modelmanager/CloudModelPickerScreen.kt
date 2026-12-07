@@ -64,7 +64,6 @@ fun CloudModelPickerScreen(
   val state by viewModel.uiState.collectAsState()
   var provider by remember { mutableStateOf(CloudProvider.GEMINI_DEVELOPER) }
   var apiKey by remember(provider) { mutableStateOf("") }
-  var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
 
   LaunchedEffect(Unit) { viewModel.refreshAll() }
 
@@ -178,30 +177,6 @@ fun CloudModelPickerScreen(
     TextButton(onClick = onBack) { Text("Back") }
   }
 
-  pendingModel?.let { model ->
-    AlertDialog(
-      onDismissRequest = { pendingModel = null },
-      title = { Text(if (model.pricing.classification == PricingClass.PAID) "Paid model" else "Unknown pricing") },
-      text = {
-        Text(
-          if (model.pricing.classification == PricingClass.PAID) {
-            "This model is classified as Paid. Your provider may charge for input or output tokens. Continue only if you accept those possible charges."
-          } else {
-            "The provider did not supply reliable pricing information for this model. It may require a funded account or incur charges. Continue only if you accept that uncertainty."
-          }
-        )
-      },
-      confirmButton = {
-        Button(onClick = {
-          pendingModel = null
-          onModelSelected(model, true)
-        }) { Text("I understand — continue") }
-      },
-      dismissButton = {
-        TextButton(onClick = { pendingModel = null }) { Text("Cancel") }
-      },
-    )
-  }
 }
 
 
