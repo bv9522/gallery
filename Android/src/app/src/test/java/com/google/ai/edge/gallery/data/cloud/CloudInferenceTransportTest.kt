@@ -151,6 +151,66 @@ class CloudInferenceTransportTest {
     }
   }
 
+  @Test
+  fun geminiStreamingReturnsStructuredFunctionCallsWithoutExecutingThem() = runBlocking {
+    val responseBody = """
+      data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"city":"NYC"}}}]},"finishReason":"STOP"}]}
+
+    """.trimIndent()
+    val client = HttpClient(MockEngine {
+      respond(
+        responseBody,
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val events = source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+      val completed = events.filterIsInstance<CloudStreamEvent.Completed>().single().result
+
+      assertEquals(CloudFinishReason.TOOL_CALLS, completed.finishReason)
+      assertEquals(1, completed.toolCalls.size)
+      assertEquals("lookup", completed.toolCalls.single().name)
+      assertEquals("{\"city\":\"NYC\"}", completed.toolCalls.single().argumentsJson)
+      assertTrue(events.filterIsInstance<CloudStreamEvent.ToolCallDelta>().isNotEmpty())
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterRejectsStreamThatEndsWithoutDoneMarker() = runBlocking {
+    val responseBody = """
+      data: {"id":"openrouter-incomplete-request","choices":[{"delta":{"content":"Partial response"},"finish_reason":"stop"}]}
+
+    """.trimIndent()
+    val client = HttpClient(MockEngine {
+      respond(
+        responseBody,
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.OPENROUTER)).toList()
+      }.exceptionOrNull() as CloudProviderException
+
+      assertTrue(failure.message.orEmpty().contains("[DONE]"))
+      assertEquals("openrouter-incomplete-request", failure.normalizedError.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
   private fun request(provider: CloudProvider) = CloudInferenceRequest(
     model = CloudModel(
       provider = provider,
