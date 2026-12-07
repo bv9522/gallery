@@ -131,7 +131,7 @@ class CloudInferenceRetryTest {
 
   private fun fakeSource(
     generate: suspend () -> CloudInferenceResult = { CloudInferenceResult("unused") },
-    stream: suspend kotlinx.coroutines.flow.FlowCollector<CloudStreamEvent>.() -> Unit,
+    stream: suspend kotlinx.coroutines.flow.FlowCollector<CloudStreamEvent>.() -> Unit = {},
   ): CloudInferenceSource = object : CloudInferenceSource {
     override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult = generate()
 
