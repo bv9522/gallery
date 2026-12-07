@@ -16,7 +16,6 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
-import org.junit.Assert.assertDoesNotThrow
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -37,9 +36,7 @@ class CloudPricingAcknowledgementTest {
 
   @Test
   fun freeModelDoesNotRequireAcknowledgement() {
-    assertDoesNotThrow {
-      requirePricingAcknowledgement(request(PricingClass.FREE))
-    }
+    requirePricingAcknowledgement(request(PricingClass.FREE))
   }
 
   @Test
@@ -47,9 +44,7 @@ class CloudPricingAcknowledgementTest {
     assertThrows(IllegalStateException::class.java) {
       requirePricingAcknowledgement(request(PricingClass.PAID))
     }
-    assertDoesNotThrow {
-      requirePricingAcknowledgement(request(PricingClass.PAID, acknowledged = true))
-    }
+    requirePricingAcknowledgement(request(PricingClass.PAID, acknowledged = true))
   }
 
   @Test
@@ -57,8 +52,6 @@ class CloudPricingAcknowledgementTest {
     assertThrows(IllegalStateException::class.java) {
       requirePricingAcknowledgement(request(PricingClass.UNKNOWN))
     }
-    assertDoesNotThrow {
-      requirePricingAcknowledgement(request(PricingClass.UNKNOWN, acknowledged = true))
-    }
+    requirePricingAcknowledgement(request(PricingClass.UNKNOWN, acknowledged = true))
   }
 }
