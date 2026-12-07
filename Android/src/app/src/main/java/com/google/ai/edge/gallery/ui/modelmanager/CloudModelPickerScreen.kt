@@ -130,58 +130,7 @@ fun CloudModelPickerScreen(
         )
       }
       Text("${it.models.size} models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
-      LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(it.models, key = { "${it.provider}:${it.id}" }) { model ->
-          Column(
-            modifier = Modifier.fillMaxWidth().clickable(
-              enabled = model.availability == com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE,
-            ) {
-              if (model.pricing.classification == PricingClass.FREE) {
-                onModelSelected(model, false)
-              } else {
-                pendingModel = model
-              }
-            }.padding(vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-          ) {
-            Text(model.displayName, style = MaterialTheme.typography.titleMedium)
-            Text(model.id, style = MaterialTheme.typography.bodySmall)
-            Text(
-              "Chat availability: " + when (model.availability) {
-                com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
-                com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "not available for chat"
-                com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
-              },
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              when (model.pricing.classification) {
-                PricingClass.FREE -> "Free"
-                PricingClass.PAID -> "Paid"
-                PricingClass.UNKNOWN -> "Unknown pricing"
-              },
-              color = when (model.pricing.classification) {
-                PricingClass.FREE -> MaterialTheme.colorScheme.primary
-                PricingClass.PAID -> MaterialTheme.colorScheme.error
-                PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-              },
-              style = MaterialTheme.typography.labelMedium,
-            )
-            modelCapabilitySummary(model).forEach { detail ->
-              Text(
-                detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            model.pricing.notes?.let {
-              Text(it, style = MaterialTheme.typography.bodySmall)
-            }
-          }
-          HorizontalDivider()
-        }
-      }
+      CloudModelPickerModelList(models = it.models, onModelSelected = onModelSelected)
     } ?: if (loading) {
       CircularProgressIndicator()
     } else if (configured) {
@@ -227,6 +176,91 @@ fun CloudModelPickerScreen(
       }
     }
     TextButton(onClick = onBack) { Text("Back") }
+  }
+
+  pendingModel?.let { model ->
+    AlertDialog(
+      onDismissRequest = { pendingModel = null },
+      title = { Text(if (model.pricing.classification == PricingClass.PAID) "Paid model" else "Unknown pricing") },
+      text = {
+        Text(
+          if (model.pricing.classification == PricingClass.PAID) {
+            "This model is classified as Paid. Your provider may charge for input or output tokens. Continue only if you accept those possible charges."
+          } else {
+            "The provider did not supply reliable pricing information for this model. It may require a funded account or incur charges. Continue only if you accept that uncertainty."
+          }
+        )
+      },
+      confirmButton = {
+        Button(onClick = {
+          pendingModel = null
+          onModelSelected(model, true)
+        }) { Text("I understand — continue") }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingModel = null }) { Text("Cancel") }
+      },
+    )
+  }
+}
+
+
+/**
+ * Stateless catalog-list boundary so model-selection and cost-acknowledgement behavior can be
+ * exercised with deterministic catalog data, without Hilt, credentials, or provider requests.
+ */
+@Composable
+internal fun CloudModelPickerModelList(
+  models: List<CloudModel>,
+  onModelSelected: (CloudModel, Boolean) -> Unit,
+) {
+  var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
+
+  LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    items(models, key = { "${it.provider}:${it.id}" }) { model ->
+      Column(
+        modifier = Modifier.fillMaxWidth().clickable(
+          enabled = model.availability == com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE,
+        ) {
+          if (model.pricing.classification == PricingClass.FREE) {
+            onModelSelected(model, false)
+          } else {
+            pendingModel = model
+          }
+        }.padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        Text(model.displayName, style = MaterialTheme.typography.titleMedium)
+        Text(model.id, style = MaterialTheme.typography.bodySmall)
+        Text(
+          "Chat availability: " + when (model.availability) {
+            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
+            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "not available for chat"
+            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
+          },
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          when (model.pricing.classification) {
+            PricingClass.FREE -> "Free"
+            PricingClass.PAID -> "Paid"
+            PricingClass.UNKNOWN -> "Unknown pricing"
+          },
+          color = when (model.pricing.classification) {
+            PricingClass.FREE -> MaterialTheme.colorScheme.primary
+            PricingClass.PAID -> MaterialTheme.colorScheme.error
+            PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+          },
+          style = MaterialTheme.typography.labelMedium,
+        )
+        modelCapabilitySummary(model).forEach { detail ->
+          Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        model.pricing.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+      }
+      HorizontalDivider()
+    }
   }
 
   pendingModel?.let { model ->
