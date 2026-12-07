@@ -2579,3 +2579,9 @@ No real network transport, provider credential, paid/unknown model, or Android d
 
 
 **Retry-test correction:** An initial workflow on commit `ef7aa6a38bbe370e989155a4b6df467dfe9d7588` reached Kotlin test compilation and reported that the fake-source helper's `stream` lambda argument was required at one call site. The helper was corrected to provide an empty default stream in commit `9052c7530a156d329f0e14e57d0e0ced84be5593`. The failing run predates that correction; the corrected retry tests still require a completed green workflow before being counted as PASS.
+
+
+**CI verification update (2026-12-07):**
+- Workflow [47940650524](https://github.com/bv9522/gallery/actions/runs/47940650524), commit `9052c7530a156d329f0e14e57d0e0ced84be5593`: **Run Shizuku debug unit tests — SUCCESS**. This verifies all five `CloudInferenceRetryTest` methods compile and pass. The overall workflow was still building the Shizuku debug APK at the time of this update.
+- Workflow [47941110054](https://github.com/bv9522/gallery/actions/runs/47941110054), commit `fb4e2c7a44d67c0c02eef4c0b9e2a76d8106517a`: **Run Shizuku debug unit tests — SUCCESS**. This commit includes the retry tests plus the first three `CloudInferenceTransportTest` methods, so eight new tests are verified PASS. The overall workflow was still building the Shizuku debug APK at the time of this update.
+- Two additional transport tests (Gemini structured function-call emission and OpenRouter missing-`[DONE]` rejection) were added afterward in commit `26848b6c69eb1b3137c75ce9304dbf0161c67ea1`; their workflow is pending and they are **not yet counted as PASS**.
