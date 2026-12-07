@@ -39,7 +39,8 @@ internal fun restoreCloudModelSettings(
   val temperature = (settings?.get("temperature") as? JsonPrimitive)
     ?.doubleOrNull?.toFloat()?.takeIf { it.isFinite() && it in 0f..2f }
   val maxOutputTokens = (settings?.get("maxOutputTokens") as? JsonPrimitive)?.intOrNull
-    ?.coerceIn(1, outputTokenLimit)
+    ?.takeIf { it > 0 }
+    ?.coerceAtMost(outputTokenLimit)
     ?: outputTokenLimit
   return RestoredCloudModelSettings(temperature, maxOutputTokens)
 }
