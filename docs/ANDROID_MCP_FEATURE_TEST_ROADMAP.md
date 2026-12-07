@@ -2565,9 +2565,14 @@ Coverage added:
 - Gemini: endpoint/model path, API-key header, serialized user content, SSE text, terminal finish reason, token usage and provider request ID.
 - OpenRouter: endpoint, bearer authorization, serialized model/stream fields, text delta, fragmented tool-call argument reassembly, terminal finish reason, token usage and provider request ID.
 - Gemini HTTP 401: normalized authentication classification, HTTP status and provider request ID.
+- Gemini structured function-call stream: normalized tool-call result and tool-call event emission; the adapter returns the proposal without executing it.
+- OpenRouter incomplete stream: rejects a connection that closes without the required `[DONE]` marker and retains the provider request ID.
 
 No real network transport, provider credential, paid/unknown model, or Android device is used. No production source was changed. The test validates the existing adapter implementation; it does not yet exhaustively cover every serialization modality or provider error code.
 
 **Validation:** Pending CI for the latest branch head. The earlier retry-test workflow run is attached to its own earlier commit and cannot be treated as validation of this additional transport test or the dependency changes. Do not mark either increment PASS until a workflow for the latest commit completes successfully.
 
 **Remaining Phase 6 gaps:** Compose/UI tests for cloud model selection and cloud chat entry; broader fake-HTTP coverage for Gemini/OpenRouter non-streaming generation, multimodal payloads, provider-specific error bodies, fragmented Gemini function-call arguments, missing terminal markers, cancellation and partial-stream failures; source/security review; and separately authorized live provider/S21 acceptance. These are distinct from Android MCP Chunk 02 evidence.
+
+
+**CI note:** The first workflow for the retry-test checkpoint (`470e8943`, run [47940699186](https://github.com/bv9522/gallery/actions/runs/47940699186)) failed before Kotlin compilation. Gradle could not resolve the already-existing Hilt Gradle plugin `com.google.dagger.hilt.android:2.60.1`; the failed step did not reach `testShizukuDebugUnitTest` execution. This is recorded as an infrastructure/dependency-resolution failure, not a test assertion failure. Newer PR workflow runs for the test and MockEngine dependency commits were still in progress at this checkpoint; no new test is counted as PASS yet.
