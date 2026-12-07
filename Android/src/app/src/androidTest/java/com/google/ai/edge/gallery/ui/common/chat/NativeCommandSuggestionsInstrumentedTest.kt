@@ -31,6 +31,7 @@ class NativeCommandSuggestionsInstrumentedTest {
         NativeCommandSuggestions(onCommandSelected = { prompt -> selectedPrompts.add(prompt) })
       }
     }
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithText("Battery status").performClick()
     assertEquals(listOf("battery status"), selectedPrompts)
@@ -43,6 +44,7 @@ class NativeCommandSuggestionsInstrumentedTest {
         NativeCommandSuggestions(onCommandSelected = {})
       }
     }
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithText(
       "Choose a native command. These are routed deterministically without model interpretation."
@@ -59,6 +61,7 @@ class NativeCommandSuggestionsInstrumentedTest {
         NativeCommandSuggestions(enabled = false, onCommandSelected = {})
       }
     }
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithText("Battery status").assertIsNotEnabled()
     composeRule.onNodeWithText("Device information").assertIsNotEnabled()
