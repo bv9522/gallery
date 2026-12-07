@@ -7,7 +7,8 @@ package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +21,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NativeCommandSuggestionsInstrumentedTest {
   @get:Rule
-  val composeRule = createComposeRule()
+  val composeRule = createAndroidComposeRule<ComponentActivity>()
 
   @Test
   fun clickingSuggestionEmitsExactDeterministicPrompt() {
