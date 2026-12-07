@@ -2576,3 +2576,6 @@ No real network transport, provider credential, paid/unknown model, or Android d
 
 
 **CI note:** The first workflow for the retry-test checkpoint (`470e8943`, run [47940699186](https://github.com/bv9522/gallery/actions/runs/47940699186)) failed before Kotlin compilation. Gradle could not resolve the already-existing Hilt Gradle plugin `com.google.dagger.hilt.android:2.60.1`; the failed step did not reach `testShizukuDebugUnitTest` execution. This is recorded as an infrastructure/dependency-resolution failure, not a test assertion failure. Newer PR workflow runs for the test and MockEngine dependency commits were still in progress at this checkpoint; no new test is counted as PASS yet.
+
+
+**Retry-test correction:** An initial workflow on commit `ef7aa6a38bbe370e989155a4b6df467dfe9d7588` reached Kotlin test compilation and reported that the fake-source helper's `stream` lambda argument was required at one call site. The helper was corrected to provide an empty default stream in commit `9052c7530a156d329f0e14e57d0e0ced84be5593`. The failing run predates that correction; the corrected retry tests still require a completed green workflow before being counted as PASS.
