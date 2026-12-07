@@ -2445,3 +2445,11 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 - **BUILD SUCCESSFUL** in 2m 9s (43 actionable tasks: 9 executed, 34 up-to-date). The task reached and completed `:app:testShizukuDebugUnitTest`; Gradle reported no test failures. This confirms the previously failing tool-call correlation and invalid-settings fallback regressions are now passing, along with the other selected tests in this focused invocation.
 - Remaining output consists of non-fatal Kotlin unnecessary-`!!` warnings and the protobuf Java `Unsafe.arrayBaseOffset` terminal-deprecation warning. No warning prevented test execution.
 - **Current status:** production Shizuku debug assembly has passed, and this focused JVM regression set has passed. The full unit-test suite, instrumentation tests, CI, APK installation, S21 acceptance, and live provider requests remain unconfirmed. No device installation or live provider request was performed as part of this test run.
+
+### Phase 6 — full Shizuku JVM unit-test suite passes (2026-12-07)
+
+- Brian ran the complete `:app:testShizukuDebugUnitTest` task (not the earlier focused `--tests` subset) after the focused cloud regression suite passed.
+- **BUILD SUCCESSFUL** in 29s (43 actionable tasks: 1 executed, 42 up-to-date). Gradle completed the full Shizuku debug JVM unit-test task without reporting failures.
+- The configuration-cache suggestion is an optional Gradle performance hint, not a test warning or failure; no configuration-cache setting was changed.
+- **Current verified gates:** normal `:app:assembleShizukuDebug` production assembly passed; focused cloud regression tests passed; full Shizuku JVM unit-test suite passed.
+- **Still outstanding:** Android instrumentation tests, CI status for the current head, APK installation, owner-approved S21 acceptance, and any live Gemini/OpenRouter requests. No APK was installed and no live provider request was made for this run. Keep device and provider validation gated on Brian's explicit approval.
