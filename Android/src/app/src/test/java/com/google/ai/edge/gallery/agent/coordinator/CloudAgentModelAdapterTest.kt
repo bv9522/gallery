@@ -197,6 +197,7 @@ class CloudAgentModelAdapterTest {
       providerRequests += request
       if (providerRequests.size == 1) {
         CloudInferenceResult(
+          text = "",
           toolCalls = listOf(CloudToolCall("native-call-1", "read_device_status", "{}")),
           finishReason = CloudFinishReason.TOOL_CALLS,
         )
