@@ -68,6 +68,7 @@ class MessageBodyToolResultInstrumentedTest {
         )
       }
     }
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithText("FAILED · execute_shell").fetchSemanticsNode()
     composeRule.onNodeWithText("Backend: TERMUX · Exit code: 7").fetchSemanticsNode()
@@ -103,6 +104,7 @@ class MessageBodyToolResultInstrumentedTest {
         )
       }
     }
+    composeRule.waitForIdle()
 
     composeRule.onNodeWithText("Verified facts").fetchSemanticsNode()
     composeRule.onNodeWithText("battery_percent").fetchSemanticsNode()
