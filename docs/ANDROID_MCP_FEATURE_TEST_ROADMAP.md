@@ -2537,3 +2537,21 @@ The Phase 3 source implementation now provides a common local/cloud chat present
 6. Obtain separate owner approval for Cloud-specific S21 acceptance, including the exact Cloud UI and harmless read-only tool scope. Do not infer that approval for the generic 11-method suite authorizes Cloud provider calls, credential setup, permission changes, Termux tests, or other device side effects.
 
 **Next recommended work:** Implement the deterministic fake-provider Cloud UI/integration tests and complete the Phase 6 source/security review before any live-provider or Cloud-specific S21 acceptance. The Android MCP Chunk 02 workflow remains separately open; do not silently merge Cloud validation into Chunk 02's numbered test evidence or change the 12-chunk sequence.
+
+
+### Phase 6 test-coverage increment — retry safety (2026-12-07)
+
+**Audit finding:** The existing Cloud Agent adapter tests use a deterministic fake `CloudInferenceSource`, which verifies the coordinator boundary and confirms that the adapter returns tool calls without executing them. They do not exercise the provider-native Gemini/OpenRouter HTTP transports. The existing `CloudSseTimeoutTest` covers line reading and idle timeout, but there was no dedicated regression class for the provider-neutral bounded retry policy.
+
+**Added:** `Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudInferenceRetryTest.kt` adds five deterministic fake-source tests:
+- A transient server failure before any stream event retries and then completes.
+- A stream failure after visible text is emitted is not replayed.
+- Authentication failures are not retried.
+- A transient server failure in non-streaming generation retries before returning a result.
+- Coroutine cancellation is propagated and never retried.
+
+These tests exercise the existing retry contract only; they do not make network requests, use credentials, or invoke a provider. No production source was changed.
+
+**Validation status:** Test source added in commit `9052c7530a156d329f0e14e57d0e0ced84be5593`. It has **not yet been compiled or executed** in this environment. The GitHub Actions run #985 was still executing the parent commit `6dc53f9fcb261490c2fc2be2a66f14887809980e` when this test was added, so that run cannot validate the new file. The new branch head should be validated by its own subsequent workflow run; record the exact result before counting these five tests as PASS.
+
+**Next test increments:** Add deterministic fake-HTTP transport coverage for Gemini and OpenRouter request serialization, SSE event assembly (including fragmented tool-call arguments), terminal markers, provider error responses, request IDs and usage metadata. Add Compose/UI tests around the cloud picker and chat entry points using fake catalog/credential state. Keep provider credentials and live requests out of automated tests. Current branch still has no Cloud-specific Android instrumentation class.
