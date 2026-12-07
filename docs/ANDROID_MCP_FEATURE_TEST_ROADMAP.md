@@ -2589,3 +2589,18 @@ No real network transport, provider credential, paid/unknown model, or Android d
 
 **CI verification update — transport edge cases (2026-12-07):**
 - Workflow [47941678462](https://github.com/bv9522/gallery/actions/runs/47941678462), commit `26848b6c69eb1b3137c75ce9304dbf0161c67ea1`: **Run Shizuku debug unit tests — SUCCESS**. This verifies all five retry tests and all five transport tests, for **10 new Cloud regression tests passing** on the latest test commit. The workflow has advanced to the Shizuku debug APK build; overall workflow, APK certificate verification, release APK build and artifact upload are not yet complete. This result does not validate the Compose picker/chat UI, live provider behavior, or S21.
+
+
+### Phase 6 test-coverage increment — Cloud model picker selection UI (2026-12-07)
+
+**Added:** The cloud picker now delegates its catalog list and pricing-confirmation interaction to the internal composable `CloudModelPickerModelList`. This keeps the screen's provider/catalog lifecycle intact while allowing deterministic Compose tests to exercise the actual list and acknowledgement UI without Hilt, credentials, or provider requests.
+
+**Added instrumentation cases:** `CloudModelPickerInstrumentedTest.kt` covers:
+- Free model selection immediately returns the model with acknowledgement=false.
+- Paid model selection opens the explicit cost dialog; Cancel does not select; confirmation returns acknowledgement=true.
+- Unknown pricing opens its explicit uncertainty dialog and requires confirmation.
+- A model reported unavailable for chat is disabled and cannot be selected.
+
+**CI validation:** The Android build workflow now includes `:app:assembleShizukuDebugAndroidTest` after JVM unit tests so instrumentation test sources are compiled as part of CI. Workflow [47943090569](https://github.com/bv9522/gallery/actions/runs/47943090569), commit `12055c87f4eafcee24820e5c3d24095cd91dc7b5`, is in progress; do not count the new instrumentation tests as compiled or passing until that step completes successfully. This compiles the test APK but does not execute these Compose tests on a device.
+
+**Scope:** Synthetic model/catalog data only. No API keys, provider calls, paid/unknown model requests, or S21 activity. Cloud chat entry and full screen navigation coverage remain open.
