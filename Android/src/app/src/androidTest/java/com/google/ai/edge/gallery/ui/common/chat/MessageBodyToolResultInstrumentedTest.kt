@@ -20,8 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResult
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolOutcome
 import com.google.ai.edge.gallery.agent.coordinator.ShellToolResultDetails
@@ -34,7 +33,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class MessageBodyToolResultInstrumentedTest {
   @get:Rule
-  val composeRule = createAndroidComposeRule<ComponentActivity>()
+  val composeRule = createComposeRule()
 
   @Test
   fun rendersShellFailureMetadataAndCopiesExactStreams() {
