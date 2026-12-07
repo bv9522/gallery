@@ -1,0 +1,172 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudInferenceTransportTest {
+  @Test
+  fun geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState() = runBlocking {
+    val responseBody = """
+      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15}}
+
+    """.trimIndent()
+    var capturedUrl = ""
+    var capturedKey: String? = null
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedUrl = request.url.toString()
+      capturedKey = request.headers["x-goog-api-key"]
+      capturedBody = (request.body as TextContent).text
+      respond(
+        responseBody,
+        HttpStatusCode.OK,
+        headersOf(
+          HttpHeaders.ContentType to listOf("text/event-stream"),
+          "x-request-id" to listOf("gemini-test-request"),
+        ),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val events = source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+      val completed = events.filterIsInstance<CloudStreamEvent.Completed>().single().result
+
+      assertTrue(capturedUrl.contains("/v1beta/models/gemini-test:streamGenerateContent?alt=sse"))
+      assertEquals("gemini-test-key", capturedKey)
+      assertTrue(capturedBody.contains("\"role\":\"user\""))
+      assertTrue(capturedBody.contains("\"text\":\"Say hello\""))
+      assertEquals("Hello from Gemini.", completed.text)
+      assertEquals(CloudFinishReason.STOP, completed.finishReason)
+      assertEquals(11L, completed.usage.inputTokens)
+      assertEquals(4L, completed.usage.outputTokens)
+      assertEquals("gemini-test-request", completed.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage() = runBlocking {
+    val responseBody = """
+      data: {"id":"openrouter-test-request","choices":[{"delta":{"content":"Checking. ","tool_calls":[{"index":0,"id":"call_lookup","type":"function","function":{"name":"lookup","arguments":"{\"city\":"}}]},"finish_reason":null}]}
+
+      data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"New York\"}"}}]},"finish_reason":"tool_calls"}]}
+
+      data: {"choices":[],"usage":{"prompt_tokens":20,"completion_tokens":7,"total_tokens":27}}
+
+      data: [DONE]
+
+    """.trimIndent()
+    var capturedUrl = ""
+    var capturedAuthorization: String? = null
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedUrl = request.url.toString()
+      capturedAuthorization = request.headers[HttpHeaders.Authorization]
+      capturedBody = (request.body as TextContent).text
+      respond(
+        responseBody,
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val events = source.stream(request(CloudProvider.OPENROUTER)).toList()
+      val completed = events.filterIsInstance<CloudStreamEvent.Completed>().single().result
+
+      assertTrue(capturedUrl.endsWith("/api/v1/chat/completions"))
+      assertEquals("Bearer openrouter-test-key", capturedAuthorization)
+      assertTrue(capturedBody.contains("\"model\":\"openrouter-test\""))
+      assertTrue(capturedBody.contains("\"stream\":true"))
+      assertEquals("Checking. ", completed.text)
+      assertEquals(CloudFinishReason.TOOL_CALLS, completed.finishReason)
+      assertEquals(1, completed.toolCalls.size)
+      assertEquals("call_lookup", completed.toolCalls.single().id)
+      assertEquals("lookup", completed.toolCalls.single().name)
+      assertEquals("{\"city\":\"New York\"}", completed.toolCalls.single().argumentsJson)
+      assertEquals(20L, completed.usage.inputTokens)
+      assertEquals(7L, completed.usage.outputTokens)
+      assertEquals("openrouter-test-request", completed.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiHttpAuthenticationFailureIsNormalizedWithoutRetrying() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        "{\"error\":{\"message\":\"Unauthorized\"}}",
+        HttpStatusCode.Unauthorized,
+        headersOf("x-request-id" to listOf("gemini-auth-failure")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "invalid-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+      }.exceptionOrNull() as CloudProviderException
+
+      assertEquals(CloudProviderErrorKind.AUTHENTICATION, failure.normalizedError.kind)
+      assertEquals(401, failure.normalizedError.httpStatus)
+      assertEquals("gemini-auth-failure", failure.normalizedError.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  private fun request(provider: CloudProvider) = CloudInferenceRequest(
+    model = CloudModel(
+      provider = provider,
+      id = if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test",
+      displayName = "Deterministic test model",
+      pricing = CloudModelPricing(PricingClass.FREE),
+    ),
+    messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Say hello")),
+    stream = true,
+  )
+
+  private class FakeCloudCredentialStore(
+    private val keys: Map<CloudProvider, String>,
+  ) : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? = keys[provider]
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+}
