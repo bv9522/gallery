@@ -361,8 +361,9 @@ fun CloudChatScreen(
     // Session initialization must not race the provider-qualified settings restore.
     if (!cloudSettingsLoaded) return@LaunchedEffect
     if (agentTools != null) {
-      // MCP-backed native tools are registered by the shared executor for both cloud routes. Load
-      // their provider before initialization so tool discovery never races an empty ViewModel.
+      // MCP-backed native tools are registered by the shared executor for both cloud routes. Wait
+      // for persisted servers and tool schemas before initializing the shared registry; otherwise
+      // a first-frame Agent request can observe a valid but temporarily empty MCP provider.
       mcpManagerViewModel.loadMcpServers()
       if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
         skillManagerViewModel.loadSkills(model = null)

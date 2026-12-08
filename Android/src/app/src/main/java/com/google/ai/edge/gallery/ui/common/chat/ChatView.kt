@@ -275,6 +275,7 @@ fun ChatView(
       gesturesEnabled = drawerState.isOpen,
       modifier = modifier,
       snackbarHostState = snackbarHostState,
+      scaffoldLayoutDirection = systemLayoutDirection,
       topBar = {
             LaunchedEffect(task.id) { viewModel.loadAutoCompact(task.id) }
             val isAutoCompactEnabled = uiState.autoCompactByTask[task.id] ?: false

@@ -24,6 +24,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * Provider-neutral chat screen chrome shared by local Gemma and cloud chats.
@@ -38,6 +40,7 @@ fun SharedChatScreenShell(
   drawerContent: @Composable () -> Unit,
   modifier: Modifier = Modifier,
   snackbarHostState: SnackbarHostState? = null,
+  scaffoldLayoutDirection: LayoutDirection? = null,
   topBar: @Composable () -> Unit = {},
   content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -46,13 +49,18 @@ fun SharedChatScreenShell(
     gesturesEnabled = gesturesEnabled,
     drawerContent = drawerContent,
   ) {
-    Scaffold(
-      modifier = modifier,
-      snackbarHost = snackbarHostState?.let { hostState ->
-        { SnackbarHost(hostState = hostState) }
-      } ?: {},
-      topBar = topBar,
-      content = content,
-    )
+    val layoutDirection = scaffoldLayoutDirection ?: LocalLayoutDirection.current
+    androidx.compose.runtime.CompositionLocalProvider(
+      LocalLayoutDirection provides layoutDirection,
+    ) {
+      Scaffold(
+        modifier = modifier,
+        snackbarHost = snackbarHostState?.let { hostState ->
+          { SnackbarHost(hostState = hostState) }
+        } ?: {},
+        topBar = topBar,
+        content = content,
+      )
+    }
   }
 }
