@@ -183,6 +183,9 @@ fun AgentChatScreen(
   agentTools.mcpManagerViewModel = mcpManagerViewModel
   agentTools.modelManagerViewModel = modelManagerViewModel
   agentTools.taskId = task.id
+  DisposableEffect(agentTools, mcpManagerViewModel) {
+    onDispose { agentTools.clearMcpManagerViewModel(mcpManagerViewModel) }
+  }
   val density = LocalDensity.current
   val windowInfo = LocalWindowInfo.current
   val screenWidthDp = remember { with(density) { windowInfo.containerSize.width.toDp() } }

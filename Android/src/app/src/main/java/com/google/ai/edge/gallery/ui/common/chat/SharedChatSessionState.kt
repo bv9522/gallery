@@ -19,15 +19,22 @@ package com.google.ai.edge.gallery.ui.common.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.ai.edge.gallery.ui.common.RotationalLoader
 
 /** Provider-neutral loading content for a chat session being prepared or restored. */
 @Composable
@@ -36,23 +43,34 @@ fun SharedChatLoadingState(
   description: String,
   modifier: Modifier = Modifier,
 ) {
-  Column(
-    modifier = modifier.fillMaxWidth(),
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+  AnimatedVisibility(
+    visible = true,
+    enter = fadeIn() + scaleIn(initialScale = 0.9f),
+    exit = fadeOut() + scaleOut(targetScale = 0.9f),
+    modifier = modifier,
   ) {
-    CircularProgressIndicator()
-    Text(
-      text = title,
-      style = MaterialTheme.typography.titleMedium,
-      textAlign = TextAlign.Center,
-    )
-    Text(
-      text = description,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      textAlign = TextAlign.Center,
-    )
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      RotationalLoader(size = 32.dp)
+      Text(
+        text = title,
+        style =
+          MaterialTheme.typography.headlineLarge.copy(
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+          ),
+        textAlign = TextAlign.Center,
+      )
+      Text(
+        text = description,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
+    }
   }
 }
 

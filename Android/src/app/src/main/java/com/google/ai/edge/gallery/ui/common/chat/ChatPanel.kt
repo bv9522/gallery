@@ -103,7 +103,6 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -116,8 +115,8 @@ import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.AudioAnimation
 import com.google.ai.edge.gallery.ui.common.ErrorDialog
 import com.google.ai.edge.gallery.ui.common.FloatingBanner
-import com.google.ai.edge.gallery.ui.common.RotationalLoader
 import com.google.ai.edge.gallery.ui.common.ScrollToBottomButton
+import com.google.ai.edge.gallery.ui.common.RotationalLoader
 import com.google.ai.edge.gallery.ui.common.asr.rememberChatAsrDictationViewModel
 import com.google.ai.edge.gallery.ui.common.tts.ChatTtsControlBanner
 import com.google.ai.edge.gallery.ui.common.tts.TtsChatEffects
@@ -742,11 +741,27 @@ fun ChatPanel(
             exit = fadeOut() + scaleOut(targetScale = 0.9f),
           ) {
             Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface).fillMaxSize()) {
-              SharedChatLoadingState(
-                title = stringResource(R.string.aichat_initializing_title),
-                description = stringResource(R.string.aichat_initializing_content),
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-              )
+              Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                RotationalLoader(size = 32.dp)
+                Text(
+                  stringResource(R.string.aichat_initializing_title),
+                  style =
+                    MaterialTheme.typography.headlineLarge.copy(
+                      fontSize = 24.sp,
+                      fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    ),
+                )
+                Text(
+                  stringResource(R.string.aichat_initializing_content),
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  textAlign = TextAlign.Center,
+                )
+              }
             }
           }
         }

@@ -382,14 +382,14 @@ fun GalleryNavHost(
       } else if (resolution is CloudChatModelResolution.Ready) {
         val model = resolution.model
         val selection = com.google.ai.edge.gallery.data.cloud.ChatModelSelection.Cloud(model)
+        val appContext = LocalContext.current.applicationContext
+        val agentTools = remember(appContext) {
+          EntryPointAccessors.fromApplication(
+            appContext,
+            AgentToolsEntryPoint::class.java,
+          ).agentTools()
+        }
         if (taskId == BuiltInTaskId.LLM_AGENT_CHAT) {
-          val appContext = LocalContext.current.applicationContext
-          val agentTools = remember(appContext) {
-            EntryPointAccessors.fromApplication(
-              appContext,
-              AgentToolsEntryPoint::class.java,
-            ).agentTools()
-          }
           CloudChatScreen(
             task = task,
             selection = selection,
@@ -406,6 +406,8 @@ fun GalleryNavHost(
             viewModel = hiltViewModel<LlmChatViewModel>(),
             paidOrUnknownCostAcknowledged = acknowledged,
             onBack = { navController.navigateUp() },
+            agentTools = agentTools,
+            modelManagerViewModel = modelManagerViewModel,
           )
         }
       } else {

@@ -30,6 +30,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,10 @@ import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelCapability
 import com.google.ai.edge.gallery.data.Task
+import com.google.ai.edge.gallery.customtasks.agentchat.AgentToolsEntryPoint
+import com.google.ai.edge.gallery.customtasks.agentchat.McpManagerViewModel
+import com.google.ai.edge.gallery.customtasks.agentchat.SkillManagerViewModel
+import dagger.hilt.android.EntryPointAccessors
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip
@@ -252,6 +259,27 @@ fun ChatViewWrapper(
   mcpToolsCount: Int = 0,
 ) {
   val context = LocalContext.current
+  val appContext = context.applicationContext
+  val agentTools = remember(appContext) {
+    EntryPointAccessors.fromApplication(
+      appContext,
+      AgentToolsEntryPoint::class.java,
+    ).agentTools()
+  }
+  val skillManagerViewModel: SkillManagerViewModel = hiltViewModel()
+  val mcpManagerViewModel: McpManagerViewModel = hiltViewModel()
+  SideEffect {
+    agentTools.context = context
+    agentTools.skillsProvider = skillManagerViewModel.skillManager
+    agentTools.dataStoreRepository = skillManagerViewModel.skillManager.dataStoreRepository
+    agentTools.mcpManagerViewModel = mcpManagerViewModel
+    agentTools.modelManagerViewModel = modelManagerViewModel
+    agentTools.taskId = taskId
+  }
+  LaunchedEffect(mcpManagerViewModel) { mcpManagerViewModel.loadMcpServers() }
+  DisposableEffect(agentTools, mcpManagerViewModel) {
+    onDispose { agentTools.clearMcpManagerViewModel(mcpManagerViewModel) }
+  }
   val task = modelManagerViewModel.getTaskById(id = taskId)!!
   val scope = rememberCoroutineScope()
   var sessionRestoreJob by remember { mutableStateOf<Job?>(null) }

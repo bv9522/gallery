@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -48,11 +50,17 @@ fun SharedChatMessageHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
-    MessageSender(
-      message = message,
-      agentName = agentName,
-      imageHistoryCurIndex = imageHistoryCurIndex,
-    )
+    Row(
+      modifier = Modifier.weight(1f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.Start,
+    ) {
+      MessageSender(
+        message = message,
+        agentName = agentName,
+        imageHistoryCurIndex = imageHistoryCurIndex,
+      )
+    }
     trailingContent()
   }
 }
@@ -143,10 +151,16 @@ fun SharedChatUserMessageFooter(
   enabled: Boolean,
   onRunAgain: () -> Unit,
 ) {
-  if (visible) {
-    androidx.compose.material3.TextButton(onClick = onRunAgain, enabled = enabled) {
-      androidx.compose.material3.Text(
-        androidx.compose.ui.res.stringResource(com.google.ai.edge.gallery.R.string.run_again)
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    if (visible) {
+      MessageActionButton(
+        label = stringResource(com.google.ai.edge.gallery.R.string.run_again),
+        icon = Icons.Rounded.Refresh,
+        onClick = onRunAgain,
+        enabled = enabled,
       )
     }
   }
