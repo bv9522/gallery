@@ -49,8 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -93,6 +91,7 @@ import com.google.ai.edge.gallery.ui.common.saveBitmapToMediaStore
 import com.google.ai.edge.gallery.ui.common.shareBitmap
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatScreenShell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -204,7 +203,7 @@ fun ChatView(
 
   val systemLayoutDirection = LocalLayoutDirection.current
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-    ModalNavigationDrawer(
+    SharedChatScreenShell(
       drawerState = drawerState,
       drawerContent = {
         CompositionLocalProvider(LocalLayoutDirection provides systemLayoutDirection) {
@@ -274,12 +273,9 @@ fun ChatView(
         }
       },
       gesturesEnabled = drawerState.isOpen,
-    ) {
-      CompositionLocalProvider(LocalLayoutDirection provides systemLayoutDirection) {
-        Scaffold(
-          modifier = modifier,
-          snackbarHost = { SnackbarHost(snackbarHostState) },
-          topBar = {
+      modifier = modifier,
+      snackbarHostState = snackbarHostState,
+      topBar = {
             LaunchedEffect(task.id) { viewModel.loadAutoCompact(task.id) }
             val isAutoCompactEnabled = uiState.autoCompactByTask[task.id] ?: false
             ModelPageAppBar(
@@ -360,8 +356,9 @@ fun ChatView(
                 scope.launch { drawerState.open() }
               },
             )
-          },
-        ) { innerPadding ->
+      },
+    ) { innerPadding ->
+      CompositionLocalProvider(LocalLayoutDirection provides systemLayoutDirection) {
           Box {
             val curModelDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
 
@@ -582,7 +579,6 @@ fun ChatView(
               }
             }
           }
-        }
       }
     }
   }

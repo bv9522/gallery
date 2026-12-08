@@ -41,6 +41,10 @@ import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
 import com.google.ai.edge.gallery.ui.llmchat.CloudChatScreen
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
+import com.google.ai.edge.gallery.data.cloud.CloudChatModelResolution
+import com.google.ai.edge.gallery.data.cloud.resolveCloudChatModel
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
@@ -346,7 +350,15 @@ fun GalleryNavHost(
       val modelId = entry.arguments?.getString("modelId").orEmpty()
       val acknowledged = entry.arguments?.getBoolean("ack") ?: false
       val provider = runCatching { CloudProvider.valueOf(providerName) }.getOrNull()
-      val catalogViewModel: CloudModelCatalogViewModel = hiltViewModel()
+      // Keep the catalog ViewModel scoped to the picker back-stack entry. The selected model came
+      // from that catalog; creating a chat-destination-scoped ViewModel here discarded the model
+      // snapshot and forced a second asynchronous lookup before the chat could render.
+      val pickerEntry = remember(navController, taskId) {
+        runCatching { navController.getBackStackEntry("$ROUTE_CLOUD_MODEL_PICKER/$taskId") }
+          .getOrNull()
+      }
+      val catalogViewModel: CloudModelCatalogViewModel =
+        if (pickerEntry != null) hiltViewModel(pickerEntry) else hiltViewModel()
       val catalogState by catalogViewModel.uiState.collectAsState()
       val task = modelManagerUiState.tasks.firstOrNull { it.id == taskId }
       LaunchedEffect(provider) {
@@ -354,14 +366,21 @@ fun GalleryNavHost(
           catalogViewModel.refresh(provider)
         }
       }
-      val model = provider?.let { catalogState.snapshots[it]?.models?.firstOrNull { candidate -> candidate.id == modelId } }
-      if (task == null || provider == null) {
-        androidx.compose.material3.Text("The requested cloud chat could not be opened.")
-      } else if (model == null) {
-        androidx.compose.material3.Text(
-          catalogState.errors[provider] ?: "Loading cloud model details…"
-        )
-      } else {
+      val resolution = resolveCloudChatModel(catalogState, provider, modelId)
+      if (task == null) {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          SharedChatErrorState(
+            title = "Cloud chat is unavailable",
+            description = "The requested chat task could not be opened.",
+            actionLabel = "Back",
+            onAction = { navController.navigateUp() },
+          )
+        }
+      } else if (resolution is CloudChatModelResolution.Ready) {
+        val model = resolution.model
         val selection = com.google.ai.edge.gallery.data.cloud.ChatModelSelection.Cloud(model)
         if (taskId == BuiltInTaskId.LLM_AGENT_CHAT) {
           val appContext = LocalContext.current.applicationContext
@@ -388,6 +407,30 @@ fun GalleryNavHost(
             paidOrUnknownCostAcknowledged = acknowledged,
             onBack = { navController.navigateUp() },
           )
+        }
+      } else {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          when (resolution) {
+            CloudChatModelResolution.Loading ->
+              SharedChatLoadingState(
+                title = "Opening cloud chat",
+                description = "Restoring the selected model from its provider catalog…",
+              )
+            is CloudChatModelResolution.Failed ->
+              SharedChatErrorState(
+                title = "Cloud model unavailable",
+                description = resolution.message,
+                actionLabel = if (provider == null) "Back" else "Retry",
+                onAction = {
+                  if (provider == null) navController.navigateUp()
+                  else catalogViewModel.refresh(provider)
+                },
+              )
+            is CloudChatModelResolution.Ready -> Unit
+          }
         }
       }
     }

@@ -22,7 +22,10 @@ import android.util.Log
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
@@ -71,8 +74,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -108,6 +109,7 @@ import com.google.ai.edge.gallery.data.ValueType
 import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
+import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.cloud.restoreCloudModelSettings
 import com.google.ai.edge.gallery.proto.ChatSessionProto
@@ -119,6 +121,8 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTimeline
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatScreenShell
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatTopBar
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
@@ -165,6 +169,10 @@ fun CloudChatScreen(
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   var showCloudSettingsDialog by remember { mutableStateOf(false) }
   val identity = selection.identity
+  val providerLabel = when (selection.model.provider) {
+    CloudProvider.GEMINI_DEVELOPER -> "Gemini"
+    CloudProvider.OPENROUTER -> "OpenRouter"
+  }
   val dataStoreRepository = skillManagerViewModel.skillManager.dataStoreRepository
   var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
@@ -367,7 +375,7 @@ fun CloudChatScreen(
     }
   }
 
-  ModalNavigationDrawer(
+  SharedChatScreenShell(
     drawerState = drawerState,
     gesturesEnabled = drawerState.isOpen,
     drawerContent = {
@@ -404,38 +412,58 @@ fun CloudChatScreen(
         )
       }
     },
-  ) {
-    Scaffold(modifier = modifier) { padding ->
+    modifier = modifier,
+    topBar = {
+      SharedChatTopBar(
+        title = {
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(task.label, style = MaterialTheme.typography.titleMedium)
+            Text(
+              "${selection.model.displayName} • $providerLabel",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        },
+        navigationIcon = {
+          IconButton(
+            onClick = onBack,
+            enabled = !uiState.inProgress && !uiState.isResettingSession,
+          ) {
+            Icon(
+              Icons.AutoMirrored.Rounded.ArrowBack,
+              contentDescription = stringResource(R.string.cd_navigate_back_icon),
+            )
+          }
+        },
+        actions = {
+          IconButton(
+            onClick = { showCloudSettingsDialog = true },
+            enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
+          ) {
+            Icon(
+              Icons.Rounded.Tune,
+              contentDescription = stringResource(R.string.cd_model_settings_icon),
+            )
+          }
+          IconButton(
+            onClick = { scope.launch { drawerState.open() } },
+            enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
+          ) {
+            Icon(
+              Icons.Rounded.History,
+              contentDescription = stringResource(R.string.cd_chat_history),
+            )
+          }
+        },
+      )
+    },
+  ) { padding ->
       Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
           .padding(padding).padding(horizontal = 16.dp, vertical = 8.dp).imePadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(task.label, style = MaterialTheme.typography.titleLarge)
-            Text(
-              "${selection.model.displayName} • ${selection.model.provider.name}",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-              onClick = { showCloudSettingsDialog = true },
-              enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
-            ) { Text("Model settings") }
-            TextButton(
-              onClick = { scope.launch { drawerState.open() } },
-              enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
-            ) {
-              Text("History")
-            }
-          }
-        }
         cloudSettingsError?.let { error ->
           Text(
             text = error,
@@ -852,7 +880,6 @@ fun CloudChatScreen(
                 )
               },
             )
-            TextButton(onClick = onBack) { Text("Back") }
           }
         }
         cloudAttachmentError?.let { error ->
@@ -891,7 +918,6 @@ fun CloudChatScreen(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-    }
   }
 
 
