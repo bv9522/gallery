@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -172,6 +173,9 @@ private val TAB_TITLE_MIN_FONT_SIZE = 12.sp
 private const val TAB_TITLE_FONT_STEP_SP = 0.5f
 
 private const val TAG = "AGConfigDialog"
+
+/** Compact footer controls keep Restore/Cancel/Apply on one row inside the phone side sheet. */
+private val CONFIG_DIALOG_FOOTER_BUTTON_PADDING = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
 
 enum class ConfigTab {
   MODEL_CONFIGS,
@@ -342,21 +346,24 @@ fun ConfigDialog(
               }
             }
           },
-          contentPadding = SMALL_BUTTON_CONTENT_PADDING,
+          contentPadding = CONFIG_DIALOG_FOOTER_BUTTON_PADDING,
         ) {
           Text(stringResource(R.string.restore_default))
         }
 
         Row(
-          horizontalArrangement = Arrangement.End,
+          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           if (showCancel) {
-            TextButton(onClick = requestDismiss) { Text(stringResource(R.string.cancel)) }
-            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(
+              onClick = requestDismiss,
+              contentPadding = CONFIG_DIALOG_FOOTER_BUTTON_PADDING,
+            ) { Text(stringResource(R.string.cancel)) }
           }
 
           Button(
+            contentPadding = CONFIG_DIALOG_FOOTER_BUTTON_PADDING,
             onClick = {
               Log.d(TAG, "Values from dialog: $values")
               onOk(values.toMap(), savedSystemPrompt, systemPrompt)

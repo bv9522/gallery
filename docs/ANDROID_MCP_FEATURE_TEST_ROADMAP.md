@@ -15,6 +15,33 @@
 
 **Phase status reconciliation:** Phases 2, 3, 4, and 5 are source-complete; Phase 6 is actively underway, with PC build/JVM gates and the approved generic S21 instrumentation gate passed. Cloud-specific UI/device/provider acceptance remains outstanding. Historical C1/C2 and early C3/C4/C5 roll-up text below is retained as dated implementation history; where it conflicts with this checkpoint or later phase-closure entries, this 2026-12-07 checkpoint is authoritative.
 
+### Focused correction follow-up — 2026-12-08
+
+**Scope/boundary:** This follow-up preserves the provider-neutral Cloud/local split: `CloudModel` remains outside local `Model` download/initialization, and Cloud inference continues through the Cloud runtime. No Gemini request, key setup, S21 installation/modification, or device acceptance was performed or authorized in this follow-up.
+
+**Cloud Agent blank-screen investigation:** Static review traced the Cloud Agent route through `GalleryNavGraph` → `CloudChatScreen` → `AgentChatViewModel`/`LlmChatViewModelBase`, including asynchronous provider-settings restore, session initialization, MCP/skills loading, and loading/error/ready-empty UI states. Source inspection did not establish a reproducible blank-screen cause. Added `CloudAgentScreenInstrumentedTest`, which drives the real `CloudChatScreen` with an Agent task, synthetic Cloud model, and fake runtime/persistence, asserting the ready empty state, composer, and send control. This is focused UI regression coverage, not a test of the production Hilt `AgentChatViewModel` plus live MCP/skills lifecycle. It compiled into the AndroidTest APK but was **not executed**; the blank-screen report therefore remains unresolved pending instrumentation/device reproduction.
+
+**ConfigDialog correction:** Reduced footer button content padding and spacing so Restore/Cancel/OK (or Apply) actions consume less of the narrow side-sheet row. Added `ConfigDialogLayoutInstrumentedTest` for visible footer controls, Cancel/OK horizontal alignment, and the OK callback. It compiled but was **not executed**. The layout diagnosis is source-based; no visual/device confirmation is claimed.
+
+**Four-chat parity review (static):**
+
+| Experience | Path/runtime | Review result |
+|---|---|---|
+| Gemma Standard | `LlmChatScreen` / `ChatPanel`, local `@AiChatExecutor` path | Retains local model/session execution and shared chat chrome. |
+| Cloud Standard | `CloudChatScreen` with `CloudStandardChatViewModel` | Shares shell/top bar/composer patterns while using Cloud selection/inference; no local Gemma runtime substitution found. |
+| Gemma Agent | `AgentChatScreen` backed by local Agent runtime | Retains local Agent/tools path and shared chat UI. |
+| Cloud Agent | `CloudChatScreen` with `AgentChatViewModel` and Cloud Agent runtime | Uses the Cloud runtime plus shared UI; MCP/skills initialization remains asynchronous. The new test covers the shared Agent-task screen render with fakes, not production DI or live tool dispatch. |
+
+The review is source-level; pixel parity and end-to-end tool/lifecycle acceptance remain unverified. Existing shared-layout instrumentation covers common layout behavior but is not equivalent to running all four complete chat screens.
+
+**PC validation — 2026-12-08:**
+- `:app:testShizukuDebugUnitTest`: PASS, 568 tests, 0 failures, 0 errors, 0 skipped.
+- `:app:assembleShizukuDebug`: PASS.
+- `:app:assembleShizukuDebugAndroidTest`: PASS; both new AndroidTest sources compiled. Instrumentation tests were not run.
+- Focused synthetic Cloud suite: PASS, 23 tests across `CloudAgentModelAdapterTest` (8), `CloudChatModelResolutionTest` (4), `CloudInferenceRetryTest` (5), and `CloudInferenceTransportTest` (6). Retry tests exercise synthetic Gemini 503 handling before output, and ensure no retry after partial streamed output, on authentication failure, or cancellation. No live provider request was made; provider availability is not inferred.
+
+**Remaining:** Reproduce the Cloud Agent blank screen with production DI and capture a failure/success trace; execute the Cloud Agent and ConfigDialog instrumented tests in an authorized PC emulator/instrumentation environment; visually verify four-chat parity. S21 acceptance remains a separate explicit gate and was not part of this task.
+
 
 
 **Status (owner-confirmed checkpoint, 2026-12-05):** Chunk 00 is CLOSED. Chunk 01 is CLOSED per Brian's explicit owner confirmation; older detailed entries below may retain historical intermediate statuses and must not reopen the chunk. Chunk 02 is the CURRENT ACTIVE CHUNK and remains OPEN. Its 31 core PC/JVM methods have recorded exact-method PASS evidence; 16 additional unique supplementary PC/JVM methods remain to be executed before any Chunk 02 S21/device or real-Gemma testing. The earlier model-mediated TERMUX call supplied `timeout_ms=200` instead of the requested 2,000; retain this as a separate Chunk 02 model/tool-argument fidelity issue. Preserve the existing 12-chunk sequence.
