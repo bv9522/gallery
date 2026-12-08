@@ -2607,3 +2607,32 @@ No real network transport, provider credential, paid/unknown model, or Android d
 
 
 **Instrumentation compile correction:** The first run of the new CI compile step ([47943090569](https://github.com/bv9522/gallery/actions/runs/47943090569), commit `12055c87f4eafcee24820e5c3d24095cd91dc7b5)) passed the JVM unit-test step but failed Android-test Kotlin compilation because this project's Compose test library does not expose `assertDoesNotExist`. Removed that unnecessary assertion in commit `6cd683285271691d33e1c8c2175f164455762a41`. This is a test-only compatibility correction; the new instrumentation suite remains unverified until the next CI compile succeeds.
+
+
+### Phase 6 — Deep AI correction commit review (2026-12-07)
+
+**Repository checkpoint:** GitHub branch `phase-10j-authoritative-ui-and-model-baseline` now points to `1822e8ec5ae9d634adac7e3e4b601f0a1f2b2363` (`fix: complete cloud chat runtime separation and parity`), parent `b07a81e0386d405d992848fd852455c305555f1b`. This is one new commit ahead of the previously reviewed head. Commit: https://github.com/bv9522/gallery/commit/1822e8ec5ae9d634adac7e3e4b601f0a1f2b2363.
+
+**Changes confirmed in the commit diff:**
+- Split the local Gemma Standard runtime from the Cloud Standard runtime using a dedicated `CloudChatExecutor` qualifier and `CloudStandardChatViewModel`. The local `@AiChatExecutor` returns to a minimal local executor; Cloud Standard no longer receives AgentTools/MCP dependencies.
+- Removed app-level AgentTools, Skills/MCP ViewModels, MCP server loading, and MCP cleanup from the Gemma Standard `ChatViewWrapper`. This addresses the prior audit finding that Gemma Standard had acquired unnecessary Agent initialization.
+- Made `NativeAgentRuntimeExecutor` tolerate a null AgentTools binding for the Cloud Standard path, while retaining AgentTools-dependent deterministic routing and capability grouping for the Agent path.
+- Cloud Agent approval hosting now creates the hidden Gallery WebView only when a JavaScript skill actually needs it, avoiding platform WebView startup during ordinary chat initialization.
+- Cloud chat now receives model-reported attachment MIME types rather than offering every media type. Standard Cloud no longer receives Agent-only tools/controls; Agent-only capability messaging is conditional.
+- Cloud chat shell changes include an explicit layout-direction path and a new `SharedChatLayoutInstrumentedTest` that asserts Back remains left of the title and Settings/History remain right under an RTL ambient layout.
+- Gemini HTTP 503 errors now produce a clearer temporary-unavailability message. A new fake-HTTP regression verifies the bounded retry is exhausted, status/request ID are retained, and the provider response body/API-key test sentinel is not exposed.
+- Shared Gemma loading presentation was changed to use `SharedChatLoadingState`; this is a small shared UI change and should be visually checked against the original Gemma Standard baseline.
+
+**Review assessment:** This is a focused and materially improved correction commit. The removal of Agent/MCP initialization from Gemma Standard and the separate Cloud Standard executor directly address the most important architecture regression from the prior review. Keep this commit; do not revert the MCP lifecycle work from the preceding commits.
+
+**Still open / not proven by this commit:**
+1. The Cloud Agent white-screen report is not conclusively closed. The commit changes runtime wiring and lazy WebView creation, but there is no dedicated end-to-end Cloud Agent screen-render/ready-state regression test in the diff. The added shared-shell test checks toolbar geometry only; it does not prove Cloud Agent initializes and renders on the S21.
+2. Gemini HTTP 503 handling is improved, but the new test deliberately verifies a persistent 503 is retried twice and then reported. It does not establish that the provider/model is currently available or that the earlier live 503 has been resolved. Do not report Gemini inference acceptance without a separately approved live request.
+3. Apply/OK dialog buttons being stacked vertically remains unaddressed: `ConfigDialog.kt` is not part of this commit's file list. Verify and correct the layout if it is still reproducible.
+4. The four-way visual/behavioral parity check (Gemma Standard, Cloud Standard, Gemma Agent, Cloud Agent) has not been demonstrated by this commit. In particular, verify the Cloud composer send-button position/wrapping, empty state, top-bar action placement, and that Gemma Standard matches its original baseline.
+5. The new `SharedChatLayoutInstrumentedTest` is added source, not a passing test result. No push-triggered GitHub Actions run or combined status check was returned for commit `1822e8e`; compilation/execution of the new AndroidTest class is therefore unverified by CI at this checkpoint.
+6. No build or S21 install/test evidence for this commit was supplied. The earlier successful APK build/install and generic 11/11 S21 tests apply to earlier source revisions only.
+
+**Next action / owner workflow:** Do not issue another broad implementation rewrite and do not install this APK yet. First run the current-head Shizuku debug build, complete JVM unit tests, and AndroidTest APK compilation; record exact task results and commit SHA. Then perform a focused source/UI review of `ConfigDialog.kt`, Cloud Agent route/ViewModel/session initialization, and shared Gemma loading/composer changes. If compile/test gates pass, Brian should perform the four-chat visual/device acceptance on the S21, with special attention to Cloud Agent first render and the Apply/OK row. Live Gemini/OpenRouter requests remain a separate explicit approval gate; no credentials or paid/unknown model request is implied.
+
+**Status:** Commit `1822e8e` reviewed and retained. Architecture corrections are present in source. Cloud Agent screen acceptance, dialog layout, four-chat UI parity, current-head build/JVM/AndroidTest evidence, and any live-provider acceptance remain OPEN. Do not merge these results into Android MCP Chunk 02's numbered test evidence or alter the 12-chunk sequence.
