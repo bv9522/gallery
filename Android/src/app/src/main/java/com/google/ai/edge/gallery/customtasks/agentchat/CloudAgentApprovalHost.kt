@@ -104,6 +104,7 @@ fun CloudAgentApprovalHost(
   var askInfoValue by remember { mutableStateOf("") }
   var jsAction by remember { mutableStateOf<CallJsToolAction?>(null) }
   var skillWebView by remember { mutableStateOf<WebView?>(null) }
+  var needsSkillWebView by remember { mutableStateOf(false) }
   var permissionAction by remember { mutableStateOf<RequestPermissionToolAction?>(null) }
   var photoAction by remember { mutableStateOf<CapturePhotoToolAction?>(null) }
   var documentTreeAction by remember { mutableStateOf<OpenDocumentTreeToolAction?>(null) }
@@ -167,6 +168,7 @@ fun CloudAgentApprovalHost(
           askInfoAction = null
         }
         is CallJsToolAction -> {
+          needsSkillWebView = true
           jsAction = action
           action.result.await()
           jsAction = null
@@ -370,14 +372,17 @@ fun CloudAgentApprovalHost(
     }
   }
 
-  GalleryWebView(
-    modifier = Modifier.size(1.dp),
-    onWebViewCreated = { webView ->
-      skillWebView = webView
-      webView.addJavascriptInterface(skillJavascriptBridge, "AiEdgeGallery")
-    },
-    customWebViewClient = skillWebViewClient,
-  )
+  // Do not create a platform WebView during chat startup. It is only needed for JS skills.
+  if (needsSkillWebView) {
+    GalleryWebView(
+      modifier = Modifier.size(1.dp),
+      onWebViewCreated = { webView ->
+        skillWebView = webView
+        webView.addJavascriptInterface(skillJavascriptBridge, "AiEdgeGallery")
+      },
+      customWebViewClient = skillWebViewClient,
+    )
+  }
 
   askInfoAction?.let { action ->
     SecretEditorDialog(

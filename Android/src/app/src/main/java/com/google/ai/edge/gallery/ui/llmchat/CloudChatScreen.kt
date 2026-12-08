@@ -68,6 +68,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,6 +82,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,6 +102,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.IconButton
@@ -131,6 +135,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
+import com.google.ai.edge.gallery.data.cloud.attachmentMimeTypes
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
@@ -161,10 +166,10 @@ fun CloudChatScreen(
 ) {
   val context = LocalContext.current
   val screenWidthDp = LocalConfiguration.current.screenWidthDp
-  val skillManagerViewModel: SkillManagerViewModel = hiltViewModel()
-  val mcpManagerViewModel: McpManagerViewModel = hiltViewModel()
-  val mcpUiState by mcpManagerViewModel.uiState.collectAsState()
-  val skillUiState by skillManagerViewModel.uiState.collectAsState()
+  val skillManagerViewModel = if (agentTools != null) hiltViewModel<SkillManagerViewModel>() else null
+  val mcpManagerViewModel = if (agentTools != null) hiltViewModel<McpManagerViewModel>() else null
+  val mcpUiState = mcpManagerViewModel?.uiState?.collectAsState()?.value
+  val skillUiState = skillManagerViewModel?.uiState?.collectAsState()?.value
   var showSkillManagerSheet by remember { mutableStateOf(false) }
   var showAlertForDisabledSkill by remember { mutableStateOf(false) }
   var disabledSkillName by remember { mutableStateOf("") }
@@ -177,7 +182,8 @@ fun CloudChatScreen(
     CloudProvider.GEMINI_DEVELOPER -> "Gemini"
     CloudProvider.OPENROUTER -> "OpenRouter"
   }
-  val dataStoreRepository = skillManagerViewModel.skillManager.dataStoreRepository
+  val dataStoreRepository = checkNotNull(viewModel.dataStoreRepository)
+  val attachmentMimeTypes = selection.model.capabilities.attachmentMimeTypes()
   var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
     .coerceIn(1L, 8192L).toInt()
@@ -201,16 +207,6 @@ fun CloudChatScreen(
     cloudTemperature = restoredSettings.temperature
     cloudMaxOutputTokens = restoredSettings.maxOutputTokens
     cloudSettingsLoaded = true
-  }
-  if (agentTools != null) {
-    // The native executor and AgentTools are application-scoped even for Standard Cloud Chat.
-    // Attach this destination's MCP ViewModel before runtime initialization builds its tool set.
-    agentTools.context = context
-    agentTools.skillsProvider = skillManagerViewModel.skillManager
-    agentTools.dataStoreRepository = skillManagerViewModel.skillManager.dataStoreRepository
-    agentTools.mcpManagerViewModel = mcpManagerViewModel
-    modelManagerViewModel?.let { agentTools.modelManagerViewModel = it }
-    agentTools.taskId = task.id
   }
   val uiState by viewModel.uiState.collectAsState()
   val cloudInferenceMetrics by viewModel.cloudInferenceMetrics.collectAsState()
@@ -274,11 +270,23 @@ fun CloudChatScreen(
     }
   }
 
-  DisposableEffect(viewModel, selection, agentTools, mcpManagerViewModel) {
+  DisposableEffect(agentTools, skillManagerViewModel, mcpManagerViewModel, modelManagerViewModel, task.id) {
+    if (agentTools != null && skillManagerViewModel != null && mcpManagerViewModel != null) {
+      agentTools.context = context
+      agentTools.skillsProvider = skillManagerViewModel.skillManager
+      agentTools.dataStoreRepository = dataStoreRepository
+      modelManagerViewModel?.let { agentTools.modelManagerViewModel = it }
+      agentTools.taskId = task.id
+      agentTools.mcpManagerViewModel = mcpManagerViewModel
+    }
+    onDispose {
+      if (mcpManagerViewModel != null) agentTools?.clearMcpManagerViewModel(mcpManagerViewModel)
+    }
+  }
+  DisposableEffect(viewModel, selection) {
     onDispose {
       ttsController?.stop()
       pendingCloudAttachments.clear()
-      agentTools?.clearMcpManagerViewModel(mcpManagerViewModel)
       // Cloud sessions own no LiteRT model instance; this releases the optional agent session.
       viewModel.runtimeExecutor.cleanUp(onDone = {})
     }
@@ -290,7 +298,7 @@ fun CloudChatScreen(
     initialized = false
     initializationError = null
     val currentCloudAgentConfiguration =
-      if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+      if (mcpManagerViewModel != null && skillManagerViewModel != null) {
         val currentMcpState = mcpManagerViewModel.uiState.value.mcpServers
         val enabledServers = currentMcpState.filter { it.mcpServer.enabled && it.client != null }
         CloudAgentSessionConfiguration(
@@ -333,7 +341,7 @@ fun CloudChatScreen(
         if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
           initialPrompt.ifBlank { null }
         } else {
-          val toolsPrompt = mcpManagerViewModel.getMcpDiscoveryPrompt()
+          val toolsPrompt = mcpManagerViewModel?.getMcpDiscoveryPrompt().orEmpty()
           val skillsPrompt =
             if (cloudAgentConfiguration?.selectedSkillNames.isNullOrEmpty()) {
               ""
@@ -357,19 +365,20 @@ fun CloudChatScreen(
     )
   }
 
-  LaunchedEffect(selection, task.id, agentTools, cloudSettingsLoaded) {
-    // Session initialization must not race the provider-qualified settings restore.
+  var startupAttempt by remember(selection, task.id) { mutableStateOf(0) }
+  LaunchedEffect(selection, task.id, cloudSettingsLoaded, startupAttempt) {
     if (!cloudSettingsLoaded) return@LaunchedEffect
-    if (agentTools != null) {
-      // MCP-backed native tools are registered by the shared executor for both cloud routes. Wait
-      // for persisted servers and tool schemas before initializing the shared registry; otherwise
-      // a first-frame Agent request can observe a valid but temporarily empty MCP provider.
-      mcpManagerViewModel.loadMcpServers()
-      if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-        skillManagerViewModel.loadSkills(model = null)
-      }
+    initializationError = null
+    try {
+      mcpManagerViewModel?.loadMcpServers()
+      skillManagerViewModel?.loadSkills(model = null)
+      initialize()
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      Log.e("CloudChatScreen", "Chat preparation failed: ${error.javaClass.simpleName}")
+      initializationError = "Chat preparation failed. Check your Skills and MCP configuration, then retry."
     }
-    initialize()
   }
   LaunchedEffect(messages.size) {
     if (messages.isNotEmpty()) {
@@ -387,10 +396,14 @@ fun CloudChatScreen(
     }
   }
 
+  val systemLayoutDirection = LocalLayoutDirection.current
+  CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
   SharedChatScreenShell(
+    scaffoldLayoutDirection = systemLayoutDirection,
     drawerState = drawerState,
     gesturesEnabled = drawerState.isOpen,
     drawerContent = {
+      CompositionLocalProvider(LocalLayoutDirection provides systemLayoutDirection) {
       ModalDrawerSheet {
         ChatHistorySideSheetContent(
           history = historySessions,
@@ -423,6 +436,7 @@ fun CloudChatScreen(
           onDismissed = { scope.launch { drawerState.close() } },
         )
       }
+      }
     },
     modifier = modifier,
     topBar = {
@@ -451,7 +465,7 @@ fun CloudChatScreen(
         actions = {
           IconButton(
             onClick = { showCloudSettingsDialog = true },
-            enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
+            enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
           ) {
             Icon(
               Icons.Rounded.Tune,
@@ -460,7 +474,7 @@ fun CloudChatScreen(
           }
           IconButton(
             onClick = { scope.launch { drawerState.open() } },
-            enabled = cloudSettingsLoaded && !uiState.inProgress && !uiState.isResettingSession,
+            enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
           ) {
             Icon(
               Icons.Rounded.History,
@@ -489,30 +503,31 @@ fun CloudChatScreen(
             title = "Unable to start chat",
             description = error,
             actionLabel = "Retry",
-            onAction = { initialize() },
+            onAction = { startupAttempt++ },
             modifier = Modifier.padding(horizontal = 24.dp),
           )
         }
-        SharedChatTimeline(
-          scrollState = listState,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          if (messages.isEmpty() && initializationError == null) {
+        if (messages.isEmpty()) {
             Box(
-              modifier = Modifier.fillMaxSize(),
+              modifier = Modifier.weight(1f).fillMaxWidth(),
               contentAlignment = Alignment.Center,
             ) {
               if (initialized) {
-                SharedChatEmptyState(
-                  title = "Start a conversation",
-                  description = "Send a message to begin chatting with ${selection.model.displayName}.",
-                  modifier = Modifier.padding(horizontal = 24.dp),
-                )
+                if (!WindowInsets.isImeVisible) {
+                  SharedChatEmptyState(
+                    title = if (agentTools != null) stringResource(R.string.agent_skills) else "Start a conversation",
+                    description = if (agentTools != null) {
+                      "Start a conversation or choose a skill to try."
+                    } else {
+                      "Send a message to begin chatting with ${selection.model.displayName}."
+                    },
+                    modifier = Modifier.padding(horizontal = 48.dp).padding(bottom = 48.dp),
+                  )
+                }
                 if (
                   !WindowInsets.isImeVisible &&
                     task.id == BuiltInTaskId.LLM_AGENT_CHAT &&
-                    agentTools != null
+                    skillManagerViewModel != null
                 ) {
                   Row(
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -550,15 +565,19 @@ fun CloudChatScreen(
                     }
                   }
                 }
-              } else {
+              } else if (initializationError == null) {
                 SharedChatLoadingState(
                   title = "Preparing your chat",
-                  description = "Connecting to ${selection.model.provider.name} and restoring your conversation.",
+                  description = "Preparing ${selection.model.displayName} and restoring your conversation.",
                   modifier = Modifier.padding(horizontal = 24.dp),
                 )
               }
             }
-          }
+        } else SharedChatTimeline(
+          scrollState = listState,
+          modifier = Modifier.weight(1f).fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           messages.forEachIndexed { index, message ->
             val isAgent = message.side == ChatSide.AGENT
             val isSystem = message.side == ChatSide.SYSTEM
@@ -775,17 +794,14 @@ fun CloudChatScreen(
           SharedChatComposerTextField(
             value = input,
             onValueChange = { input = it },
-            enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+            enabled = initialized && !uiState.isResettingSession,
             placeholder = stringResource(task.textInputPlaceHolderRes),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
           )
           SharedChatComposerActionRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = (-8).dp),
           ) {
-            if (selection.model.capabilities.inputModalities.any {
-                it != com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT
-              }) {
+            if (attachmentMimeTypes.isNotEmpty()) {
               Box {
                 OutlinedIconButton(
                   enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
@@ -805,7 +821,7 @@ fun CloudChatScreen(
                     text = { Text("Attach supported media") },
                     onClick = {
                       showCloudAttachmentMenu = false
-                      cloudAttachmentPicker.launch(arrayOf("image/*", "audio/*", "video/*"))
+                      cloudAttachmentPicker.launch(attachmentMimeTypes.toTypedArray())
                     },
                   )
                 }
@@ -842,7 +858,7 @@ fun CloudChatScreen(
                       ).height(18.dp).widthIn(min = 18.dp),
                     ) {
                       Text(
-                        text = skillUiState.skills.count { it.skill.selected }.toString(),
+                        text = skillUiState?.skills.orEmpty().count { it.skill.selected }.toString(),
                         style = MaterialTheme.typography.labelSmall,
                       )
                     }
@@ -864,7 +880,7 @@ fun CloudChatScreen(
                       ).height(18.dp).widthIn(min = 18.dp),
                     ) {
                       Text(
-                        text = mcpUiState.mcpServers.count { it.mcpServer.enabled }.toString(),
+                        text = mcpUiState?.mcpServers.orEmpty().count { it.mcpServer.enabled }.toString(),
                         style = MaterialTheme.typography.labelSmall,
                       )
                     }
@@ -872,6 +888,7 @@ fun CloudChatScreen(
                 }
               }
             }
+            if (agentTools == null) Spacer(modifier = Modifier.weight(1f))
             SharedChatComposerPrimaryAction(
               inProgress = uiState.inProgress,
               showStopButtonWhenInProgress = true,
@@ -937,21 +954,16 @@ fun CloudChatScreen(
             TextButton(onClick = { pendingCloudAttachments.clear() }) { Text("Clear") }
           }
         }
-        Text(
-          text =
-            if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && cloudAgentToolsSupported) {
-              "Cloud Agent: Native Commands, Skills, and MCP are available for this model. Media attachments are sent only when the provider reports the matching input modality. Native actions continue through Gallery approvals."
-            } else if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-              "This model does not report function-calling support. Native Commands, Skills, and MCP tool calls are unavailable for this session. Choose a model that explicitly reports tool support to use Agent tools."
-            } else {
-              "Cloud media attachments are available only for modalities reported by the selected provider/model. Local-only controls remain unavailable."
-            },
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (agentTools != null && !cloudAgentToolsSupported) {
+          Text(
+            text = "Choose a model with tool support to use Native Commands, Skills, and MCP.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
   }
-
+  }
 
   if (showCloudSettingsDialog) {
     val cloudSettingsConfigs = remember(selection, cloudOutputTokenLimit) {
@@ -1024,7 +1036,7 @@ fun CloudChatScreen(
     )
   }
 
-  if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+  if (agentTools != null && mcpManagerViewModel != null && skillManagerViewModel != null) {
     CloudAgentApprovalHost(
       actionChannel = agentTools.receiveActionChannel,
       mcpManagerViewModel = mcpManagerViewModel,

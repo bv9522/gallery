@@ -77,6 +77,13 @@ data class CloudModelCapabilities(
   val maxOutputTokens: Long? = null,
 )
 
+/** Android document-picker MIME filters for explicitly supported media inputs. */
+internal fun CloudModelCapabilities.attachmentMimeTypes(): List<String> = buildList {
+  if (ModelModality.IMAGE in inputModalities) add("image/*")
+  if (ModelModality.AUDIO in inputModalities) add("audio/*")
+  if (ModelModality.VIDEO in inputModalities) add("video/*")
+}
+
 /**
  * Provider-native model identity and normalized catalog metadata.
  *

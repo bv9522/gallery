@@ -174,7 +174,7 @@ private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessio
  * provider selection, execution, or authoritative result capture.
  */
 class NativeAgentRuntimeExecutor(
-  private val agentTools: AgentTools,
+  private val agentTools: AgentTools?,
   private val fallbackExecutor: AgentRuntimeExecutor,
   private val downloadRepository: DownloadRepository? = null,
   private val optionalModelSessionFactory: OptionalAgentModelSessionFactory = LiteRtOptionalAgentModelSessionFactory,
@@ -214,6 +214,10 @@ class NativeAgentRuntimeExecutor(
 
     usingFallback = false
     attachLegacyToolContext(config)
+    if (agentTools == null) {
+      onDone("")
+      return
+    }
     val appContext = context.applicationContext
     val termux = TermuxRunCommandClient(appContext)
     val shizuku = ShizukuShellClient(appContext)
@@ -259,7 +263,7 @@ class NativeAgentRuntimeExecutor(
           discardAgentConversation()
         }
         val userTurnId = UUID.randomUUID().toString()
-        if (request.attachments.isEmpty()) {
+        if (agentTools != null && request.attachments.isEmpty()) {
           when (val resolution = DeterministicIntentResolver().resolve(request.query, sessionId, userTurnId)) {
             is IntentResolution.Resolved -> {
               executionStage = "deterministic operation dispatch"
@@ -304,7 +308,7 @@ class NativeAgentRuntimeExecutor(
         val contents =
           if (currentConfig.cloudModel != null) null
           else withContext(Dispatchers.IO) { buildUserContents(currentContext, request) }
-        val routedGroup = AgentCapabilityGroups.route(request.query)
+        val routedGroup = if (agentTools != null) AgentCapabilityGroups.route(request.query) else null
         val activeModel = ensureAgentModel(currentConfig, routedGroup)
         if (activeModel is CloudAttachmentAwareAgentModel) {
           val cloudAttachments = withContext(Dispatchers.IO) {
@@ -437,7 +441,7 @@ class NativeAgentRuntimeExecutor(
     interrupt()
     val previousConfig = this.config
     val effectiveConfig = config.copy(
-      actionChannel = config.actionChannel ?: previousConfig?.actionChannel ?: agentTools.sendActionChannel,
+      actionChannel = config.actionChannel ?: previousConfig?.actionChannel ?: agentTools?.sendActionChannel,
       // Agent Chat's stop/restart path rebuilds a partial config. Preserve the established
       // constrained-decoding requirement instead of silently disabling tool-call constraints.
       enableConversationConstrainedDecoding =
@@ -477,6 +481,7 @@ class NativeAgentRuntimeExecutor(
   }
 
   private fun attachLegacyToolContext(config: AgentRuntimeConfig) {
+    val agentTools = agentTools ?: return
     RuntimeToolDispatcher().setupExecutionContext(
       tools = agentTools.getAvailableTools(),
       context = ToolExecutionContext(
@@ -489,6 +494,11 @@ class NativeAgentRuntimeExecutor(
   private fun ensureAgentToolSet(config: AgentRuntimeConfig): AgentRuntimeToolSet =
     synchronized(stateLock) {
       agentToolSet?.let { return@synchronized it }
+      val agentTools = agentTools
+      if (agentTools == null) {
+        val empty = AgentToolRegistry(emptyList())
+        return@synchronized AgentRuntimeToolSet(empty, empty, emptyList()).also { agentToolSet = it }
+      }
       val router = checkNotNull(shellRouter) { "Shell execution backends are not initialized." }
       val actionChannel = config.actionChannel ?: agentTools.sendActionChannel
       val approval = ChannelShellExecutionApprovalPolicy(actionChannel)
@@ -654,8 +664,16 @@ class NativeAgentRuntimeExecutor(
     val model = synchronized(stateLock) {
       agentModel?.let { return@synchronized it }
       val initialGroups = initialGroupId?.let { setOf(it) } ?: emptySet()
-      val visibleTools = AgentCapabilityGroups.project(toolSet.nativeTools, initialGroups)
-      val systemInstruction = buildAgentSystemInstruction(config.systemInstruction)
+      val visibleTools = if (agentTools != null) {
+        AgentCapabilityGroups.project(toolSet.nativeTools, initialGroups)
+      } else {
+        toolSet.nativeTools
+      }
+      val systemInstruction = if (agentTools != null) {
+        buildAgentSystemInstruction(config.systemInstruction)
+      } else {
+        config.systemInstruction.orEmpty()
+      }
       Log.i(
         TAG,
         "Agent prompt sizes: gallerySystemInstructionChars=${config.systemInstruction?.length ?: 0}, " +

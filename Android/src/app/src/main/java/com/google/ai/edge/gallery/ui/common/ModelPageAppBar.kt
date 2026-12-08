@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,7 +71,6 @@ import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.convertValueToTargetType
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
-import com.google.ai.edge.gallery.ui.common.chat.SharedChatTopBar
 import com.google.ai.edge.gallery.ui.modelmanager.buildAudioTabUiState
 import com.google.ai.edge.gallery.ui.modelmanager.createAudioTabActions
 import com.google.ai.edge.gallery.ui.modelmanager.dismissAudioConfigOnboardingForSession
@@ -143,7 +143,7 @@ fun ModelPageAppBar(
       )
     }
 
-  SharedChatTopBar(
+  CenterAlignedTopAppBar(
     title = {
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,

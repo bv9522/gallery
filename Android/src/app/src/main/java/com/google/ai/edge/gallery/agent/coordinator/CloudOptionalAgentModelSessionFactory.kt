@@ -62,7 +62,9 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
       model = model,
       inferenceSource = source,
       visibleTools = {
-        val projectedNative = AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
+        // Standard Cloud Chat supplies an empty registry and has no capability groups.
+        val projectedNative = if (request.nativeTools.names().isEmpty()) request.nativeTools
+          else AgentCapabilityGroups.project(request.nativeTools, selectedGroups)
         val legacyTools = legacyDispatcher.registry(projectedNative).all().filter { tool ->
           tool.name in allowedLegacyToolNames
         }

@@ -31,6 +31,37 @@ import org.junit.Test
 
 class CloudInferenceTransportTest {
   @Test
+  fun gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine { request ->
+      attempts++
+      assertTrue(request.url.toString().substringBefore('?').endsWith(":generateContent"))
+      assertTrue(!request.url.toString().contains("fake-test-secret"))
+      respond(
+        "Provider body containing fake-test-secret",
+        HttpStatusCode.ServiceUnavailable,
+        headersOf("Retry-After" to listOf("0"), "x-request-id" to listOf("request-503")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "fake-test-secret")),
+      )
+      val failure = runCatching {
+        source.generateWithBoundedRetry(request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false))
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(2, attempts)
+      assertEquals(503, failure.normalizedError.httpStatus)
+      assertEquals("request-503", failure.normalizedError.providerRequestId)
+      assertTrue(failure.message.orEmpty().contains("temporarily unavailable"))
+      assertTrue(!failure.message.orEmpty().contains("fake-test-secret"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState() = runBlocking {
     val responseBody = """
       data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15}}

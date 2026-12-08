@@ -37,6 +37,19 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
+  fun pickerOnlyOffersExplicitlyReportedMediaInputs() {
+    assertTrue(CloudModelCapabilities().attachmentMimeTypes().isEmpty())
+    assertTrue(CloudModelCapabilities(inputModalities = setOf(ModelModality.TEXT)).attachmentMimeTypes().isEmpty())
+    assertEquals(
+      listOf("image/*", "video/*"),
+      CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.VIDEO),
+        outputModalities = setOf(ModelModality.AUDIO),
+      ).attachmentMimeTypes(),
+    )
+  }
+
+  @Test
   fun defaultCloudCapabilitiesDoNotInventTextModalities() {
     val capabilities = CloudModelCapabilities()
     assertTrue(capabilities.inputModalities.isEmpty())

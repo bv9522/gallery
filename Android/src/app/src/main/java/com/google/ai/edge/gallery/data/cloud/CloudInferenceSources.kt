@@ -132,7 +132,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
-        message = "Gemini streaming failed (HTTP ${response.status.value}).",
+        message = geminiInferenceHttpError(response.status.value),
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -319,7 +319,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
-        message = "Gemini inference failed (HTTP ${response.status.value}).",
+        message = geminiInferenceHttpError(response.status.value),
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -736,6 +736,13 @@ private fun JsonObject.string(name: String): String? =
 private fun JsonObject.long(name: String): Long? =
   (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
 
+
+private fun geminiInferenceHttpError(status: Int): String =
+  if (status == 503) {
+    "Gemini is temporarily unavailable (HTTP 503). Try again in a moment or select another model."
+  } else {
+    "Gemini inference failed (HTTP $status)."
+  }
 
 private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
   provider: CloudProvider,

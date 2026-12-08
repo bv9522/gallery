@@ -36,6 +36,7 @@ import com.google.ai.edge.gallery.agent.toProto
 import com.google.ai.edge.gallery.agent.toDomain
 import com.google.ai.edge.gallery.agent.AgentRuntimeExecutor
 import com.google.ai.edge.gallery.agent.AiChatExecutor
+import com.google.ai.edge.gallery.agent.CloudChatExecutor
 import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.agent.sessions.ContextCompactionSource
 import com.google.ai.edge.gallery.agent.sessions.LlmSessionManager
@@ -1164,6 +1165,19 @@ open class LlmChatViewModelBase(
     }
   }
 }
+
+@HiltViewModel
+class CloudStandardChatViewModel @Inject constructor(
+  systemPromptRepository: SystemPromptRepository,
+  @CloudChatExecutor runtimeExecutor: AgentRuntimeExecutor,
+  llmSessionManager: LlmSessionManager,
+  dataStoreRepository: DataStoreRepository,
+) : LlmChatViewModelBase(
+  systemPromptRepository = systemPromptRepository,
+  runtimeExecutor = runtimeExecutor,
+  llmSessionManager = llmSessionManager,
+  dataStoreRepository = dataStoreRepository,
+)
 
 @HiltViewModel
 open class LlmChatViewModel

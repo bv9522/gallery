@@ -20,13 +20,20 @@ import com.google.ai.edge.gallery.agent.sessions.LlmSessionManager
 import com.google.ai.edge.gallery.agent.coordinator.CloudOptionalAgentModelSessionFactory
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
 import com.google.ai.edge.gallery.data.DownloadRepository
+import com.google.ai.edge.gallery.skills.NoOpSkillsProvider
 import com.google.ai.edge.gallery.skills.SkillManager
 import com.google.ai.edge.gallery.tools.RuntimeToolDispatcher
+import com.google.ai.edge.gallery.tools.RuntimeToolsProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Qualifier
 import javax.inject.Singleton
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class CloudChatExecutor
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -34,22 +41,31 @@ internal object AgentExecutorModule {
   @Provides
   @Singleton
   @AiChatExecutor
-  fun provideAiChatExecutor(
+  fun provideAiChatExecutor(llmSessionManager: LlmSessionManager): AgentRuntimeExecutor =
+    DefaultAgentRuntimeExecutor(
+      skillsProvider = NoOpSkillsProvider(),
+      toolsProvider = RuntimeToolsProvider(),
+      toolDispatcher = RuntimeToolDispatcher(),
+      llmSessionManager = llmSessionManager,
+    )
+
+  @Provides
+  @CloudChatExecutor
+  fun provideCloudChatExecutor(
     skillManager: SkillManager,
     agentTools: AgentTools,
     llmSessionManager: LlmSessionManager,
     downloadRepository: DownloadRepository,
     cloudOptionalModelSessionFactory: CloudOptionalAgentModelSessionFactory,
   ): AgentRuntimeExecutor {
-    val fallbackExecutor =
-      DefaultAgentRuntimeExecutor(
-        skillsProvider = skillManager,
-        toolsProvider = agentTools,
-        toolDispatcher = RuntimeToolDispatcher(),
-        llmSessionManager = llmSessionManager,
-      )
+    val fallbackExecutor = DefaultAgentRuntimeExecutor(
+      skillsProvider = skillManager,
+      toolsProvider = agentTools,
+      toolDispatcher = RuntimeToolDispatcher(),
+      llmSessionManager = llmSessionManager,
+    )
     return NativeAgentRuntimeExecutor(
-      agentTools = agentTools,
+      agentTools = null,
       fallbackExecutor = fallbackExecutor,
       downloadRepository = downloadRepository,
       cloudOptionalModelSessionFactory = cloudOptionalModelSessionFactory,
