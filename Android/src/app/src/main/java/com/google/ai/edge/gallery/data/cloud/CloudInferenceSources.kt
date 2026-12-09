@@ -666,13 +666,13 @@ class OpenRouterInferenceSource @Inject constructor(
                 }
               }
             }
-            message.toolCallId?.let { put("tool_call_id", it) }
+            (message.providerToolCallId ?: message.toolCallId)?.let { put("tool_call_id", it) }
             message.toolName?.let { put("name", it) }
             if (message.role == CloudMessageRole.ASSISTANT && message.toolCalls.isNotEmpty()) {
               putJsonArray("tool_calls") {
                 message.toolCalls.forEach { call ->
                   add(buildJsonObject {
-                    put("id", call.id)
+                    put("id", call.providerToolCallId ?: call.id)
                     put("type", "function")
                     putJsonObject("function") {
                       put("name", call.name)
