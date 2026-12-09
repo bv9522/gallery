@@ -49,6 +49,75 @@ class GeminiToolResponseSerializationTest {
   }
 
   @Test
+  fun gemini3ReplaysExactSignedFunctionCallPart() {
+    val rawPart = """{"functionCall":{"name":"lookup","id":"provider-id","args":{"city":"NYC"}},"thoughtSignature":"signed-by-provider"}"""
+    val call = CloudToolCall(
+      id = "gallery-call-id",
+      name = "lookup",
+      argumentsJson = """{"city":"NYC"}""",
+      providerToolCallId = "provider-id",
+      providerCallPartJson = rawPart,
+    )
+
+    val serialized = geminiAssistantFunctionCallPart(call, "gemini-3.8-flash")
+
+    assertEquals(kotlinx.serialization.json.Json.parseToJsonElement(rawPart), serialized)
+  }
+
+  @Test
+  fun refusesToFabricateMissingGemini3FunctionSignature() {
+    val call = CloudToolCall("gallery-call-id", "lookup", "{}")
+    val failure = runCatching {
+      geminiAssistantFunctionCallPart(call, "gemini-3.8-flash")
+    }.exceptionOrNull()
+    assertTrue(failure is IllegalArgumentException)
+  }
+
+  @Test
+  fun rejectsUnsignedRetainedGemini3PartAndMismatchedProviderId() {
+    val unsigned = CloudToolCall(
+      id = "gallery-call-id",
+      name = "lookup",
+      argumentsJson = "{}",
+      providerCallPartJson = """{"functionCall":{"name":"lookup","args":{}}}""",
+    )
+    assertTrue(runCatching {
+      geminiAssistantFunctionCallPart(unsigned, "gemini-3.8-flash")
+    }.exceptionOrNull() is IllegalArgumentException)
+
+    val mismatchedId = CloudToolCall(
+      id = "gallery-call-id",
+      name = "lookup",
+      argumentsJson = "{}",
+      providerToolCallId = "different-provider-id",
+      providerCallPartJson = """{"functionCall":{"name":"lookup","id":"provider-id","args":{}},"thoughtSignature":"opaque"}""",
+    )
+    assertTrue(runCatching {
+      geminiAssistantFunctionCallPart(mismatchedId, "gemini-3.8-flash")
+    }.exceptionOrNull() is IllegalArgumentException)
+  }
+
+  @Test
+  fun validatesGemini3BatchUsingFirstCallSignature() {
+    val signed = CloudToolCall(
+      id = "gallery-call-id-1",
+      name = "lookup",
+      argumentsJson = "{}",
+      providerCallPartJson = """{"functionCall":{"name":"lookup","args":{}},"thoughtSignature":"batch-signature"}""",
+    )
+    val unsignedParallelCall = CloudToolCall(
+      id = "gallery-call-id-2",
+      name = "lookup",
+      argumentsJson = "{}",
+      providerCallPartJson = """{"functionCall":{"name":"lookup","args":{}}}""",
+    )
+    validateGeminiFunctionCallSignatureBatch("gemini-3.8-flash", listOf(signed, unsignedParallelCall))
+    assertTrue(runCatching {
+      validateGeminiFunctionCallSignatureBatch("gemini-3.8-flash", listOf(unsignedParallelCall))
+    }.exceptionOrNull() is IllegalArgumentException)
+  }
+
+  @Test
   fun wrapsEmptyToolOutputAsAValidResponseObject() {
     val payload = geminiToolResponsePayload("")
     assertEquals(JsonPrimitive(""), payload["result"])

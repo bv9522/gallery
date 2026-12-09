@@ -21,6 +21,7 @@ import com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto
 
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.ai.edge.litertlm.Message
@@ -83,6 +84,8 @@ data class AgentRuntimeConfig(
   val cloudTemperature: Double? = null,
   /** Requested cloud output-token ceiling, further bounded by provider catalog metadata. */
   val cloudMaxOutputTokens: Int? = null,
+  /** Explicit provider/model-specific reasoning effort; null leaves provider defaults intact. */
+  val cloudThinkingLevel: CloudThinkingLevel? = null,
 ) {
   init {
     require((model == null) xor (cloudModel == null)) {
@@ -99,6 +102,9 @@ data class AgentRuntimeConfig(
     }
     require(cloudMaxOutputTokens == null || (cloudModel != null && cloudMaxOutputTokens > 0)) {
       "Cloud output-token limits must be positive and are valid only for cloud sessions."
+    }
+    require(cloudThinkingLevel == null || cloudModel?.capabilities?.thinkingLevels?.contains(cloudThinkingLevel) == true) {
+      "Cloud thinking levels must be explicitly supported by the selected provider model."
     }
   }
 }

@@ -67,8 +67,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                   put(
                     "functionResponse",
                     geminiFunctionResponsePayload(
-                      name = message.toolName ?: message.toolCallId ?: "tool",
-                      callId = message.toolCallId,
+                      name = message.toolName ?: "tool",
+                      callId = message.providerToolCallId,
                       content = message.content,
                     ),
                   )
@@ -84,13 +84,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                   })
                 }
                 if (message.role == CloudMessageRole.ASSISTANT) message.toolCalls.forEach { call ->
-                  add(buildJsonObject {
-                    putJsonObject("functionCall") {
-                      put("name", call.name)
-                      put("id", call.id)
-                      put("args", Json.parseToJsonElement(call.argumentsJson))
-                    }
-                  })
+                  add(geminiAssistantFunctionCallPart(call, request.model.id))
                 }
               }
             }
@@ -102,9 +96,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
         }
       }
-      if (request.maxOutputTokens != null || request.temperature != null) putJsonObject("generationConfig") {
-        request.maxOutputTokens?.let { put("maxOutputTokens", it) }
-        request.temperature?.let { put("temperature", it) }
+      if (request.maxOutputTokens != null || request.temperature != null || request.thinkingLevel != null) {
+        putJsonObject("generationConfig") {
+          request.maxOutputTokens?.let { put("maxOutputTokens", it) }
+          request.temperature?.let { put("temperature", it) }
+          request.thinkingLevel?.let { level ->
+            putJsonObject("thinkingConfig") { put("thinkingLevel", level.name) }
+          }
+        }
       }
       if (request.tools.isNotEmpty()) putJsonArray("tools") {
         add(buildJsonObject {
@@ -140,6 +139,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     data class PartialGeminiCall(
       var name: String = "",
       var arguments: JsonObject = JsonObject(emptyMap()),
+      var originalPart: JsonObject = JsonObject(emptyMap()),
     )
     val text = StringBuilder()
     val toolCalls = linkedMapOf<Int, PartialGeminiCall>()
@@ -171,12 +171,17 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           partial.name = name
           val argumentFragment = fn["args"] as? JsonObject ?: JsonObject(emptyMap())
           partial.arguments = mergeCloudJsonObjects(partial.arguments, argumentFragment)
+          partial.originalPart = mergeGeminiStreamCallParts(partial.originalPart, item)
         }
       }
       val metadata = root["usageMetadata"] as? JsonObject
       if (metadata != null) usage = CloudTokenUsage(
-        metadata.long("promptTokenCount"), metadata.long("candidatesTokenCount"),
-        metadata.long("totalTokenCount"),
+        inputTokens = metadata.long("promptTokenCount"),
+        outputTokens = metadata.long("candidatesTokenCount"),
+        totalTokens = metadata.long("totalTokenCount"),
+        cachedInputTokens = metadata.long("cachedContentTokenCount"),
+        thoughtTokens = metadata.long("thoughtsTokenCount"),
+        toolUsePromptTokens = metadata.long("toolUsePromptTokenCount"),
       )
       finishReason = when (candidate?.string("finishReason")) {
         "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
@@ -216,12 +221,21 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       require(partial.name.isNotBlank()) {
         "Gemini streamed function call at part $index has no function name."
       }
+      val part = partial.originalPart
+      val functionCall = part["functionCall"] as? JsonObject
+        ?: error("Gemini streamed function call at part $index has no original function-call part.")
+      require(functionCall.string("name") == partial.name) {
+        "Gemini streamed function call at part $index changed its name while assembling the response."
+      }
       CloudToolCall(
-        id = "gemini-$index-${partial.name}",
+        id = functionCall.string("id") ?: "gemini-$index-${partial.name}",
         name = partial.name,
         argumentsJson = partial.arguments.toString(),
+        providerToolCallId = functionCall.string("id"),
+        providerCallPartJson = part.toString(),
       )
     }
+    validateGeminiFunctionCallSignatureBatch(request.model.id, completeCalls)
     completeCalls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     emit(CloudStreamEvent.Completed(
       CloudInferenceResult(text.toString(), completeCalls, usage, finishReason,
@@ -246,8 +260,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                   put(
                     "functionResponse",
                     geminiFunctionResponsePayload(
-                      name = message.toolName ?: message.toolCallId ?: "tool",
-                      callId = message.toolCallId,
+                      name = message.toolName ?: "tool",
+                      callId = message.providerToolCallId,
                       content = message.content,
                     ),
                   )
@@ -266,13 +280,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 }
                 if (message.role == CloudMessageRole.ASSISTANT) {
                   message.toolCalls.forEach { call ->
-                    add(buildJsonObject {
-                      putJsonObject("functionCall") {
-                        put("name", call.name)
-                        put("id", call.id)
-                        put("args", Json.parseToJsonElement(call.argumentsJson))
-                      }
-                    })
+                    add(geminiAssistantFunctionCallPart(call, request.model.id))
                   }
                 }
               }
@@ -285,10 +293,13 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
         }
       }
-      if (request.maxOutputTokens != null || request.temperature != null) {
+      if (request.maxOutputTokens != null || request.temperature != null || request.thinkingLevel != null) {
         putJsonObject("generationConfig") {
           request.maxOutputTokens?.let { put("maxOutputTokens", it) }
           request.temperature?.let { put("temperature", it) }
+          request.thinkingLevel?.let { level ->
+            putJsonObject("thinkingConfig") { put("thinkingLevel", level.name) }
+          }
         }
       }
       if (request.tools.isNotEmpty()) {
@@ -329,14 +340,19 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val parts = candidate?.get("content")?.let { it as? JsonObject }
       ?.get("parts")?.let { it as? JsonArray }.orEmpty()
     val text = parts.mapNotNull { (it as? JsonObject)?.string("text") }.joinToString("")
-    val toolCalls = parts.mapIndexedNotNull { index, part ->
-      val functionCall = (part as? JsonObject)?.get("functionCall") as? JsonObject ?: return@mapIndexedNotNull null
+    val toolCalls = parts.mapIndexedNotNull { index, element ->
+      val part = element as? JsonObject ?: return@mapIndexedNotNull null
+      val functionCall = part["functionCall"] as? JsonObject ?: return@mapIndexedNotNull null
+      val name = functionCall.string("name") ?: return@mapIndexedNotNull null
       CloudToolCall(
-        id = "gemini-${index}-${functionCall.string("name") ?: "tool"}",
-        name = functionCall.string("name") ?: return@mapIndexedNotNull null,
+        id = functionCall.string("id") ?: "gemini-${index}-$name",
+        name = name,
         argumentsJson = functionCall["args"]?.toString() ?: "{}",
+        providerToolCallId = functionCall.string("id"),
+        providerCallPartJson = part.toString(),
       )
     }
+    validateGeminiFunctionCallSignatureBatch(request.model.id, toolCalls)
     val usage = root["usageMetadata"] as? JsonObject
     return CloudInferenceResult(
       text = text,
@@ -345,6 +361,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         inputTokens = usage?.long("promptTokenCount"),
         outputTokens = usage?.long("candidatesTokenCount"),
         totalTokens = usage?.long("totalTokenCount"),
+        cachedInputTokens = usage?.long("cachedContentTokenCount"),
+        thoughtTokens = usage?.long("thoughtsTokenCount"),
+        toolUsePromptTokens = usage?.long("toolUsePromptTokenCount"),
       ),
       finishReason = when (candidate?.string("finishReason")) {
         "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
@@ -428,11 +447,11 @@ class OpenRouterInferenceSource @Inject constructor(
                 }
               }
             }
-            message.toolCallId?.let { put("tool_call_id", it) }
+            (message.providerToolCallId ?: message.toolCallId)?.let { put("tool_call_id", it) }
             message.toolName?.let { put("name", it) }
             if (message.role == CloudMessageRole.ASSISTANT && message.toolCalls.isNotEmpty()) putJsonArray("tool_calls") {
               message.toolCalls.forEach { call -> add(buildJsonObject {
-                put("id", call.id); put("type", "function")
+                put("id", call.providerToolCallId ?: call.id); put("type", "function")
                 putJsonObject("function") {
                   put("name", call.name); put("arguments", call.argumentsJson)
                 }
@@ -519,8 +538,13 @@ class OpenRouterInferenceSource @Inject constructor(
       }
       val usageJson = root["usage"] as? JsonObject
       if (usageJson != null) usage = CloudTokenUsage(
-        usageJson.long("prompt_tokens"), usageJson.long("completion_tokens"),
-        usageJson.long("total_tokens"),
+        inputTokens = usageJson.long("prompt_tokens"),
+        outputTokens = usageJson.long("completion_tokens"),
+        totalTokens = usageJson.long("total_tokens"),
+        cachedInputTokens = (usageJson["prompt_tokens_details"] as? JsonObject)
+          ?.long("cached_tokens"),
+        reasoningTokens = (usageJson["completion_tokens_details"] as? JsonObject)
+          ?.long("reasoning_tokens"),
       )
     }
     val channel = response.bodyAsChannel()
@@ -546,7 +570,12 @@ class OpenRouterInferenceSource @Inject constructor(
       val arguments = partial.arguments.toString().ifBlank { "{}" }
       val parsed = Json.parseToJsonElement(arguments)
       require(parsed is JsonObject) { "OpenRouter streamed tool arguments must be a JSON object." }
-      CloudToolCall(partial.id.ifBlank { "openrouter-$index" }, partial.name, parsed.toString())
+      CloudToolCall(
+        id = partial.id.ifBlank { "openrouter-$index" },
+        name = partial.name,
+        argumentsJson = parsed.toString(),
+        providerToolCallId = partial.id.takeIf { it.isNotBlank() },
+      )
     }
     if (calls.isNotEmpty() && finishReason == CloudFinishReason.UNKNOWN) {
       // Some OpenAI-compatible upstreams omit finish_reason while still sending a complete,
@@ -699,6 +728,7 @@ class OpenRouterInferenceSource @Inject constructor(
         id = call.string("id") ?: name,
         name = name,
         argumentsJson = function.string("arguments") ?: "{}",
+        providerToolCallId = call.string("id"),
       )
     }
     val usage = root["usage"] as? JsonObject
@@ -709,6 +739,10 @@ class OpenRouterInferenceSource @Inject constructor(
         inputTokens = usage?.long("prompt_tokens"),
         outputTokens = usage?.long("completion_tokens"),
         totalTokens = usage?.long("total_tokens"),
+        cachedInputTokens = (usage?.get("prompt_tokens_details") as? JsonObject)
+          ?.long("cached_tokens"),
+        reasoningTokens = (usage?.get("completion_tokens_details") as? JsonObject)
+          ?.long("reasoning_tokens"),
       ),
       finishReason = when (choice?.string("finish_reason")) {
         "stop" -> CloudFinishReason.STOP
@@ -789,6 +823,51 @@ private fun Throwable.isCloudStreamTransportFailure(): Boolean {
 }
 
 
+private fun mergeGeminiStreamCallParts(
+  existing: JsonObject,
+  fragment: JsonObject,
+): JsonObject {
+  val existingCall = existing["functionCall"] as? JsonObject
+  val fragmentCall = fragment["functionCall"] as? JsonObject
+  if (existingCall == null) return fragment
+  if (fragmentCall == null) return existing
+  val merged = existing.toMutableMap()
+  val mergedCall = existingCall.toMutableMap()
+  fragmentCall.forEach { (key, value) ->
+    if (key == "args") {
+      val priorArgs = mergedCall[key] as? JsonObject
+      val nextArgs = value as? JsonObject
+      mergedCall[key] = if (priorArgs != null && nextArgs != null) {
+        mergeCloudJsonObjects(priorArgs, nextArgs)
+      } else value
+    } else {
+      val prior = mergedCall[key]
+      require(prior == null || prior == value) {
+        "Gemini stream changed function-call metadata while assembling a response."
+      }
+      mergedCall[key] = value
+    }
+  }
+  merged["functionCall"] = JsonObject(mergedCall)
+  fragment.forEach { (key, value) ->
+    if (key == "thoughtSignature") {
+      val priorSignature = (merged[key] as? JsonPrimitive)?.content
+      val nextSignature = (value as? JsonPrimitive)?.content
+      require(priorSignature == null || nextSignature == null || priorSignature == nextSignature) {
+        "Gemini stream returned conflicting thought signatures for one function-call part."
+      }
+      if (priorSignature == null) merged[key] = value
+    } else if (key != "functionCall") {
+      val prior = merged[key]
+      require(prior == null || prior == value) {
+        "Gemini stream changed part metadata while assembling a response."
+      }
+      merged[key] = value
+    }
+  }
+  return JsonObject(merged)
+}
+
 private fun mergeCloudJsonObjects(
   existing: JsonObject,
   fragment: JsonObject,
@@ -806,6 +885,66 @@ private fun mergeCloudJsonObjects(
   return JsonObject(merged)
 }
 
+
+/**
+ * Replays the provider's original function-call part where available. Legacy history can be
+ * reconstructed only for models that do not require a signature; signatures are never invented.
+ */
+internal fun geminiAssistantFunctionCallPart(call: CloudToolCall, modelId: String): JsonObject {
+  val original = call.providerCallPartJson?.let { encoded ->
+    runCatching { Json.parseToJsonElement(encoded) as? JsonObject }.getOrNull()
+      ?: error("Saved Gemini function-call part is malformed; refusing to fabricate a replacement.")
+  }
+  if (original != null) {
+    val functionCall = original["functionCall"] as? JsonObject
+      ?: error("Saved Gemini part does not contain a functionCall.")
+    require(functionCall.string("name") == call.name) {
+      "Saved Gemini function-call name does not match the retained call."
+    }
+    val rawArguments = functionCall["args"]
+      ?: error("Saved Gemini function-call part is missing arguments.")
+    require(runCatching { Json.parseToJsonElement(call.argumentsJson) }.getOrNull() == rawArguments) {
+      "Saved Gemini function-call arguments do not match the retained call."
+    }
+    require(functionCall.string("id") == call.providerToolCallId) {
+      "Saved Gemini function-call ID does not match the retained provider ID."
+    }
+    if (geminiRequiresFunctionCallSignature(modelId)) {
+      require(!original.string("thoughtSignature").isNullOrBlank()) {
+        "Gemini $modelId requires the original thought-signed function-call part; no signature was retained."
+      }
+    }
+    return original
+  }
+  require(!geminiRequiresFunctionCallSignature(modelId)) {
+    "Gemini $modelId requires the original thought-signed function-call part; it cannot be reconstructed."
+  }
+  val arguments = runCatching { Json.parseToJsonElement(call.argumentsJson) }.getOrNull()
+    ?: error("Saved Gemini function-call arguments are malformed.")
+  return buildJsonObject {
+    putJsonObject("functionCall") {
+      put("name", call.name)
+      call.providerToolCallId?.let { put("id", it) }
+      put("args", arguments)
+    }
+  }
+}
+
+internal fun validateGeminiFunctionCallSignatureBatch(modelId: String, calls: List<CloudToolCall>) {
+  if (calls.isEmpty() || !geminiRequiresFunctionCallSignature(modelId)) return
+  val firstPart = calls.first().providerCallPartJson?.let { encoded ->
+    runCatching { Json.parseToJsonElement(encoded) as? JsonObject }.getOrNull()
+  }
+  require(firstPart?.get("functionCall") is JsonObject) {
+    "Gemini $modelId returned a malformed function-call part; no tool was dispatched."
+  }
+  require(!firstPart.string("thoughtSignature").isNullOrBlank()) {
+    "Gemini $modelId returned a function call without its required thought signature; no tool was dispatched."
+  }
+}
+
+private fun geminiRequiresFunctionCallSignature(modelId: String): Boolean =
+  modelId.equals("gemini-3.8-flash", ignoreCase = true)
 
 /** Gemini functionResponse.response is a JSON object; wrap scalar, array, or plain-text tool output. */
 internal fun geminiFunctionResponsePayload(

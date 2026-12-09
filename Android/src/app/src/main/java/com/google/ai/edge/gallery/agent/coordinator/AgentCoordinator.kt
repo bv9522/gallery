@@ -183,6 +183,8 @@ class AgentCoordinator(
         toolCallId = retainedCallId(call.callId),
         toolName = call.name,
         toolArguments = call.arguments.deepCopy(),
+        providerToolCallId = call.providerToolCallId,
+        providerCallPartJson = call.providerCallPartJson,
       )
     }
     // Execute sequentially: shell sessions are stateful and ordering must be deterministic.
@@ -213,6 +215,8 @@ class AgentCoordinator(
         toolName = call.name,
         toolSucceeded = result.isSuccessful,
         toolImageBytes = result.imageBytes,
+        providerToolCallId = call.providerToolCallId,
+        providerCallPartJson = call.providerCallPartJson,
       )
       messages += toolMessage
       (model as? AgentConversationHistoryObserver)?.onToolResult(toolMessage)

@@ -40,6 +40,25 @@ class CloudModelSettingsRestoreTest {
   }
 
   @Test
+  fun restoresThinkingLevelOnlyWhenExplicitlySupportedBySelectedModel() {
+    assertEquals(
+      CloudThinkingLevel.HIGH,
+      restoreCloudModelSettings(
+        """{"thinkingLevel":"HIGH"}""",
+        outputTokenLimit = 65536,
+        supportedThinkingLevels = setOf(CloudThinkingLevel.LOW, CloudThinkingLevel.MEDIUM, CloudThinkingLevel.HIGH),
+      ).thinkingLevel,
+    )
+    assertNull(
+      restoreCloudModelSettings(
+        """{"thinkingLevel":"MINIMAL"}""",
+        outputTokenLimit = 65536,
+        supportedThinkingLevels = setOf(CloudThinkingLevel.LOW, CloudThinkingLevel.MEDIUM, CloudThinkingLevel.HIGH),
+      ).thinkingLevel,
+    )
+  }
+
+  @Test
   fun invalidOrMissingValuesFallBackWithoutInventingTemperature() {
     val restored = restoreCloudModelSettings(
       """{"temperature":9.0,"maxOutputTokens":0}""",
@@ -48,7 +67,7 @@ class CloudModelSettingsRestoreTest {
     assertNull(restored.temperature)
     assertEquals(512, restored.maxOutputTokens)
     assertEquals(
-      RestoredCloudModelSettings(null, 512),
+      RestoredCloudModelSettings(null, 512, null),
       restoreCloudModelSettings("not-json", outputTokenLimit = 512),
     )
   }

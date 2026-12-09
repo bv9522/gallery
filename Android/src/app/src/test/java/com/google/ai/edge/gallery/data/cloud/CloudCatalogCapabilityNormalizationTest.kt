@@ -78,6 +78,17 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
+  fun gemini38CapabilitiesMatchDocumentedThinkingAndFunctionCallingProfile() {
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-3.8-flash"))
+    assertEquals(CapabilitySupport.SUPPORTED, geminiStructuredOutputSupport("gemini-3.8-flash"))
+    assertEquals(
+      setOf(CloudThinkingLevel.LOW, CloudThinkingLevel.MEDIUM, CloudThinkingLevel.HIGH),
+      geminiThinkingLevels("gemini-3.8-flash"),
+    )
+    assertTrue(geminiThinkingLevels("gemini-future-model").isEmpty())
+  }
+
+  @Test
   fun geminiDocumentedInputsAndUnknownModelsRemainDistinct() {
     assertEquals(
       setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),

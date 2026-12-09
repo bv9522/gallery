@@ -29,12 +29,16 @@ object CloudConversationHistoryMapper {
         .setContent(message.content)
         .setToolCallId(message.toolCallId.orEmpty())
         .setToolName(message.toolName.orEmpty())
+        .setProviderToolCallId(message.providerToolCallId.orEmpty())
+        .setProviderCallPartJson(message.providerCallPartJson.orEmpty())
         .addAllToolCalls(
           message.toolCalls.map { call ->
             CloudToolCallProto.newBuilder()
               .setId(call.id)
               .setName(call.name)
               .setArgumentsJson(call.argumentsJson)
+              .setProviderCallPartJson(call.providerCallPartJson.orEmpty())
+              .setProviderToolCallId(call.providerToolCallId.orEmpty())
               .build()
           }
         )
@@ -52,11 +56,15 @@ object CloudConversationHistoryMapper {
         content = message.content,
         toolCallId = message.toolCallId.takeIf { it.isNotEmpty() },
         toolName = message.toolName.takeIf { it.isNotEmpty() },
+        providerToolCallId = message.providerToolCallId.takeIf { it.isNotEmpty() },
+        providerCallPartJson = message.providerCallPartJson.takeIf { it.isNotEmpty() },
         toolCalls = message.toolCallsList.map { call ->
           CloudToolCall(
             id = call.id,
             name = call.name,
             argumentsJson = call.argumentsJson,
+            providerToolCallId = call.providerToolCallId.takeIf { it.isNotEmpty() },
+            providerCallPartJson = call.providerCallPartJson.takeIf { it.isNotEmpty() },
           )
         },
         // Older app versions may have persisted raw media bytes. Drop legacy payloads

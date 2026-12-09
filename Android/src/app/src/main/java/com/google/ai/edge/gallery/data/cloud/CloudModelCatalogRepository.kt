@@ -102,6 +102,7 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           streaming = geminiStreamingSupport(methods),
           functionCalling = geminiFunctionCallingSupport(id),
           structuredOutput = geminiStructuredOutputSupport(id),
+          thinkingLevels = geminiThinkingLevels(id),
           contextWindowTokens = inputLimit,
           maxOutputTokens = outputLimit,
         ),
@@ -253,6 +254,7 @@ private fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("streaming", model.capabilities.streaming.name)
       .put("functionCalling", model.capabilities.functionCalling.name)
       .put("structuredOutput", model.capabilities.structuredOutput.name)
+      .put("thinkingLevels", JSONArray(model.capabilities.thinkingLevels.map { it.name }.sorted()))
       .put("contextWindowTokens", model.capabilities.contextWindowTokens ?: JSONObject.NULL)
       .put("maxOutputTokens", model.capabilities.maxOutputTokens ?: JSONObject.NULL)
     modelsJson.put(JSONObject()
@@ -305,6 +307,12 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
           streaming = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("streaming").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
           functionCalling = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("functionCalling").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
           structuredOutput = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("structuredOutput").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
+          thinkingLevels = buildSet {
+            val values = capabilities.optJSONArray("thinkingLevels") ?: JSONArray()
+            for (index in 0 until values.length()) {
+              runCatching { CloudThinkingLevel.valueOf(values.optString(index)) }.getOrNull()?.let(::add)
+            }
+          },
           contextWindowTokens = capabilities.optNullableLong("contextWindowTokens"),
           maxOutputTokens = capabilities.optNullableLong("maxOutputTokens"),
         ),
@@ -389,6 +397,7 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
  * UNKNOWN; do not infer support from a family prefix or generateContent availability.
  */
 internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
+  "gemini-3.8-flash" -> CapabilitySupport.SUPPORTED
   "gemini-2.0-flash-lite",
   "gemini-2.0-flash-lite-001" -> CapabilitySupport.UNSUPPORTED
   "gemini-2.0-flash",
@@ -404,6 +413,7 @@ internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = 
 
 /** Stable documented structured-output subset; unsupported is not inferred for other IDs. */
 internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
+  "gemini-3.8-flash",
   "gemini-2.0-flash",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
@@ -415,8 +425,17 @@ internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport =
   else -> CapabilitySupport.UNKNOWN
 }
 
+/** Explicit model documentation; `models.list` itself does not report thinking levels. */
+internal fun geminiThinkingLevels(modelId: String): Set<CloudThinkingLevel> = when (modelId.lowercase()) {
+  "gemini-3.8-flash" -> setOf(
+    CloudThinkingLevel.LOW, CloudThinkingLevel.MEDIUM, CloudThinkingLevel.HIGH,
+  )
+  else -> emptySet()
+}
+
 /** Documented Gemini multimodal profile; no prefix matching or method-based guessing. */
 internal fun geminiInputModalities(modelId: String): Set<ModelModality> = when (modelId.lowercase()) {
+  "gemini-3.8-flash",
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
   "gemini-2.5-pro",

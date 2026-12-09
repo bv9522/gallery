@@ -53,8 +53,11 @@ class CloudInferenceRetryTest {
     val events = source.streamWithBoundedRetry(request, maxAttempts = 2).toList()
 
     assertEquals(2, attempts)
-    assertEquals(1, events.size)
-    assertEquals("Hello.", (events.single() as CloudStreamEvent.Completed).result.text)
+    assertEquals(2, events.size)
+    assertEquals(1, (events.first() as CloudStreamEvent.Retried).retryCount)
+    val completed = (events.last() as CloudStreamEvent.Completed).result
+    assertEquals("Hello.", completed.text)
+    assertEquals(1, completed.retryCount)
   }
 
   @Test
@@ -111,6 +114,7 @@ class CloudInferenceRetryTest {
 
     assertEquals(2, attempts)
     assertEquals("Recovered.", result.text)
+    assertEquals(1, result.retryCount)
   }
 
   @Test

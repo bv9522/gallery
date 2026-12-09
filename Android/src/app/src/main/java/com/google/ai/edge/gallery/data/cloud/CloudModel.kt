@@ -50,6 +50,12 @@ enum class ModelModality {
   FILE,
 }
 
+enum class CloudThinkingLevel {
+  LOW,
+  MEDIUM,
+  HIGH,
+}
+
 enum class CloudModelAvailability {
   AVAILABLE,
   UNAVAILABLE,
@@ -75,6 +81,8 @@ data class CloudModelCapabilities(
   val streaming: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
+  /** Exact documented levels accepted by this model; empty means unreported/not offered. */
+  val thinkingLevels: Set<CloudThinkingLevel> = emptySet(),
   val contextWindowTokens: Long? = null,
   val maxOutputTokens: Long? = null,
 )

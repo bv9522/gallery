@@ -64,7 +64,7 @@ class CloudInferenceTransportTest {
   @Test
   fun geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState() = runBlocking {
     val responseBody = """
-      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15}}
+      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15,"cachedContentTokenCount":3,"thoughtsTokenCount":5,"toolUsePromptTokenCount":2}}
 
     """.trimIndent()
     var capturedUrl = ""
@@ -99,7 +99,87 @@ class CloudInferenceTransportTest {
       assertEquals(CloudFinishReason.STOP, completed.finishReason)
       assertEquals(11L, completed.usage.inputTokens)
       assertEquals(4L, completed.usage.outputTokens)
+      assertEquals(3L, completed.usage.cachedInputTokens)
+      assertEquals(5L, completed.usage.thoughtTokens)
+      assertEquals(2L, completed.usage.toolUsePromptTokens)
       assertEquals("gemini-test-request", completed.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun gemini3SerializesOriginalThoughtSignatureAndProviderFunctionResponseId() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Done"}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val rawPart = """{"functionCall":{"name":"lookup","id":"provider-call-7","args":{"city":"NYC"}},"thoughtSignature":"opaque-signature"}"""
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      source.generate(
+        request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          model = request(CloudProvider.GEMINI_DEVELOPER).model.copy(id = "gemini-3.8-flash"),
+          messages = listOf(
+            CloudChatMessage(
+              role = CloudMessageRole.ASSISTANT,
+              content = "",
+              toolCalls = listOf(CloudToolCall(
+                id = "gallery-internal-id",
+                name = "lookup",
+                argumentsJson = """{"city":"NYC"}""",
+                providerToolCallId = "provider-call-7",
+                providerCallPartJson = rawPart,
+              )),
+            ),
+            CloudChatMessage(
+              role = CloudMessageRole.TOOL,
+              content = "found NYC",
+              toolCallId = "gallery-internal-id",
+              toolName = "lookup",
+              providerToolCallId = "provider-call-7",
+            ),
+          ),
+        ),
+      )
+      assertTrue(capturedBody.contains("\"thoughtSignature\":\"opaque-signature\""))
+      assertTrue(capturedBody.contains("\"id\":\"provider-call-7\""))
+      assertTrue(!capturedBody.contains("\"id\":\"gallery-internal-id\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun gemini3RejectsToolCallWithoutRequiredThoughtSignatureBeforeDispatch() = runBlocking {
+    val responseBody = """
+      data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"city":"NYC"}}}]},"finishReason":"STOP"}]}
+
+    """.trimIndent()
+    val client = HttpClient(MockEngine {
+      respond(responseBody, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("text/event-stream")))
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.GEMINI_DEVELOPER).copy(
+          model = request(CloudProvider.GEMINI_DEVELOPER).model.copy(id = "gemini-3.8-flash"),
+        )).toList()
+      }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure?.message.orEmpty().contains("thought signature"))
     } finally {
       client.close()
     }

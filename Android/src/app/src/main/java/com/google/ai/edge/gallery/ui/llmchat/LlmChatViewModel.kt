@@ -54,6 +54,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
+import com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel
 import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.SystemPromptRepository
 import com.google.ai.edge.gallery.data.Task
@@ -273,6 +274,7 @@ open class LlmChatViewModelBase(
     cloudAgentSessionConfiguration: CloudAgentSessionConfiguration? = null,
     cloudTemperature: Double? = null,
     cloudMaxOutputTokens: Int? = null,
+    cloudThinkingLevel: CloudThinkingLevel? = null,
     onDone: () -> Unit = {},
     onError: (String) -> Unit = {},
   ) {
@@ -338,6 +340,7 @@ open class LlmChatViewModelBase(
             cloudAgentSessionConfiguration = currentCloudAgentSessionConfiguration?.toDomain(),
             cloudTemperature = cloudTemperature,
             cloudMaxOutputTokens = cloudMaxOutputTokens,
+            cloudThinkingLevel = cloudThinkingLevel,
           )
         var initializationError = ""
         runtimeExecutor.initialize(context, config) { error ->

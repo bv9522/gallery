@@ -32,6 +32,8 @@ class CloudConversationHistoryMapperTest {
             id = "call-1",
             name = "get_battery_status",
             argumentsJson = """{"detail":"full"}""",
+            providerToolCallId = "provider-call-1",
+            providerCallPartJson = """{"functionCall":{"name":"get_battery_status","id":"provider-call-1","args":{"detail":"full"}},"thoughtSignature":"signature"}""",
           )
         ),
       ),
@@ -40,6 +42,8 @@ class CloudConversationHistoryMapperTest {
         content = """{"level":82}""",
         toolCallId = "call-1",
         toolName = "get_battery_status",
+        providerToolCallId = "provider-call-1",
+        providerCallPartJson = """{"functionCall":{"name":"get_battery_status","id":"provider-call-1","args":{"detail":"full"}},"thoughtSignature":"signature"}""",
       ),
       CloudChatMessage(CloudMessageRole.ASSISTANT, "Your battery is at 82%."),
     )

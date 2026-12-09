@@ -109,6 +109,8 @@ message CloudToolCallProto {
   string id = 1;
   string name = 2;
   string arguments_json = 3;
+  string provider_call_part_json = 4;
+  string provider_tool_call_id = 5;
 }
 
 // A provider-neutral transcript message, including structured tool calls and tool results.
@@ -126,6 +128,8 @@ message CloudConversationMessageProto {
   string tool_name = 4;
   repeated CloudToolCallProto tool_calls = 5;
   repeated CloudAttachmentProto attachments = 6;
+  string provider_tool_call_id = 7;
+  string provider_call_part_json = 8;
 }
 
 // Represents a saved chat session containing a history of messages.
