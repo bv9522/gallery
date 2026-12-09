@@ -850,7 +850,7 @@ fun CloudChatScreen(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              text = "Provider time: ${metrics.elapsedMillis} ms  ·  turn wall time: ${metrics.turnElapsedMillis} ms  ·  native tools: ${metrics.toolExecutionMillis} ms  ·  first visible text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}  ·  retries: ${metrics.retryCount}",
+              text = "Provider request elapsed: ${metrics.elapsedMillis} ms  ·  turn wall time: ${metrics.turnElapsedMillis} ms  ·  native tools: ${metrics.toolExecutionMillis} ms  ·  first visible text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}  ·  retries: ${metrics.retryCount}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
