@@ -34,6 +34,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -79,7 +80,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
             request.tools.forEach { tool ->
               add(buildJsonObject {
                 put("name", tool.name); put("description", tool.description)
-                put("parameters", Json.parseToJsonElement(tool.jsonSchema))
+                put("parameters", geminiFunctionParametersSchema(tool.jsonSchema))
               })
             }
           }
@@ -95,11 +96,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       header(HttpHeaders.Accept, "text/event-stream")
     }
     if (!response.status.isSuccess()) {
-
+      val providerBody = response.bodyAsText()
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
-        message = geminiInferenceHttpError(response.status.value),
+        message = geminiInferenceHttpError(response.status.value, providerBody),
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -241,7 +242,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                 add(buildJsonObject {
                   put("name", tool.name)
                   put("description", tool.description)
-                  put("parameters", Json.parseToJsonElement(tool.jsonSchema))
+                  put("parameters", geminiFunctionParametersSchema(tool.jsonSchema))
                 })
               }
             }
@@ -261,7 +262,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
-        message = geminiInferenceHttpError(response.status.value),
+        message = geminiInferenceHttpError(response.status.value, responseText),
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
@@ -715,12 +716,71 @@ private fun JsonObject.long(name: String): Long? =
   (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
 
 
-private fun geminiInferenceHttpError(status: Int): String =
+private fun geminiInferenceHttpError(status: Int, providerBody: String): String {
   if (status == 503) {
-    "Gemini is temporarily unavailable (HTTP 503). Try again in a moment or select another model."
-  } else {
-    "Gemini inference failed (HTTP $status)."
+    return "Gemini is temporarily unavailable (HTTP 503). Try again in a moment or select another model."
   }
+  val safeDiagnostic = sanitizedGemini400Diagnostic(providerBody)
+  return buildString {
+    append("Gemini inference failed (HTTP $status).")
+    if (safeDiagnostic != null) append(" ").append(safeDiagnostic)
+    else if (status == 400) append(" Provider details were omitted to protect request data.")
+  }
+}
+
+/** Only translate a known schema-field diagnostic into a constant, non-sensitive message. */
+internal fun sanitizedGemini400Diagnostic(providerBody: String): String? {
+  val message = runCatching {
+    val root = Json.parseToJsonElement(providerBody) as? JsonObject
+    val error = root?.get("error") as? JsonObject
+    (error?.get("message") as? JsonPrimitive)?.content
+  }.getOrNull() ?: return null
+  val unsupportedField = Regex(
+    "Unknown name\\s+[\\\"']additionalProperties[\\\"']\\s+at\\s+[\\\"'][A-Za-z0-9_.\\[\\]]+[\\\"']:\\s*Cannot find field\\.?",
+  )
+  return if (unsupportedField.containsMatchIn(message)) {
+    "Gemini rejected the additionalProperties field in a tool parameter schema; the constraint is omitted from provider declarations."
+  } else null
+}
+
+/** Gemini's FunctionDeclaration Schema is narrower than Gallery's local execution schema. */
+internal fun geminiFunctionParametersSchema(jsonSchema: String): JsonElement =
+  stripGeminiUnsupportedSchemaFields(Json.parseToJsonElement(jsonSchema))
+
+private fun stripGeminiUnsupportedSchemaFields(schema: JsonElement): JsonElement {
+  fun sanitizeSchema(element: JsonElement): JsonElement = when (element) {
+    is JsonObject -> buildJsonObject {
+      element.forEach { (key, value) ->
+        if (key == "additionalProperties") return@forEach
+        val projected = when (key) {
+          "properties", "patternProperties", "definitions", "\$defs", "dependentSchemas" ->
+            (value as? JsonObject)?.let { schemas ->
+              buildJsonObject { schemas.forEach { (name, nested) -> put(name, sanitizeSchema(nested)) } }
+            } ?: value
+          "items", "additionalItems", "contains", "propertyNames", "not", "if", "then", "else",
+          "contentSchema" -> when (value) {
+            is JsonObject -> sanitizeSchema(value)
+            is JsonArray -> JsonArray(value.map(::sanitizeSchema))
+            else -> value
+          }
+          "prefixItems", "allOf", "anyOf", "oneOf" ->
+            (value as? JsonArray)?.let { JsonArray(it.map(::sanitizeSchema)) } ?: value
+          "dependencies" -> (value as? JsonObject)?.let { dependencies ->
+            buildJsonObject {
+              dependencies.forEach { (name, dependency) ->
+                put(name, if (dependency is JsonObject) sanitizeSchema(dependency) else dependency)
+              }
+            }
+          } ?: value
+          else -> value
+        }
+        put(key, projected)
+      }
+    }
+    else -> element
+  }
+  return sanitizeSchema(schema)
+}
 
 private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
   provider: CloudProvider,

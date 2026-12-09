@@ -40,6 +40,33 @@ class CloudCatalogSourceCapabilityTest {
       assertEquals(65_536L, model.capabilities.maxOutputTokens)
       assertEquals(PricingClass.UNKNOWN, model.pricing.classification)
       assertNull(model.pricing.inputUsdPerMillionTokens)
+      assertEquals(setOf("generateContent", "streamGenerateContent"), model.supportedGenerationMethods)
+      assertEquals("Gemini", model.family)
+      assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE, model.chatCompatibility)
+      assertTrue(model.capabilities.outputModalities.isEmpty())
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiSpecializedAndUnknownEntriesKeepTheirClassification() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"models":[{"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},{"name":"models/future-model","supportedGenerationMethods":[]},{"name":"models/imagen-4.0-generate","supportedGenerationMethods":["predict"]}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val models = GeminiDeveloperCatalogSource(client).fetchCatalog("synthetic-key").associateBy { it.id }
+      assertEquals(3, models.size)
+      assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("gemini-embedding-001").chatCompatibility)
+      assertEquals("Gemini Embedding", models.getValue("gemini-embedding-001").family)
+      assertEquals(CloudChatCompatibility.UNKNOWN, models.getValue("future-model").chatCompatibility)
+      assertEquals(null, models.getValue("future-model").family)
+      assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("imagen-4.0-generate").chatCompatibility)
+      assertEquals("Imagen", models.getValue("imagen-4.0-generate").family)
     } finally {
       client.close()
     }

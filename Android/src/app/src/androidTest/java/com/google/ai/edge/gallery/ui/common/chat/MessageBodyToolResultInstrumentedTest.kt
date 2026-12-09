@@ -17,15 +17,18 @@
 package com.google.ai.edge.gallery.ui.common.chat
 
 import androidx.compose.material3.MaterialTheme
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResult
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolOutcome
 import com.google.ai.edge.gallery.agent.coordinator.ShellToolResultDetails
 import com.google.gson.JsonParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -78,6 +81,40 @@ class MessageBodyToolResultInstrumentedTest {
     composeRule.runOnIdle { assertEquals(stdout, copied) }
     composeRule.onNodeWithText("Copy stderr").performClick()
     composeRule.runOnIdle { assertEquals(stderr, copied) }
+  }
+
+  @Test
+  fun longNativeCommandOutputWrapsWithinAvailableWidth() {
+    val longOutput = (1..18).joinToString(" ") { "native-command-output-$it" }
+    val result = AuthoritativeToolResult(
+      toolCallId = "long-output-call",
+      toolName = "execute_shell",
+      succeeded = true,
+      rawContent = longOutput,
+      structuredValue = null,
+      outcome = AgentToolOutcome.SUCCEEDED,
+      shellDetails = ShellToolResultDetails(
+        backend = "SHIZUKU",
+        exitCode = 0,
+        timedOut = false,
+        outputTruncated = false,
+        stdout = longOutput,
+        stderr = "",
+      ),
+    )
+
+    composeRule.setContent {
+      MaterialTheme {
+        MessageBodyToolResult(message = ChatMessageToolResult(result))
+      }
+    }
+    composeRule.waitForIdle()
+
+    val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+    val output = composeRule.onNodeWithTag("tool_result_stdout").fetchSemanticsNode()
+    assertTrue("Long output should wrap instead of widening beyond the viewport.", output.boundsInRoot.width <= rootWidth)
+    composeRule.onNodeWithText(longOutput, substring = true).assertExists()
+    assertTrue("The output should occupy multiple lines after wrapping.", output.boundsInRoot.height > 32f)
   }
 
   @Test

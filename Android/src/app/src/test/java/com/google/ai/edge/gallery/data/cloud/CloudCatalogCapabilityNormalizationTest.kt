@@ -34,6 +34,21 @@ class CloudCatalogCapabilityNormalizationTest {
     assertEquals(CloudModelAvailability.AVAILABLE, geminiChatAvailability(setOf("generateContent")))
     assertEquals(CloudModelAvailability.UNAVAILABLE, geminiChatAvailability(setOf("embedContent")))
     assertEquals(CloudModelAvailability.UNKNOWN, geminiChatAvailability(emptySet()))
+    assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE, geminiChatCompatibility("gemini-2.5-flash", setOf("generateContent")))
+    assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("embedContent")))
+    assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", emptySet()))
+    assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", setOf("generateContent")))
+    assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("imagen-4.0-generate", setOf("generateContent")))
+    assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("generateContent")))
+  }
+
+  @Test
+  fun geminiFamilyLabelsAreBoundedAndMethodsRemainProviderReported() {
+    assertEquals("Gemini Embedding", geminiModelFamily("gemini-embedding-001"))
+    assertEquals("Imagen", geminiModelFamily("imagen-4.0-generate"))
+    assertEquals("Veo", geminiModelFamily("veo-3.0-generate"))
+    assertEquals("Gemma", geminiModelFamily("gemma-3-4b-it"))
+    assertEquals(null, geminiModelFamily("future-provider-model"))
   }
 
   @Test

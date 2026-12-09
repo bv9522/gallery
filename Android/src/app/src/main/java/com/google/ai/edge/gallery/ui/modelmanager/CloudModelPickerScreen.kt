@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
@@ -190,51 +191,86 @@ internal fun CloudModelPickerModelList(
   onModelSelected: (CloudModel, Boolean) -> Unit,
 ) {
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
+  var showAllModels by remember { mutableStateOf(false) }
+  val visibleModels = remember(models, showAllModels) {
+    if (showAllModels) models
+    else models.filter { it.chatCompatibility == CloudChatCompatibility.CHAT_COMPATIBLE }
+  }
 
-  LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    items(models, key = { "${it.provider}:${it.id}" }) { model ->
-      Column(
-        modifier = Modifier.fillMaxWidth().clickable(
-          enabled = model.availability == com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE,
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    TextButton(onClick = { showAllModels = !showAllModels }) {
+      Text(if (showAllModels) "Show chat-compatible models only" else "Show all models")
+    }
+    Text(
+      if (showAllModels) "Showing ${visibleModels.size} of ${models.size} catalog models. Specialized and unknown entries may not support chat."
+      else "Showing ${visibleModels.size} chat-compatible models. Specialized and unknown entries are hidden.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      items(visibleModels, key = { "${it.provider}:${it.id}" }) { model ->
+        Column(
+          modifier = Modifier.fillMaxWidth().clickable(
+            enabled = model.availability == com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE,
+          ) {
+            if (model.pricing.classification == PricingClass.FREE) {
+              onModelSelected(model, false)
+            } else {
+              pendingModel = model
+            }
+          }.padding(vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-          if (model.pricing.classification == PricingClass.FREE) {
-            onModelSelected(model, false)
-          } else {
-            pendingModel = model
+          Text(model.displayName, style = MaterialTheme.typography.titleMedium)
+          Text(model.id, style = MaterialTheme.typography.bodySmall)
+          model.family?.let { Text("Family: $it", style = MaterialTheme.typography.bodySmall) }
+          Text(
+            "Chat compatibility: " + when (model.chatCompatibility) {
+              CloudChatCompatibility.CHAT_COMPATIBLE -> "chat-compatible"
+              CloudChatCompatibility.SPECIALIZED -> "specialized"
+              CloudChatCompatibility.UNKNOWN -> "unknown"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            "Chat availability: " + when (model.availability) {
+              com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
+              com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "unavailable"
+              com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
+            when (model.pricing.classification) {
+              PricingClass.FREE -> "Free"
+              PricingClass.PAID -> "Paid"
+              PricingClass.UNKNOWN -> "Unknown pricing"
+            },
+            color = when (model.pricing.classification) {
+              PricingClass.FREE -> MaterialTheme.colorScheme.primary
+              PricingClass.PAID -> MaterialTheme.colorScheme.error
+              PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            style = MaterialTheme.typography.labelMedium,
+          )
+          modelCapabilitySummary(model).forEach { detail ->
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-        }.padding(vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-      ) {
-        Text(model.displayName, style = MaterialTheme.typography.titleMedium)
-        Text(model.id, style = MaterialTheme.typography.bodySmall)
-        Text(
-          "Chat availability: " + when (model.availability) {
-            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
-            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "not available for chat"
-            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
-          },
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-          when (model.pricing.classification) {
-            PricingClass.FREE -> "Free"
-            PricingClass.PAID -> "Paid"
-            PricingClass.UNKNOWN -> "Unknown pricing"
-          },
-          color = when (model.pricing.classification) {
-            PricingClass.FREE -> MaterialTheme.colorScheme.primary
-            PricingClass.PAID -> MaterialTheme.colorScheme.error
-            PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-          },
-          style = MaterialTheme.typography.labelMedium,
-        )
-        modelCapabilitySummary(model).forEach { detail ->
-          Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          if (model.supportedGenerationMethods.isNotEmpty()) {
+            Text(
+              "Generation methods: ${model.supportedGenerationMethods.sorted().joinToString()}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else {
+            Text("Generation methods: not reported", style = MaterialTheme.typography.bodySmall)
+          }
+          model.pricing.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
-        model.pricing.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        HorizontalDivider()
       }
-      HorizontalDivider()
     }
   }
 

@@ -62,6 +62,12 @@ enum class CloudModelAvailability {
   UNKNOWN,
 }
 
+enum class CloudChatCompatibility {
+  CHAT_COMPATIBLE,
+  SPECIALIZED,
+  UNKNOWN,
+}
+
 /** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
 data class CloudModelPricing(
   val classification: PricingClass,
@@ -110,6 +116,15 @@ data class CloudModel(
   val pricing: CloudModelPricing = CloudModelPricing(PricingClass.UNKNOWN),
   val capabilities: CloudModelCapabilities = CloudModelCapabilities(),
   val availability: CloudModelAvailability = CloudModelAvailability.UNKNOWN,
+  /** Provider-reported generation methods; absent catalog metadata remains empty. */
+  val supportedGenerationMethods: Set<String> = emptySet(),
+  /** A documented family label, or null when the provider ID does not identify one safely. */
+  val family: String? = null,
+  val chatCompatibility: CloudChatCompatibility = when (availability) {
+    CloudModelAvailability.AVAILABLE -> CloudChatCompatibility.CHAT_COMPATIBLE
+    CloudModelAvailability.UNAVAILABLE -> CloudChatCompatibility.SPECIALIZED
+    CloudModelAvailability.UNKNOWN -> CloudChatCompatibility.UNKNOWN
+  },
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */

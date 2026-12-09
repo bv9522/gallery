@@ -109,6 +109,63 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiFunctionDeclarationOmitsUnsupportedAdditionalPropertiesWithoutChangingLocalSchema() = runBlocking {
+    val localSchema = """{"type":"object","properties":{"additionalProperties":{"type":"string"},"options":{"type":"object","properties":{"mode":{"type":"string","enum":["fast","safe"]}},"additionalProperties":false}},"required":["options"],"additionalProperties":false}"""
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Ready."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      source.generate(
+        request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          tools = listOf(CloudToolDefinition("inspect", "Inspect safely", localSchema)),
+        ),
+      )
+      assertTrue(capturedBody.contains("\"enum\":[\"fast\",\"safe\"]"))
+      assertTrue(capturedBody.contains("\"required\":[\"options\"]"))
+      assertTrue(capturedBody.contains("\"properties\":{\"additionalProperties\":{\"type\":\"string\"}"))
+      assertTrue(!capturedBody.contains("\"additionalProperties\":false"))
+      assertTrue(localSchema.contains("\"additionalProperties\":false"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun gemini400ProvidesOnlySanitizedUnsupportedSchemaDiagnostic() = runBlocking {
+    val body = """{"error":{"code":400,"message":"Invalid JSON payload received. Unknown name \"additionalProperties\" at 'tools[0].function_declarations[0].parameters': Cannot find field. Secret: private-user-content"}}"""
+    val client = HttpClient(MockEngine {
+      respond(body, HttpStatusCode.BadRequest, headersOf("x-request-id" to listOf("safe-request-id")))
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "private-api-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(400, failure.normalizedError.httpStatus)
+      assertEquals("safe-request-id", failure.normalizedError.providerRequestId)
+      assertTrue(failure.message.orEmpty().contains("additionalProperties field"))
+      assertTrue(!failure.message.orEmpty().contains("private-user-content"))
+      assertTrue(!failure.message.orEmpty().contains("private-api-key"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun gemini3SerializesOriginalThoughtSignatureAndProviderFunctionResponseId() = runBlocking {
     var capturedBody = ""
     val client = HttpClient(MockEngine { request ->

@@ -8,9 +8,11 @@ package com.google.ai.edge.gallery.ui.modelmanager
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
@@ -32,12 +34,14 @@ class CloudModelPickerInstrumentedTest {
     name: String,
     pricing: PricingClass,
     availability: CloudModelAvailability = CloudModelAvailability.AVAILABLE,
+    compatibility: CloudChatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
   ) = CloudModel(
     provider = CloudProvider.GEMINI_DEVELOPER,
     id = id,
     displayName = name,
     pricing = CloudModelPricing(classification = pricing),
     availability = availability,
+    chatCompatibility = compatibility,
   )
 
   @Test
@@ -99,6 +103,36 @@ class CloudModelPickerInstrumentedTest {
 
     composeRule.onNodeWithText("I understand — continue").performClick()
     assertEquals(listOf(unknown to true), selections)
+  }
+
+  @Test
+  fun pickerDefaultsToChatCompatibleAndCanInspectSpecializedAndUnknownEntries() {
+    val chat = model("chat-model", "Chat Model", PricingClass.FREE)
+    val specialized = model(
+      "embedding-model", "Embedding Model", PricingClass.FREE,
+      compatibility = CloudChatCompatibility.SPECIALIZED,
+    )
+    val unknown = model(
+      "unknown-model", "Unknown Model", PricingClass.FREE,
+      compatibility = CloudChatCompatibility.UNKNOWN,
+    )
+    val selections = mutableListOf<Pair<CloudModel, Boolean>>()
+    composeRule.setContent {
+      MaterialTheme {
+        CloudModelPickerModelList(listOf(chat, specialized, unknown)) { selected, acknowledged ->
+          selections += selected to acknowledged
+        }
+      }
+    }
+
+    composeRule.onNodeWithText("Chat Model").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Embedding Model").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithText("Show all models").performClick()
+    composeRule.onNodeWithText("Embedding Model").assertExists()
+    composeRule.onNodeWithText("Chat compatibility: specialized").assertExists()
+    composeRule.onNodeWithText("Chat compatibility: unknown").assertExists()
+    composeRule.onNodeWithText("Embedding Model").performClick()
+    assertEquals(listOf(specialized to false), selections)
   }
 
   @Test
