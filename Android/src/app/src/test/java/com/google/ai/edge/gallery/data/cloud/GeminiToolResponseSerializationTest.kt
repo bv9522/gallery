@@ -112,8 +112,23 @@ class GeminiToolResponseSerializationTest {
       providerCallPartJson = """{"functionCall":{"name":"lookup","args":{}}}""",
     )
     validateGeminiFunctionCallSignatureBatch("gemini-3.8-flash", listOf(signed, unsignedParallelCall))
+    // Gemini signs the first part of a parallel batch; subsequent parts are replayed unchanged.
+    assertEquals(
+      kotlinx.serialization.json.Json.parseToJsonElement(unsignedParallelCall.providerCallPartJson!!),
+      geminiAssistantFunctionCallPart(unsignedParallelCall, "gemini-3.8-flash"),
+    )
     assertTrue(runCatching {
       validateGeminiFunctionCallSignatureBatch("gemini-3.8-flash", listOf(unsignedParallelCall))
+    }.exceptionOrNull() is IllegalArgumentException)
+  }
+
+  @Test
+  fun requiresSignaturesForKnownGemini3ModelIdsBeyondTheOriginalFlashProfile() {
+    assertTrue(runCatching {
+      validateGeminiFunctionCallSignatureBatch(
+        "gemini-3.1-pro-preview",
+        listOf(CloudToolCall("call", "lookup", "{}", providerCallPartJson = """{"functionCall":{"name":"lookup","args":{}}}""")),
+      )
     }.exceptionOrNull() is IllegalArgumentException)
   }
 
