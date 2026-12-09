@@ -123,6 +123,52 @@ class GeminiToolResponseSerializationTest {
   }
 
   @Test
+  fun groupsParallelFunctionResponsesIntoOneUserContentInCallOrder() {
+    val contents = geminiContents(
+      listOf(
+        CloudChatMessage(CloudMessageRole.USER, "Look up both cities."),
+        CloudChatMessage(
+          CloudMessageRole.ASSISTANT,
+          "",
+          toolCalls = listOf(
+            CloudToolCall("internal-1", "lookup", """{"city":"Paris"}"""),
+            CloudToolCall("internal-2", "lookup", """{"city":"London"}"""),
+          ),
+        ),
+        CloudChatMessage(
+          CloudMessageRole.TOOL,
+          """{"temperature":12}""",
+          toolCallId = "internal-1",
+          toolName = "lookup",
+        ),
+        CloudChatMessage(
+          CloudMessageRole.TOOL,
+          """{"temperature":15}""",
+          toolCallId = "internal-2",
+          toolName = "lookup",
+        ),
+      ),
+      "gemini-2.5-flash",
+    )
+
+    assertEquals(3, contents.size)
+    val responseContent = contents[2] as kotlinx.serialization.json.JsonObject
+    assertEquals(JsonPrimitive("user"), responseContent["role"])
+    val parts = responseContent["parts"] as kotlinx.serialization.json.JsonArray
+    assertEquals(2, parts.size)
+    val first = (parts[0] as kotlinx.serialization.json.JsonObject)["functionResponse"]
+      as kotlinx.serialization.json.JsonObject
+    val second = (parts[1] as kotlinx.serialization.json.JsonObject)["functionResponse"]
+      as kotlinx.serialization.json.JsonObject
+    assertEquals(JsonPrimitive("Paris"), (first["response"] as kotlinx.serialization.json.JsonObject)["city"])
+      .takeIf { false } ?: JsonPrimitive("lookup"))
+    assertEquals(JsonPrimitive("lookup"), first["name"])
+    assertEquals(JsonPrimitive("lookup"), second["name"])
+    assertEquals(JsonPrimitive(12), (first["response"] as kotlinx.serialization.json.JsonObject)["temperature"])
+    assertEquals(JsonPrimitive(15), (second["response"] as kotlinx.serialization.json.JsonObject)["temperature"])
+  }
+
+  @Test
   fun requiresSignaturesForKnownGemini3ModelIdsBeyondTheOriginalFlashProfile() {
     assertTrue(runCatching {
       validateGeminiFunctionCallSignatureBatch(
