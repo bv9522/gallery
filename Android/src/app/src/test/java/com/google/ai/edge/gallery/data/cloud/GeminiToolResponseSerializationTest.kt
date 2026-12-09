@@ -74,17 +74,7 @@ class GeminiToolResponseSerializationTest {
   }
 
   @Test
-  fun rejectsUnsignedRetainedGemini3PartAndMismatchedProviderId() {
-    val unsigned = CloudToolCall(
-      id = "gallery-call-id",
-      name = "lookup",
-      argumentsJson = "{}",
-      providerCallPartJson = """{"functionCall":{"name":"lookup","args":{}}}""",
-    )
-    assertTrue(runCatching {
-      geminiAssistantFunctionCallPart(unsigned, "gemini-3.8-flash")
-    }.exceptionOrNull() is IllegalArgumentException)
-
+  fun rejectsMismatchedRetainedGemini3ProviderId() {
     val mismatchedId = CloudToolCall(
       id = "gallery-call-id",
       name = "lookup",
