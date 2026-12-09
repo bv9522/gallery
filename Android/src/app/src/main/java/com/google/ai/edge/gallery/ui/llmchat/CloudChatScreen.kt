@@ -155,6 +155,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+internal fun isCloudNativeCommandsEnabled(
+  initialized: Boolean,
+  inProgress: Boolean,
+  isResettingSession: Boolean,
+): Boolean = initialized && !inProgress && !isResettingSession
+
 /**
  * Cloud sessions use the same message-body renderers and history drawer as local Gemma sessions.
  * Runtime/model ownership remains provider-native: this screen never creates a local Model or
@@ -194,7 +200,7 @@ fun CloudChatScreen(
   val attachmentMimeTypes = selection.model.capabilities.attachmentMimeTypes()
   var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
-    .coerceIn(1L, 8192L).toInt()
+    .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
   val cloudAgentToolsSupported =
     selection.model.capabilities.functionCalling == com.google.ai.edge.gallery.data.cloud.CapabilitySupport.SUPPORTED
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
@@ -268,10 +274,11 @@ fun CloudChatScreen(
         mimeType.startsWith("image/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE
         mimeType.startsWith("audio/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
         mimeType.startsWith("video/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
+        mimeType.equals("application/pdf", ignoreCase = true) -> com.google.ai.edge.gallery.data.cloud.ModelModality.FILE
         else -> null
       }
       cloudAttachmentError = when {
-        modality == null -> "That file type is not supported. Choose an image, audio, or video file."
+        modality == null -> "That file type is not supported. Choose an image, audio, video, or PDF file."
         modality !in selection.model.capabilities.inputModalities ->
           "${selection.model.displayName} does not report support for ${modality.name.lowercase()} input."
         else -> null
@@ -607,7 +614,11 @@ fun CloudChatScreen(
                   ) {
                     if (agentTools != null) {
                       FilledTonalButton(
-                        enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
+                        enabled = isCloudNativeCommandsEnabled(
+                          initialized = initialized,
+                          inProgress = uiState.inProgress,
+                          isResettingSession = uiState.isResettingSession,
+                        ),
                         onClick = { showNativeCommandsSheet = true },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                       ) {
@@ -1062,7 +1073,7 @@ fun CloudChatScreen(
         }
         if (agentTools != null && !cloudAgentToolsSupported) {
           Text(
-            text = "Choose a model with tool support to use Native Commands, Skills, and MCP.",
+            text = "Function calling is not reported for this model. Deterministic Native Commands remain available; model-directed Skills and MCP are unavailable.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

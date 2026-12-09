@@ -46,6 +46,8 @@ enum class ModelModality {
   IMAGE,
   AUDIO,
   VIDEO,
+  /** PDF document input; OpenRouter routes PDFs through its documented file-part parser. */
+  FILE,
 }
 
 enum class CloudModelAvailability {
@@ -82,6 +84,7 @@ internal fun CloudModelCapabilities.attachmentMimeTypes(): List<String> = buildL
   if (ModelModality.IMAGE in inputModalities) add("image/*")
   if (ModelModality.AUDIO in inputModalities) add("audio/*")
   if (ModelModality.VIDEO in inputModalities) add("video/*")
+  if (ModelModality.FILE in inputModalities) add("application/pdf")
 }
 
 /**

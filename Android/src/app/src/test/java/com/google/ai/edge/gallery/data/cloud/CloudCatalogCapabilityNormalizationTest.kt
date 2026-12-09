@@ -41,9 +41,13 @@ class CloudCatalogCapabilityNormalizationTest {
     assertTrue(CloudModelCapabilities().attachmentMimeTypes().isEmpty())
     assertTrue(CloudModelCapabilities(inputModalities = setOf(ModelModality.TEXT)).attachmentMimeTypes().isEmpty())
     assertEquals(
-      listOf("image/*", "video/*"),
+      listOf("application/pdf"),
+      CloudModelCapabilities(inputModalities = setOf(ModelModality.FILE)).attachmentMimeTypes(),
+    )
+    assertEquals(
+      listOf("image/*", "video/*", "application/pdf"),
       CloudModelCapabilities(
-        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.VIDEO),
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.VIDEO, ModelModality.FILE),
         outputModalities = setOf(ModelModality.AUDIO),
       ).attachmentMimeTypes(),
     )
@@ -59,16 +63,32 @@ class CloudCatalogCapabilityNormalizationTest {
   @Test
   fun omittedOpenRouterModalitiesRemainUnknownInsteadOfDefaultingToText() {
     assertTrue(parseCloudModelModalities(emptySet()).isEmpty())
-    assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE),
-      parseCloudModelModalities(setOf("text", "image")))
+    assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.FILE),
+      parseCloudModelModalities(setOf("text", "image", "file")))
     assertFalse(parseCloudModelModalities(setOf("image")).contains(ModelModality.TEXT))
   }
 
   @Test
-  fun geminiFunctionCallingRemainsUnknownWhenCatalogOmitsCapabilityMetadata() {
-    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-2.5-flash"))
-    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-2.0-flash"))
+  fun geminiFunctionCallingUsesOnlyExplicitDocumentedModelIds() {
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-2.5-flash"))
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-2.0-flash"))
+    assertEquals(CapabilitySupport.UNSUPPORTED, geminiFunctionCallingSupport("gemini-2.0-flash-lite"))
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-3.1-flash-lite"))
     assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemma-3-4b-it"))
+  }
+
+  @Test
+  fun geminiDocumentedInputsAndUnknownModelsRemainDistinct() {
+    assertEquals(
+      setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
+      geminiInputModalities("gemini-3.1-pro-preview"),
+    )
+    assertEquals(
+      setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO),
+      geminiInputModalities("gemini-2.0-flash"),
+    )
+    assertTrue(geminiInputModalities("gemini-future-model").isEmpty())
+    assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemini-future-model"))
   }
 
   @Test

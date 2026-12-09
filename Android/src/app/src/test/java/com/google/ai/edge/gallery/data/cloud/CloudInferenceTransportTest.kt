@@ -106,6 +106,75 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiSerializesPdfAsInlineDataWithoutProviderRequest() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Document summary."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val result = source.generate(
+        request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          messages = listOf(CloudChatMessage(
+            CloudMessageRole.USER,
+            "Summarize this PDF.",
+            attachments = listOf(CloudChatAttachment("notes.pdf", "application/pdf", byteArrayOf(1, 2))),
+          )),
+        ),
+      )
+      assertEquals("Document summary.", result.text)
+      assertTrue(capturedBody.contains("\"mimeType\":\"application/pdf\""))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterSerializesPdfUsingDocumentedFileContentPart() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"Document summary."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val result = source.generate(
+        request(CloudProvider.OPENROUTER).copy(
+          stream = false,
+          messages = listOf(CloudChatMessage(
+            CloudMessageRole.USER,
+            "Summarize this PDF.",
+            attachments = listOf(CloudChatAttachment("notes.pdf", "application/pdf", byteArrayOf(1, 2))),
+          )),
+        ),
+      )
+      assertEquals("Document summary.", result.text)
+      assertTrue(capturedBody.contains("\"type\":\"file\""))
+      assertTrue(capturedBody.contains("\"filename\":\"notes.pdf\""))
+      assertTrue(capturedBody.contains("data:application/pdf;base64,AQI="))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage() = runBlocking {
     val responseBody = """
       data: {"id":"openrouter-test-request","choices":[{"delta":{"content":"Checking. ","tool_calls":[{"index":0,"id":"call_lookup","type":"function","function":{"name":"lookup","arguments":"{\"city\":"}}]},"finish_reason":null}]}

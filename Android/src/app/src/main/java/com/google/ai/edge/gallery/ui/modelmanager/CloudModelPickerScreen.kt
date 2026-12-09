@@ -273,18 +273,20 @@ private fun modelCapabilitySummary(model: CloudModel): List<String> = buildList 
   add(
     "Streaming: ${capabilities.streaming.label()} • Function calling: ${capabilities.functionCalling.label()} • Structured output: ${capabilities.structuredOutput.label()}"
   )
-  capabilities.contextWindowTokens?.let { add("Context window: ${it} tokens") }
-  capabilities.maxOutputTokens?.let { add("Maximum output: ${it} tokens") }
+  add("Context window: ${capabilities.contextWindowTokens?.let { "$it tokens" } ?: "not reported"}")
+  add("Maximum output: ${capabilities.maxOutputTokens?.let { "$it tokens" } ?: "not reported"}")
   val inputPrice = model.pricing.inputUsdPerMillionTokens
   val outputPrice = model.pricing.outputUsdPerMillionTokens
-  if (inputPrice != null || outputPrice != null) {
-    add(
-      "Listed price per 1M tokens: input ${inputPrice?.let(::formatUsd) ?: "not reported"} • output ${outputPrice?.let(::formatUsd) ?: "not reported"}"
-    )
-  }
-  model.pricing.requiresFundedAccount?.let { requiresFunding ->
-    add(if (requiresFunding) "Funded provider account required" else "No funded account requirement reported")
-  }
+  add(
+    "Listed price per 1M tokens: input ${inputPrice?.let(::formatUsd) ?: "not reported"} • output ${outputPrice?.let(::formatUsd) ?: "not reported"}"
+  )
+  add(
+    "Funded account: " + when (model.pricing.requiresFundedAccount) {
+      true -> "required"
+      false -> "not required"
+      null -> "requirement not reported"
+    }
+  )
 }
 
 private fun CapabilitySupport.label(): String = when (this) {

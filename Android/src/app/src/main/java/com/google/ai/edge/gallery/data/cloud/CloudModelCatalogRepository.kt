@@ -94,14 +94,14 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           sourceUrl = "https://ai.google.dev/gemini-api/docs/pricing",
         ),
         capabilities = CloudModelCapabilities(
-          // Gemini models.list does not report per-model image/audio/video input support.
-          // Do not advertise image input based on the model family or generateContent method.
-          inputModalities = setOf(ModelModality.TEXT),
+          // Gemini models.list reports methods and limits but not multimodal/function-calling
+          // features. Use a bounded set of officially documented stable model profiles; leave
+          // unknown/future model IDs unknown rather than inferring by family name.
+          inputModalities = geminiInputModalities(id),
           outputModalities = setOf(ModelModality.TEXT),
           streaming = geminiStreamingSupport(methods),
-          // models.list has no function-calling capability field; retain UNKNOWN rather than
-          // deriving tool support from generateContent availability.
           functionCalling = geminiFunctionCallingSupport(id),
+          structuredOutput = geminiStructuredOutputSupport(id),
           contextWindowTokens = inputLimit,
           maxOutputTokens = outputLimit,
         ),
@@ -143,7 +143,8 @@ class OpenRouterCatalogSource @Inject constructor(
       val outputModalities = parseCloudModelModalities(
         architecture?.get("output_modalities").stringSet()
       )
-      val supportedParameters = item["supported_parameters"].stringSet()
+      val reportedSupportedParameters = item["supported_parameters"] as? JsonArray
+      val supportedParameters = reportedSupportedParameters.stringSet()
       val contextLength = item.long("context_length")
       val topProvider = item["top_provider"] as? JsonObject
       CloudModel(
@@ -171,10 +172,19 @@ class OpenRouterCatalogSource @Inject constructor(
           inputModalities = inputModalities,
           outputModalities = outputModalities,
           streaming = CapabilitySupport.SUPPORTED,
-          functionCalling = if ("tools" in supportedParameters || "tool_choice" in supportedParameters)
-            CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
-          structuredOutput = if ("response_format" in supportedParameters)
-            CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+          // A reported tool_choice parameter does not guarantee that the model accepts tool
+          // declarations. Require the explicit `tools` capability for function calling.
+          functionCalling = when {
+            "tools" in supportedParameters -> CapabilitySupport.SUPPORTED
+            reportedSupportedParameters != null -> CapabilitySupport.UNSUPPORTED
+            else -> CapabilitySupport.UNKNOWN
+          },
+          structuredOutput = when {
+            "response_format" in supportedParameters || "structured_outputs" in supportedParameters ->
+              CapabilitySupport.SUPPORTED
+            reportedSupportedParameters != null -> CapabilitySupport.UNSUPPORTED
+            else -> CapabilitySupport.UNKNOWN
+          },
           contextWindowTokens = contextLength,
           maxOutputTokens = topProvider?.long("max_completion_tokens"),
         ),
@@ -344,6 +354,7 @@ internal fun parseCloudModelModalities(values: Set<String>): Set<ModelModality> 
       "image" -> ModelModality.IMAGE
       "audio" -> ModelModality.AUDIO
       "video" -> ModelModality.VIDEO
+      "file" -> ModelModality.FILE
       else -> null
     }
   }.toSet()
@@ -373,12 +384,54 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
 
 
 /**
- * Gemini models.list reports generation methods, but does not report per-model
- * function-calling support. Do not infer Agent tool support from model names.
+ * Gemini models.list omits advanced capability fields. These explicit model-ID entries are
+ * sourced from the public Gemini model and function-calling documentation. Unknown/new IDs stay
+ * UNKNOWN; do not infer support from a family prefix or generateContent availability.
  */
-@Suppress("UNUSED_PARAMETER")
-internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport =
-  CapabilitySupport.UNKNOWN
+internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
+  "gemini-2.0-flash-lite",
+  "gemini-2.0-flash-lite-001" -> CapabilitySupport.UNSUPPORTED
+  "gemini-2.0-flash",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-pro",
+  "gemini-3.1-flash-lite",
+  "gemini-3.1-pro-preview",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite" -> CapabilitySupport.SUPPORTED
+  else -> CapabilitySupport.UNKNOWN
+}
+
+/** Stable documented structured-output subset; unsupported is not inferred for other IDs. */
+internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
+  "gemini-2.0-flash",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-pro",
+  "gemini-3.1-flash-lite",
+  "gemini-3.1-pro-preview",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite" -> CapabilitySupport.SUPPORTED
+  else -> CapabilitySupport.UNKNOWN
+}
+
+/** Documented Gemini multimodal profile; no prefix matching or method-based guessing. */
+internal fun geminiInputModalities(modelId: String): Set<ModelModality> = when (modelId.lowercase()) {
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-pro",
+  "gemini-3.1-flash-lite",
+  "gemini-3.1-pro-preview",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite" -> setOf(
+    ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO,
+    ModelModality.VIDEO, ModelModality.FILE,
+  )
+  "gemini-2.0-flash" -> setOf(
+    ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO,
+  )
+  else -> emptySet()
+}
 
 /** Text chat requires an explicitly reported text input modality. */
 internal fun openRouterChatAvailability(

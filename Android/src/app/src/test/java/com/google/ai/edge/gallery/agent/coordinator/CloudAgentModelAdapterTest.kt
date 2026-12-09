@@ -83,6 +83,34 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun unknownFunctionCallingDoesNotExposeToolSchemasOrDispatchAllowance() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val registry = AgentToolRegistry(listOf(object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read device status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject) = AgentToolResult("ready")
+    }))
+    val model = freeToolModel().copy(
+      capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.UNKNOWN),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "No tool needed.")
+      },
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+
+    assertTrue(capturedRequest!!.tools.isEmpty())
+    assertTrue(adapter.visibleToolNames().isEmpty())
+  }
+
+  @Test
   fun priorToolCallAndAuthoritativeResultAreReturnedToProviderWithSameCallId() = runBlocking {
     var capturedRequest: CloudInferenceRequest? = null
     val source = FakeCloudInferenceSource { request ->
@@ -331,6 +359,46 @@ class CloudAgentModelAdapterTest {
     assertArrayEquals(attachment.bytes, firstTurnAttachment.bytes)
     assertArrayEquals(attachment.bytes, toolRoundTripAttachment.bytes)
     assertTrue(adapter.conversationHistory().flatMap { it.attachments }.isEmpty())
+  }
+
+  @Test
+  fun pdfAttachmentIsAcceptedOnlyWhenModelReportsFileInput() = runBlocking {
+    val pdf = CloudChatAttachment("brief.pdf", "application/pdf", byteArrayOf(37, 80, 68, 70))
+    var capturedRequest: CloudInferenceRequest? = null
+    val model = freeToolModel().copy(
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.FILE),
+      ),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "PDF received.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(pdf))
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
+
+    assertEquals("brief.pdf", capturedRequest!!.messages.single().attachments.single().displayName)
+    assertArrayEquals(pdf.bytes, capturedRequest!!.messages.single().attachments.single().bytes)
+
+    val unsupported = CloudAgentModelAdapter(
+      model = model.copy(capabilities = CloudModelCapabilities()),
+      inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "unused") },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    unsupported.setPendingAttachments(listOf(pdf))
+    val failure = runCatching {
+      unsupported.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
+    }.exceptionOrNull()
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("does not report support for file input"))
   }
 
   @Test

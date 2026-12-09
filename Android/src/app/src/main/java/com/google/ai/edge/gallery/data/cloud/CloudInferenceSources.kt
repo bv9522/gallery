@@ -422,6 +422,7 @@ class OpenRouterInferenceSource @Inject constructor(
                         )
                       }
                     })
+                    attachment.mimeType.equals("application/pdf", ignoreCase = true) -> add(openRouterPdfPart(attachment))
                     else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
                   }
                 }
@@ -630,6 +631,7 @@ class OpenRouterInferenceSource @Inject constructor(
                         )
                       }
                     })
+                    attachment.mimeType.equals("application/pdf", ignoreCase = true) -> add(openRouterPdfPart(attachment))
                     else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
                   }
                 }
@@ -716,6 +718,17 @@ class OpenRouterInferenceSource @Inject constructor(
         else -> CloudFinishReason.UNKNOWN
       },
       providerRequestId = root.string("id"),
+    )
+  }
+}
+
+private fun openRouterPdfPart(attachment: CloudChatAttachment): JsonObject = buildJsonObject {
+  put("type", "file")
+  putJsonObject("file") {
+    put("filename", attachment.displayName)
+    put(
+      "file_data",
+      "data:application/pdf;base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}",
     )
   }
 }

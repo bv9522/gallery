@@ -326,12 +326,9 @@ class CloudAgentModelAdapter(
             if (index == messages.indexOfLast { it.role == AgentMessage.Role.USER }) attachmentsForTurn
             else emptyList()
           messageAttachments.forEach { attachment ->
-            val modality = when {
-              attachment.mimeType.startsWith("image/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE
-              attachment.mimeType.startsWith("audio/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
-              attachment.mimeType.startsWith("video/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
-              else -> error("Unsupported cloud attachment MIME type: ${attachment.mimeType}")
-            }
+            val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(
+              attachment.mimeType,
+            ) ?: error("Unsupported cloud attachment MIME type: ${attachment.mimeType}")
             require(modality in model.capabilities.inputModalities) {
               "${model.displayName} does not report support for ${modality.name.lowercase()} input."
             }

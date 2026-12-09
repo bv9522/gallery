@@ -1,0 +1,73 @@
+/*
+ * Copyright 2026 Google LLC
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudCatalogSourceCapabilityTest {
+  @Test
+  fun geminiCatalogUsesDocumentedCapabilityProfileAndKeepsPricingUnknown() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"models":[{"name":"models/gemini-3.1-pro-preview","displayName":"Gemini 3.1 Pro Preview","supportedGenerationMethods":["generateContent","streamGenerateContent"],"inputTokenLimit":1048576,"outputTokenLimit":65536}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val model = GeminiDeveloperCatalogSource(client).fetchCatalog("synthetic-key").single()
+      assertEquals("gemini-3.1-pro-preview", model.id)
+      assertEquals(
+        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
+        model.capabilities.inputModalities,
+      )
+      assertEquals(CapabilitySupport.SUPPORTED, model.capabilities.functionCalling)
+      assertEquals(CapabilitySupport.SUPPORTED, model.capabilities.structuredOutput)
+      assertEquals(CapabilitySupport.SUPPORTED, model.capabilities.streaming)
+      assertEquals(1_048_576L, model.capabilities.contextWindowTokens)
+      assertEquals(65_536L, model.capabilities.maxOutputTokens)
+      assertEquals(PricingClass.UNKNOWN, model.pricing.classification)
+      assertNull(model.pricing.inputUsdPerMillionTokens)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterCatalogNormalizesFileAndRequiresExplicitToolsParameter() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"data":[{"id":"provider/document-model","name":"Document model","architecture":{"input_modalities":["text","file"],"output_modalities":["text"]},"supported_parameters":["tool_choice","structured_outputs"],"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"provider/tool-model","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0","completion":"0"}},{"id":"provider/unknown-capabilities","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000001"}}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val models = OpenRouterCatalogSource(client).fetchCatalog("synthetic-key")
+      val documentModel = models.first()
+      assertEquals(setOf(ModelModality.TEXT, ModelModality.FILE), documentModel.capabilities.inputModalities)
+      assertEquals(CapabilitySupport.UNSUPPORTED, documentModel.capabilities.functionCalling)
+      assertEquals(CapabilitySupport.SUPPORTED, documentModel.capabilities.structuredOutput)
+      assertEquals(64_000L, documentModel.capabilities.contextWindowTokens)
+      assertEquals(4_096L, documentModel.capabilities.maxOutputTokens)
+      assertEquals(1.0, documentModel.pricing.inputUsdPerMillionTokens!!, 0.0)
+      assertEquals(CapabilitySupport.SUPPORTED, models[1].capabilities.functionCalling)
+      assertEquals(CapabilitySupport.UNKNOWN, models.last().capabilities.functionCalling)
+      assertTrue(models[1].capabilities.inputModalities.contains(ModelModality.TEXT))
+    } finally {
+      client.close()
+    }
+  }
+}

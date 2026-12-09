@@ -51,21 +51,26 @@ data class CloudChatAttachment(
 ) {
   init {
     require(displayName.isNotBlank()) { "Attachment display name must not be blank." }
-    require(
-      mimeType.startsWith("image/") ||
-        mimeType.startsWith("audio/") ||
-        mimeType.startsWith("video/")
-    ) {
-      "Cloud attachments are limited to image, audio, and video media."
+    require(attachmentModalityForMimeType(mimeType) != null) {
+      "Cloud attachments are limited to image, audio, video, and PDF inputs."
     }
     require(bytes.isNotEmpty()) { "Attachment content must not be empty." }
     require(bytes.size <= MAX_CLOUD_ATTACHMENT_BYTES) {
-      "Cloud attachments must not exceed 16 MiB each."
+      "Cloud attachments must not exceed 12 MiB each."
     }
   }
 }
 
 const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
+
+/** Maps only MIME families supported by Gallery's provider-native attachment serializers. */
+internal fun attachmentModalityForMimeType(mimeType: String): ModelModality? = when {
+  mimeType.startsWith("image/", ignoreCase = true) -> ModelModality.IMAGE
+  mimeType.startsWith("audio/", ignoreCase = true) -> ModelModality.AUDIO
+  mimeType.startsWith("video/", ignoreCase = true) -> ModelModality.VIDEO
+  mimeType.equals("application/pdf", ignoreCase = true) -> ModelModality.FILE
+  else -> null
+}
 
 data class CloudChatMessage(
   val role: CloudMessageRole,
