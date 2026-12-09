@@ -62,10 +62,11 @@ class CloudAgentModelAdapter(
   private val temperature: Double? = null,
   private val thinkingLevel: com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
-) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, CloudInferenceMetricsProvider, CloudAttachmentAwareAgentModel {
+) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, AgentToolExecutionMetricsObserver, CloudInferenceMetricsProvider, CloudAttachmentAwareAgentModel {
   private val turnSequence = AtomicLong(0)
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
+  @Volatile private var turnStartedAtNanos: Long? = null
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
   @Volatile private var latestInputTokenCount: Int? = null
   @Volatile private var turnMetrics: CloudInferenceMetrics? = null
@@ -77,6 +78,17 @@ class CloudAgentModelAdapter(
   }
 
   override fun currentTurnMetrics(): CloudInferenceMetrics? = turnMetrics
+
+  override fun onToolExecutionElapsed(elapsedMillis: Long) {
+    val current = turnMetrics ?: return
+    val now = System.nanoTime()
+    val startedAt = turnStartedAtNanos
+    turnMetrics = current.copy(
+      turnElapsedMillis = startedAt?.let { ((now - it) / NANOS_PER_MILLISECOND).coerceAtLeast(0L) }
+        ?: current.turnElapsedMillis,
+      toolExecutionMillis = current.toolExecutionMillis + elapsedMillis.coerceAtLeast(0L),
+    )
+  }
 
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
@@ -141,6 +153,7 @@ class CloudAgentModelAdapter(
         budgetUserTurnCount = userTurnCount
         toolCallsInCurrentTurn = 0
         turnMetrics = null
+        turnStartedAtNanos = System.nanoTime()
         activeTurnAttachments = pendingAttachments
         pendingAttachments = emptyList()
       }
@@ -208,7 +221,8 @@ class CloudAgentModelAdapter(
         val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
         retryCount = result.retryCount
         if (result.text.isNotEmpty()) {
-          // A non-streaming response has no observable first-token timestamp.
+          // The complete response becomes visible at this point; record that client-observed time.
+          firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
           streamedText.append(result.text)
           onTextDelta(result.text)
         }
@@ -235,6 +249,9 @@ class CloudAgentModelAdapter(
         reasoningTokens = terminal.usage.reasoningTokens,
         toolUsePromptTokens = terminal.usage.toolUsePromptTokens,
         retryCount = retryCount,
+        turnElapsedMillis = ((System.nanoTime() - (turnStartedAtNanos ?: requestStartedAt * NANOS_PER_MILLISECOND)) /
+          1_000_000L).coerceAtLeast(0L),
+        toolExecutionMillis = 0L,
       )
       val previousMetrics = turnMetrics
       turnMetrics = if (previousMetrics == null) requestMetrics else CloudInferenceMetrics(
@@ -251,6 +268,8 @@ class CloudAgentModelAdapter(
         reasoningTokens = addReportedUsage(previousMetrics.reasoningTokens, requestMetrics.reasoningTokens),
         toolUsePromptTokens = addReportedUsage(previousMetrics.toolUsePromptTokens, requestMetrics.toolUsePromptTokens),
         retryCount = previousMetrics.retryCount + requestMetrics.retryCount,
+        turnElapsedMillis = requestMetrics.turnElapsedMillis,
+        toolExecutionMillis = previousMetrics.toolExecutionMillis,
       )
       val response = terminal.copy(
         text = terminal.text.ifEmpty { streamedText.toString() },
