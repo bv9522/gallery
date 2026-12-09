@@ -36,6 +36,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -57,43 +58,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
       ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
     val body = buildJsonObject {
-      putJsonArray("contents") {
-        request.messages.filter { it.role != CloudMessageRole.SYSTEM }.forEach { message ->
-          add(buildJsonObject {
-            put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
-            putJsonArray("parts") {
-              if (message.role == CloudMessageRole.TOOL) {
-                add(buildJsonObject {
-                  put(
-                    "functionResponse",
-                    geminiFunctionResponsePayload(
-                      name = message.toolName ?: "tool",
-                      callId = message.providerToolCallId,
-                      content = message.content,
-                    ),
-                  )
-                })
-              } else {
-                if (message.content.isNotEmpty()) add(buildJsonObject { put("text", message.content) })
-                message.attachments.forEach { attachment ->
-                  add(buildJsonObject {
-                    putJsonObject("inlineData") {
-                      put("mimeType", attachment.mimeType)
-                      put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
-                    }
-                  })
-                }
-                if (message.role == CloudMessageRole.ASSISTANT) {
-                  validateGeminiFunctionCallSignatureBatch(request.model.id, message.toolCalls)
-                  message.toolCalls.forEach { call ->
-                    add(geminiAssistantFunctionCallPart(call, request.model.id))
-                  }
-                }
-              }
-            }
-          })
-        }
-      }
+      put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
         putJsonObject("systemInstruction") {
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
@@ -253,45 +218,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
       ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
     val body = buildJsonObject {
-      putJsonArray("contents") {
-        request.messages.filter { it.role != CloudMessageRole.SYSTEM }.forEach { message ->
-          add(buildJsonObject {
-            put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
-            putJsonArray("parts") {
-              if (message.role == CloudMessageRole.TOOL) {
-                add(buildJsonObject {
-                  put(
-                    "functionResponse",
-                    geminiFunctionResponsePayload(
-                      name = message.toolName ?: "tool",
-                      callId = message.providerToolCallId,
-                      content = message.content,
-                    ),
-                  )
-                })
-              } else {
-                if (message.content.isNotEmpty()) {
-                  add(buildJsonObject { put("text", message.content) })
-                }
-                message.attachments.forEach { attachment ->
-                  add(buildJsonObject {
-                    putJsonObject("inlineData") {
-                      put("mimeType", attachment.mimeType)
-                      put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
-                    }
-                  })
-                }
-                if (message.role == CloudMessageRole.ASSISTANT) {
-                  validateGeminiFunctionCallSignatureBatch(request.model.id, message.toolCalls)
-                  message.toolCalls.forEach { call ->
-                    add(geminiAssistantFunctionCallPart(call, request.model.id))
-                  }
-                }
-              }
-            }
-          })
-        }
-      }
+      put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
         putJsonObject("systemInstruction") {
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
@@ -889,6 +816,64 @@ private fun mergeCloudJsonObjects(
   return JsonObject(merged)
 }
 
+
+
+/**
+ * Gemini requires every parallel function response from one model step to be returned together
+ * in a single user Content object, in the same order as the corresponding function calls.
+ * Keep adjacent tool results grouped; do not interleave them with assistant call parts.
+ */
+internal fun geminiContents(messages: List<CloudChatMessage>, modelId: String): JsonArray {
+  val conversation = messages.filter { it.role != CloudMessageRole.SYSTEM }
+  return buildJsonArray {
+    var index = 0
+    while (index < conversation.size) {
+      val message = conversation[index]
+      if (message.role == CloudMessageRole.TOOL) {
+        add(buildJsonObject {
+          put("role", "user")
+          putJsonArray("parts") {
+            while (index < conversation.size && conversation[index].role == CloudMessageRole.TOOL) {
+              val toolResult = conversation[index++]
+              add(buildJsonObject {
+                put(
+                  "functionResponse",
+                  geminiFunctionResponsePayload(
+                    name = toolResult.toolName ?: "tool",
+                    callId = toolResult.providerToolCallId,
+                    content = toolResult.content,
+                  ),
+                )
+              })
+            }
+          }
+        })
+      } else {
+        add(buildJsonObject {
+          put("role", if (message.role == CloudMessageRole.ASSISTANT) "model" else "user")
+          putJsonArray("parts") {
+            if (message.content.isNotEmpty()) add(buildJsonObject { put("text", message.content) })
+            message.attachments.forEach { attachment ->
+              add(buildJsonObject {
+                putJsonObject("inlineData") {
+                  put("mimeType", attachment.mimeType)
+                  put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
+                }
+              })
+            }
+            if (message.role == CloudMessageRole.ASSISTANT) {
+              validateGeminiFunctionCallSignatureBatch(modelId, message.toolCalls)
+              message.toolCalls.forEach { call ->
+                add(geminiAssistantFunctionCallPart(call, modelId))
+              }
+            }
+          }
+        })
+        index++
+      }
+    }
+  }
+}
 
 /**
  * Replays the provider's original function-call part where available. Legacy history can be
