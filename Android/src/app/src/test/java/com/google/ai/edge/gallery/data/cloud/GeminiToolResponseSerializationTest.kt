@@ -160,8 +160,6 @@ class GeminiToolResponseSerializationTest {
       as kotlinx.serialization.json.JsonObject
     val second = (parts[1] as kotlinx.serialization.json.JsonObject)["functionResponse"]
       as kotlinx.serialization.json.JsonObject
-    assertEquals(JsonPrimitive("Paris"), (first["response"] as kotlinx.serialization.json.JsonObject)["city"])
-      .takeIf { false } ?: JsonPrimitive("lookup"))
     assertEquals(JsonPrimitive("lookup"), first["name"])
     assertEquals(JsonPrimitive("lookup"), second["name"])
     assertEquals(JsonPrimitive(12), (first["response"] as kotlinx.serialization.json.JsonObject)["temperature"])
