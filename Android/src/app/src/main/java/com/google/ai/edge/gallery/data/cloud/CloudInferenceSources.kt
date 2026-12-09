@@ -83,8 +83,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                     }
                   })
                 }
-                if (message.role == CloudMessageRole.ASSISTANT) message.toolCalls.forEach { call ->
-                  add(geminiAssistantFunctionCallPart(call, request.model.id))
+                if (message.role == CloudMessageRole.ASSISTANT) {
+                  validateGeminiFunctionCallSignatureBatch(request.model.id, message.toolCalls)
+                  message.toolCalls.forEach { call ->
+                    add(geminiAssistantFunctionCallPart(call, request.model.id))
+                  }
                 }
               }
             }
@@ -279,6 +282,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
                   })
                 }
                 if (message.role == CloudMessageRole.ASSISTANT) {
+                  validateGeminiFunctionCallSignatureBatch(request.model.id, message.toolCalls)
                   message.toolCalls.forEach { call ->
                     add(geminiAssistantFunctionCallPart(call, request.model.id))
                   }
@@ -909,11 +913,6 @@ internal fun geminiAssistantFunctionCallPart(call: CloudToolCall, modelId: Strin
     require(functionCall.string("id") == call.providerToolCallId) {
       "Saved Gemini function-call ID does not match the retained provider ID."
     }
-    if (geminiRequiresFunctionCallSignature(modelId)) {
-      require(!original.string("thoughtSignature").isNullOrBlank()) {
-        "Gemini $modelId requires the original thought-signed function-call part; no signature was retained."
-      }
-    }
     return original
   }
   require(!geminiRequiresFunctionCallSignature(modelId)) {
@@ -944,7 +943,7 @@ internal fun validateGeminiFunctionCallSignatureBatch(modelId: String, calls: Li
 }
 
 private fun geminiRequiresFunctionCallSignature(modelId: String): Boolean =
-  modelId.equals("gemini-3.8-flash", ignoreCase = true)
+  modelId.startsWith("gemini-3", ignoreCase = true)
 
 /** Gemini functionResponse.response is a JSON object; wrap scalar, array, or plain-text tool output. */
 internal fun geminiFunctionResponsePayload(
