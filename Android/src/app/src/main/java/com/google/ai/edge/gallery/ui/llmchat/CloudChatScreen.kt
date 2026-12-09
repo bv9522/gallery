@@ -56,6 +56,7 @@ import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +74,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
@@ -106,7 +108,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.agent.Attachment
@@ -143,6 +147,10 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
+import com.google.ai.edge.gallery.ui.common.asr.ChatAsrDictationPanel
+import com.google.ai.edge.gallery.ui.common.asr.rememberChatAsrDictationActions
+import com.google.ai.edge.gallery.ui.common.asr.rememberChatAsrDictationViewModel
+import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -245,8 +253,12 @@ fun CloudChatScreen(
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
   val scope = rememberCoroutineScope()
   val ttsController = rememberChatTtsController(context)
+  val asrDictationViewModel =
+    if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) rememberChatAsrDictationViewModel(context) else null
+  val asrDictationUiState = asrDictationViewModel?.uiState?.collectAsState()?.value
   val pendingCloudAttachments = remember(selection) { mutableStateListOf<Attachment.File>() }
   var cloudAttachmentError by remember(selection) { mutableStateOf<String?>(null) }
+  var cloudVoiceInputError by remember(selection) { mutableStateOf<String?>(null) }
   val cloudAttachmentPicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.OpenDocument(),
   ) { uri ->
@@ -396,6 +408,61 @@ fun CloudChatScreen(
     }
   }
 
+  val sendCloudPrompt: (String) -> Unit = remember(selection, identity, viewModel) { { rawPrompt: String ->
+    val prompt = rawPrompt.trim()
+    val attachments = pendingCloudAttachments.toList()
+    input = ""
+    pendingCloudAttachments.clear()
+    cloudAttachmentError = null
+    val effectivePrompt = prompt.ifBlank { "Please analyze the attached media." }
+    if (prompt.isNotBlank()) {
+      viewModel.addMessage(identity, ChatMessageText(content = prompt, side = ChatSide.USER))
+    }
+    attachments.forEach { attachment ->
+      val uri = Uri.parse(attachment.path)
+      val displayName = uri.lastPathSegment ?: "Attached media"
+      viewModel.addMessage(
+        identity,
+        ChatMessageFile(
+          name = displayName,
+          content = "[Attached media: $displayName]",
+          uri = uri,
+        ),
+      )
+    }
+    viewModel.generateCloudResponse(
+      selection = selection,
+      input = effectivePrompt,
+      attachments = attachments,
+      onError = { error -> Log.e("CloudChatScreen", error) },
+    )
+  } }
+  val startAsrDictation: (((String, Boolean) -> Unit) -> Unit)? = remember(asrDictationViewModel) {
+    asrDictationViewModel?.let { dictationViewModel ->
+      { onEndedBySession -> dictationViewModel.start(onEndedBySession) }
+    }
+  }
+  val finishAsrDictation: (((String) -> Unit) -> Unit)? = remember(asrDictationViewModel) {
+    asrDictationViewModel?.let { dictationViewModel ->
+      { onTranscript -> dictationViewModel.finish(onTranscript) }
+    }
+  }
+  val cancelAsrDictation = remember(asrDictationViewModel) {
+    asrDictationViewModel?.let { dictationViewModel ->
+      { dictationViewModel.cancel() }
+    }
+  }
+  val asrDictationActions = rememberChatAsrDictationActions(
+    asrDictationUiState = asrDictationUiState,
+    curMessage = input,
+    onValueChanged = { input = it },
+    onSendTranscriptMessage = sendCloudPrompt,
+    onStartAsrDictation = startAsrDictation,
+    onFinishAsrDictation = finishAsrDictation,
+    onCancelAsrDictation = cancelAsrDictation,
+    onAsrDictationError = { cloudVoiceInputError = "Voice input failed. Please try again." },
+  )
+
   val systemLayoutDirection = LocalLayoutDirection.current
   CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
   SharedChatScreenShell(
@@ -487,7 +554,9 @@ fun CloudChatScreen(
   ) { padding ->
       Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-          .padding(padding).padding(horizontal = 16.dp, vertical = 8.dp).imePadding(),
+          .padding(padding)
+          .padding(horizontal = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) 0.dp else 16.dp, vertical = 8.dp)
+          .imePadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         cloudSettingsError?.let { error ->
@@ -536,6 +605,17 @@ fun CloudChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
+                    if (agentTools != null) {
+                      FilledTonalButton(
+                        enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
+                        onClick = { showNativeCommandsSheet = true },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                      ) {
+                        Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Native Commands")
+                      }
+                    }
                     for (promptChip in getTryOutChips(context)) {
                       if (promptChip.skillName == "learn-something-new") continue
                       FilledTonalButton(
@@ -575,7 +655,9 @@ fun CloudChatScreen(
             }
         } else SharedChatTimeline(
           scrollState = listState,
-          modifier = Modifier.weight(1f).fillMaxWidth(),
+          modifier = Modifier.weight(1f).fillMaxWidth().padding(
+            horizontal = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) 16.dp else 0.dp,
+          ),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           messages.forEachIndexed { index, message ->
@@ -786,150 +868,174 @@ fun CloudChatScreen(
             }
           }
         }
-        SharedChatComposerSurface(
-          modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(vertical = 8.dp),
+        Box(
+          modifier = Modifier.fillMaxWidth().heightIn(
+            min = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) 76.dp else 0.dp,
+          ),
+          contentAlignment = Alignment.Center,
         ) {
-          SharedChatComposerTextField(
-            value = input,
-            onValueChange = { input = it },
-            enabled = initialized && !uiState.isResettingSession,
-            placeholder = stringResource(task.textInputPlaceHolderRes),
-            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
-          )
-          SharedChatComposerActionRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = (-8).dp),
-          ) {
-            if (attachmentMimeTypes.isNotEmpty()) {
-              Box {
-                OutlinedIconButton(
-                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-                  onClick = { showCloudAttachmentMenu = true },
+          AnimatedContent(
+            targetState = asrDictationActions.uiState.isDictating,
+            label = "cloud-chat-input-mode",
+          ) { isDictating ->
+            if (isDictating) {
+              ChatAsrDictationPanel(
+                uiState = asrDictationActions.uiState,
+                onCancel = asrDictationActions.onCancelDictation,
+                onStop = asrDictationActions.onStopDictation,
+                onSend = asrDictationActions.onSendDictation,
+              )
+            } else {
+              SharedChatComposerSurface(
+                modifier = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+                  Modifier.padding(horizontal = 12.dp).padding(vertical = 8.dp)
+                } else {
+                  Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(vertical = 8.dp)
+                },
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Icon(
-                    Icons.Outlined.Add,
-                    contentDescription = stringResource(R.string.cd_add_content_icon),
-                    modifier = Modifier.size(24.dp),
-                  )
-                }
-                DropdownMenu(
-                  expanded = showCloudAttachmentMenu,
-                  onDismissRequest = { showCloudAttachmentMenu = false },
-                ) {
-                  DropdownMenuItem(
-                    text = { Text("Attach supported media") },
-                    onClick = {
-                      showCloudAttachmentMenu = false
-                      cloudAttachmentPicker.launch(attachmentMimeTypes.toTypedArray())
+                  SharedChatComposerTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    enabled = initialized && !uiState.isResettingSession,
+                    placeholder = stringResource(task.textInputPlaceHolderRes),
+                    modifier = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+                      Modifier.weight(1f)
+                    } else {
+                      Modifier.fillMaxWidth().padding(end = 4.dp)
                     },
                   )
-                }
-              }
-            }
-            if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
-              Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                FilledTonalButton(
-                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
-                  onClick = { showNativeCommandsSheet = true },
-                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                ) {
-                  Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
                   Spacer(modifier = Modifier.width(4.dp))
-                  Text("Native Commands")
                 }
-                OutlinedButton(
-                  onClick = { showSkillManagerSheet = true },
-                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
-                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                SharedChatComposerActionRow(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = (-8).dp),
                 ) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.skills))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Box(
-                      contentAlignment = Alignment.Center,
-                      modifier = Modifier.background(
-                        MaterialTheme.colorScheme.surfaceContainer,
-                        shape = CircleShape,
-                      ).height(18.dp).widthIn(min = 18.dp),
+                  Row(
+                    modifier = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+                      Modifier.weight(1f).horizontalScroll(rememberScrollState())
+                    } else {
+                      Modifier.weight(1f)
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    if (attachmentMimeTypes.isNotEmpty()) {
+                      Box {
+                        OutlinedIconButton(
+                          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                          onClick = { showCloudAttachmentMenu = true },
+                        ) {
+                          Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = stringResource(R.string.cd_add_content_icon),
+                            modifier = Modifier.size(24.dp),
+                          )
+                        }
+                        DropdownMenu(
+                          expanded = showCloudAttachmentMenu,
+                          onDismissRequest = { showCloudAttachmentMenu = false },
+                        ) {
+                          DropdownMenuItem(
+                            text = { Text("Attach supported media") },
+                            onClick = {
+                              showCloudAttachmentMenu = false
+                              cloudAttachmentPicker.launch(attachmentMimeTypes.toTypedArray())
+                            },
+                          )
+                        }
+                      }
+                    }
+                    if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+                      OutlinedButton(
+                        onClick = { showSkillManagerSheet = true },
+                        enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                      ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text(stringResource(R.string.skills))
+                          Spacer(modifier = Modifier.width(4.dp))
+                          Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.background(
+                              MaterialTheme.colorScheme.surfaceContainer,
+                              shape = CircleShape,
+                            ).height(18.dp).widthIn(min = 18.dp),
+                          ) {
+                            Text(
+                              text = skillUiState?.skills.orEmpty().count { it.skill.selected }.toString(),
+                              style = MaterialTheme.typography.labelSmall,
+                            )
+                          }
+                        }
+                      }
+                      OutlinedButton(
+                        onClick = { showMcpManagerSheet = true },
+                        enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                      ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                          Text(stringResource(R.string.mcp))
+                          Spacer(modifier = Modifier.width(4.dp))
+                          Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.background(
+                              MaterialTheme.colorScheme.surfaceContainer,
+                              shape = CircleShape,
+                            ).height(18.dp).widthIn(min = 18.dp),
+                          ) {
+                            Text(
+                              text = mcpUiState?.mcpServers.orEmpty().count { it.mcpServer.enabled }.toString(),
+                              style = MaterialTheme.typography.labelSmall,
+                            )
+                          }
+                        }
+                      }
+                    }
+                  }
+                  if (asrDictationViewModel != null && !uiState.inProgress) {
+                    IconButton(
+                      enabled = initialized && !uiState.isResettingSession,
+                      onClick = asrDictationActions.onStartDictation,
                     ) {
-                      Text(
-                        text = skillUiState?.skills.orEmpty().count { it.skill.selected }.toString(),
-                        style = MaterialTheme.typography.labelSmall,
+                      Icon(
+                        Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.asr_dictation_start_desc),
+                        tint = if (asrDictationActions.isMicPermissionDenied) {
+                          LocalContentColor.current.copy(alpha = 0.38f)
+                        } else {
+                          LocalContentColor.current
+                        },
                       )
                     }
                   }
-                }
-                OutlinedButton(
-                  onClick = { showMcpManagerSheet = true },
-                  enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
-                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.mcp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Box(
-                      contentAlignment = Alignment.Center,
-                      modifier = Modifier.background(
-                        MaterialTheme.colorScheme.surfaceContainer,
-                        shape = CircleShape,
-                      ).height(18.dp).widthIn(min = 18.dp),
-                    ) {
-                      Text(
-                        text = mcpUiState?.mcpServers.orEmpty().count { it.mcpServer.enabled }.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                      )
-                    }
-                  }
+                  SharedChatComposerPrimaryAction(
+                    inProgress = uiState.inProgress,
+                    showStopButtonWhenInProgress = true,
+                    stopEnabled = initialized,
+                    sendEnabled = initialized && (input.isNotBlank() || pendingCloudAttachments.isNotEmpty()) && !uiState.isResettingSession,
+                    containerColor = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+                      getTaskIconColor(task)
+                    } else {
+                      MaterialTheme.colorScheme.primary
+                    },
+                    onStop = { viewModel.stopCloudResponse(selection) },
+                    onSend = { sendCloudPrompt(input) },
+                  )
                 }
               }
             }
-            if (agentTools == null) Spacer(modifier = Modifier.weight(1f))
-            SharedChatComposerPrimaryAction(
-              inProgress = uiState.inProgress,
-              showStopButtonWhenInProgress = true,
-              stopEnabled = initialized,
-              sendEnabled = initialized && (input.isNotBlank() || pendingCloudAttachments.isNotEmpty()) && !uiState.isResettingSession,
-              containerColor = MaterialTheme.colorScheme.primary,
-              onStop = { viewModel.stopCloudResponse(selection) },
-              onSend = {
-                val prompt = input.trim()
-                val attachments = pendingCloudAttachments.toList()
-                input = ""
-                pendingCloudAttachments.clear()
-                cloudAttachmentError = null
-                val effectivePrompt = prompt.ifBlank { "Please analyze the attached media." }
-                if (prompt.isNotBlank()) {
-                  viewModel.addMessage(
-                    identity,
-                    ChatMessageText(content = prompt, side = ChatSide.USER),
-                  )
-                }
-                attachments.forEach { attachment ->
-                  val uri = Uri.parse(attachment.path)
-                  val displayName = uri.lastPathSegment ?: "Attached media"
-                  viewModel.addMessage(
-                    identity,
-                    ChatMessageFile(
-                      name = displayName,
-                      content = "[Attached media: $displayName]",
-                      uri = uri,
-                    ),
-                  )
-                }
-                viewModel.generateCloudResponse(
-                  selection = selection,
-                  input = effectivePrompt,
-                  attachments = attachments,
-                  onError = { error -> Log.e("CloudChatScreen", error) },
-                )
-              },
-            )
           }
+        }
+        cloudVoiceInputError?.let { error ->
+          Text(
+            text = error,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+          )
         }
         cloudAttachmentError?.let { error ->
           Text(

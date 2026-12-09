@@ -324,10 +324,10 @@ fun ConfigDialog(
         }
       }
 
-      // Footer action bar: Restore default on the left, Cancel and OK on the right.
+      // Keep Restore, Cancel, and OK together so the actions fit the narrow side-sheet footer.
       Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         OutlinedButton(
@@ -351,26 +351,21 @@ fun ConfigDialog(
           Text(stringResource(R.string.restore_default))
         }
 
-        Row(
-          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          if (showCancel) {
-            TextButton(
-              onClick = requestDismiss,
-              contentPadding = CONFIG_DIALOG_FOOTER_BUTTON_PADDING,
-            ) { Text(stringResource(R.string.cancel)) }
-          }
-
-          Button(
+        if (showCancel) {
+          TextButton(
+            onClick = requestDismiss,
             contentPadding = CONFIG_DIALOG_FOOTER_BUTTON_PADDING,
-            onClick = {
-              Log.d(TAG, "Values from dialog: $values")
-              onOk(values.toMap(), savedSystemPrompt, systemPrompt)
-            }
-          ) {
-            Text(okBtnLabel)
+          ) { Text(stringResource(R.string.cancel)) }
+        }
+
+        Button(
+          contentPadding = CONFIG_DIALOG_FOOTER_BUTTON_PADDING,
+          onClick = {
+            Log.d(TAG, "Values from dialog: $values")
+            onOk(values.toMap(), savedSystemPrompt, systemPrompt)
           }
+        ) {
+          Text(okBtnLabel)
         }
       }
     }

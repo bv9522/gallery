@@ -19,10 +19,12 @@ package com.google.ai.edge.gallery.ui.common
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -55,9 +57,14 @@ class ConfigDialogLayoutInstrumentedTest {
     cancel.assertIsDisplayed()
     ok.assertIsDisplayed()
 
+    val restoreBounds = restore.fetchSemanticsNode().boundsInRoot
     val cancelBounds = cancel.fetchSemanticsNode().boundsInRoot
     val okBounds = ok.fetchSemanticsNode().boundsInRoot
     assertEquals("Cancel and OK should share a horizontal action row", cancelBounds.center.y, okBounds.center.y, 1f)
+    assertTrue(
+      "Restore and Cancel should be adjacent rather than spread across the footer",
+      cancelBounds.left - restoreBounds.right <= with(compose.density) { 8.dp.toPx() },
+    )
 
     ok.performClick()
     compose.runOnIdle { assertEquals(true, applied) }

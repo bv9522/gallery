@@ -23,6 +23,12 @@
 
 **ConfigDialog correction:** Reduced footer button content padding and spacing so Restore/Cancel/OK (or Apply) actions consume less of the narrow side-sheet row. Added `ConfigDialogLayoutInstrumentedTest` for visible footer controls, Cancel/OK horizontal alignment, and the OK callback. It compiled but was **not executed**. The layout diagnosis is source-based; no visual/device confirmation is claimed.
 
+**Cloud Agent composer/UI parity follow-up — 2026-12-08:** Compared against Gemma’s `MessageInputText.kt` and shared composer components (`SharedChatComposerSurface`, `SharedChatComposerTextField`, `SharedChatComposerActionRow`, and `SharedChatComposerPrimaryAction`). Cloud Agent now follows the same two-row bordered composer, 76dp minimum slot, 12dp horizontal/8dp vertical surface inset, weighted text field, task-colored send control, and trailing microphone. Native Commands is the first chip in the empty-state prompt-action row, not inside the composer; Skills and MCP remain composer accessories alongside supported attachments in a horizontally scrollable group, while microphone and send/stop remain fixed at the row end. Agent-only outer horizontal inset removal lets the composer match Gemma’s available width without changing the message-list insets. Cloud Standard stays on its existing task-conditional dimensions/action content and provider runtime; no Gemma Standard or Gemma Agent source was changed.
+
+**ConfigDialog footer follow-up — 2026-12-08:** Replaced spread-out footer actions with a compact 4dp-spaced row using the existing compact button padding. Extended `ConfigDialogLayoutInstrumentedTest` to assert Restore and Cancel adjacency as well as Cancel/OK row alignment. No screenshot or pixel-level visual acceptance was performed.
+
+**PC validation for this follow-up:** `:app:assembleShizukuDebug`, `:app:testShizukuDebugUnitTest`, and `:app:assembleShizukuDebugAndroidTest` all passed. The JVM suite reports 568 tests, 0 failures, 0 errors, 0 skipped. AndroidTest source compilation passed; neither new instrumentation test was executed. ADB read-only queries report an attached SM-G991U at 1080×2400, 480 dpi, Android 15. No app was installed/launched and no device settings or files were changed. A same-density screenshot comparison and visual confirmation remain pending; do not infer UI acceptance from matching nominal dimensions alone. No live provider request or credential setup occurred.
+
 **Four-chat parity review (static):**
 
 | Experience | Path/runtime | Review result |
