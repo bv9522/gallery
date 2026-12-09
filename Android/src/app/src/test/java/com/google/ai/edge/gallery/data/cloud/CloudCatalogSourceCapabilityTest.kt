@@ -43,7 +43,7 @@ class CloudCatalogSourceCapabilityTest {
       assertEquals(setOf("generateContent", "streamGenerateContent"), model.supportedGenerationMethods)
       assertEquals("Gemini", model.family)
       assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE, model.chatCompatibility)
-      assertTrue(model.capabilities.outputModalities.isEmpty())
+      assertEquals(setOf(ModelModality.TEXT), model.capabilities.outputModalities)
     } finally {
       client.close()
     }

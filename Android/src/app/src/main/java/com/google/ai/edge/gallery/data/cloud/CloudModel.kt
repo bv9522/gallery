@@ -68,6 +68,16 @@ enum class CloudChatCompatibility {
   UNKNOWN,
 }
 
+enum class CloudModelType {
+  CONVERSATIONAL_GENERAL,
+  IMAGE,
+  AUDIO_MUSIC,
+  VIDEO,
+  EMBEDDING,
+  OTHER_SPECIALIZED,
+  UNKNOWN,
+}
+
 /** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
 data class CloudModelPricing(
   val classification: PricingClass,
@@ -120,11 +130,12 @@ data class CloudModel(
   val supportedGenerationMethods: Set<String> = emptySet(),
   /** A documented family label, or null when the provider ID does not identify one safely. */
   val family: String? = null,
-  val chatCompatibility: CloudChatCompatibility = when (availability) {
-    CloudModelAvailability.AVAILABLE -> CloudChatCompatibility.CHAT_COMPATIBLE
-    CloudModelAvailability.UNAVAILABLE -> CloudChatCompatibility.SPECIALIZED
-    CloudModelAvailability.UNKNOWN -> CloudChatCompatibility.UNKNOWN
-  },
+  /** A maintained family variant such as Flash or Pro when explicitly identifiable. */
+  val modelSeries: String? = null,
+  /** Gallery workflow classification; provider capability alone does not imply Gallery support. */
+  val modelType: CloudModelType = CloudModelType.UNKNOWN,
+  /** Requires explicit evidence for text input/output and a Gallery-invokable workflow. */
+  val chatCompatibility: CloudChatCompatibility = CloudChatCompatibility.UNKNOWN,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */

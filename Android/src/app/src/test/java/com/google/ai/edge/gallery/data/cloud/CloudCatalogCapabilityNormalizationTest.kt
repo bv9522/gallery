@@ -40,6 +40,18 @@ class CloudCatalogCapabilityNormalizationTest {
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("imagen-4.0-generate", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("generateContent")))
+    assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("gemini-2.5-flash-preview", setOf("generateContent")))
+    assertEquals(CloudModelType.CONVERSATIONAL_GENERAL, geminiModelType("gemini-2.5-flash"))
+    assertEquals(CloudModelType.UNKNOWN, geminiModelType("gemini-2.5-flash-preview"))
+    assertEquals("Flash", geminiModelSeries("gemini-2.5-flash-preview"))
+    assertEquals(
+      CloudChatCompatibility.CHAT_COMPATIBLE,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
+    )
   }
 
   @Test

@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.ui.modelmanager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -191,86 +194,169 @@ internal fun CloudModelPickerModelList(
   onModelSelected: (CloudModel, Boolean) -> Unit,
 ) {
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
-  var showAllModels by remember { mutableStateOf(false) }
-  val visibleModels = remember(models, showAllModels) {
-    if (showAllModels) models
-    else models.filter { it.chatCompatibility == CloudChatCompatibility.CHAT_COMPATIBLE }
-  }
+  var filterState by remember { mutableStateOf(defaultCloudPickerFilterState()) }
+  var expandedCategories by remember { mutableStateOf(emptySet<CloudPickerFilterCategory>()) }
+  val filterOptions = remember(models) { cloudPickerFilterOptions(models) }
+  val visibleModels = remember(models, filterState) { filterAndSortCloudModels(models, filterState) }
+  val filtersActive = filterState.selected.isNotEmpty()
 
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    TextButton(onClick = { showAllModels = !showAllModels }) {
-      Text(if (showAllModels) "Show chat-compatible models only" else "Show all models")
+  LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item { Text("Filter & Search", style = MaterialTheme.typography.titleSmall) }
+    item {
+      OutlinedTextField(
+        value = filterState.query,
+        onValueChange = { filterState = filterState.copy(query = it) },
+        label = { Text("Search name or model ID") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("cloud_picker_search"),
+      )
     }
-    Text(
-      if (showAllModels) "Showing ${visibleModels.size} of ${models.size} catalog models. Specialized and unknown entries may not support chat."
-      else "Showing ${visibleModels.size} chat-compatible models. Specialized and unknown entries are hidden.",
-      style = MaterialTheme.typography.bodySmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      items(visibleModels, key = { "${it.provider}:${it.id}" }) { model ->
-        Column(
-          modifier = Modifier.fillMaxWidth().clickable(
-            enabled = model.availability == com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE,
-          ) {
-            if (model.pricing.classification == PricingClass.FREE) {
-              onModelSelected(model, false)
-            } else {
-              pendingModel = model
-            }
-          }.padding(vertical = 10.dp),
-          verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-          Text(model.displayName, style = MaterialTheme.typography.titleMedium)
-          Text(model.id, style = MaterialTheme.typography.bodySmall)
-          model.family?.let { Text("Family: $it", style = MaterialTheme.typography.bodySmall) }
-          Text(
-            "Chat compatibility: " + when (model.chatCompatibility) {
-              CloudChatCompatibility.CHAT_COMPATIBLE -> "chat-compatible"
-              CloudChatCompatibility.SPECIALIZED -> "specialized"
-              CloudChatCompatibility.UNKNOWN -> "unknown"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Text(
-            "Chat availability: " + when (model.availability) {
-              com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
-              com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "unavailable"
-              com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Text(
-            when (model.pricing.classification) {
-              PricingClass.FREE -> "Free"
-              PricingClass.PAID -> "Paid"
-              PricingClass.UNKNOWN -> "Unknown pricing"
-            },
-            color = when (model.pricing.classification) {
-              PricingClass.FREE -> MaterialTheme.colorScheme.primary
-              PricingClass.PAID -> MaterialTheme.colorScheme.error
-              PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            style = MaterialTheme.typography.labelMedium,
-          )
-          modelCapabilitySummary(model).forEach { detail ->
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          if (model.supportedGenerationMethods.isNotEmpty()) {
-            Text(
-              "Generation methods: ${model.supportedGenerationMethods.sorted().joinToString()}",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          } else {
-            Text("Generation methods: not reported", style = MaterialTheme.typography.bodySmall)
-          }
-          model.pricing.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        }
-        HorizontalDivider()
+    item {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Sort", style = MaterialTheme.typography.labelLarge)
+        FilterChip(
+          selected = filterState.sortOrder == CloudPickerSortOrder.A_TO_Z,
+          onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.A_TO_Z) },
+          label = { Text("A–Z") },
+        )
+        FilterChip(
+          selected = filterState.sortOrder == CloudPickerSortOrder.Z_TO_A,
+          onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.Z_TO_A) },
+          label = { Text("Z–A") },
+        )
       }
+    }
+    filterOptions.forEach { (category, options) ->
+      item(key = "category:${category.name}") {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          TextButton(
+            onClick = {
+              expandedCategories = if (category in expandedCategories) expandedCategories - category
+                else expandedCategories + category
+            },
+            modifier = Modifier.fillMaxWidth().testTag("filter_category_${category.name}"),
+          ) {
+            Text("${category.label()}  ${if (category in expandedCategories) "▾" else "▸"}")
+          }
+          if (category in expandedCategories) {
+            LazyRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              items(options, key = { "${category.name}:${it.value}" }) { option ->
+                val selected = option in filterState.selected
+                FilterChip(
+                  selected = selected,
+                  onClick = {
+                    filterState = filterState.copy(
+                      selected = if (selected) filterState.selected - option else filterState.selected + option,
+                    )
+                  },
+                  label = { Text(option.label) },
+                  modifier = Modifier.testTag("filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}") ,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+    if (filterState.selected.isNotEmpty() || filterState.query.isNotBlank()) {
+      item {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (filterState.selected.isNotEmpty()) {
+            Text("Active:", style = MaterialTheme.typography.labelSmall)
+            LazyRow(
+              modifier = Modifier.weight(1f),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              items(filterState.selected.toList(), key = { "${it.category}:${it.value}" }) { active ->
+                FilterChip(
+                  selected = true,
+                  onClick = { filterState = filterState.copy(selected = filterState.selected - active) },
+                  label = { Text("${active.label} ×") },
+                  modifier = Modifier.testTag("active_filter_${active.category.name}_${active.value.replace(':', '_').replace('|', '_')}") ,
+                )
+              }
+            }
+          } else {
+            Text("Search active", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+          }
+          TextButton(onClick = { filterState = CloudPickerFilterState() }) { Text("Clear all") }
+        }
+      }
+    }
+    item {
+      Text(
+        if (filtersActive || filterState.query.isNotBlank()) "${visibleModels.size} matching models"
+        else "${visibleModels.size} catalog models",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("cloud_picker_result_count"),
+      )
+    }
+    items(visibleModels, key = { "${it.provider}:${it.id}" }) { model ->
+      Column(
+        modifier = Modifier.fillMaxWidth().testTag("cloud_model_${model.id}").clickable(
+          enabled = model.availability != com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE,
+        ) {
+          if (model.pricing.classification == PricingClass.FREE) {
+            onModelSelected(model, false)
+          } else {
+            pendingModel = model
+          }
+        }.padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        Text(model.displayName, style = MaterialTheme.typography.titleMedium)
+        Text(model.id, style = MaterialTheme.typography.bodySmall)
+        model.family?.let { Text("Family: $it", style = MaterialTheme.typography.bodySmall) }
+        Text(
+          "Chat compatibility: " + when (model.chatCompatibility) {
+            CloudChatCompatibility.CHAT_COMPATIBLE -> "chat-compatible"
+            CloudChatCompatibility.SPECIALIZED -> "specialized"
+            CloudChatCompatibility.UNKNOWN -> "unknown"
+          },
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          "Chat availability: " + when (model.availability) {
+            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
+            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "unavailable"
+            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
+          },
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          when (model.pricing.classification) {
+            PricingClass.FREE -> "Free"
+            PricingClass.PAID -> "Paid"
+            PricingClass.UNKNOWN -> "Unknown pricing"
+          },
+          color = when (model.pricing.classification) {
+            PricingClass.FREE -> MaterialTheme.colorScheme.primary
+            PricingClass.PAID -> MaterialTheme.colorScheme.error
+            PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
+          },
+          style = MaterialTheme.typography.labelMedium,
+        )
+        modelCapabilitySummary(model).forEach { detail ->
+          Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (model.supportedGenerationMethods.isNotEmpty()) {
+          Text(
+            "Generation methods: ${model.supportedGenerationMethods.sorted().joinToString()}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        } else {
+          Text("Generation methods: not reported", style = MaterialTheme.typography.bodySmall)
+        }
+        model.pricing.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+      }
+      HorizontalDivider()
     }
   }
 

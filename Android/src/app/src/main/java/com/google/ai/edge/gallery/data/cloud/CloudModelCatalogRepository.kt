@@ -98,8 +98,8 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           // features. Use a bounded set of officially documented stable model profiles; leave
           // unknown/future model IDs unknown rather than inferring by family name.
           inputModalities = geminiInputModalities(id),
-          // models.list does not report output modalities; do not assume text output for every ID.
-          outputModalities = emptySet(),
+          // models.list does not report output modalities; maintain only explicit documented IDs.
+          outputModalities = geminiOutputModalities(id),
           streaming = geminiStreamingSupport(methods),
           functionCalling = geminiFunctionCallingSupport(id),
           structuredOutput = geminiStructuredOutputSupport(id),
@@ -110,6 +110,8 @@ class GeminiDeveloperCatalogSource @Inject constructor(
         availability = geminiChatAvailability(methods),
         supportedGenerationMethods = methods,
         family = geminiModelFamily(id),
+        modelSeries = geminiModelSeries(id),
+        modelType = geminiModelType(id),
         chatCompatibility = geminiChatCompatibility(id, methods),
       )
     }.distinctBy { it.id }
@@ -194,6 +196,9 @@ class OpenRouterCatalogSource @Inject constructor(
           maxOutputTokens = topProvider?.long("max_completion_tokens"),
         ),
         availability = openRouterChatAvailability(inputModalities, outputModalities),
+        modelSeries = openRouterModelSeries(id),
+        modelType = openRouterModelType(id, inputModalities, outputModalities),
+        chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
       )
     }
   }
@@ -271,6 +276,8 @@ private fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("availability", model.availability.name)
       .put("supportedGenerationMethods", JSONArray(model.supportedGenerationMethods.sorted()))
       .put("family", model.family ?: JSONObject.NULL)
+      .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
+      .put("modelType", model.modelType.name)
       .put("chatCompatibility", model.chatCompatibility.name))
   }
   return root.put("models", modelsJson).toString()
@@ -328,16 +335,12 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
           buildSet { for (index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) }
         }.orEmpty(),
         family = item.optNullableString("family"),
+        modelSeries = item.optNullableString("modelSeries"),
+        modelType = runCatching { CloudModelType.valueOf(item.optString("modelType")) }
+          .getOrDefault(CloudModelType.UNKNOWN),
         chatCompatibility = runCatching {
           CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
-        }.getOrDefault(
-          when (runCatching { CloudModelAvailability.valueOf(item.optString("availability")) }
-            .getOrDefault(CloudModelAvailability.UNKNOWN)) {
-            CloudModelAvailability.AVAILABLE -> CloudChatCompatibility.CHAT_COMPATIBLE
-            CloudModelAvailability.UNAVAILABLE -> CloudChatCompatibility.SPECIALIZED
-            CloudModelAvailability.UNKNOWN -> CloudChatCompatibility.UNKNOWN
-          },
-        ),
+        }.getOrDefault(CloudChatCompatibility.UNKNOWN),
       ))
     }
   }
@@ -403,14 +406,17 @@ internal fun geminiChatAvailability(methods: Set<String>): CloudModelAvailabilit
 internal fun geminiChatCompatibility(
   modelId: String,
   methods: Set<String>,
-): CloudChatCompatibility = when {
-  methods.isEmpty() -> CloudChatCompatibility.UNKNOWN
-  "generateContent" !in methods -> CloudChatCompatibility.SPECIALIZED
-  geminiModelFamily(modelId) == null -> CloudChatCompatibility.UNKNOWN
-  geminiModelFamily(modelId) !in setOf("Gemini", "Gemma") -> CloudChatCompatibility.SPECIALIZED
-  listOf("embedding", "robotics", "tts", "text-to-speech", "image", "computer-use", "deep-research")
-    .any { token -> modelId.contains(token, ignoreCase = true) } -> CloudChatCompatibility.SPECIALIZED
-  else -> CloudChatCompatibility.CHAT_COMPATIBLE
+): CloudChatCompatibility {
+  if (methods.isEmpty()) return CloudChatCompatibility.UNKNOWN
+  val type = geminiModelType(modelId)
+  if (type != CloudModelType.CONVERSATIONAL_GENERAL) {
+    return if (type == CloudModelType.UNKNOWN) CloudChatCompatibility.UNKNOWN else CloudChatCompatibility.SPECIALIZED
+  }
+  if ("generateContent" !in methods) return CloudChatCompatibility.UNKNOWN
+  val hasExplicitTextWorkflow = modelId.lowercase() in geminiTextChatModelIds &&
+    ModelModality.TEXT in geminiInputModalities(modelId) &&
+    ModelModality.TEXT in geminiOutputModalities(modelId)
+  return if (hasExplicitTextWorkflow) CloudChatCompatibility.CHAT_COMPATIBLE else CloudChatCompatibility.UNKNOWN
 }
 
 /** Recognize only stable, explicit catalog-ID family prefixes; future names remain unclassified. */
@@ -424,6 +430,61 @@ internal fun geminiModelFamily(modelId: String): String? = when {
   modelId.startsWith("lyria-", ignoreCase = true) -> "Lyria"
   else -> null
 }
+
+private val geminiTextChatModelIds = setOf(
+  "gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+)
+
+internal fun geminiModelSeries(modelId: String): String? = when {
+  Regex("(?:^|[-:])flash(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Flash"
+  Regex("(?:^|[-:])pro(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Pro"
+  Regex("(?:^|[-:])lite(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Lite"
+  Regex("(?:^|[-:])ultra(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Ultra"
+  else -> null
+}
+
+internal fun geminiModelType(modelId: String): CloudModelType = when {
+  modelId.startsWith("gemini-embedding-", true) -> CloudModelType.EMBEDDING
+  modelId.startsWith("imagen-", true) -> CloudModelType.IMAGE
+  modelId.startsWith("veo-", true) -> CloudModelType.VIDEO
+  modelId.startsWith("lyria-", true) -> CloudModelType.AUDIO_MUSIC
+  modelId.startsWith("gemini-robotics-", true) -> CloudModelType.OTHER_SPECIALIZED
+  modelId.startsWith("gemini-", true) && modelId.lowercase() in geminiTextChatModelIds ->
+    CloudModelType.CONVERSATIONAL_GENERAL
+  modelId.startsWith("gemma-", true) -> CloudModelType.UNKNOWN
+  else -> CloudModelType.UNKNOWN
+}
+
+internal fun geminiOutputModalities(modelId: String): Set<ModelModality> =
+  if (modelId.lowercase() in geminiTextChatModelIds) setOf(ModelModality.TEXT) else emptySet()
+
+internal fun openRouterChatCompatibility(
+  input: Set<ModelModality>,
+  output: Set<ModelModality>,
+): CloudChatCompatibility = when {
+  ModelModality.IMAGE in output || ModelModality.AUDIO in output || ModelModality.VIDEO in output ->
+    CloudChatCompatibility.SPECIALIZED
+  ModelModality.TEXT !in input || ModelModality.TEXT !in output -> CloudChatCompatibility.UNKNOWN
+  else -> CloudChatCompatibility.CHAT_COMPATIBLE
+}
+
+internal fun openRouterModelType(
+  modelId: String,
+  input: Set<ModelModality>,
+  output: Set<ModelModality>,
+): CloudModelType = when {
+  ModelModality.IMAGE in output -> CloudModelType.IMAGE
+  ModelModality.AUDIO in output -> CloudModelType.AUDIO_MUSIC
+  ModelModality.VIDEO in output -> CloudModelType.VIDEO
+  modelId.contains("embedding", ignoreCase = true) -> CloudModelType.EMBEDDING
+  ModelModality.TEXT in input && ModelModality.TEXT in output -> CloudModelType.CONVERSATIONAL_GENERAL
+  input.isNotEmpty() || output.isNotEmpty() -> CloudModelType.OTHER_SPECIALIZED
+  else -> CloudModelType.UNKNOWN
+}
+
+internal fun openRouterModelSeries(modelId: String): String? = geminiModelSeries(modelId)
 
 internal fun isCloudCatalogCredentialCurrent(requestedKey: String, currentKey: String?): Boolean =
   currentKey == requestedKey
