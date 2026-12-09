@@ -136,6 +136,10 @@ data class CloudInferenceMetrics(
   val toolUsePromptTokens: Long? = null,
   /** Retry attempts beyond the first, with no request contents or credentials. */
   val retryCount: Int = 0,
+  /** Client-observed wall-clock time from the start of the user turn through this request. */
+  val turnElapsedMillis: Long = 0,
+  /** Time spent inside native tool execution between provider requests. */
+  val toolExecutionMillis: Long = 0,
 )
 
 enum class CloudFinishReason {
