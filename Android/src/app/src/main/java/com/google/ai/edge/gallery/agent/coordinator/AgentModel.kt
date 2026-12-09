@@ -96,3 +96,9 @@ interface StreamingAgentModel : AgentModel {
 interface AgentConversationHistoryObserver {
   fun onToolResult(message: AgentMessage)
 }
+
+ 
+/** Optional observer for client-side time spent executing native tools during a model turn. */
+interface AgentToolExecutionMetricsObserver {
+  fun onToolExecutionElapsed(elapsedMillis: Long)
+}
