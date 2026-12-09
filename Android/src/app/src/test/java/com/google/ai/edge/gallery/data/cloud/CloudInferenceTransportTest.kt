@@ -255,6 +255,56 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"Done."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      source.generate(
+        request(CloudProvider.OPENROUTER).copy(
+          stream = false,
+          messages = listOf(
+            CloudChatMessage(
+              CloudMessageRole.ASSISTANT,
+              "",
+              toolCalls = listOf(
+                CloudToolCall(
+                  id = "gallery-internal-call",
+                  name = "lookup",
+                  argumentsJson = """{"city":"NYC"}""",
+                  providerToolCallId = "provider-call-42",
+                ),
+              ),
+            ),
+            CloudChatMessage(
+              CloudMessageRole.TOOL,
+              """{"result":"found"}""",
+              toolCallId = "gallery-internal-call",
+              toolName = "lookup",
+              providerToolCallId = "provider-call-42",
+            ),
+          ),
+        ),
+      )
+      assertTrue(capturedBody.contains("\"id\":\"provider-call-42\""))
+      assertTrue(capturedBody.contains("\"tool_call_id\":\"provider-call-42\""))
+      assertTrue(!capturedBody.contains("gallery-internal-call"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage() = runBlocking {
     val responseBody = """
       data: {"id":"openrouter-test-request","choices":[{"delta":{"content":"Checking. ","tool_calls":[{"index":0,"id":"call_lookup","type":"function","function":{"name":"lookup","arguments":"{\"city\":"}}]},"finish_reason":null}]}
