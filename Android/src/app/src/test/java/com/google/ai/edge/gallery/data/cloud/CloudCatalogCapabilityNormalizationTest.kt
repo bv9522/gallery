@@ -96,10 +96,15 @@ class CloudCatalogCapabilityNormalizationTest {
       geminiChatCompatibility("gemini-3.8-flash", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("gemini-2.5-flash-preview", setOf("generateContent")))
-    assertEquals(CloudModelType.CONVERSATIONAL_GENERAL, geminiModelType("gemini-2.5-flash"))
+    assertEquals(CloudModelType.MULTIMODAL, geminiModelType("gemini-2.5-flash"))
     assertEquals(CloudModelType.UNKNOWN, geminiModelType("gemini-2.5-flash-preview"))
     assertEquals("Flash", geminiModelSeries("gemini-2.5-flash-preview"))
     assertEquals(CloudModelType.EMBEDDING, geminiModelType("gemini-embedding-001"))
+    assertEquals(CloudModelType.IMAGE, geminiModelType("imagen-4.0-generate-001"))
+    assertEquals(CloudModelType.AUDIO, geminiModelType("lyria-3.5"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("gemini-4-live-translate"))
+    assertEquals(CloudModelType.UNKNOWN, geminiModelType("gemini-unregistered-flash"))
+    assertEquals(CloudModelType.MULTIMODAL, geminiModelType("gemini-3.8-flash"))
     assertEquals(setOf(ModelModality.EMBEDDING), geminiOutputModalities("gemini-embedding-001"))
     assertEquals(CloudModelType.VIDEO, geminiModelType("gemini-omni-1.2-flash"))
     assertEquals(setOf(ModelModality.VIDEO, ModelModality.AUDIO, ModelModality.TEXT),
@@ -247,6 +252,22 @@ class CloudCatalogCapabilityNormalizationTest {
     assertEquals(setOf(ModelModality.EMBEDDING), parseCloudModelModalities(setOf("embedding")))
     assertEquals(CloudModelType.EMBEDDING,
       openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.EMBEDDING)))
+    assertEquals(CloudModelType.MULTIMODAL,
+      openRouterModelType(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)))
+    assertEquals(CloudModelType.TEXT,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)))
+    assertEquals(CloudModelType.IMAGE,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)))
+    assertEquals(CloudModelType.AUDIO,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)))
+    assertEquals(CloudModelType.VIDEO,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.VIDEO)))
+    assertEquals(CloudModelType.AUDIO,
+      openRouterModelType(setOf(ModelModality.AUDIO), setOf(ModelModality.TEXT)))
+    assertEquals(CloudModelType.IMAGE,
+      openRouterModelType(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)))
+    assertEquals(CloudModelType.UNKNOWN,
+      openRouterModelType(emptySet(), emptySet()))
     assertEquals(setOf(ModelModality.IMAGE), geminiOutputModalities("imagen-4.0-generate-001"))
     assertEquals(setOf(ModelModality.AUDIO), geminiOutputModalities("gemini-3.1-flash-tts-preview"))
     assertEquals(

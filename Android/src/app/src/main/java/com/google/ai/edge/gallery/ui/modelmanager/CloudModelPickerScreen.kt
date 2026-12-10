@@ -468,8 +468,16 @@ private fun CloudChatCompatibility.displayLabel() = when (this) {
   CloudChatCompatibility.UNKNOWN -> "Unknown"
 }
 
-private fun com.google.ai.edge.gallery.data.cloud.CloudModelType.displayLabel() =
-  name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase)
+private fun com.google.ai.edge.gallery.data.cloud.CloudModelType.displayLabel() = when (this) {
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.TEXT -> "Text"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.MULTIMODAL -> "Multimodal"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.IMAGE -> "Image"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.AUDIO -> "Audio"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.VIDEO -> "Video"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.EMBEDDING -> "Embedding"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.SPECIALIZED -> "Specialized"
+  com.google.ai.edge.gallery.data.cloud.CloudModelType.UNKNOWN -> "Unknown"
+}
 
 private fun com.google.ai.edge.gallery.data.cloud.ModelModality.displayLabel() =
   name.lowercase().replaceFirstChar(Char::uppercase)

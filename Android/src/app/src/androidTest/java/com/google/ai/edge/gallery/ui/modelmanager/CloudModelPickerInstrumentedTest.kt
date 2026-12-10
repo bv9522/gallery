@@ -178,15 +178,15 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
     composeRule.onNodeWithText("Delta Pro Image").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
-    listOf("CHAT_AND_AVAILABILITY", "FAMILY_AND_TYPE", "FUNCTION_CALLING", "MODALITIES", "STRUCTURED_OUTPUT")
+    listOf("CHAT_AND_AVAILABILITY", "MODEL_TYPE", "SERIES", "FUNCTION_CALLING", "MODALITIES", "STRUCTURED_OUTPUT")
       .forEach { category -> composeRule.onNodeWithTag("filter_category_$category").performClick() }
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
 
-    composeRule.onNodeWithTag("filter_option_FAMILY_AND_TYPE_series_Flash").performClick()
+    composeRule.onNodeWithTag("filter_option_SERIES_Flash").performClick()
     composeRule.onNodeWithTag("filter_option_FUNCTION_CALLING_function_SUPPORTED").performClick()
     composeRule.onNodeWithTag("filter_option_MODALITIES_input_IMAGE").performClick()
-    composeRule.onNodeWithTag("filter_category_FAMILY_AND_TYPE").performClick()
+    composeRule.onNodeWithTag("filter_category_SERIES").performClick()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
     composeRule.onNodeWithText("Bravo Flash Image").assertExists()
     composeRule.onNodeWithText("Z–A").performClick()
@@ -251,7 +251,7 @@ class CloudModelPickerInstrumentedTest {
       providerAttribution = "Google",
       family = "Gemini",
       modelSeries = "Flash",
-      modelType = com.google.ai.edge.gallery.data.cloud.CloudModelType.CONVERSATIONAL_GENERAL,
+      modelType = com.google.ai.edge.gallery.data.cloud.CloudModelType.MULTIMODAL,
       chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
       availability = CloudModelAvailability.AVAILABLE,
       pricing = CloudModelPricing(
@@ -286,7 +286,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("First Model").assertExists()
     composeRule.onNodeWithText("first-model").assertExists()
     listOf(
-      "Family & type", "Family: Gemini", "Model series: Flash", "Model type: Conversational general",
+      "Family & type", "Family: Gemini", "Model series: Flash", "Model type: Multimodal",
       "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
       "Pricing classification: Paid", "Input modalities: Text, Image", "Output modalities: Text",
       "Streaming support: supported", "Function calling support: supported", "Structured output support: not supported",
@@ -305,7 +305,7 @@ class CloudModelPickerInstrumentedTest {
     listOf(
       "Provider & identity", "Provider: Google Gemini API", "Provider attribution: Google",
       "Display name: First Model", "Exact model ID: first-model", "Description: First model description",
-      "Family: Gemini", "Series: Flash", "Model type: Conversational general",
+      "Family: Gemini", "Series: Flash", "Model type: Multimodal",
       "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
       "Input modalities: Text, Image", "Output modalities: Text", "Streaming support: supported",
       "Function calling support: supported", "Structured output support: not supported",

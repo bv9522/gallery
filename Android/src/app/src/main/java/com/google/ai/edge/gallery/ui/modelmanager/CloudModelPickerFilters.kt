@@ -21,12 +21,14 @@ import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelType
+import com.google.ai.edge.gallery.data.cloud.isRecognizedCloudModelSeries
 import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 
 internal enum class CloudPickerFilterCategory {
   CHAT_AND_AVAILABILITY,
-  FAMILY_AND_TYPE,
+  MODEL_TYPE,
+  SERIES,
   FUNCTION_CALLING,
   MODALITIES,
   STRUCTURED_OUTPUT,
@@ -79,11 +81,13 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
         ))
       }
     },
-    CloudPickerFilterCategory.FAMILY_AND_TYPE to buildList {
-      CloudModelType.entries.forEach { add(filter(CloudPickerFilterCategory.FAMILY_AND_TYPE, "type:$it", it.label())) }
-      models.mapNotNull { it.modelSeries }.distinct().sorted().forEach { add(filter(CloudPickerFilterCategory.FAMILY_AND_TYPE, "series:$it", it)) }
-      models.mapNotNull { it.family }.distinct().sorted().forEach { add(filter(CloudPickerFilterCategory.FAMILY_AND_TYPE, "family:$it", "Family: $it")) }
-    },
+    CloudPickerFilterCategory.MODEL_TYPE to CloudModelType.entries
+      .filter { it != CloudModelType.UNKNOWN }
+      .map { type -> filter(CloudPickerFilterCategory.MODEL_TYPE, type.name, type.label()) },
+    CloudPickerFilterCategory.SERIES to models.mapNotNull { it.modelSeries }
+      .filter(::isRecognizedCloudModelSeries)
+      .distinct().sorted()
+      .map { series -> filter(CloudPickerFilterCategory.SERIES, series, series) },
     CloudPickerFilterCategory.FUNCTION_CALLING to capabilityOptions(CloudPickerFilterCategory.FUNCTION_CALLING, "function", "Function calling"),
     CloudPickerFilterCategory.MODALITIES to buildList {
       ModelModality.entries.forEach { add(filter(CloudPickerFilterCategory.MODALITIES, "input:${it.name}", "Input: ${it.label()}")) }
@@ -117,12 +121,8 @@ private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filt
     val (chatValue, availabilityValue) = filter.value.split('|', limit = 2)
     model.chatCompatibility.name == chatValue && model.availability.name == availabilityValue
   }
-  CloudPickerFilterCategory.FAMILY_AND_TYPE -> when {
-    filter.value.startsWith("type:") -> model.modelType.name == filter.value.substringAfter(':')
-    filter.value.startsWith("series:") -> model.modelSeries == filter.value.substringAfter(':')
-    filter.value.startsWith("family:") -> model.family == filter.value.substringAfter(':')
-    else -> false
-  }
+  CloudPickerFilterCategory.MODEL_TYPE -> model.modelType.name == filter.value
+  CloudPickerFilterCategory.SERIES -> model.modelSeries == filter.value
   CloudPickerFilterCategory.FUNCTION_CALLING -> model.capabilities.functionCalling.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.STRUCTURED_OUTPUT -> model.capabilities.structuredOutput.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.MODALITIES -> {
@@ -164,18 +164,20 @@ private fun CloudModelAvailability.label() = when (this) {
 }
 
 private fun CloudModelType.label() = when (this) {
-  CloudModelType.CONVERSATIONAL_GENERAL -> "Conversational / General"
+  CloudModelType.TEXT -> "Text"
+  CloudModelType.MULTIMODAL -> "Multimodal"
   CloudModelType.IMAGE -> "Image"
-  CloudModelType.AUDIO_MUSIC -> "Audio / Music"
+  CloudModelType.AUDIO -> "Audio"
   CloudModelType.VIDEO -> "Video"
   CloudModelType.EMBEDDING -> "Embedding"
-  CloudModelType.OTHER_SPECIALIZED -> "Other specialized"
-  CloudModelType.UNKNOWN -> "Unknown type"
+  CloudModelType.SPECIALIZED -> "Specialized"
+  CloudModelType.UNKNOWN -> error("Unknown model type is internal and not filterable")
 }
 
 internal fun CloudPickerFilterCategory.label() = when (this) {
   CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> "Chat compatibility & availability"
-  CloudPickerFilterCategory.FAMILY_AND_TYPE -> "Family / Type"
+  CloudPickerFilterCategory.MODEL_TYPE -> "Model Type"
+  CloudPickerFilterCategory.SERIES -> "Series"
   CloudPickerFilterCategory.FUNCTION_CALLING -> "Function calling"
   CloudPickerFilterCategory.MODALITIES -> "Input / Output modalities"
   CloudPickerFilterCategory.STRUCTURED_OUTPUT -> "Structured output"

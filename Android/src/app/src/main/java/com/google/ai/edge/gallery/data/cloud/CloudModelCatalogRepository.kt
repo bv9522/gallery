@@ -205,7 +205,7 @@ class OpenRouterCatalogSource @Inject constructor(
         availability = CloudModelAvailability.AVAILABLE,
         availabilityNotes = "Listed in OpenRouter's catalog; account access can still vary by provider and account.",
         availabilitySourceUrl = "https://openrouter.ai/models",
-        modelSeries = openRouterModelSeries(id),
+        modelSeries = openRouterModelSeries(id, item.string("name") ?: id),
         modelType = openRouterModelType(inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
       )
@@ -355,9 +355,16 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
         availabilitySourceUrl = item.optNullableString("availabilitySourceUrl"),
         availabilityNotes = item.optNullableString("availabilityNotes"),
         family = item.optNullableString("family"),
-        modelSeries = item.optNullableString("modelSeries"),
-        modelType = runCatching { CloudModelType.valueOf(item.optString("modelType")) }
-          .getOrDefault(CloudModelType.UNKNOWN),
+        modelSeries = when (provider) {
+          CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
+          CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.optString("displayName", id))
+        },
+        modelType = when (provider) {
+          CloudProvider.GEMINI_DEVELOPER -> geminiModelType(id)
+          CloudProvider.OPENROUTER -> openRouterModelType(
+            modalities("inputModalities"), modalities("outputModalities"),
+          )
+        },
         chatCompatibility = runCatching {
           CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
         }.getOrDefault(CloudChatCompatibility.UNKNOWN),
@@ -463,15 +470,19 @@ internal fun geminiChatCompatibility(
   modelId: String,
   methods: Set<String>,
 ): CloudChatCompatibility {
-  val type = geminiModelType(modelId)
-  if (type != CloudModelType.CONVERSATIONAL_GENERAL) {
-    return if (type == CloudModelType.UNKNOWN) CloudChatCompatibility.UNKNOWN else CloudChatCompatibility.SPECIALIZED
+  val id = modelId.lowercase()
+  if (id !in geminiTextChatModelIds) {
+    return if (geminiModelType(modelId) == CloudModelType.UNKNOWN) {
+      CloudChatCompatibility.UNKNOWN
+    } else {
+      CloudChatCompatibility.SPECIALIZED
+    }
   }
   if (methods.isEmpty()) return CloudChatCompatibility.UNKNOWN
   if ("generateContent" !in methods) return CloudChatCompatibility.UNKNOWN
-  val hasExplicitTextWorkflow = modelId.lowercase() in geminiTextChatModelIds &&
+  val hasExplicitTextWorkflow =
     ModelModality.TEXT in geminiInputModalities(modelId) &&
-    ModelModality.TEXT in geminiOutputModalities(modelId)
+      ModelModality.TEXT in geminiOutputModalities(modelId)
   return if (hasExplicitTextWorkflow) CloudChatCompatibility.CHAT_COMPATIBLE else CloudChatCompatibility.UNKNOWN
 }
 
@@ -545,33 +556,20 @@ private val geminiDefinitivelyUnavailableIds = setOf(
   "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
 )
 
-internal fun geminiModelSeries(modelId: String): String? = when {
-  Regex("(?:^|[-:])flash(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Flash"
-  Regex("(?:^|[-:])pro(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Pro"
-  Regex("(?:^|[-:])lite(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Lite"
-  Regex("(?:^|[-:])ultra(?:[-:]|$)", RegexOption.IGNORE_CASE).containsMatchIn(modelId) -> "Ultra"
-  else -> null
-}
-
-internal fun geminiModelType(modelId: String): CloudModelType = when (modelId.lowercase()) {
-  in geminiTextChatModelIds -> CloudModelType.CONVERSATIONAL_GENERAL
-  "gemini-embedding-001" -> CloudModelType.EMBEDDING
-  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
-  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
-  "gemini-nano-banana-2", "gemini-nano-banana-2-lite",
-  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001" ->
-    CloudModelType.IMAGE
-  "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
-  "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview", "veo-3.1-generate-preview",
-  "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
-  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash" -> CloudModelType.VIDEO
-  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
-  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
-  "gemini-3.5-live-translate-preview", "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
-  "gemini-4-live-translate" -> CloudModelType.AUDIO_MUSIC
-  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
-  "gemini-4-live" -> CloudModelType.OTHER_SPECIALIZED
-  else -> CloudModelType.UNKNOWN
+internal fun geminiModelType(modelId: String): CloudModelType {
+  val id = modelId.lowercase()
+  if (id in geminiTextChatModelIds) {
+    return cloudModelTypeFromModalities(geminiInputModalities(id), geminiOutputModalities(id))
+  }
+  return when {
+    id == "gemini-embedding-001" -> CloudModelType.EMBEDDING
+    id in geminiImageGenerationModelIds -> CloudModelType.IMAGE
+    id in geminiVideoModelIds -> CloudModelType.VIDEO
+    id in geminiAudioModelIds -> CloudModelType.AUDIO
+    id in geminiGeneralMultimodalModelIds -> CloudModelType.MULTIMODAL
+    id in geminiSpecializedModelIds -> CloudModelType.SPECIALIZED
+    else -> CloudModelType.UNKNOWN
+  }
 }
 
 internal fun geminiOutputModalities(modelId: String): Set<ModelModality> = when (modelId.lowercase()) {
@@ -600,17 +598,60 @@ internal fun geminiOutputModalities(modelId: String): Set<ModelModality> = when 
 internal fun openRouterModelType(
   input: Set<ModelModality>,
   output: Set<ModelModality>,
-): CloudModelType = when {
-  ModelModality.EMBEDDING in output -> CloudModelType.EMBEDDING
-  ModelModality.VIDEO in output -> CloudModelType.VIDEO
-  ModelModality.IMAGE in output -> CloudModelType.IMAGE
-  ModelModality.AUDIO in output -> CloudModelType.AUDIO_MUSIC
-  ModelModality.TEXT in input && ModelModality.TEXT in output -> CloudModelType.CONVERSATIONAL_GENERAL
-  input.isNotEmpty() || output.isNotEmpty() -> CloudModelType.OTHER_SPECIALIZED
-  else -> CloudModelType.UNKNOWN
+): CloudModelType = cloudModelTypeFromModalities(input, output)
+
+private fun cloudModelTypeFromModalities(
+  input: Set<ModelModality>,
+  output: Set<ModelModality>,
+): CloudModelType {
+  if (ModelModality.EMBEDDING in input || ModelModality.EMBEDDING in output) {
+    return CloudModelType.EMBEDDING
+  }
+  // Primary generated-task capabilities take precedence over secondary outputs (for example,
+  // video models that also emit an audio track).
+  if (ModelModality.VIDEO in output) return CloudModelType.VIDEO
+  if (ModelModality.IMAGE in output) return CloudModelType.IMAGE
+  if (ModelModality.AUDIO in output) return CloudModelType.AUDIO
+
+  if (ModelModality.TEXT in input && ModelModality.TEXT in output) {
+    val nonTextInputs = input - ModelModality.TEXT
+    val nonTextOutputs = output - ModelModality.TEXT
+    return if (nonTextInputs.isEmpty() && nonTextOutputs.isEmpty()) {
+      CloudModelType.TEXT
+    } else {
+      CloudModelType.MULTIMODAL
+    }
+  }
+  if (ModelModality.TEXT !in input && ModelModality.VIDEO in input) return CloudModelType.VIDEO
+  if (ModelModality.TEXT !in input && ModelModality.IMAGE in input) return CloudModelType.IMAGE
+  if (ModelModality.TEXT !in input && ModelModality.AUDIO in input) return CloudModelType.AUDIO
+  if (input.isNotEmpty() || output.isNotEmpty()) return CloudModelType.SPECIALIZED
+  return CloudModelType.UNKNOWN
 }
 
-internal fun openRouterModelSeries(modelId: String): String? = geminiModelSeries(modelId)
+private val geminiImageGenerationModelIds = setOf(
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-nano-banana-2", "gemini-nano-banana-2-lite",
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
+)
+
+private val geminiVideoModelIds = geminiVeoModelIds + setOf("gemini-omni-1.2-flash", "gemini-omni-1.1-flash")
+
+private val geminiAudioModelIds = setOf(
+  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
+)
+
+private val geminiGeneralMultimodalModelIds = setOf(
+  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
+  "gemini-4-live",
+)
+
+private val geminiSpecializedModelIds = setOf(
+  "gemini-3.5-live-translate-preview", "gemini-4-live-translate",
+)
 
 internal fun isCloudCatalogCredentialCurrent(requestedKey: String, currentKey: String?): Boolean =
   currentKey == requestedKey

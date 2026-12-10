@@ -70,13 +70,16 @@ enum class CloudChatCompatibility {
   UNKNOWN,
 }
 
+/** Normalized primary task taxonomy; Unknown is retained internally, never shown as a picker choice. */
 enum class CloudModelType {
-  CONVERSATIONAL_GENERAL,
+  TEXT,
+  MULTIMODAL,
   IMAGE,
-  AUDIO_MUSIC,
+  AUDIO,
   VIDEO,
   EMBEDDING,
-  OTHER_SPECIALIZED,
+  SPECIALIZED,
+  /** The available catalog evidence does not establish a primary model task. */
   UNKNOWN,
 }
 
@@ -139,7 +142,7 @@ data class CloudModel(
   val availabilityNotes: String? = null,
   /** A documented family label, or null when the provider ID does not identify one safely. */
   val family: String? = null,
-  /** A maintained family variant such as Flash or Pro when explicitly identifiable. */
+  /** A maintained provider product series such as Flash, Pro, Nano, or Super when identifiable. */
   val modelSeries: String? = null,
   /** Gallery workflow classification; provider capability alone does not imply Gallery support. */
   val modelType: CloudModelType = CloudModelType.UNKNOWN,
