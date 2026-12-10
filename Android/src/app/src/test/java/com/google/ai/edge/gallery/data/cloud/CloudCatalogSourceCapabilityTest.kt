@@ -42,6 +42,7 @@ class CloudCatalogSourceCapabilityTest {
       assertNull(model.pricing.inputUsdPerMillionTokens)
       assertEquals(CloudModelAvailability.AVAILABLE, model.availability)
       assertEquals(setOf("generateContent", "streamGenerateContent"), model.supportedGenerationMethods)
+      assertEquals(true, model.generationMethodsReported)
       assertEquals("Gemini", model.family)
       assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE, model.chatCompatibility)
       assertEquals(setOf(ModelModality.TEXT), model.capabilities.outputModalities)
@@ -55,24 +56,32 @@ class CloudCatalogSourceCapabilityTest {
   fun geminiSpecializedAndUnknownEntriesKeepTheirClassification() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        """{"models":[{"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},{"name":"models/future-model","supportedGenerationMethods":[]},{"name":"models/imagen-4.0-generate-001","supportedGenerationMethods":["predict"]}]}""",
+        """{"models":[{"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},{"name":"models/future-model","supportedGenerationMethods":[]},{"name":"models/future-no-method-field"},{"name":"models/gemini-3.1-pro-preview","supportedGenerationMethods":[]},{"name":"models/imagen-4.0-generate-001","supportedGenerationMethods":["predict"]}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
     })
     try {
       val models = GeminiDeveloperCatalogSource(client).fetchCatalog("synthetic-key").associateBy { it.id }
-      assertEquals(3, models.size)
+      assertEquals(5, models.size)
       assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("gemini-embedding-001").chatCompatibility)
       assertEquals("Gemini Embedding", models.getValue("gemini-embedding-001").family)
       assertEquals(CloudChatCompatibility.UNKNOWN, models.getValue("future-model").chatCompatibility)
-      assertEquals(CloudModelAvailability.AVAILABLE, models.getValue("future-model").availability)
+      assertEquals(CloudModelAvailability.UNKNOWN, models.getValue("future-model").availability)
+      assertEquals(CloudModelAvailability.UNKNOWN, models.getValue("future-no-method-field").availability)
+      assertEquals(false, models.getValue("future-no-method-field").generationMethodsReported)
       assertEquals(null, models.getValue("future-model").family)
+      assertEquals(CloudModelAvailability.UNAVAILABLE, models.getValue("gemini-3.1-pro-preview").availability)
       assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("imagen-4.0-generate-001").chatCompatibility)
       assertEquals("Imagen", models.getValue("imagen-4.0-generate-001").family)
       assertEquals(CloudModelAvailability.UNAVAILABLE, models.getValue("imagen-4.0-generate-001").availability)
+      assertEquals(setOf("predict"), models.getValue("imagen-4.0-generate-001").supportedGenerationMethods)
       assertEquals("https://aistudio.google.com/docs/models/imagen",
         models.getValue("imagen-4.0-generate-001").capabilitySourceUrl)
+      assertEquals("https://aistudio.google.com/docs/deprecations",
+        models.getValue("imagen-4.0-generate-001").availabilitySourceUrl)
+      assertEquals("https://aistudio.google.com/api-reference/models/list-models",
+        models.getValue("gemini-embedding-001").availabilitySourceUrl)
     } finally {
       client.close()
     }

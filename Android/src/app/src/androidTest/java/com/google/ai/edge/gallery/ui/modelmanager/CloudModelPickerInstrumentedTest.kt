@@ -147,11 +147,13 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
     composeRule.onNodeWithText("Embedding Model").assertExists()
-    composeRule.onNodeWithText("Chat compatibility: specialized").assertExists()
+    composeRule.onNodeWithTag("model_details_embedding-model").performClick()
+    composeRule.onNodeWithText("Gallery chat compatibility: Specialized workflow").assertExists()
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE").performClick()
-    composeRule.onNodeWithText("Chat compatibility: unknown").assertExists()
+    composeRule.onNodeWithTag("model_details_unknown-model").performClick()
+    composeRule.onNodeWithText("Gallery chat compatibility: Unknown").assertExists()
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE").performClick()
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
@@ -219,9 +221,9 @@ class CloudModelPickerInstrumentedTest {
     }
 
     composeRule.onNodeWithTag("model_details_free-model").performClick()
-    composeRule.onNodeWithText("Input: text").assertExists()
+    composeRule.onNodeWithText("Input modalities: Text").assertExists()
     composeRule.onNodeWithTag("model_details_free-model").performClick()
-    assertTrue(composeRule.onAllNodesWithText("Input: text").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Input modalities: Text").fetchSemanticsNodes().isEmpty())
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
@@ -232,8 +234,106 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_FREE_pricing").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_FREE_pricing").assertExists()
+    composeRule.onNodeWithTag("model_details_free-model").performClick()
+    composeRule.onNodeWithText("Pricing classification: Free").assertExists()
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    assertTrue(composeRule.onAllNodesWithTag("cloud_picker_search").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_FREE_pricing").assertExists()
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_FREE_pricing").performClick()
     composeRule.onNodeWithText("Paid Model").assertExists()
+  }
+
+  @Test
+  fun collapsedModelShowsOnlyIdentityAndExpandedMetadataIsCompleteAndIndependent() {
+    val first = model("first-model", "First Model", PricingClass.PAID).copy(
+      description = "First model description",
+      providerAttribution = "Google",
+      family = "Gemini",
+      modelSeries = "Flash",
+      modelType = com.google.ai.edge.gallery.data.cloud.CloudModelType.CONVERSATIONAL_GENERAL,
+      chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+      availability = CloudModelAvailability.AVAILABLE,
+      pricing = CloudModelPricing(
+        classification = PricingClass.PAID,
+        inputUsdPerMillionTokens = 0.25,
+        outputUsdPerMillionTokens = 1.5,
+        notes = "Pricing note example",
+        sourceUrl = "https://example.test/pricing",
+        requiresFundedAccount = true,
+      ),
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        outputModalities = setOf(ModelModality.TEXT),
+        streaming = CapabilitySupport.SUPPORTED,
+        functionCalling = CapabilitySupport.SUPPORTED,
+        structuredOutput = CapabilitySupport.UNSUPPORTED,
+        thinkingLevels = setOf(com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel.HIGH),
+        contextWindowTokens = 128_000,
+        maxOutputTokens = 8_192,
+      ),
+      supportedGenerationMethods = setOf("generateContent", "streamGenerateContent"),
+      generationMethodsReported = true,
+      capabilitySourceUrl = "https://example.test/capabilities",
+      availabilitySourceUrl = "https://example.test/availability",
+      availabilityNotes = "Availability note example",
+    )
+    val second = model("second-model", "Second Model", PricingClass.FREE)
+    composeRule.setContent {
+      MaterialTheme { CloudModelPickerModelList(listOf(first, second)) { _, _ -> } }
+    }
+
+    composeRule.onNodeWithText("First Model").assertExists()
+    composeRule.onNodeWithText("first-model").assertExists()
+    listOf(
+      "Family & type", "Family: Gemini", "Model series: Flash", "Model type: Conversational general",
+      "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
+      "Pricing classification: Paid", "Input modalities: Text, Image", "Output modalities: Text",
+      "Streaming support: supported", "Function calling support: supported", "Structured output support: not supported",
+      "Context window: 128000 tokens", "Maximum output: 8192 tokens", "Input price:", "Output price:",
+      "Funded account requirement: Required", "Supported generation methods: generateContent, streamGenerateContent",
+      "First model description", "Availability note: Availability note example",
+      "Availability source: https://example.test/availability",
+      "Capability documentation: https://example.test/capabilities",
+    ).forEach { hidden ->
+      assertTrue("Metadata must be hidden while Details is collapsed: $hidden",
+        composeRule.onAllNodesWithText(hidden, substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    composeRule.onNodeWithTag("model_details_first-model").performClick()
+    composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+    listOf(
+      "Provider & identity", "Provider: Google Gemini API", "Provider attribution: Google",
+      "Display name: First Model", "Exact model ID: first-model", "Description: First model description",
+      "Family: Gemini", "Series: Flash", "Model type: Conversational general",
+      "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
+      "Input modalities: Text, Image", "Output modalities: Text", "Streaming support: supported",
+      "Function calling support: supported", "Structured output support: not supported",
+      "Thinking levels: High", "Context window: 128000 tokens", "Maximum output: 8192 tokens",
+      "Supported generation methods: generateContent, streamGenerateContent",
+      "Pricing classification: Paid", "Input price: $0.25 per 1M tokens",
+      "Output price: $1.5 per 1M tokens", "Funded account requirement: Required",
+      "Pricing note: Pricing note example", "Pricing source: https://example.test/pricing",
+      "Availability note: Availability note example",
+      "Availability source: https://example.test/availability",
+      "Capability documentation: https://example.test/capabilities",
+    ).forEach { shown -> composeRule.onNodeWithText(shown, substring = true).assertExists() }
+
+    composeRule.onNodeWithTag("model_details_second-model").performClick()
+    composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    composeRule.onNodeWithTag("model_details_first-model").performClick()
+    assertTrue(composeRule.onAllNodesWithTag("model_metadata_first-model").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    composeRule.onNodeWithTag("model_details_first-model").performClick()
+    composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    composeRule.onNodeWithTag("cloud_picker_search").performTextInput("First")
+    composeRule.onNodeWithText("First Model").assertExists()
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    composeRule.onNodeWithText("Clear all").performClick()
+    composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+    composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
   }
 
   @Test

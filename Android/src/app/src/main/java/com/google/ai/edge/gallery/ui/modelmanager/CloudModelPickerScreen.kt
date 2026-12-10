@@ -322,7 +322,8 @@ internal fun CloudModelPickerModelList(
       )
     }
     items(visibleModels, key = { "${it.provider}:${it.id}" }) { model ->
-      val detailsExpanded = model.id in expandedMetadata
+      val metadataKey = "${model.provider}:${model.id}"
+      val detailsExpanded = metadataKey in expandedMetadata
       Column(
         modifier = Modifier.fillMaxWidth().testTag("cloud_model_${model.id}").clickable(
           enabled = model.availability != com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE,
@@ -337,65 +338,14 @@ internal fun CloudModelPickerModelList(
       ) {
         Text(model.displayName, style = MaterialTheme.typography.titleMedium)
         Text(model.id, style = MaterialTheme.typography.bodySmall)
-        model.family?.let { Text("Family: $it", style = MaterialTheme.typography.bodySmall) }
-        Text("Type: ${model.modelType.name.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
-        Text(
-          "Chat compatibility: " + when (model.chatCompatibility) {
-            CloudChatCompatibility.CHAT_COMPATIBLE -> "chat-compatible"
-            CloudChatCompatibility.SPECIALIZED -> "specialized"
-            CloudChatCompatibility.UNKNOWN -> "unknown"
-          },
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-          "Catalog availability: " + when (model.availability) {
-            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
-            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "unavailable"
-            com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
-          },
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-          when (model.pricing.classification) {
-            PricingClass.FREE -> "Free"
-            PricingClass.PAID -> "Paid"
-            PricingClass.UNKNOWN -> "Unknown pricing"
-          },
-          color = when (model.pricing.classification) {
-            PricingClass.FREE -> MaterialTheme.colorScheme.primary
-            PricingClass.PAID -> MaterialTheme.colorScheme.error
-            PricingClass.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-          },
-          style = MaterialTheme.typography.labelMedium,
-        )
         AssistChip(
           onClick = {
-            expandedMetadata = if (detailsExpanded) expandedMetadata - model.id else expandedMetadata + model.id
+            expandedMetadata = if (detailsExpanded) expandedMetadata - metadataKey else expandedMetadata + metadataKey
           },
           label = { Text(if (detailsExpanded) "Details ▾" else "Details ▸") },
           modifier = Modifier.testTag("model_details_${model.id}"),
         )
-        if (detailsExpanded) {
-          modelCapabilitySummary(model).forEach { detail ->
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-          if (model.supportedGenerationMethods.isNotEmpty()) {
-            Text(
-              "Generation methods: ${model.supportedGenerationMethods.sorted().joinToString()}",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          } else {
-            Text("Generation methods: not reported", style = MaterialTheme.typography.bodySmall)
-          }
-          model.pricing.notes?.let { Text("Pricing notes: $it", style = MaterialTheme.typography.bodySmall) }
-          model.availabilityNotes?.let { Text("Availability note: $it", style = MaterialTheme.typography.bodySmall) }
-          model.capabilitySourceUrl?.let {
-            Text("Capability source: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          }
-        }
+        if (detailsExpanded) ModelMetadataDetails(model)
       }
       HorizontalDivider()
     }
@@ -428,28 +378,106 @@ internal fun CloudModelPickerModelList(
 }
 
 
-/** Human-readable catalog facts; UNKNOWN is shown explicitly rather than treated as unsupported. */
-private fun modelCapabilitySummary(model: CloudModel): List<String> = buildList {
+@Composable
+private fun ModelMetadataDetails(model: CloudModel) {
   val capabilities = model.capabilities
-  add("Input: ${capabilities.inputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }.ifEmpty { "not reported" }}")
-  add("Output: ${capabilities.outputModalities.sortedBy { it.name }.joinToString { it.name.lowercase() }.ifEmpty { "not reported" }}")
-  add(
-    "Streaming: ${capabilities.streaming.label()} • Function calling: ${capabilities.functionCalling.label()} • Structured output: ${capabilities.structuredOutput.label()}"
-  )
-  add("Context window: ${capabilities.contextWindowTokens?.let { "$it tokens" } ?: "not reported"}")
-  add("Maximum output: ${capabilities.maxOutputTokens?.let { "$it tokens" } ?: "not reported"}")
-  val inputPrice = model.pricing.inputUsdPerMillionTokens
-  val outputPrice = model.pricing.outputUsdPerMillionTokens
-  add(
-    "Listed price per 1M tokens: input ${inputPrice?.let(::formatUsd) ?: "not reported"} • output ${outputPrice?.let(::formatUsd) ?: "not reported"}"
-  )
-  add(
-    "Funded account: " + when (model.pricing.requiresFundedAccount) {
-      true -> "required"
-      false -> "not required"
-      null -> "requirement not reported"
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, end = 8.dp, bottom = 8.dp)
+      .testTag("model_metadata_${model.id}"),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    MetadataGroup("Provider & identity") {
+      MetadataLine("Provider", model.provider.displayLabel())
+      MetadataLine("Provider attribution", model.providerAttribution ?: "Not reported")
+      MetadataLine("Display name", model.displayName)
+      MetadataLine("Exact model ID", model.id)
+      MetadataLine("Description", model.description ?: "Not reported")
     }
-  )
+    MetadataGroup("Family & type") {
+      MetadataLine("Family", model.family ?: "Unknown")
+      MetadataLine("Series", model.modelSeries ?: "Unknown")
+      MetadataLine("Model type", model.modelType.displayLabel())
+      MetadataLine("Gallery chat compatibility", model.chatCompatibility.displayLabel())
+      MetadataLine("Provider catalog availability", model.availability.displayLabel())
+    }
+    MetadataGroup("Capabilities") {
+      MetadataLine("Input modalities", capabilities.inputModalities.sortedBy { it.name }
+        .joinToString { it.displayLabel() }.ifEmpty { "Not reported" })
+      MetadataLine("Output modalities", capabilities.outputModalities.sortedBy { it.name }
+        .joinToString { it.displayLabel() }.ifEmpty { "Not reported" })
+      MetadataLine("Streaming support", capabilities.streaming.label())
+      MetadataLine("Function calling support", capabilities.functionCalling.label())
+      MetadataLine("Structured output support", capabilities.structuredOutput.label())
+      MetadataLine("Thinking levels", capabilities.thinkingLevels.sortedBy { it.name }
+        .joinToString { it.name.lowercase().replaceFirstChar(Char::uppercase) }.ifEmpty { "Not reported" })
+      MetadataLine("Context window", capabilities.contextWindowTokens?.let { "$it tokens" } ?: "Unknown")
+      MetadataLine("Maximum output", capabilities.maxOutputTokens?.let { "$it tokens" } ?: "Unknown")
+      MetadataLine("Supported generation methods", when {
+        model.supportedGenerationMethods.isNotEmpty() -> model.supportedGenerationMethods.sorted().joinToString()
+        model.generationMethodsReported -> "None reported"
+        else -> "Not reported"
+      })
+    }
+    MetadataGroup("Pricing") {
+      MetadataLine("Pricing classification", model.pricing.classification.displayLabel())
+      MetadataLine("Input price", model.pricing.inputUsdPerMillionTokens?.let { "${formatUsd(it)} per 1M tokens" } ?: "Not reported")
+      MetadataLine("Output price", model.pricing.outputUsdPerMillionTokens?.let { "${formatUsd(it)} per 1M tokens" } ?: "Not reported")
+      MetadataLine("Funded account requirement", when (model.pricing.requiresFundedAccount) {
+        true -> "Required"
+        false -> "Not required"
+        null -> "Unknown"
+      })
+      MetadataLine("Pricing note", model.pricing.notes ?: "Not reported")
+      MetadataLine("Pricing source", model.pricing.sourceUrl ?: "Not reported")
+    }
+    MetadataGroup("Availability & sources") {
+      MetadataLine("Availability note", model.availabilityNotes ?: "Not reported")
+      MetadataLine("Availability source", model.availabilitySourceUrl ?: "Not reported")
+      MetadataLine("Capability documentation", model.capabilitySourceUrl ?: "Not reported; no exact-model capability source is registered")
+    }
+  }
+}
+
+@Composable
+private fun MetadataGroup(title: String, content: @Composable () -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(title, style = MaterialTheme.typography.titleSmall)
+    content()
+  }
+}
+
+@Composable
+private fun MetadataLine(label: String, value: String) {
+  Text("$label: $value", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+private fun CloudProvider.displayLabel() = when (this) {
+  CloudProvider.GEMINI_DEVELOPER -> "Google Gemini API"
+  CloudProvider.OPENROUTER -> "OpenRouter"
+}
+
+private fun com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.displayLabel() = when (this) {
+  com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "Available"
+  com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "Unavailable"
+  com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "Unknown"
+}
+
+private fun CloudChatCompatibility.displayLabel() = when (this) {
+  CloudChatCompatibility.CHAT_COMPATIBLE -> "Chat-compatible"
+  CloudChatCompatibility.SPECIALIZED -> "Specialized workflow"
+  CloudChatCompatibility.UNKNOWN -> "Unknown"
+}
+
+private fun com.google.ai.edge.gallery.data.cloud.CloudModelType.displayLabel() =
+  name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase)
+
+private fun com.google.ai.edge.gallery.data.cloud.ModelModality.displayLabel() =
+  name.lowercase().replaceFirstChar(Char::uppercase)
+
+private fun PricingClass.displayLabel() = when (this) {
+  PricingClass.FREE -> "Free"
+  PricingClass.PAID -> "Paid"
+  PricingClass.UNKNOWN -> "Unknown"
 }
 
 private fun CapabilitySupport.label(): String = when (this) {

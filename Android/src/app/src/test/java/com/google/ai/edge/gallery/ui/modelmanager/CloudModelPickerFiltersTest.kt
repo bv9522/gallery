@@ -182,6 +182,40 @@ class CloudModelPickerFiltersTest {
   }
 
   @Test
+  fun openRouterPriceFacetPreservesOrWithinPricesAndAndAcrossCompatibility() {
+    val freeChat = model("free-chat", compatibility = CloudChatCompatibility.CHAT_COMPATIBLE, pricingClass = PricingClass.FREE)
+    val paidChat = model("paid-chat", compatibility = CloudChatCompatibility.CHAT_COMPATIBLE, pricingClass = PricingClass.PAID)
+    val paidSpecialized = model(
+      "paid-image", compatibility = CloudChatCompatibility.SPECIALIZED,
+      type = CloudModelType.IMAGE, output = setOf(ModelModality.IMAGE), pricingClass = PricingClass.PAID,
+    )
+    val unknownPrice = model("unknown-price", pricingClass = PricingClass.UNKNOWN)
+    val catalog = listOf(freeChat, paidChat, paidSpecialized, unknownPrice)
+    val options = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.CHAT_AND_AVAILABILITY)
+    val freePrice = options.single { it.facet == "pricing" && it.value == "FREE" }
+    val paidPrice = options.single { it.facet == "pricing" && it.value == "PAID" }
+    val compatibleAvailable = options.single {
+      it.facet == "default" && it.value == "CHAT_COMPATIBLE|AVAILABLE"
+    }
+
+    assertEquals(
+      setOf("free-chat", "paid-chat"),
+      filterAndSortCloudModels(catalog, selected(freePrice, paidPrice, compatibleAvailable)).map { it.id }.toSet(),
+    )
+    assertEquals(
+      listOf("paid-image"),
+      filterAndSortCloudModels(catalog, selected(paidPrice)).filter {
+        it.chatCompatibility == CloudChatCompatibility.SPECIALIZED
+      }.map { it.id },
+    )
+    assertEquals(
+      listOf("unknown-price"),
+      filterAndSortCloudModels(catalog, selected(options.single { it.facet == "pricing" && it.value == "UNKNOWN" }))
+        .map { it.id },
+    )
+  }
+
+  @Test
   fun unavailableModelsAreFilteredByDefaultAndRemovableIndividuallyWhenIncluded() {
     val available = model("available")
     val unavailable = model("offline", availability = CloudModelAvailability.UNAVAILABLE)

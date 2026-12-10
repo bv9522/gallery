@@ -80,7 +80,9 @@ class GeminiDeveloperCatalogSource @Inject constructor(
       val item = element.jsonObject
       val rawName = item.string("name") ?: return@mapNotNull null
       val id = rawName.removePrefix("models/")
-      val methods = item["supportedGenerationMethods"].stringSet()
+      val methodsElement = item["supportedGenerationMethods"]
+      val methods = methodsElement.stringSet()
+      val generationMethodsReported = methodsElement is JsonArray
       val inputLimit = item.long("inputTokenLimit")
       val outputLimit = item.long("outputTokenLimit")
       CloudModel(
@@ -106,10 +108,12 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           contextWindowTokens = inputLimit,
           maxOutputTokens = outputLimit,
         ),
-        availability = geminiModelAvailability(id),
-        availabilityNotes = geminiAvailabilityNotes(id),
+        availability = geminiModelAvailability(id, methods, generationMethodsReported),
+        availabilityNotes = geminiAvailabilityNotes(id, methods, generationMethodsReported),
         supportedGenerationMethods = methods,
+        generationMethodsReported = generationMethodsReported,
         capabilitySourceUrl = geminiCapabilitySourceUrl(id),
+        availabilitySourceUrl = geminiAvailabilitySourceUrl(id, generationMethodsReported),
         family = geminiModelFamily(id),
         modelSeries = geminiModelSeries(id),
         modelType = geminiModelType(id),
@@ -200,6 +204,7 @@ class OpenRouterCatalogSource @Inject constructor(
         // account access or Gallery chat compatibility. Keep those dimensions separate.
         availability = CloudModelAvailability.AVAILABLE,
         availabilityNotes = "Listed in OpenRouter's catalog; account access can still vary by provider and account.",
+        availabilitySourceUrl = "https://openrouter.ai/models",
         modelSeries = openRouterModelSeries(id),
         modelType = openRouterModelType(inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
@@ -279,7 +284,9 @@ private fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("capabilities", capabilities)
       .put("availability", model.availability.name)
       .put("supportedGenerationMethods", JSONArray(model.supportedGenerationMethods.sorted()))
+      .put("generationMethodsReported", model.generationMethodsReported)
       .put("capabilitySourceUrl", model.capabilitySourceUrl ?: JSONObject.NULL)
+      .put("availabilitySourceUrl", model.availabilitySourceUrl ?: JSONObject.NULL)
       .put("availabilityNotes", model.availabilityNotes ?: JSONObject.NULL)
       .put("family", model.family ?: JSONObject.NULL)
       .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
@@ -340,7 +347,12 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
         supportedGenerationMethods = item.optJSONArray("supportedGenerationMethods")?.let { values ->
           buildSet { for (index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) }
         }.orEmpty(),
+        generationMethodsReported = item.optBoolean(
+          "generationMethodsReported",
+          item.optJSONArray("supportedGenerationMethods")?.length()?.let { it > 0 } ?: false,
+        ),
         capabilitySourceUrl = item.optNullableString("capabilitySourceUrl"),
+        availabilitySourceUrl = item.optNullableString("availabilitySourceUrl"),
         availabilityNotes = item.optNullableString("availabilityNotes"),
         family = item.optNullableString("family"),
         modelSeries = item.optNullableString("modelSeries"),
@@ -406,9 +418,45 @@ internal fun geminiStreamingSupport(methods: Set<String>): CapabilitySupport = w
   else -> CapabilitySupport.UNKNOWN
 }
 
-internal fun geminiModelAvailability(modelId: String): CloudModelAvailability = when {
-  modelId.lowercase() in geminiDefinitivelyUnavailableIds -> CloudModelAvailability.UNAVAILABLE
-  else -> CloudModelAvailability.AVAILABLE
+internal fun geminiModelAvailability(
+  modelId: String,
+  methods: Set<String>,
+  generationMethodsReported: Boolean,
+): CloudModelAvailability {
+  if (modelId.lowercase() in geminiDefinitivelyUnavailableIds) return CloudModelAvailability.UNAVAILABLE
+  if (!generationMethodsReported) return CloudModelAvailability.UNKNOWN
+  val relevantMethods = geminiRelevantMethods(modelId)
+  if (relevantMethods != null) {
+    if (methods.any { it in relevantMethods }) return CloudModelAvailability.AVAILABLE
+    if (relevantMethods.isEmpty()) return CloudModelAvailability.UNKNOWN
+    if (methods.isEmpty()) return CloudModelAvailability.UNAVAILABLE
+    return CloudModelAvailability.UNKNOWN
+  }
+  if (methods.isEmpty()) return CloudModelAvailability.UNKNOWN
+  return if (methods.any { it in geminiKnownGenerationMethods }) {
+    CloudModelAvailability.AVAILABLE
+  } else {
+    CloudModelAvailability.UNKNOWN
+  }
+}
+
+private val geminiKnownGenerationMethods = setOf(
+  "generateContent", "streamGenerateContent", "embedContent", "predict", "predictLongRunning",
+  "bidiGenerateContent", "bidiGenerateMusic",
+)
+
+private fun geminiRelevantMethods(modelId: String): Set<String>? {
+  val id = modelId.lowercase()
+  val content = setOf("generateContent", "streamGenerateContent")
+  return when {
+    id in geminiTextChatModelIds || id in geminiImageContentModelIds || id in geminiTtsModelIds -> content
+    id in geminiOmniModelIds || id in geminiLyriaGeneratedAudioIds -> emptySet()
+    id == "gemini-embedding-001" -> setOf("embedContent")
+    id in geminiImagenModelIds || id in geminiVeoModelIds -> setOf("predict", "predictLongRunning")
+    id in geminiLiveModelIds || id in geminiLiveTranslationModelIds -> setOf("bidiGenerateContent")
+    id == "lyria-realtime-exp" -> setOf("bidiGenerateMusic")
+    else -> null
+  }
 }
 
 internal fun geminiChatCompatibility(
@@ -447,16 +495,54 @@ private val geminiTextChatModelIds = setOf(
   "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash",
 )
 
-private val geminiDefinitivelyUnavailableIds = setOf(
-  "gemini-2.0-flash", "gemini-2.0-flash-001", "gemini-2.0-flash-exp",
-  "gemini-2.0-flash-lite", "gemini-2.0-flash-lite-001",
-  "gemini-2.5-flash-preview-09-2025", "gemini-2.5-flash-lite-preview-09-2025",
-  "gemini-3.1-flash-lite-preview", "gemini-3-pro-preview",
-  "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview",
+private val geminiImageContentModelIds = setOf(
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-nano-banana-2", "gemini-nano-banana-2-lite",
+)
+
+private val geminiImagenModelIds = setOf(
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
+)
+
+private val geminiVeoModelIds = setOf(
   "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
   "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview",
   "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
+)
+
+private val geminiOmniModelIds = setOf("gemini-omni-1.2-flash", "gemini-omni-1.1-flash")
+
+private val geminiTtsModelIds = setOf(
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
+)
+
+private val geminiLiveModelIds = setOf(
+  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-4-live",
+)
+
+private val geminiLiveTranslationModelIds = setOf("gemini-3.5-live-translate-preview", "gemini-4-live-translate")
+
+private val geminiLyriaGeneratedAudioIds = setOf("lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview")
+
+private val geminiDefinitivelyUnavailableIds = setOf(
+  "gemini-2.0-flash", "gemini-2.0-flash-001", "gemini-2.0-flash-exp",
+  "gemini-2.0-flash-lite", "gemini-2.0-flash-lite-001",
+  "gemini-2.0-flash-preview-image-generation", "gemini-2.0-flash-lite-preview",
+  "gemini-2.0-flash-lite-preview-02-05", "gemini-2.0-flash-thinking-exp",
+  "gemini-2.0-flash-thinking-exp-01-21", "gemini-2.0-flash-thinking-exp-1219",
+  "gemini-2.0-pro-exp", "gemini-2.0-pro-exp-02-05", "gemini-2.0-flash-exp-image-generation",
+  "gemini-2.5-flash-preview-05-20", "gemini-2.5-flash-preview-09-2025",
+  "gemini-2.5-flash-lite-preview-06-17", "gemini-2.5-flash-lite-preview-09-2025",
+  "gemini-2.5-flash-image-preview", "gemini-2.5-pro-preview-03-25",
+  "gemini-2.5-pro-preview-05-06", "gemini-2.5-pro-preview-06-05",
+  "gemini-3.1-flash-lite-preview", "gemini-3-pro-preview", "imagen-3.0-generate-002",
+  "imagen-4.0-generate-preview-06-06", "imagen-4.0-ultra-generate-preview-06-06",
   "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
+  "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
+  "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview",
+  "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
 )
 
 internal fun geminiModelSeries(modelId: String): String? = when {
@@ -546,39 +632,30 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
  */
 internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
   "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-pro-preview", "gemini-3-flash-preview",
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-flash-preview",
   "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash",
   "gemini-2.0-flash-lite", "gemini-3.1-flash-live-preview", "gemini-3.8-live",
   "gemini-3.8-live-extended-thinking", "gemini-4-live" -> CapabilitySupport.SUPPORTED
-  "gemini-embedding-001", "gemini-2.5-flash-image", "gemini-3.1-flash-image",
-  "gemini-3.1-flash-lite-image", "gemini-3-pro-image", "gemini-3.5-live-translate-preview",
-  "gemini-4-live-translate", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts",
-  "gemini-3.1-flash-tts-preview", "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
-  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash",
-  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
-  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
-  "veo-2.0-generate-001", "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview",
-  "veo-3.1-lite-generate-preview" -> CapabilitySupport.UNSUPPORTED
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-3.5-live-translate-preview", "gemini-4-live-translate",
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts" -> CapabilitySupport.UNSUPPORTED
   else -> CapabilitySupport.UNKNOWN
 }
 
 /** Stable documented structured-output subset; unsupported is not inferred for other IDs. */
 internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
   "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-pro-preview", "gemini-3-flash-preview",
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-flash-preview",
   "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash",
   "gemini-2.0-flash-lite" -> CapabilitySupport.SUPPORTED
-  "gemini-embedding-001", "gemini-2.5-flash-image", "gemini-3.1-flash-image",
-  "gemini-3.1-flash-lite-image", "gemini-3-pro-image", "gemini-3.1-flash-live-preview",
-  "gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-4-live",
-  "gemini-3.5-live-translate-preview", "gemini-4-live-translate",
-  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
-  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
-  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash",
-  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
-  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
-  "veo-2.0-generate-001", "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview",
-  "veo-3.1-lite-generate-preview" -> CapabilitySupport.UNSUPPORTED
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
+  "gemini-4-live", "gemini-3.5-live-translate-preview", "gemini-4-live-translate",
+  "gemini-2.5-flash-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts" -> CapabilitySupport.UNSUPPORTED
   else -> CapabilitySupport.UNKNOWN
 }
 
@@ -634,43 +711,91 @@ internal fun geminiInputModalities(modelId: String): Set<ModelModality> = when (
   else -> emptySet()
 }
 
-internal fun geminiCapabilitySourceUrl(modelId: String): String? {
-  val lowerId = modelId.lowercase()
-  if (lowerId.startsWith("imagen-")) return "https://aistudio.google.com/docs/models/imagen"
-  val documentedSlugs = setOf(
-    "gemini-embedding-001", "gemini-2.0-flash", "gemini-2.0-flash-lite",
-    "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
-    "gemini-2.5-flash-image", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts",
-    "gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview",
-    "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-live-preview",
-    "gemini-3.1-flash-tts-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite",
-    "gemini-3.5-live-translate-preview", "gemini-3.6-flash", "gemini-3.7-flash",
-    "gemini-3.8-flash", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
-    "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-4-live", "gemini-4-live-translate",
-    "gemini-omni-1.2-flash", "gemini-omni-1.1-flash", "gemini-3-pro-preview", "gemini-3-pro-image",
-    "gemini-nano-banana-3",
-    "gemini-nano-banana-2.1", "gemini-nano-banana-2", "gemini-nano-banana-2-lite",
-    "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
-    "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
-    "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview", "veo-3.1-generate-preview",
-    "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
-    "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview",
-    "lyria-3-pro-preview",
-  )
-  return if (lowerId in documentedSlugs) "https://aistudio.google.com/docs/models/$lowerId" else null
+internal fun geminiCapabilitySourceUrl(modelId: String): String? = when (modelId.lowercase()) {
+  "gemini-embedding-001" -> "https://aistudio.google.com/docs/models/gemini-embedding-001"
+  "gemini-2.0-flash" -> "https://aistudio.google.com/docs/models/gemini-2.0-flash"
+  "gemini-2.0-flash-lite" -> "https://aistudio.google.com/docs/models/gemini-2.0-flash-lite"
+  "gemini-2.5-flash" -> "https://aistudio.google.com/docs/models/gemini-2.5-flash"
+  "gemini-2.5-flash-lite" -> "https://aistudio.google.com/docs/models/gemini-2.5-flash-lite"
+  "gemini-2.5-pro" -> "https://aistudio.google.com/docs/models/gemini-2.5-pro"
+  "imagen-3.0-generate-002" -> "https://aistudio.google.com/docs/imagen"
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001" ->
+    "https://aistudio.google.com/docs/models/imagen"
+  "gemini-3-pro-preview" -> "https://aistudio.google.com/docs/models/gemini-3-pro-preview"
+  "gemini-3-pro-image" -> "https://aistudio.google.com/docs/models/gemini-3-pro-image"
+  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash" -> "https://aistudio.google.com/docs/models/gemini-omni-flash"
+  "gemini-2.5-flash-image" -> "https://aistudio.google.com/docs/models/gemini-2.5-flash-image"
+  "gemini-3.1-flash-image" -> "https://aistudio.google.com/docs/models/gemini-3.1-flash-image"
+  "gemini-3.1-flash-lite-image" -> "https://aistudio.google.com/docs/models/gemini-3.1-flash-lite-image"
+  "gemini-nano-banana-3" -> "https://aistudio.google.com/docs/models/gemini-nano-banana-3"
+  "gemini-nano-banana-2.1" -> "https://aistudio.google.com/docs/models/gemini-nano-banana-2.1"
+  "gemini-3-flash-preview" -> "https://aistudio.google.com/docs/models/gemini-3-flash-preview"
+  "gemini-3.1-flash-lite" -> "https://aistudio.google.com/docs/models/gemini-3.1-flash-lite"
+  "gemini-3.1-pro-preview" -> "https://aistudio.google.com/docs/models/gemini-3.1-pro-preview"
+  "gemini-3.1-flash-live-preview" -> "https://aistudio.google.com/docs/models/gemini-3.1-flash-live-preview"
+  "gemini-3.5-live-translate-preview" -> "https://aistudio.google.com/docs/models/gemini-3.5-live-translate-preview"
+  "gemini-4-live-translate" -> "https://aistudio.google.com/docs/models/gemini-4-live-translate"
+  "gemini-2.5-flash-preview-tts" -> "https://aistudio.google.com/docs/models/gemini-2.5-flash-preview-tts"
+  "gemini-2.5-pro-preview-tts" -> "https://aistudio.google.com/docs/models/gemini-2.5-pro-preview-tts"
+  "gemini-3.1-flash-tts-preview" -> "https://aistudio.google.com/docs/models/gemini-3.1-flash-tts-preview"
+  "gemini-3.8-live" -> "https://aistudio.google.com/docs/models/gemini-3.8-live"
+  "gemini-3.8-live-extended-thinking" -> "https://aistudio.google.com/docs/models/gemini-3.8-live-extended-thinking"
+  "gemini-4-live" -> "https://aistudio.google.com/docs/models/gemini-4-live"
+  "gemini-3.5-flash-lite" -> "https://aistudio.google.com/docs/models/gemini-3.5-flash-lite"
+  "gemini-3.8-flash-tts" -> "https://aistudio.google.com/docs/models/gemini-3.8-flash-tts"
+  "gemini-3.8-flash-lite-tts" -> "https://aistudio.google.com/docs/models/gemini-3.8-flash-lite-tts"
+  "veo-2.0-generate-001" -> "https://aistudio.google.com/docs/models/veo-2.0-generate-001"
+  "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview" ->
+    "https://aistudio.google.com/docs/models/veo-3.1-generate-preview"
+  "gemini-3.5-flash" -> "https://aistudio.google.com/docs/models/gemini-3.5-flash"
+  "gemini-3.6-flash" -> "https://aistudio.google.com/docs/models/gemini-3.6-flash"
+  "gemini-3.7-flash" -> "https://aistudio.google.com/docs/models/gemini-3.7-flash"
+  "gemini-3.8-flash" -> "https://aistudio.google.com/docs/models/gemini-3.8-flash"
+  else -> null
 }
 
-internal fun geminiAvailabilityNotes(modelId: String): String? = when (modelId.lowercase()) {
-  in geminiDefinitivelyUnavailableIds -> "Google's model documentation marks this exact model ID as shut down."
-  "gemini-2.5-flash" -> "Deprecated; Google documents automatic routing to Gemini 3.5 Flash-Lite."
-  "gemini-2.5-pro" -> "Deprecated; Google documents automatic routing to Gemini 3.8 Flash."
-  "gemini-2.5-flash-lite" -> "Legacy model; Google currently limits API access to users who actively used it in the past."
-  "gemini-3.5-flash" -> "Deprecated; Google documents automatic routing to Gemini 3.6 Flash."
-  "gemini-3.7-flash" -> "Deprecated; Google documents automatic routing to Gemini 3.8 Flash."
-  "gemini-3.1-flash-live-preview" -> "Legacy Live API preview; Google recommends migrating to Gemini 3.8 Live."
-  "gemini-3.5-live-translate-preview" -> "Previous-generation Live translation preview; Google recommends Gemini 4 Live Translate."
-  "gemini-3.1-flash-tts-preview" -> "Legacy TTS preview; Google recommends Gemini 3.8 Flash TTS."
-  else -> null
+internal fun geminiAvailabilityNotes(
+  modelId: String,
+  methods: Set<String>,
+  generationMethodsReported: Boolean,
+): String? {
+  val id = modelId.lowercase()
+  if (id in geminiDefinitivelyUnavailableIds) {
+    return "Google's Gemini API documentation marks this exact model ID as shut down."
+  }
+  if (!generationMethodsReported) {
+    return "The catalog omitted supportedGenerationMethods; model-list presence alone does not establish availability."
+  }
+  val relevantMethods = geminiRelevantMethods(modelId)
+  if (relevantMethods != null && methods.none { it in relevantMethods }) {
+    return if (methods.isEmpty() && relevantMethods.isNotEmpty()) {
+      "Google explicitly reported no supported generation methods for this model's documented provider workflow."
+    } else {
+      "The reported methods do not establish availability for this model's documented provider workflow; classification remains unknown."
+    }
+  }
+  if (methods.isEmpty()) {
+    return "The catalog reported no generation methods; the documented workflow is not represented by the methods list, so availability remains unknown."
+  }
+  if (relevantMethods == null && methods.none { it in geminiKnownGenerationMethods }) {
+    return "The reported methods do not establish a supported Gemini generation workflow; availability remains unknown."
+  }
+  return when (id) {
+    "gemini-2.5-flash-lite" -> "Legacy model; Google limits API access to users who actively used it in the past."
+    "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash", "gemini-3.7-flash" ->
+      "Deprecated model; Google documents automatic API routing to a newer model."
+    "gemini-3.1-flash-live-preview" -> "Legacy Live API preview; see Google's model documentation for current migration guidance."
+    "gemini-3.5-live-translate-preview" -> "Previous-generation Live translation preview; see Google's model documentation for current migration guidance."
+    "gemini-3.1-flash-tts-preview" -> "Legacy TTS preview; see Google's model documentation for current migration guidance."
+    else -> null
+  }
+}
+
+internal fun geminiAvailabilitySourceUrl(modelId: String, generationMethodsReported: Boolean): String? = when {
+  modelId.lowercase() in geminiDefinitivelyUnavailableIds ->
+    "https://aistudio.google.com/docs/deprecations"
+  generationMethodsReported -> "https://aistudio.google.com/api-reference/models/list-models"
+  else -> geminiCapabilitySourceUrl(modelId)
 }
 
 /** Ordinary Gallery chat needs explicit text input and output; missing evidence remains unknown. */
