@@ -282,6 +282,37 @@ The current state is lost because it is owned by a picker-list composable that i
 - Preserve all of this information and make it available on demand when expanded.
 - Do not alter metric collection, model execution, or token-limit enforcement.
 
+### Cloud Agent Chat composer layout stability
+
+- The Cloud Agent Chat text composer must retain exactly the same dimensions when the on-screen keyboard opens as it has before the keyboard opens. Its height and width must not shrink, stretch, compress, or otherwise change as a side effect of IME/keyboard appearance, metrics visibility, or available chat-window height.
+- The collapsible lower metrics/context disclosure should reduce its default footprint, but that alone is not sufficient. Verify and correct the actual window/insets/Compose layout behavior if the composer still changes dimensions.
+- Keep the composer usable and correctly positioned above the keyboard; do not solve this by hiding the composer, disabling resizing in a way that clips it, or allowing overlap with the keyboard.
+- This requirement is specific to Cloud Agent Chat, where the issue was observed. Do not regress local Gemma composer behavior.
+- Add a regression test or the strongest feasible UI/layout verification for keyboard-visible versus keyboard-hidden composer bounds. Record any limitations if the test environment cannot reliably exercise the real IME.
+
+### Cloud Agent Chat attachment experience and Local Gemma parity
+
+- Cloud Agent Chat must provide a one-for-one transfer of the existing Local Gemma attachment menu actions and capabilities. Do not retain the current single generic “Attach supported media” entry as a reduced substitute.
+- Reproduce the Local Gemma menu actions:
+  - **Take a Picture**
+  - **Pick from Album**
+  - **Record Audio Clip**
+  - **Input history**
+  - **SAF file-tree picker** — this replaces Local Gemma's **Pick wav file** entry in Cloud Agent Chat.
+- The only intended menu-level difference is replacing the WAV-specific picker action with the SAF file-tree picker. Preserve the other actions and their behavior, media handling, attachment submission path, and applicable permission/availability safeguards.
+- Reuse the existing Local Gemma handlers and shared attachment infrastructure wherever possible. This is a parity migration, not a redesign or a second attachment implementation.
+- Do not silently substitute a different picker or destination for an existing action during the parity transfer. In particular, inspect and document the current Pick from Album behavior (currently reported to open Google Photos rather than Samsung Gallery); preserve the existing Local Gemma behavior for parity unless Brian separately approves changing that behavior. Do not claim Samsung Gallery integration unless it is actually implemented and verified.
+- Preserve Cloud model-specific supported-media validation and existing security/permission checks. A menu option must not imply that every provider/model accepts every attachment type.
+
+### Attachment feedback and on-chat preview
+
+- When a file/media item is selected through Cloud Agent Chat, provide visible feedback within the chat interface rather than relying only on the current attachment-confirmation message below the composer.
+- Show an appropriate preview on the chat screen: an actual thumbnail for image content when available; an appropriate audio/file representation (such as an icon and filename) for non-image files. Do not fabricate thumbnails or attempt to render unsupported content as an image.
+- Display a useful filename and attachment state (for example, selected/uploading/ready or an actionable failure state) so the user can tell what was attached.
+- Keep the existing attachment confirmation/path information available where useful, but avoid duplicate or cluttered feedback.
+- Preserve the existing attachment pipeline, URI/SAF access handling, validation, and submission semantics. Do not copy file contents into an unsafe or unnecessary location merely to create a preview.
+- Add focused tests for preview/feedback rendering, supported and unsupported media handling, and attachment state transitions where feasible.
+
 ### Composer warning
 
 - Remove the redundant message under the composer that says function calling is unsupported.
@@ -300,6 +331,9 @@ The current state is lost because it is owned by a picker-list composable that i
 - Do not alter Skills/MCP capability gating or composer attachment behavior as part of this UI fix.
 
 **Acceptance criteria**
+- Cloud Agent Chat composer bounds remain unchanged when the keyboard opens; the lower metrics/context disclosure is collapsed by default and does not cause composer compression.
+- Cloud Agent Chat exposes the Local Gemma attachment actions one-for-one, with SAF replacing Pick wav file, and retains the existing Local Gemma behavior for Pick from Album unless separately approved.
+- Cloud attachment selection produces an in-chat preview/attachment status appropriate to the media type, with safe handling for unsupported content.
 - Agent Chat shows Native Commands before the first message and after multiple messages.
 - Selecting a command follows the same existing deterministic dispatch path and prompt behavior.
 - Native Commands availability remains independent of the selected model's function-calling metadata.
