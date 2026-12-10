@@ -1,6 +1,6 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
-**Status:** Proposed implementation plan — awaiting Brian's approval before Deep AI implementation instructions are issued.  
+**Status:** Approved by Brian on 2026-12-09 — implementation may proceed in the defined chunk sequence, beginning with Chunk 0.  
 **Scope:** Cloud model catalog classification, model-picker filters and state, and shared Agent Chat UX.  
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
@@ -330,4 +330,4 @@ References:
 
 ---
 
-**Approval gate:** This document is the consolidated proposal. Do not issue the Deep AI implementation post or begin implementation until Brian approves the roadmap. Once approved, produce one implementation post that directs Deep AI to work through Chunks 0–8 sequentially, reporting evidence and stopping at each chunk boundary for review.
+**Approval record:** Brian approved this roadmap on 2026-12-09. Deep AI implementation is authorized to proceed one chunk at a time, beginning with the read-only Chunk 0 audit. Each chunk must be reported for owner review before moving to the next. Approval of this roadmap does not authorize live provider requests, credential setup, paid inference, or S21/device operations.
