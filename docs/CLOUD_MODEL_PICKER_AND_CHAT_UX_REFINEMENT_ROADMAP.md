@@ -290,7 +290,15 @@ The current state is lost because it is owned by a picker-list composable that i
 - This requirement is specific to Cloud Agent Chat, where the issue was observed. Do not regress local Gemma composer behavior.
 - Add a regression test or the strongest feasible UI/layout verification for keyboard-visible versus keyboard-hidden composer bounds. Record any limitations if the test environment cannot reliably exercise the real IME.
 
-### Cloud Agent Chat attachment experience and Local Gemma parity
+### Complete Cloud Agent Chat file-upload experience and Edge Gallery parity
+
+**Purpose:** Migrate the complete, proven Edge Gallery attachment/file-upload experience into Cloud Agent Chat. This is an end-to-end workflow migration—not a thumbnail-only enhancement, a menu-only copy, or a newly invented parallel implementation.
+
+- Treat the existing Edge Gallery attachment workflow (including the working Local Gemma experience and its shared infrastructure) as the reference implementation. Before coding, trace the complete lifecycle and identify the existing components, handlers, state models, URI/content abstractions, processing pipeline, and conversation rendering path.
+- Reuse or extract the existing implementation wherever practical so Local Gemma and Cloud Agent Chat share the same attachment acquisition, state, preview, processing, and presentation behavior. Avoid duplicating the pipeline or creating a visually similar but functionally different substitute.
+- Preserve the Cloud provider/model-specific request adaptation that is genuinely required, while keeping user-facing attachment behavior consistent. Do not imply that every provider/model supports every media type.
+
+#### Attachment acquisition and menu parity
 
 - Cloud Agent Chat must provide a one-for-one transfer of the existing Local Gemma attachment menu actions and capabilities. Do not retain the current single generic “Attach supported media” entry as a reduced substitute.
 - Reproduce the Local Gemma menu actions:
@@ -302,16 +310,35 @@ The current state is lost because it is owned by a picker-list composable that i
 - The only intended menu-level difference is replacing the WAV-specific picker action with the SAF file-tree picker. Preserve the other actions and their behavior, media handling, attachment submission path, and applicable permission/availability safeguards.
 - Reuse the existing Local Gemma handlers and shared attachment infrastructure wherever possible. This is a parity migration, not a redesign or a second attachment implementation.
 - Do not silently substitute a different picker or destination for an existing action during the parity transfer. In particular, inspect and document the current Pick from Album behavior (currently reported to open Google Photos rather than Samsung Gallery); preserve the existing Local Gemma behavior for parity unless Brian separately approves changing that behavior. Do not claim Samsung Gallery integration unless it is actually implemented and verified.
-- Preserve Cloud model-specific supported-media validation and existing security/permission checks. A menu option must not imply that every provider/model accepts every attachment type.
 
-### Attachment feedback and on-chat preview
+#### Full attachment lifecycle
 
-- When a file/media item is selected through Cloud Agent Chat, provide visible feedback within the chat interface rather than relying only on the current attachment-confirmation message below the composer.
-- Show an appropriate preview on the chat screen: an actual thumbnail for image content when available; an appropriate audio/file representation (such as an icon and filename) for non-image files. Do not fabricate thumbnails or attempt to render unsupported content as an image.
-- Display a useful filename and attachment state (for example, selected/uploading/ready or an actionable failure state) so the user can tell what was attached.
-- Keep the existing attachment confirmation/path information available where useful, but avoid duplicate or cluttered feedback.
-- Preserve the existing attachment pipeline, URI/SAF access handling, validation, and submission semantics. Do not copy file contents into an unsafe or unnecessary location merely to create a preview.
-- Add focused tests for preview/feedback rendering, supported and unsupported media handling, and attachment state transitions where feasible.
+Migrate and verify the complete lifecycle, from acquisition through the final conversation item:
+
+1. **Acquire:** Support all menu actions above, including camera capture, album selection, audio recording, input-history selection, and SAF tree/file selection.
+2. **Resolve and validate:** Resolve the selected content safely; obtain and retain the required URI access; inspect metadata and file type/size as appropriate; validate the content against the selected Cloud model's actual input capabilities before submission. Unsupported content must produce a clear, actionable explanation rather than a misleading ready state.
+3. **Selection state and immediate feedback:** As soon as an item is selected, show it in the chat composer using the same established Edge Gallery visual treatment. Show an actual image thumbnail when available, and an appropriate audio/file representation and useful filename for other content. Support multiple selected attachments without confusing their identity or order.
+4. **Prepare and process:** Preserve the existing processing path, including any required reading, decoding, resizing, conversion, or provider-specific preparation. Show meaningful processing/upload progress where the underlying operation exposes it; do not invent progress percentages or imply a transfer is occurring when it is not.
+5. **Manage before sending:** Preserve the existing ability to review and remove/replace selected items and to recover from validation or preparation failures. Keep attachment identity and state associated with the correct item when multiple attachments are selected.
+6. **Submit and associate:** Carry the selected content through the real Cloud chat submission path, associating the correct attachment data with the correct message. Preserve provider-specific payload rules and model capability checks.
+7. **Render after sending:** Display successfully submitted attachments as part of the conversation, using the same established Edge Gallery message presentation—not merely a filename/text confirmation below the composer. Image content should render as a thumbnail when available; audio and other files should have suitable representations and filenames.
+8. **Report outcomes and recover:** Make selected, preparing/processing, uploading (only where applicable), ready/sent, and failed states clear. Surface actionable errors and preserve retry/recovery behavior where supported. Do not silently drop an attachment or leave a stale success/ready indicator after failure.
+9. **Clean up safely:** Preserve the existing lifecycle for temporary resources, URI grants, and attachment state. Do not leak stale resources, revoke access prematurely, or create unnecessary permanent copies.
+
+#### Permissions, storage, privacy, and security
+
+- Preserve URI/SAF access handling, persistable grants where applicable, content resolver usage, scoped-storage behavior, camera/microphone permissions, validation, and existing security boundaries.
+- Do not assume a filesystem path exists for a content URI. Do not weaken URI ownership/access checks or copy content into an unsafe or unnecessary location merely to support preview or upload.
+- Keep attachment bytes and metadata scoped to the intended chat/message lifecycle. Do not add logging of sensitive file contents, credentials, or unnecessary private metadata.
+- Preserve Local Gemma behavior and existing attachment semantics while introducing the Cloud-specific request adaptation. Do not regress the local attachment path.
+
+#### Verification
+
+- Add focused tests for each acquisition action and its dispatch/handler wiring, selection and removal, multiple attachments, preview rendering, state transitions, validation, processing/submission association, sent-message rendering, failures/retry, and URI/SAF permission handling where feasible.
+- Verify supported and unsupported media for representative Cloud model capabilities. A menu item being present does not establish that the selected model accepts that media.
+- Verify that a selected attachment is immediately visible before sending and that the successfully sent attachment appears in the conversation afterward.
+- Compare the Cloud flow against the actual Edge Gallery reference implementation across the full lifecycle; document any unavoidable provider-specific differences rather than silently diverging.
+- Preserve the existing attachment confirmation/path information where useful, but avoid redundant or cluttered feedback when the in-composer preview and conversation item already communicate the state.
 
 ### Composer warning
 
