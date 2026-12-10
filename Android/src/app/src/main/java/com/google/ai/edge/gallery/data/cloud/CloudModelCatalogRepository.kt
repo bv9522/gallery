@@ -607,12 +607,9 @@ private fun cloudModelTypeFromModalities(
   if (ModelModality.EMBEDDING in input || ModelModality.EMBEDDING in output) {
     return CloudModelType.EMBEDDING
   }
-  // Primary generated-task capabilities take precedence over secondary outputs (for example,
-  // video models that also emit an audio track).
-  if (ModelModality.VIDEO in output) return CloudModelType.VIDEO
-  if (ModelModality.IMAGE in output) return CloudModelType.IMAGE
-  if (ModelModality.AUDIO in output) return CloudModelType.AUDIO
 
+  // Explicit text input and output establish a conversational workflow. Additional media
+  // capabilities make that workflow multimodal; they must not turn it into a media generator.
   if (ModelModality.TEXT in input && ModelModality.TEXT in output) {
     val nonTextInputs = input - ModelModality.TEXT
     val nonTextOutputs = output - ModelModality.TEXT
@@ -622,6 +619,12 @@ private fun cloudModelTypeFromModalities(
       CloudModelType.MULTIMODAL
     }
   }
+
+  // Without a text-in/text-out conversation workflow, media output/input identifies a
+  // specialized generation or processing task.
+  if (ModelModality.VIDEO in output) return CloudModelType.VIDEO
+  if (ModelModality.IMAGE in output) return CloudModelType.IMAGE
+  if (ModelModality.AUDIO in output) return CloudModelType.AUDIO
   if (ModelModality.TEXT !in input && ModelModality.VIDEO in input) return CloudModelType.VIDEO
   if (ModelModality.TEXT !in input && ModelModality.IMAGE in input) return CloudModelType.IMAGE
   if (ModelModality.TEXT !in input && ModelModality.AUDIO in input) return CloudModelType.AUDIO
@@ -848,7 +851,8 @@ internal fun openRouterChatCompatibility(
   inputModalities: Set<ModelModality>,
   outputModalities: Set<ModelModality>,
 ): CloudChatCompatibility = when {
-  outputModalities.any { it != ModelModality.TEXT } -> CloudChatCompatibility.SPECIALIZED
+  // Text input and output establish chat compatibility even when the same model also handles
+  // image, audio, or video. Specialized media-only workflows remain separate.
   ModelModality.TEXT in inputModalities && ModelModality.TEXT in outputModalities ->
     CloudChatCompatibility.CHAT_COMPATIBLE
   inputModalities.isNotEmpty() && ModelModality.TEXT !in inputModalities -> CloudChatCompatibility.SPECIALIZED
