@@ -256,16 +256,25 @@ class CloudCatalogCapabilityNormalizationTest {
       openRouterModelType(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)))
     assertEquals(CloudModelType.TEXT,
       openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)))
+    // Text-in/text-out remains a conversational workflow when it also emits media.
+    assertEquals(CloudModelType.MULTIMODAL,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.IMAGE)))
+    assertEquals(CloudModelType.MULTIMODAL,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.AUDIO)))
+    assertEquals(CloudModelType.MULTIMODAL,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.VIDEO)))
+    // Media generation without text output remains specialized.
     assertEquals(CloudModelType.IMAGE,
       openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)))
     assertEquals(CloudModelType.AUDIO,
       openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)))
     assertEquals(CloudModelType.VIDEO,
       openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.VIDEO)))
-    assertEquals(CloudModelType.AUDIO,
-      openRouterModelType(setOf(ModelModality.AUDIO), setOf(ModelModality.TEXT)))
-    assertEquals(CloudModelType.IMAGE,
+    // Media input with text output is a multimodal conversation, not a media-only processor.
+    assertEquals(CloudModelType.MULTIMODAL,
       openRouterModelType(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)))
+    assertEquals(CloudModelType.MULTIMODAL,
+      openRouterModelType(setOf(ModelModality.AUDIO), setOf(ModelModality.TEXT)))
     assertEquals(CloudModelType.UNKNOWN,
       openRouterModelType(emptySet(), emptySet()))
     assertEquals(setOf(ModelModality.IMAGE), geminiOutputModalities("imagen-4.0-generate-001"))
@@ -293,8 +302,16 @@ class CloudCatalogCapabilityNormalizationTest {
       openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
-      CloudChatCompatibility.SPECIALIZED,
+      CloudChatCompatibility.CHAT_COMPATIBLE,
       openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.IMAGE)),
+    )
+    assertEquals(
+      CloudChatCompatibility.CHAT_COMPATIBLE,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.AUDIO)),
+    )
+    assertEquals(
+      CloudChatCompatibility.CHAT_COMPATIBLE,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.VIDEO)),
     )
     assertEquals(
       CloudChatCompatibility.UNKNOWN,
