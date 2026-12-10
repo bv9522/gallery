@@ -48,6 +48,8 @@ enum class ModelModality {
   VIDEO,
   /** PDF document input; OpenRouter routes PDFs through its documented file-part parser. */
   FILE,
+  /** Vector embedding output; distinct from user-facing text generation. */
+  EMBEDDING,
 }
 
 enum class CloudThinkingLevel {
@@ -128,6 +130,10 @@ data class CloudModel(
   val availability: CloudModelAvailability = CloudModelAvailability.UNKNOWN,
   /** Provider-reported generation methods; absent catalog metadata remains empty. */
   val supportedGenerationMethods: Set<String> = emptySet(),
+  /** Model-specific documentation source for normalized capability metadata, when known. */
+  val capabilitySourceUrl: String? = null,
+  /** Provider documentation note for availability/deprecation, when known. */
+  val availabilityNotes: String? = null,
   /** A documented family label, or null when the provider ID does not identify one safely. */
   val family: String? = null,
   /** A maintained family variant such as Flash or Pro when explicitly identifiable. */

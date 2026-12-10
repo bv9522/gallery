@@ -19,8 +19,9 @@ package com.google.ai.edge.gallery.ui.modelmanager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -195,66 +197,88 @@ internal fun CloudModelPickerModelList(
 ) {
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
   var filterState by remember { mutableStateOf(defaultCloudPickerFilterState()) }
+  var filterSectionExpanded by remember { mutableStateOf(false) }
   var expandedCategories by remember { mutableStateOf(emptySet<CloudPickerFilterCategory>()) }
+  var expandedMetadata by remember { mutableStateOf(emptySet<String>()) }
   val filterOptions = remember(models) { cloudPickerFilterOptions(models) }
   val visibleModels = remember(models, filterState) { filterAndSortCloudModels(models, filterState) }
   val filtersActive = filterState.selected.isNotEmpty()
 
   LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    item { Text("Filter & Search", style = MaterialTheme.typography.titleSmall) }
     item {
-      OutlinedTextField(
-        value = filterState.query,
-        onValueChange = { filterState = filterState.copy(query = it) },
-        label = { Text("Search name or model ID") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag("cloud_picker_search"),
-      )
-    }
-    item {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Sort", style = MaterialTheme.typography.labelLarge)
-        FilterChip(
-          selected = filterState.sortOrder == CloudPickerSortOrder.A_TO_Z,
-          onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.A_TO_Z) },
-          label = { Text("A–Z") },
-        )
-        FilterChip(
-          selected = filterState.sortOrder == CloudPickerSortOrder.Z_TO_A,
-          onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.Z_TO_A) },
-          label = { Text("Z–A") },
+      TextButton(
+        onClick = { filterSectionExpanded = !filterSectionExpanded },
+        modifier = Modifier.fillMaxWidth().testTag("filter_section_toggle"),
+      ) {
+        Text(
+          "Filter & Search  ${if (filterSectionExpanded) "▾" else "▸"}",
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.fillMaxWidth(),
         )
       }
     }
-    filterOptions.forEach { (category, options) ->
-      item(key = "category:${category.name}") {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          TextButton(
-            onClick = {
-              expandedCategories = if (category in expandedCategories) expandedCategories - category
+    if (filterSectionExpanded) {
+      item {
+        OutlinedTextField(
+          value = filterState.query,
+          onValueChange = { filterState = filterState.copy(query = it) },
+          label = { Text("Search name or model ID") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("cloud_picker_search"),
+        )
+      }
+      item {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Sort", style = MaterialTheme.typography.labelLarge)
+          FilterChip(
+            selected = filterState.sortOrder == CloudPickerSortOrder.A_TO_Z,
+            onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.A_TO_Z) },
+            label = { Text("A–Z") },
+          )
+          FilterChip(
+            selected = filterState.sortOrder == CloudPickerSortOrder.Z_TO_A,
+            onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.Z_TO_A) },
+            label = { Text("Z–A") },
+          )
+        }
+      }
+      filterOptions.forEach { (category, options) ->
+        item(key = "category:${category.name}") {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            TextButton(
+              onClick = {
+                expandedCategories = if (category in expandedCategories) expandedCategories - category
                 else expandedCategories + category
-            },
-            modifier = Modifier.fillMaxWidth().testTag("filter_category_${category.name}"),
-          ) {
-            Text("${category.label()}  ${if (category in expandedCategories) "▾" else "▸"}")
-          }
-          if (category in expandedCategories) {
-            LazyRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              modifier = Modifier.fillMaxWidth(),
+              },
+              modifier = Modifier.fillMaxWidth().height(40.dp).testTag("filter_category_${category.name}"),
             ) {
-              items(options, key = { "${category.name}:${it.value}" }) { option ->
-                val selected = option in filterState.selected
-                FilterChip(
-                  selected = selected,
-                  onClick = {
-                    filterState = filterState.copy(
-                      selected = if (selected) filterState.selected - option else filterState.selected + option,
-                    )
-                  },
-                  label = { Text(option.label) },
-                  modifier = Modifier.testTag("filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}") ,
-                )
+              Text(
+                "${category.label()}  ${if (category in expandedCategories) "▾" else "▸"}",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+            if (category in expandedCategories) {
+              LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
+              ) {
+                items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
+                  val selected = option in filterState.selected
+                  FilterChip(
+                    selected = selected,
+                    onClick = {
+                      filterState = filterState.copy(
+                        selected = if (selected) filterState.selected - option else filterState.selected + option,
+                      )
+                    },
+                    label = { Text(option.label) },
+                    modifier = Modifier.testTag(
+                      "filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}${if (option.facet == "default") "" else "_${option.facet}"}"
+                    ),
+                  )
+                }
               }
             }
           }
@@ -270,12 +294,14 @@ internal fun CloudModelPickerModelList(
               modifier = Modifier.weight(1f),
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              items(filterState.selected.toList(), key = { "${it.category}:${it.value}" }) { active ->
+              items(filterState.selected.toList(), key = { "${it.category}:${it.facet}:${it.value}" }) { active ->
                 FilterChip(
                   selected = true,
                   onClick = { filterState = filterState.copy(selected = filterState.selected - active) },
                   label = { Text("${active.label} ×") },
-                  modifier = Modifier.testTag("active_filter_${active.category.name}_${active.value.replace(':', '_').replace('|', '_')}") ,
+                  modifier = Modifier.testTag(
+                    "active_filter_${active.category.name}_${active.value.replace(':', '_').replace('|', '_')}${if (active.facet == "default") "" else "_${active.facet}"}"
+                  ),
                 )
               }
             }
@@ -296,6 +322,7 @@ internal fun CloudModelPickerModelList(
       )
     }
     items(visibleModels, key = { "${it.provider}:${it.id}" }) { model ->
+      val detailsExpanded = model.id in expandedMetadata
       Column(
         modifier = Modifier.fillMaxWidth().testTag("cloud_model_${model.id}").clickable(
           enabled = model.availability != com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE,
@@ -311,6 +338,7 @@ internal fun CloudModelPickerModelList(
         Text(model.displayName, style = MaterialTheme.typography.titleMedium)
         Text(model.id, style = MaterialTheme.typography.bodySmall)
         model.family?.let { Text("Family: $it", style = MaterialTheme.typography.bodySmall) }
+        Text("Type: ${model.modelType.name.lowercase().replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
         Text(
           "Chat compatibility: " + when (model.chatCompatibility) {
             CloudChatCompatibility.CHAT_COMPATIBLE -> "chat-compatible"
@@ -321,7 +349,7 @@ internal fun CloudModelPickerModelList(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-          "Chat availability: " + when (model.availability) {
+          "Catalog availability: " + when (model.availability) {
             com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.AVAILABLE -> "available"
             com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE -> "unavailable"
             com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNKNOWN -> "not reported"
@@ -342,19 +370,32 @@ internal fun CloudModelPickerModelList(
           },
           style = MaterialTheme.typography.labelMedium,
         )
-        modelCapabilitySummary(model).forEach { detail ->
-          Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AssistChip(
+          onClick = {
+            expandedMetadata = if (detailsExpanded) expandedMetadata - model.id else expandedMetadata + model.id
+          },
+          label = { Text(if (detailsExpanded) "Details ▾" else "Details ▸") },
+          modifier = Modifier.testTag("model_details_${model.id}"),
+        )
+        if (detailsExpanded) {
+          modelCapabilitySummary(model).forEach { detail ->
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
+          if (model.supportedGenerationMethods.isNotEmpty()) {
+            Text(
+              "Generation methods: ${model.supportedGenerationMethods.sorted().joinToString()}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else {
+            Text("Generation methods: not reported", style = MaterialTheme.typography.bodySmall)
+          }
+          model.pricing.notes?.let { Text("Pricing notes: $it", style = MaterialTheme.typography.bodySmall) }
+          model.availabilityNotes?.let { Text("Availability note: $it", style = MaterialTheme.typography.bodySmall) }
+          model.capabilitySourceUrl?.let {
+            Text("Capability source: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          }
         }
-        if (model.supportedGenerationMethods.isNotEmpty()) {
-          Text(
-            "Generation methods: ${model.supportedGenerationMethods.sorted().joinToString()}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        } else {
-          Text("Generation methods: not reported", style = MaterialTheme.typography.bodySmall)
-        }
-        model.pricing.notes?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
       }
       HorizontalDivider()
     }

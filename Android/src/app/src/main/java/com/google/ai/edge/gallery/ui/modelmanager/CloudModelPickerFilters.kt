@@ -22,6 +22,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelType
 import com.google.ai.edge.gallery.data.cloud.ModelModality
+import com.google.ai.edge.gallery.data.cloud.PricingClass
 
 internal enum class CloudPickerFilterCategory {
   CHAT_AND_AVAILABILITY,
@@ -37,6 +38,8 @@ internal data class CloudPickerFilter(
   val category: CloudPickerFilterCategory,
   val value: String,
   val label: String,
+  /** Independent sub-facets combine with AND; choices within each facet combine with OR. */
+  val facet: String = "default",
 )
 
 internal data class CloudPickerFilterState(
@@ -67,6 +70,14 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
           ))
         }
       }
+      PricingClass.entries.forEach { pricing ->
+        add(CloudPickerFilter(
+          category = CloudPickerFilterCategory.CHAT_AND_AVAILABILITY,
+          value = pricing.name,
+          label = "Price: ${pricing.label()}",
+          facet = "pricing",
+        ))
+      }
     },
     CloudPickerFilterCategory.FAMILY_AND_TYPE to buildList {
       CloudModelType.entries.forEach { add(filter(CloudPickerFilterCategory.FAMILY_AND_TYPE, "type:$it", it.label())) }
@@ -88,7 +99,9 @@ internal fun filterAndSortCloudModels(models: List<CloudModel>, state: CloudPick
   val selectedByCategory = state.selected.groupBy { it.category }
   val filtered = models.filter { model ->
     (query.isEmpty() || model.displayName.contains(query, ignoreCase = true) || model.id.contains(query, ignoreCase = true)) &&
-      selectedByCategory.all { (category, selected) -> selected.any { matches(model, category, it.value) } }
+      selectedByCategory.all { (category, selected) ->
+        selected.groupBy { it.facet }.values.all { sameFacet -> sameFacet.any { matches(model, category, it) } }
+      }
   }
   val comparator = compareBy<CloudModel>({ it.displayName.lowercase() }, { it.id.lowercase() })
   return when (state.sortOrder) {
@@ -97,22 +110,24 @@ internal fun filterAndSortCloudModels(models: List<CloudModel>, state: CloudPick
   }
 }
 
-private fun matches(model: CloudModel, category: CloudPickerFilterCategory, value: String): Boolean = when (category) {
-  CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> {
-    val (chatValue, availabilityValue) = value.split('|', limit = 2)
+private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filter: CloudPickerFilter): Boolean = when (category) {
+  CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> if (filter.facet == "pricing") {
+    model.pricing.classification.name == filter.value
+  } else {
+    val (chatValue, availabilityValue) = filter.value.split('|', limit = 2)
     model.chatCompatibility.name == chatValue && model.availability.name == availabilityValue
   }
   CloudPickerFilterCategory.FAMILY_AND_TYPE -> when {
-    value.startsWith("type:") -> model.modelType.name == value.substringAfter(':')
-    value.startsWith("series:") -> model.modelSeries == value.substringAfter(':')
-    value.startsWith("family:") -> model.family == value.substringAfter(':')
+    filter.value.startsWith("type:") -> model.modelType.name == filter.value.substringAfter(':')
+    filter.value.startsWith("series:") -> model.modelSeries == filter.value.substringAfter(':')
+    filter.value.startsWith("family:") -> model.family == filter.value.substringAfter(':')
     else -> false
   }
-  CloudPickerFilterCategory.FUNCTION_CALLING -> model.capabilities.functionCalling.name == value.substringAfter(':')
-  CloudPickerFilterCategory.STRUCTURED_OUTPUT -> model.capabilities.structuredOutput.name == value.substringAfter(':')
+  CloudPickerFilterCategory.FUNCTION_CALLING -> model.capabilities.functionCalling.name == filter.value.substringAfter(':')
+  CloudPickerFilterCategory.STRUCTURED_OUTPUT -> model.capabilities.structuredOutput.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.MODALITIES -> {
-    val prefix = value.substringBefore(':')
-    val modalityName = value.substringAfter(':')
+    val prefix = filter.value.substringBefore(':')
+    val modalityName = filter.value.substringAfter(':')
     val modalities = if (prefix == "input") model.capabilities.inputModalities else model.capabilities.outputModalities
     if (modalityName == "UNKNOWN") modalities.isEmpty() else modalities.any { it.name == modalityName }
   }
@@ -120,6 +135,12 @@ private fun matches(model: CloudModel, category: CloudPickerFilterCategory, valu
 
 private fun filter(category: CloudPickerFilterCategory, value: String, label: String) =
   CloudPickerFilter(category, value, label)
+
+private fun PricingClass.label() = when (this) {
+  PricingClass.FREE -> "Free"
+  PricingClass.PAID -> "Paid"
+  PricingClass.UNKNOWN -> "Unknown"
+}
 
 private fun capabilityOptions(category: CloudPickerFilterCategory, facet: String, label: String) =
   CapabilitySupport.entries.map { filter(category, "$facet:${it.name}", "$label: ${it.label()}") }
@@ -166,4 +187,5 @@ private fun ModelModality.label() = when (this) {
   ModelModality.AUDIO -> "Audio"
   ModelModality.VIDEO -> "Video"
   ModelModality.FILE -> "File"
+  ModelModality.EMBEDDING -> "Embedding"
 }

@@ -95,10 +95,9 @@ class GeminiDeveloperCatalogSource @Inject constructor(
         ),
         capabilities = CloudModelCapabilities(
           // Gemini models.list reports methods and limits but not multimodal/function-calling
-          // features. Use a bounded set of officially documented stable model profiles; leave
-          // unknown/future model IDs unknown rather than inferring by family name.
+          // features. Use bounded exact-ID profiles sourced from official model pages; unmatched
+          // and future IDs remain unknown rather than inheriting by name or family.
           inputModalities = geminiInputModalities(id),
-          // models.list does not report output modalities; maintain only explicit documented IDs.
           outputModalities = geminiOutputModalities(id),
           streaming = geminiStreamingSupport(methods),
           functionCalling = geminiFunctionCallingSupport(id),
@@ -107,8 +106,10 @@ class GeminiDeveloperCatalogSource @Inject constructor(
           contextWindowTokens = inputLimit,
           maxOutputTokens = outputLimit,
         ),
-        availability = geminiChatAvailability(methods),
+        availability = geminiModelAvailability(id),
+        availabilityNotes = geminiAvailabilityNotes(id),
         supportedGenerationMethods = methods,
+        capabilitySourceUrl = geminiCapabilitySourceUrl(id),
         family = geminiModelFamily(id),
         modelSeries = geminiModelSeries(id),
         modelType = geminiModelType(id),
@@ -195,9 +196,12 @@ class OpenRouterCatalogSource @Inject constructor(
           contextWindowTokens = contextLength,
           maxOutputTokens = topProvider?.long("max_completion_tokens"),
         ),
-        availability = openRouterChatAvailability(inputModalities, outputModalities),
+        // A model present in OpenRouter's catalog is provider-listed, but this does not prove
+        // account access or Gallery chat compatibility. Keep those dimensions separate.
+        availability = CloudModelAvailability.AVAILABLE,
+        availabilityNotes = "Listed in OpenRouter's catalog; account access can still vary by provider and account.",
         modelSeries = openRouterModelSeries(id),
-        modelType = openRouterModelType(id, inputModalities, outputModalities),
+        modelType = openRouterModelType(inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
       )
     }
@@ -275,6 +279,8 @@ private fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("capabilities", capabilities)
       .put("availability", model.availability.name)
       .put("supportedGenerationMethods", JSONArray(model.supportedGenerationMethods.sorted()))
+      .put("capabilitySourceUrl", model.capabilitySourceUrl ?: JSONObject.NULL)
+      .put("availabilityNotes", model.availabilityNotes ?: JSONObject.NULL)
       .put("family", model.family ?: JSONObject.NULL)
       .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
       .put("modelType", model.modelType.name)
@@ -334,6 +340,8 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
         supportedGenerationMethods = item.optJSONArray("supportedGenerationMethods")?.let { values ->
           buildSet { for (index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) }
         }.orEmpty(),
+        capabilitySourceUrl = item.optNullableString("capabilitySourceUrl"),
+        availabilityNotes = item.optNullableString("availabilityNotes"),
         family = item.optNullableString("family"),
         modelSeries = item.optNullableString("modelSeries"),
         modelType = runCatching { CloudModelType.valueOf(item.optString("modelType")) }
@@ -387,6 +395,7 @@ internal fun parseCloudModelModalities(values: Set<String>): Set<ModelModality> 
       "audio" -> ModelModality.AUDIO
       "video" -> ModelModality.VIDEO
       "file" -> ModelModality.FILE
+      "embedding" -> ModelModality.EMBEDDING
       else -> null
     }
   }.toSet()
@@ -397,21 +406,20 @@ internal fun geminiStreamingSupport(methods: Set<String>): CapabilitySupport = w
   else -> CapabilitySupport.UNKNOWN
 }
 
-internal fun geminiChatAvailability(methods: Set<String>): CloudModelAvailability = when {
-  "generateContent" in methods -> CloudModelAvailability.AVAILABLE
-  methods.isNotEmpty() -> CloudModelAvailability.UNAVAILABLE
-  else -> CloudModelAvailability.UNKNOWN
+internal fun geminiModelAvailability(modelId: String): CloudModelAvailability = when {
+  modelId.lowercase() in geminiDefinitivelyUnavailableIds -> CloudModelAvailability.UNAVAILABLE
+  else -> CloudModelAvailability.AVAILABLE
 }
 
 internal fun geminiChatCompatibility(
   modelId: String,
   methods: Set<String>,
 ): CloudChatCompatibility {
-  if (methods.isEmpty()) return CloudChatCompatibility.UNKNOWN
   val type = geminiModelType(modelId)
   if (type != CloudModelType.CONVERSATIONAL_GENERAL) {
     return if (type == CloudModelType.UNKNOWN) CloudChatCompatibility.UNKNOWN else CloudChatCompatibility.SPECIALIZED
   }
+  if (methods.isEmpty()) return CloudChatCompatibility.UNKNOWN
   if ("generateContent" !in methods) return CloudChatCompatibility.UNKNOWN
   val hasExplicitTextWorkflow = modelId.lowercase() in geminiTextChatModelIds &&
     ModelModality.TEXT in geminiInputModalities(modelId) &&
@@ -432,9 +440,23 @@ internal fun geminiModelFamily(modelId: String): String? = when {
 }
 
 private val geminiTextChatModelIds = setOf(
-  "gemini-2.0-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
-  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite",
-  "gemini-3.8-flash",
+  "gemini-2.0-flash", "gemini-2.0-flash-lite",
+  "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
+  "gemini-3-flash-preview", "gemini-3-pro-preview",
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview",
+  "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash",
+)
+
+private val geminiDefinitivelyUnavailableIds = setOf(
+  "gemini-2.0-flash", "gemini-2.0-flash-001", "gemini-2.0-flash-exp",
+  "gemini-2.0-flash-lite", "gemini-2.0-flash-lite-001",
+  "gemini-2.5-flash-preview-09-2025", "gemini-2.5-flash-lite-preview-09-2025",
+  "gemini-3.1-flash-lite-preview", "gemini-3-pro-preview",
+  "gemini-2.5-flash-image", "gemini-2.5-flash-image-preview",
+  "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
+  "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview",
+  "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
 )
 
 internal fun geminiModelSeries(modelId: String): String? = when {
@@ -445,40 +467,58 @@ internal fun geminiModelSeries(modelId: String): String? = when {
   else -> null
 }
 
-internal fun geminiModelType(modelId: String): CloudModelType = when {
-  modelId.startsWith("gemini-embedding-", true) -> CloudModelType.EMBEDDING
-  modelId.startsWith("imagen-", true) -> CloudModelType.IMAGE
-  modelId.startsWith("veo-", true) -> CloudModelType.VIDEO
-  modelId.startsWith("lyria-", true) -> CloudModelType.AUDIO_MUSIC
-  modelId.startsWith("gemini-robotics-", true) -> CloudModelType.OTHER_SPECIALIZED
-  modelId.startsWith("gemini-", true) && modelId.lowercase() in geminiTextChatModelIds ->
-    CloudModelType.CONVERSATIONAL_GENERAL
-  modelId.startsWith("gemma-", true) -> CloudModelType.UNKNOWN
+internal fun geminiModelType(modelId: String): CloudModelType = when (modelId.lowercase()) {
+  in geminiTextChatModelIds -> CloudModelType.CONVERSATIONAL_GENERAL
+  "gemini-embedding-001" -> CloudModelType.EMBEDDING
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-nano-banana-2", "gemini-nano-banana-2-lite",
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001" ->
+    CloudModelType.IMAGE
+  "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
+  "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview", "veo-3.1-generate-preview",
+  "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
+  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash" -> CloudModelType.VIDEO
+  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.5-live-translate-preview", "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
+  "gemini-4-live-translate" -> CloudModelType.AUDIO_MUSIC
+  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
+  "gemini-4-live" -> CloudModelType.OTHER_SPECIALIZED
   else -> CloudModelType.UNKNOWN
 }
 
-internal fun geminiOutputModalities(modelId: String): Set<ModelModality> =
-  if (modelId.lowercase() in geminiTextChatModelIds) setOf(ModelModality.TEXT) else emptySet()
-
-internal fun openRouterChatCompatibility(
-  input: Set<ModelModality>,
-  output: Set<ModelModality>,
-): CloudChatCompatibility = when {
-  ModelModality.IMAGE in output || ModelModality.AUDIO in output || ModelModality.VIDEO in output ->
-    CloudChatCompatibility.SPECIALIZED
-  ModelModality.TEXT !in input || ModelModality.TEXT !in output -> CloudChatCompatibility.UNKNOWN
-  else -> CloudChatCompatibility.CHAT_COMPATIBLE
+internal fun geminiOutputModalities(modelId: String): Set<ModelModality> = when (modelId.lowercase()) {
+  in geminiTextChatModelIds -> setOf(ModelModality.TEXT)
+  "gemini-embedding-001" -> setOf(ModelModality.EMBEDDING)
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-nano-banana-2", "gemini-nano-banana-2-lite" -> setOf(ModelModality.IMAGE, ModelModality.TEXT)
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001" ->
+    setOf(ModelModality.IMAGE)
+  "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
+  "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview",
+  "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview" ->
+    setOf(ModelModality.VIDEO, ModelModality.AUDIO)
+  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview" ->
+    setOf(ModelModality.AUDIO, ModelModality.TEXT)
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts" -> setOf(ModelModality.AUDIO)
+  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
+  "gemini-4-live" -> setOf(ModelModality.TEXT, ModelModality.AUDIO)
+  "gemini-3.5-live-translate-preview", "gemini-4-live-translate" -> setOf(ModelModality.AUDIO, ModelModality.TEXT)
+  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash" -> setOf(ModelModality.VIDEO, ModelModality.AUDIO, ModelModality.TEXT)
+  else -> emptySet()
 }
 
 internal fun openRouterModelType(
-  modelId: String,
   input: Set<ModelModality>,
   output: Set<ModelModality>,
 ): CloudModelType = when {
+  ModelModality.EMBEDDING in output -> CloudModelType.EMBEDDING
+  ModelModality.VIDEO in output -> CloudModelType.VIDEO
   ModelModality.IMAGE in output -> CloudModelType.IMAGE
   ModelModality.AUDIO in output -> CloudModelType.AUDIO_MUSIC
-  ModelModality.VIDEO in output -> CloudModelType.VIDEO
-  modelId.contains("embedding", ignoreCase = true) -> CloudModelType.EMBEDDING
   ModelModality.TEXT in input && ModelModality.TEXT in output -> CloudModelType.CONVERSATIONAL_GENERAL
   input.isNotEmpty() || output.isNotEmpty() -> CloudModelType.OTHER_SPECIALIZED
   else -> CloudModelType.UNKNOWN
@@ -494,6 +534,7 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
   if (inputPrice == null || outputPrice == null || inputPrice < 0.0 || outputPrice < 0.0) {
     return PricingClass.UNKNOWN
   }
+  if (!inputPrice.isFinite() || !outputPrice.isFinite()) return PricingClass.UNKNOWN
   return if (inputPrice == 0.0 && outputPrice == 0.0) PricingClass.FREE else PricingClass.PAID
 }
 
@@ -504,31 +545,40 @@ internal fun classifyOpenRouterPricing(inputPrice: Double?, outputPrice: Double?
  * UNKNOWN; do not infer support from a family prefix or generateContent availability.
  */
 internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
-  "gemini-3.8-flash" -> CapabilitySupport.SUPPORTED
-  "gemini-2.0-flash-lite",
-  "gemini-2.0-flash-lite-001" -> CapabilitySupport.UNSUPPORTED
-  "gemini-2.0-flash",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-pro",
-  "gemini-3.1-flash-lite",
-  "gemini-3.1-pro-preview",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite" -> CapabilitySupport.SUPPORTED
+  "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-pro-preview", "gemini-3-flash-preview",
+  "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash",
+  "gemini-2.0-flash-lite", "gemini-3.1-flash-live-preview", "gemini-3.8-live",
+  "gemini-3.8-live-extended-thinking", "gemini-4-live" -> CapabilitySupport.SUPPORTED
+  "gemini-embedding-001", "gemini-2.5-flash-image", "gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image", "gemini-3-pro-image", "gemini-3.5-live-translate-preview",
+  "gemini-4-live-translate", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts",
+  "gemini-3.1-flash-tts-preview", "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
+  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash",
+  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
+  "veo-2.0-generate-001", "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview",
+  "veo-3.1-lite-generate-preview" -> CapabilitySupport.UNSUPPORTED
   else -> CapabilitySupport.UNKNOWN
 }
 
 /** Stable documented structured-output subset; unsupported is not inferred for other IDs. */
 internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
-  "gemini-3.8-flash",
-  "gemini-2.0-flash",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-pro",
-  "gemini-3.1-flash-lite",
-  "gemini-3.1-pro-preview",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite" -> CapabilitySupport.SUPPORTED
+  "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-pro-preview", "gemini-3-flash-preview",
+  "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash",
+  "gemini-2.0-flash-lite" -> CapabilitySupport.SUPPORTED
+  "gemini-embedding-001", "gemini-2.5-flash-image", "gemini-3.1-flash-image",
+  "gemini-3.1-flash-lite-image", "gemini-3-pro-image", "gemini-3.1-flash-live-preview",
+  "gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-4-live",
+  "gemini-3.5-live-translate-preview", "gemini-4-live-translate",
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
+  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash",
+  "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview",
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
+  "veo-2.0-generate-001", "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview",
+  "veo-3.1-lite-generate-preview" -> CapabilitySupport.UNSUPPORTED
   else -> CapabilitySupport.UNKNOWN
 }
 
@@ -542,33 +592,96 @@ internal fun geminiThinkingLevels(modelId: String): Set<CloudThinkingLevel> = wh
 
 /** Documented Gemini multimodal profile; no prefix matching or method-based guessing. */
 internal fun geminiInputModalities(modelId: String): Set<ModelModality> = when (modelId.lowercase()) {
-  "gemini-3.8-flash",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.5-pro",
-  "gemini-3.1-flash-lite",
-  "gemini-3.1-pro-preview",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite" -> setOf(
+  "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview" -> setOf(
     ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO,
     ModelModality.VIDEO, ModelModality.FILE,
   )
-  "gemini-2.0-flash" -> setOf(
+  "gemini-3.1-flash-lite", "gemini-3.1-pro-preview", "gemini-3-pro-preview" -> setOf(
+    ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO,
+    ModelModality.VIDEO, ModelModality.FILE,
+  )
+  "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro" -> setOf(
+    ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO,
+    ModelModality.VIDEO, ModelModality.FILE,
+  )
+  "gemini-2.0-flash", "gemini-2.0-flash-lite" -> setOf(
     ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO,
   )
+  "gemini-2.5-flash-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+  "gemini-3-pro-image", "gemini-nano-banana-3", "gemini-nano-banana-2.1",
+  "gemini-nano-banana-2", "gemini-nano-banana-2-lite" -> setOf(
+    ModelModality.TEXT, ModelModality.IMAGE, ModelModality.VIDEO, ModelModality.FILE,
+  )
+  "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001" ->
+    setOf(ModelModality.TEXT)
+  "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
+  "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview",
+  "veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview" ->
+    setOf(ModelModality.TEXT, ModelModality.IMAGE)
+  "lyria-realtime-exp" -> setOf(ModelModality.TEXT)
+  "lyria-3.5", "lyria-3-clip-preview", "lyria-3-pro-preview" ->
+    setOf(ModelModality.TEXT, ModelModality.IMAGE)
+  "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts", "gemini-3.1-flash-tts-preview",
+  "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts" -> setOf(ModelModality.TEXT)
+  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking" ->
+    setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO)
+  "gemini-4-live" -> setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO)
+  "gemini-3.5-live-translate-preview", "gemini-4-live-translate" -> setOf(ModelModality.AUDIO)
+  "gemini-omni-1.2-flash", "gemini-omni-1.1-flash" ->
+    setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.VIDEO)
+  "gemini-embedding-001" -> setOf(ModelModality.TEXT)
   else -> emptySet()
 }
 
-/** Text chat requires an explicitly reported text input modality. */
-internal fun openRouterChatAvailability(
+internal fun geminiCapabilitySourceUrl(modelId: String): String? {
+  val lowerId = modelId.lowercase()
+  if (lowerId.startsWith("imagen-")) return "https://aistudio.google.com/docs/models/imagen"
+  val documentedSlugs = setOf(
+    "gemini-embedding-001", "gemini-2.0-flash", "gemini-2.0-flash-lite",
+    "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro",
+    "gemini-2.5-flash-image", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts",
+    "gemini-3-flash-preview", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview",
+    "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-live-preview",
+    "gemini-3.1-flash-tts-preview", "gemini-3.5-flash", "gemini-3.5-flash-lite",
+    "gemini-3.5-live-translate-preview", "gemini-3.6-flash", "gemini-3.7-flash",
+    "gemini-3.8-flash", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
+    "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-4-live", "gemini-4-live-translate",
+    "gemini-omni-1.2-flash", "gemini-omni-1.1-flash", "gemini-3-pro-preview", "gemini-3-pro-image",
+    "gemini-nano-banana-3",
+    "gemini-nano-banana-2.1", "gemini-nano-banana-2", "gemini-nano-banana-2-lite",
+    "imagen-4.0-generate-001", "imagen-4.0-fast-generate-001", "imagen-4.0-ultra-generate-001",
+    "veo-2.0-generate-001", "veo-3.0-generate-001", "veo-3.0-fast-generate-001",
+    "veo-3.0-generate-preview", "veo-3.0-fast-generate-preview", "veo-3.1-generate-preview",
+    "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview",
+    "lyria-realtime-exp", "lyria-3.5", "lyria-3-clip-preview",
+    "lyria-3-pro-preview",
+  )
+  return if (lowerId in documentedSlugs) "https://aistudio.google.com/docs/models/$lowerId" else null
+}
+
+internal fun geminiAvailabilityNotes(modelId: String): String? = when (modelId.lowercase()) {
+  in geminiDefinitivelyUnavailableIds -> "Google's model documentation marks this exact model ID as shut down."
+  "gemini-2.5-flash" -> "Deprecated; Google documents automatic routing to Gemini 3.5 Flash-Lite."
+  "gemini-2.5-pro" -> "Deprecated; Google documents automatic routing to Gemini 3.8 Flash."
+  "gemini-2.5-flash-lite" -> "Legacy model; Google currently limits API access to users who actively used it in the past."
+  "gemini-3.5-flash" -> "Deprecated; Google documents automatic routing to Gemini 3.6 Flash."
+  "gemini-3.7-flash" -> "Deprecated; Google documents automatic routing to Gemini 3.8 Flash."
+  "gemini-3.1-flash-live-preview" -> "Legacy Live API preview; Google recommends migrating to Gemini 3.8 Live."
+  "gemini-3.5-live-translate-preview" -> "Previous-generation Live translation preview; Google recommends Gemini 4 Live Translate."
+  "gemini-3.1-flash-tts-preview" -> "Legacy TTS preview; Google recommends Gemini 3.8 Flash TTS."
+  else -> null
+}
+
+/** Ordinary Gallery chat needs explicit text input and output; missing evidence remains unknown. */
+internal fun openRouterChatCompatibility(
   inputModalities: Set<ModelModality>,
   outputModalities: Set<ModelModality>,
-): CloudModelAvailability = when {
-  ModelModality.TEXT !in inputModalities && inputModalities.isNotEmpty() ->
-    CloudModelAvailability.UNAVAILABLE
-  ModelModality.TEXT !in outputModalities && outputModalities.isNotEmpty() ->
-    CloudModelAvailability.UNAVAILABLE
+): CloudChatCompatibility = when {
+  outputModalities.any { it != ModelModality.TEXT } -> CloudChatCompatibility.SPECIALIZED
   ModelModality.TEXT in inputModalities && ModelModality.TEXT in outputModalities ->
-    CloudModelAvailability.AVAILABLE
-  else -> CloudModelAvailability.UNKNOWN
+    CloudChatCompatibility.CHAT_COMPATIBLE
+  inputModalities.isNotEmpty() && ModelModality.TEXT !in inputModalities -> CloudChatCompatibility.SPECIALIZED
+  outputModalities.isNotEmpty() && ModelModality.TEXT !in outputModalities -> CloudChatCompatibility.SPECIALIZED
+  else -> CloudChatCompatibility.UNKNOWN
 }

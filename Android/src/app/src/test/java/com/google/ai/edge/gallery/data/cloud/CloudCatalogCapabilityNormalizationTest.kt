@@ -30,20 +30,34 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
-  fun geminiChatEligibilityRequiresGenerateContent() {
-    assertEquals(CloudModelAvailability.AVAILABLE, geminiChatAvailability(setOf("generateContent")))
-    assertEquals(CloudModelAvailability.UNAVAILABLE, geminiChatAvailability(setOf("embedContent")))
-    assertEquals(CloudModelAvailability.UNKNOWN, geminiChatAvailability(emptySet()))
+  fun geminiCatalogAvailabilityIsSeparateFromGalleryChatCompatibility() {
+    assertEquals(CloudModelAvailability.AVAILABLE, geminiModelAvailability("gemini-3.1-pro-preview"))
+    assertEquals(CloudModelAvailability.AVAILABLE, geminiModelAvailability("gemini-embedding-001"))
+    assertEquals(CloudModelAvailability.AVAILABLE, geminiModelAvailability("future-model"))
+    assertEquals(CloudModelAvailability.UNAVAILABLE, geminiModelAvailability("gemini-2.0-flash"))
     assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE, geminiChatCompatibility("gemini-2.5-flash", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("embedContent")))
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", emptySet()))
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", setOf("generateContent")))
-    assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("imagen-4.0-generate", setOf("generateContent")))
+    assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("imagen-4.0-generate-001", setOf("generateContent")))
+    assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE,
+      geminiChatCompatibility("gemini-3.8-flash", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("gemini-2.5-flash-preview", setOf("generateContent")))
     assertEquals(CloudModelType.CONVERSATIONAL_GENERAL, geminiModelType("gemini-2.5-flash"))
     assertEquals(CloudModelType.UNKNOWN, geminiModelType("gemini-2.5-flash-preview"))
     assertEquals("Flash", geminiModelSeries("gemini-2.5-flash-preview"))
+    assertEquals(CloudModelType.EMBEDDING, geminiModelType("gemini-embedding-001"))
+    assertEquals(setOf(ModelModality.EMBEDDING), geminiOutputModalities("gemini-embedding-001"))
+    assertEquals(CloudModelType.VIDEO, geminiModelType("gemini-omni-1.2-flash"))
+    assertEquals(setOf(ModelModality.VIDEO, ModelModality.AUDIO, ModelModality.TEXT),
+      geminiOutputModalities("gemini-omni-1.2-flash"))
+    assertEquals("Google's model documentation marks this exact model ID as shut down.",
+      geminiAvailabilityNotes("imagen-4.0-generate-001"))
+    assertEquals(CloudModelAvailability.UNAVAILABLE, geminiModelAvailability("imagen-4.0-generate-001"))
+    assertEquals("https://aistudio.google.com/docs/models/gemini-3.1-pro-preview",
+      geminiCapabilitySourceUrl("gemini-3.1-pro-preview"))
+    assertEquals(null, geminiCapabilitySourceUrl("gemini-future-model"))
     assertEquals(
       CloudChatCompatibility.CHAT_COMPATIBLE,
       openRouterChatCompatibility(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
@@ -58,7 +72,7 @@ class CloudCatalogCapabilityNormalizationTest {
   fun geminiFamilyLabelsAreBoundedAndMethodsRemainProviderReported() {
     assertEquals("Gemini Embedding", geminiModelFamily("gemini-embedding-001"))
     assertEquals("Imagen", geminiModelFamily("imagen-4.0-generate"))
-    assertEquals("Veo", geminiModelFamily("veo-3.0-generate"))
+    assertEquals("Veo", geminiModelFamily("veo-3.1-generate-preview"))
     assertEquals("Gemma", geminiModelFamily("gemma-3-4b-it"))
     assertEquals(null, geminiModelFamily("future-provider-model"))
   }
@@ -99,7 +113,7 @@ class CloudCatalogCapabilityNormalizationTest {
   fun geminiFunctionCallingUsesOnlyExplicitDocumentedModelIds() {
     assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-2.5-flash"))
     assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-2.0-flash"))
-    assertEquals(CapabilitySupport.UNSUPPORTED, geminiFunctionCallingSupport("gemini-2.0-flash-lite"))
+    assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-2.0-flash-lite"))
     assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport("gemini-3.1-flash-lite"))
     assertEquals(CapabilitySupport.UNKNOWN, geminiFunctionCallingSupport("gemma-3-4b-it"))
   }
@@ -122,6 +136,15 @@ class CloudCatalogCapabilityNormalizationTest {
       geminiInputModalities("gemini-3.1-pro-preview"),
     )
     assertEquals(
+      setOf(ModelModality.TEXT),
+      geminiInputModalities("imagen-4.0-generate-001"),
+    )
+    assertEquals(setOf(ModelModality.EMBEDDING), parseCloudModelModalities(setOf("embedding")))
+    assertEquals(CloudModelType.EMBEDDING,
+      openRouterModelType(setOf(ModelModality.TEXT), setOf(ModelModality.EMBEDDING)))
+    assertEquals(setOf(ModelModality.IMAGE), geminiOutputModalities("imagen-4.0-generate-001"))
+    assertEquals(setOf(ModelModality.AUDIO), geminiOutputModalities("gemini-3.1-flash-tts-preview"))
+    assertEquals(
       setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO),
       geminiInputModalities("gemini-2.0-flash"),
     )
@@ -130,26 +153,30 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
-  fun openRouterChatEligibilityRequiresReportedTextInputAndOutput() {
+  fun openRouterChatCompatibilityRequiresReportedTextInputAndOutput() {
     assertEquals(
-      CloudModelAvailability.AVAILABLE,
-      openRouterChatAvailability(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+      CloudChatCompatibility.CHAT_COMPATIBLE,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
     )
     assertEquals(
-      CloudModelAvailability.UNAVAILABLE,
-      openRouterChatAvailability(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
     )
     assertEquals(
-      CloudModelAvailability.UNAVAILABLE,
-      openRouterChatAvailability(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
-      CloudModelAvailability.UNKNOWN,
-      openRouterChatAvailability(emptySet(), setOf(ModelModality.TEXT)),
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.IMAGE)),
     )
     assertEquals(
-      CloudModelAvailability.UNKNOWN,
-      openRouterChatAvailability(setOf(ModelModality.TEXT), emptySet()),
+      CloudChatCompatibility.UNKNOWN,
+      openRouterChatCompatibility(emptySet(), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudChatCompatibility.UNKNOWN,
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), emptySet()),
     )
   }
 

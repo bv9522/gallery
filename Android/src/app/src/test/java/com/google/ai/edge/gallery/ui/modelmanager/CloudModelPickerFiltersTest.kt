@@ -13,6 +13,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelType
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.ModelModality
+import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.PricingClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,10 +31,12 @@ class CloudModelPickerFiltersTest {
     output: Set<ModelModality> = setOf(ModelModality.TEXT),
     functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
     structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
+    pricingClass: PricingClass = PricingClass.UNKNOWN,
   ) = CloudModel(
     provider = CloudProvider.GEMINI_DEVELOPER,
     id = id,
     displayName = name,
+    pricing = CloudModelPricing(classification = pricingClass),
     availability = availability,
     chatCompatibility = compatibility,
     modelType = type,
@@ -155,6 +159,26 @@ class CloudModelPickerFiltersTest {
     assertEquals(listOf("no"), filterAndSortCloudModels(models, selected(structuredSupported)).map { it.id })
     assertEquals(listOf("yes"), filterAndSortCloudModels(models, selected(image)).map { it.id })
     assertTrue(options.getValue(CloudPickerFilterCategory.MODALITIES).any { it.value == "output:UNKNOWN" })
+  }
+
+  @Test
+  fun pricingOptionsOrWithinPriceFacetAndAndWithChatAndOtherFacets() {
+    val free = model("free", pricingClass = PricingClass.FREE)
+    val paid = model("paid", pricingClass = PricingClass.PAID)
+    val unknown = model("unknown-price", pricingClass = PricingClass.UNKNOWN)
+    val options = cloudPickerFilterOptions(listOf(free, paid, unknown))
+      .getValue(CloudPickerFilterCategory.CHAT_AND_AVAILABILITY)
+    val freeOption = options.single { it.facet == "pricing" && it.value == "FREE" }
+    val paidOption = options.single { it.facet == "pricing" && it.value == "PAID" }
+    val unknownOption = options.single { it.facet == "pricing" && it.value == "UNKNOWN" }
+    val compatibleAvailable = options.single { it.facet == "default" && it.value == "CHAT_COMPATIBLE|AVAILABLE" }
+
+    assertEquals(setOf("free", "paid"),
+      filterAndSortCloudModels(listOf(free, paid, unknown), selected(freeOption, paidOption)).map { it.id }.toSet())
+    assertEquals(setOf("free"),
+      filterAndSortCloudModels(listOf(free, paid, unknown), selected(freeOption, compatibleAvailable)).map { it.id }.toSet())
+    assertEquals(setOf("unknown-price"),
+      filterAndSortCloudModels(listOf(free, paid, unknown), selected(unknownOption)).map { it.id }.toSet())
   }
 
   @Test
