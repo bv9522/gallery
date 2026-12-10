@@ -781,8 +781,12 @@ internal fun geminiAvailabilityNotes(
     return "The reported methods do not establish a supported Gemini generation workflow; availability remains unknown."
   }
   return when (id) {
+    "gemini-2.5-flash" ->
+      "Deprecated endpoint; effective December 1, 2026, Google automatically routes API requests to gemini-3.5-flash-lite."
+    "gemini-2.5-pro" ->
+      "Deprecated endpoint; effective December 1, 2026, Google automatically routes API requests to gemini-3.8-flash."
     "gemini-2.5-flash-lite" -> "Legacy model; Google limits API access to users who actively used it in the past."
-    "gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.5-flash", "gemini-3.7-flash" ->
+    "gemini-3.5-flash", "gemini-3.7-flash" ->
       "Deprecated model; Google documents automatic API routing to a newer model."
     "gemini-3.1-flash-live-preview" -> "Legacy Live API preview; see Google's model documentation for current migration guidance."
     "gemini-3.5-live-translate-preview" -> "Previous-generation Live translation preview; see Google's model documentation for current migration guidance."
