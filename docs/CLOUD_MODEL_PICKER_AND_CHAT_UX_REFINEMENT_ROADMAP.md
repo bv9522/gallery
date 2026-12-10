@@ -1,6 +1,6 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
-**Status:** Approved by Brian on 2026-12-09 — implementation may proceed in the defined chunk sequence, beginning with Chunk 0.  
+**Status:** Approved by Brian on 2026-12-09 — Chunk 0 baseline audit is complete; implementation may proceed one chunk at a time, beginning with Chunk 1.  
 **Scope:** Cloud model catalog classification, model-picker filters and state, and shared Agent Chat UX.  
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
@@ -34,6 +34,18 @@ Deliver a clearer, more predictable Cloud model picker and a consistent Agent Ch
 - A concise source map identifies the authoritative classification and filter predicate paths.
 - The Native Commands disappearance is explained by the prompt-row lifecycle, not worked around with a duplicate command implementation.
 - No source changes in this chunk.
+
+---
+
+## Implementation clarifications adopted after Chunk 0
+
+The following five clarifications were approved after review of the Chunk 0 audit. They refine the existing scope; they do not reopen or repeat the baseline audit.
+
+1. **Model Type and Series multi-selection:** Multiple selected values within Model Type use OR (a model may match any selected type); multiple selected values within Series also use OR. Model Type and Series are separate categories and combine with AND. Input/Output modality selections retain their explicitly specified all-selected AND behavior. Pricing retains its separately specified union rules.
+2. **Pricing and monotonicity:** The no-broadening/monotonicity rule applies when adding restrictive criteria. Pricing is the explicit exception: adding an allowed pricing class to the selected Pricing union may broaden that facet's matches. Pricing's union still combines with all other categories using AND.
+3. **Chat metrics/context disclosure:** The existing lower Cloud chat metrics/context section is to be collapsed as a whole by default, not just static model metadata. This includes request timing/counts, token usage, estimated cost, context-window/projection information, and related context notices. Preserve all information and make it available on expansion; do not alter enforcement or metric collection.
+4. **Persistent Native Commands placement:** Keep the existing Native Commands button style, catalog, bottom sheet, exact prompts, and execution path. Move its entry point into the existing persistent Agent Chat action-row/composer placement on both local and Cloud Agent Chat so it remains available before and after messages. Do not create a new executor or duplicate action surface.
+5. **Series evidence:** Series recognition must use an explicit, testable registry grounded in exact model IDs and reliable provider catalog metadata (including catalog names where appropriate). Do not infer Series from broad architecture fields, loose substring matches, or unverified descriptive text. Preserve unknown classifications internally without exposing an Unknown/Other Series option.
 
 ---
 
@@ -73,8 +85,10 @@ Rename **Family** to **Series**.
 - Do not treat OpenRouter's `arch` field as a complete Series field: it describes broader architecture/family groupings (such as GPT, Claude, Gemini, or Llama), not necessarily the product series the picker needs.
 
 **Acceptance criteria**
-- Type and Series are independent and can both be applied.
-- Tests cover representative Gemini and OpenRouter IDs, including multimodal conversational models, specialized generation/embedding models, and Nemotron Super.
+- Type and Series are independent categories and combine with AND.
+- Multiple selected Model Type values combine with OR within Model Type; multiple selected Series values combine with OR within Series.
+- Series recognition is explicit, evidence-backed, and testable; it does not rely on broad architecture fields or loose substring guesses.
+- Tests cover representative Gemini and OpenRouter IDs, including multimodal conversational models, specialized generation/embedding models, and Nemotron Super, plus unknown IDs and alias/metadata evidence.
 - Unknown/unrecognized classifications remain internally diagnosable but do not appear as selectable “Other” or “Unknown” filter options.
 
 ---
@@ -165,16 +179,20 @@ Within Pricing, selecting more than one allowed class includes the union of thos
 Use one consistent predicate over the original complete catalog. Do not progressively filter a previously filtered collection in a way that can reintroduce excluded models.
 
 - No selected filters means show every catalog model, including unavailable models, unknown chat compatibility, specialized types, and unknown pricing.
-- AND across selected filter categories and across all selected criteria, with the explicitly defined Pricing inclusion behavior from Chunk 3.
+- AND across selected filter categories.
+- Within Model Type, multiple selected values combine with OR; within Series, multiple selected values combine with OR. Model Type and Series combine with each other using AND.
 - Within Input and Output, multiple selected modalities are all required.
-- Adding another restrictive criterion must never increase the result count.
+- Pricing follows its explicitly defined union behavior from Chunk 3 and combines with all other categories using AND.
+- Adding another restrictive criterion/category must never increase the result count; selected values within the OR-based Model Type and Series facets are alternatives within those facets, not additional restrictive criteria.
+- Pricing is the explicit exception: adding an allowed value to its inclusion union can broaden the Pricing facet's matches. The completed Pricing match still combines with other categories using AND.
 - If the result set reaches zero, adding further restrictive criteria must leave it at zero.
-- Removing a criterion may broaden the result set; adding a criterion may only maintain or reduce it.
+- Removing a criterion may broaden the result set; adding a restrictive criterion may only maintain or reduce it.
 - Search and sorting apply to the filtered result set; neither may restore excluded models.
 
 **Acceptance criteria**
-- Unit/property-style tests establish monotonicity for representative combinations.
-- Regression tests prove that zero-result combinations remain zero as more restrictions are added.
+- Unit/property-style tests establish monotonicity for restrictive criteria and explicitly test the Pricing-union exception.
+- Tests verify OR-within-Type, OR-within-Series, and AND-between-categories.
+- Regression tests prove that zero-result combinations remain zero as more restrictive criteria are added.
 - Tests prove that clearing/removing filters can restore models from the original catalog, while adding filters cannot.
 
 ---
@@ -257,12 +275,12 @@ The current state is lost because it is owned by a picker-list composable that i
 
 **Purpose:** Keep chat uncluttered while preserving access to important deterministic actions.
 
-### Chat metadata
+### Chat metadata and runtime metrics
 
-- Move the context window, maximum output tokens, and other model metadata currently consuming the lower portion of the chat into a compact, collapsible disclosure.
-- Keep the metadata available on demand.
-- Default the disclosure to collapsed.
-- Do not alter model execution or token-limit enforcement.
+- Put the existing lower Cloud chat metrics/context section behind one compact, collapsible disclosure, collapsed by default.
+- This disclosure covers the entire existing lower section, including request counts/timing, token usage, estimated cost, context-window and prompt/output projection information, and related context-limit notices—not merely static model metadata.
+- Preserve all of this information and make it available on demand when expanded.
+- Do not alter metric collection, model execution, or token-limit enforcement.
 
 ### Composer warning
 
@@ -274,8 +292,9 @@ The current state is lost because it is owned by a picker-list composable that i
 
 - Native Commands must remain available throughout Agent Chat, not only in the initial empty-state prompt suggestions.
 - Prompt suggestions are transient and correctly disappear after the first message; Native Commands is a persistent action and must not share that transient lifecycle.
-- Keep Native Commands in the existing chat prompt/action-button visual style and the same familiar button row. Do not create a second execution surface or duplicate command implementation.
-- Keep it available before and after messages. If the existing layout uses different empty/non-empty rows, provide a persistent action placement that remains accessible in both states.
+- Keep Native Commands in the existing chat prompt/action-button visual style and familiar action row.
+- Place its entry point in the existing persistent Agent Chat action-row/composer placement on both local and Cloud Agent Chat, so it remains available before and after messages. The current empty-state-only placement must not control its lifecycle.
+- Keep the same command sheet/catalog and exact-prompt callback. Do not create a second execution surface or duplicate command implementation.
 - Keep its deterministic app-side resolution/dispatch through the existing NativeAgentRuntimeExecutor and authoritative command registry. It must not depend on model function-calling support and must not be replaced by model-generated instructions.
 - Preserve existing approval, authorization, Shizuku, Termux, and tool-result safeguards.
 - Do not alter Skills/MCP capability gating or composer attachment behavior as part of this UI fix.
@@ -330,4 +349,4 @@ References:
 
 ---
 
-**Approval record:** Brian approved this roadmap on 2026-12-09. Deep AI implementation is authorized to proceed one chunk at a time, beginning with the read-only Chunk 0 audit. Each chunk must be reported for owner review before moving to the next. Approval of this roadmap does not authorize live provider requests, credential setup, paid inference, or S21/device operations.
+**Approval record:** Brian approved this roadmap on 2026-12-09. The read-only Chunk 0 baseline audit was completed and reviewed. The five implementation clarifications above were approved after that review. Deep AI implementation is authorized to proceed one chunk at a time, beginning with Chunk 1; Chunk 0 must not be repeated. Each implementation chunk must be reported for owner review before moving to the next. Approval of this roadmap does not authorize live provider requests, credential setup, paid inference, or S21/device operations.
