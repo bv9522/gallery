@@ -120,6 +120,28 @@ class CloudCatalogCapabilityNormalizationTest {
       CloudModelAvailability.AVAILABLE,
       geminiModelAvailability("gemini-2.5-flash-lite", setOf("generateContent"), true),
     )
+    // These deprecated endpoints remain callable because Google automatically routes them
+    // to successor models; provider-reported workflow methods remain the availability evidence.
+    assertEquals(
+      CloudModelAvailability.AVAILABLE,
+      geminiModelAvailability("gemini-2.5-flash", setOf("generateContent"), true),
+    )
+    assertEquals(
+      CloudModelAvailability.AVAILABLE,
+      geminiModelAvailability("gemini-2.5-pro", setOf("generateContent"), true),
+    )
+    assertEquals(
+      CloudModelAvailability.UNKNOWN,
+      geminiModelAvailability("gemini-2.5-flash", emptySet(), false),
+    )
+    assertEquals(
+      CloudModelAvailability.UNKNOWN,
+      geminiModelAvailability("gemini-2.5-pro", emptySet(), false),
+    )
+    assertTrue(geminiAvailabilityNotes("gemini-2.5-flash", setOf("generateContent"), true)
+      ?.contains("gemini-3.5-flash-lite") == true)
+    assertTrue(geminiAvailabilityNotes("gemini-2.5-pro", setOf("generateContent"), true)
+      ?.contains("gemini-3.8-flash") == true)
     assertEquals(
       CloudModelAvailability.AVAILABLE,
       geminiModelAvailability("gemini-3.5-live-translate-preview", setOf("bidiGenerateContent"), true),
