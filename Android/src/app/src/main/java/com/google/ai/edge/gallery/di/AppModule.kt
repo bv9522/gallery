@@ -24,12 +24,15 @@ import androidx.datastore.dataStoreFile
 import com.google.ai.edge.gallery.AppLifecycleProvider
 import com.google.ai.edge.gallery.BenchmarkResultsSerializer
 import com.google.ai.edge.gallery.BuildConfig
+import com.google.ai.edge.gallery.CloudModelRegistrySerializer
 import com.google.ai.edge.gallery.CutoutsSerializer
 import com.google.ai.edge.gallery.GalleryLifecycleProvider
 import com.google.ai.edge.gallery.SettingsSerializer
 import com.google.ai.edge.gallery.SkillsSerializer
 import com.google.ai.edge.gallery.UserDataSerializer
+import com.google.ai.edge.gallery.data.cloud.AssetCloudModelRegistrySeedSource
 import com.google.ai.edge.gallery.data.cloud.CloudCredentialStore
+import com.google.ai.edge.gallery.data.cloud.CloudModelRegistrySeedSource
 import com.google.ai.edge.gallery.data.cloud.EncryptedCloudCredentialStore
 import com.google.ai.edge.gallery.data.ChatSessionRepository
 import com.google.ai.edge.gallery.data.DataStoreRepository
@@ -44,6 +47,7 @@ import com.google.ai.edge.gallery.data.NetworkStateProvider
 import com.google.ai.edge.gallery.data.RuntimeType
 import com.google.ai.edge.gallery.data.RuntimeTypeKey
 import com.google.ai.edge.gallery.proto.BenchmarkResults
+import com.google.ai.edge.gallery.proto.CloudModelRegistryData
 import com.google.ai.edge.gallery.proto.CutoutCollection
 import com.google.ai.edge.gallery.proto.Settings
 import com.google.ai.edge.gallery.proto.Skills
@@ -83,6 +87,28 @@ internal object AppModule {
   fun provideCloudCredentialStore(
     encryptedStore: EncryptedCloudCredentialStore,
   ): CloudCredentialStore = encryptedStore
+
+  @Provides
+  @Singleton
+  fun provideCloudModelRegistrySerializer(): Serializer<CloudModelRegistryData> {
+    return CloudModelRegistrySerializer
+  }
+
+  @Provides
+  @Singleton
+  fun provideCloudModelRegistryDataStore(
+    @ApplicationContext context: Context,
+    serializer: Serializer<CloudModelRegistryData>,
+  ): DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+    serializer = serializer,
+    produceFile = { context.dataStoreFile("cloud_model_registry.pb") },
+  )
+
+  @Provides
+  @Singleton
+  fun provideCloudModelRegistrySeedSource(
+    source: AssetCloudModelRegistrySeedSource,
+  ): CloudModelRegistrySeedSource = source
 
   // Provides the SettingsSerializer
   @Provides

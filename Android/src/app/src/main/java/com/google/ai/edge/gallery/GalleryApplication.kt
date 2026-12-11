@@ -18,7 +18,9 @@ package com.google.ai.edge.gallery
 
 import android.app.Application
 import android.os.Process
+import android.util.Log
 import com.google.ai.edge.gallery.data.DataStoreRepository
+import com.google.ai.edge.gallery.data.cloud.CloudModelRegistryRepository
 import com.google.ai.edge.gallery.notifications.NotificationScheduleManager
 import com.google.ai.edge.gallery.services.tts.TtsMemoryTrimCallbacks
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
@@ -28,11 +30,16 @@ import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class GalleryApplication : Application() {
 
   @Inject lateinit var dataStoreRepository: DataStoreRepository
+  @Inject lateinit var cloudModelRegistryRepository: CloudModelRegistryRepository
   @Inject lateinit var notificationScheduleManager: NotificationScheduleManager
   @Inject lateinit var ttsMemoryTrimCallbacks: TtsMemoryTrimCallbacks
 
@@ -45,6 +52,10 @@ class GalleryApplication : Application() {
     }
     super.onCreate()
     registerComponentCallbacks(ttsMemoryTrimCallbacks)
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+      runCatching { cloudModelRegistryRepository.initialize() }
+        .onFailure { Log.e("GalleryApplication", "Cloud Model Registry initialization failed.", it) }
+    }
     // Initialize the notification schedule manager to load the scheduled notifications from the
     // disk.
     notificationScheduleManager.initialize()
