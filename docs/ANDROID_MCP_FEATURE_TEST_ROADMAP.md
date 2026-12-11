@@ -5,6 +5,112 @@
 
 # Android MCP — Feature-by-Feature Test Roadmap
 
+## Cloud Model Registry, Resolver, and Registry UI — owner-approved implementation sequence (2026-12-10)
+
+**Decision:** Build the Cloud Model Registry as the canonical, durable model-metadata layer, then build its catalog resolver, then build the Registry UI. Deep AI may complete multiple items from the earlier nine-step development sequence within each post. The three posts below are the implementation boundaries; they are not a one-step-per-post restriction.
+
+**Integration branch:** `phase-10j-authoritative-ui-and-model-baseline`. The Cloud model picker/filter/chat refinement work from `feature/cloud-model-picker-chunk-01` has been merged into this branch by PR #66 (merge commit `a9f2504b4b17b20d801fcac1108f7d4be04cfdb8`). The two 10j-only Cloud Model inventory/enrichment commits and the 29-commit Chunk 01 line are now preserved together. Deep AI must pull this branch and inspect its actual current HEAD before implementation; do not switch to `main` or continue work on the old feature branch.
+
+### Source artifacts to consolidate in Post 1
+
+The following eight committed research artifacts are the migration inputs and audit sources:
+
+1. `docs/CLOUD_MODEL_MASTER_INVENTORY.md`
+2. `docs/CLOUD_MODEL_MASTER_INVENTORY.csv`
+3. `docs/CLOUD_MODEL_MASTER_INVENTORY_REVIEW.md`
+4. `docs/CLOUD_MODEL_METADATA_ENRICHMENT.md`
+5. `docs/CLOUD_MODEL_METADATA_ENRICHMENT.csv`
+6. `docs/CLOUD_MODEL_METADATA_ENRICHMENT_REVIEW.md`
+7. `docs/CLOUD_MODEL_METADATA_ENRICHMENT_CHANGELOG.md`
+8. `docs/CLOUD_MODEL_METADATA_RECONCILIATION.md`
+
+Keep these source artifacts intact as historical/research evidence. They are not to be replaced by a lossy export of the new registry.
+
+### Post 1 — Build the canonical Cloud Model Registry
+
+Create and integrate the durable runtime Model Registry by combining **all** information in the eight artifacts above. Do not merely add another parallel inventory or flatten the research into the existing `CloudModel` picker DTO.
+
+Required baseline and migration invariants:
+
+- Migrate the exact 503 provider-scoped records: 68 Gemini Developer API and 435 OpenRouter. Identity is the pair `(provider, exact provider model ID)`; never fuzzy-match, rewrite IDs, or deduplicate across providers.
+- Preserve the complete original provider catalog object for every record, with its source, capture timestamp, and provider identity. The original `original_snapshot_json` payloads must remain recoverable and round-trip exactly.
+- Preserve all enrichment values, per-field evidence, source URLs, confidence/status/notes, review flags, and historical lifecycle/pricing qualifications.
+- Preserve all five inherited experience decisions and their rationale/evidence for all 503 records (2,515 decisions/evidence entries). Do not silently recalculate or rewrite the inherited values during migration.
+- Preserve all 130 original human-review cases and all 184 enrichment rows with one or more unresolved fields. Unknown, missing, not found, unreported, and ambiguous remain distinct from unsupported, unavailable, free, or zero-cost.
+- Keep the proposed experience corrections in the reconciliation document as proposals only; do not apply them as an unreviewed baseline rewrite.
+- Preserve provider boundaries, exact IDs, alias/redirect relationships, future effective dates, price units, tier/account qualifiers, dynamic/composite pricing, and source dates.
+- Preserve the distinction between provider facts, researched conclusions, and Gallery adapter/experience compatibility decisions. Catalog capability does not prove Gallery adapter support; a provider API listing does not prove account entitlement or live availability.
+- Keep the current Gallery picker model and UI concerns separate from the canonical registry schema. Registry records may be mapped into existing runtime/picker models, but the registry is the authoritative durable metadata store.
+
+The canonical record should support, at minimum:
+
+- **Identity:** provider, exact provider model ID, developer/attribution, display name, family, Series, and stable record identity.
+- **Provider catalog facts:** raw source object, normalized current fields, provider-specific metadata, source/version/capture timestamp, last-seen timestamp, and a deterministic per-model catalog fingerprint.
+- **Research:** model purpose/type, primary task, input/output modalities, context/output limits, streaming/tool/function/structured-output capabilities, API surface/endpoint semantics, pricing with units and qualifications, availability/lifecycle/aliases/redirects, evidence URLs, evidence dates, confidence, ambiguity, and review state.
+- **Gallery integration:** versioned adapter compatibility and evidence, plus the five existing experience decisions (AI Chat, Agent Chat, Ask Image, Audio Scribe, Video Moment Finder) and their rationales. Keep each experience decision distinct from provider capability and adapter support.
+- **History:** prior field values, observation/research timestamps, source/evidence references, and reason for each change. Do not overwrite the only copy of a prior value.
+- **Data quality:** explicit unknown/unreported/not-found/ambiguous states; never use null/empty as an implicit negative or zero.
+
+Choose a persistence and migration design that fits the existing Android architecture after inspecting the merged branch. Make migration idempotent and transactional where supported. Include schema/versioning and recovery behavior. Validate exact membership, provider-scoped IDs, raw-object round trips, every inherited decision/evidence entry, and unresolved review queues before considering Post 1 complete. Add focused automated tests for migration, serialization/deserialization, versioning, and preservation. Do not delete the eight source artifacts.
+
+**Post 1 deliverable:** a working, tested canonical Registry integrated with Gallery's architecture, plus a concise schema/migration report documenting exact preservation counts and any explicitly unresolved mapping. No resolver or Registry UI is required in this post.
+
+### Post 2 — Build the catalog resolver on top of the Registry
+
+Implement the resolver using the Registry from Post 1. It must compare current provider catalogs against stored provider-scoped records, detect both new models and changes to existing models, and use field-level differences to decide how much external research is needed.
+
+Core behavior:
+
+1. Retrieve the latest public catalogs from Google Gemini Developer API and OpenRouter. Preserve provider-specific raw objects and source timestamps. Keep source connectors/configuration extensible for the additional first-party and specialized documentation sources actually used in the existing research artifacts; do not falsely claim Anthropic or Hugging Face were used in the original work.
+2. Match only by exact `(provider, model ID)`. Never merge same-looking IDs across providers or fuzzy-match renamed IDs.
+3. Compare current provider metadata for **every** registered model on each resolver run. Calculate provider-aware fingerprints from meaningful fields actually available from each provider; do not assume Google and OpenRouter expose identical schemas.
+4. For an unchanged existing model, skip redundant external model research—but do not skip catalog comparison. An unchanged catalog object is not evidence that no model has ever changed or that documentation is permanently current.
+5. For a new model, create a registry record and perform the full applicable research workflow using source selection appropriate to its developer/provider and claims.
+6. For a changed model, update the provider facts and research only the affected claims/fields. Examples: price change triggers pricing verification; modality change triggers modality/capability and affected Gallery experience review; description/identity/task changes trigger purpose/type/Series reassessment; endpoint/parameter changes trigger adapter-compatibility reassessment.
+7. Track provider-catalog changes separately from developer-documentation changes. Documentation freshness checks should be source-aware and claim-aware; do not launch a full research sweep for every unchanged model on every run.
+8. If a model disappears from a current catalog, retain its Registry record and history, mark its listing state as missing/unlisted with last-seen and observation details, and investigate lifecycle/deprecation where evidence supports it. Never delete it or silently substitute another ID.
+9. Preserve partial work and support resumption after interruption, rate limiting, or research failure. There is no hard 60-second runtime limit and no arbitrary fixed total-run cap. Use durable progress/checkpoint state rather than losing completed research when a run is interrupted.
+10. Produce a durable run report: new models, changed models, exact changed fields, documentation-only updates, models no longer listed, unresolved research, errors, and evidence/source references. Record run start/end, source freshness, and per-record outcomes.
+
+Use a source directory/rules model that records source URL/domain, publisher/developer, authority/purpose, claim types supported, retrieval strategy, and last checked date. Select sources by model developer and claim (for example, OpenRouter for its catalog/route/pricing facts and the relevant developer's first-party docs for model purpose/capabilities); do not query every source for every model. Research should be selective and evidence-driven.
+
+Do not invoke models, configure credentials, or make paid inference calls to discover metadata. Catalog and documentation discovery is not model inference. Missing evidence stays unknown and is reported for review.
+
+**Post 2 deliverable:** a tested resolver with deterministic matching/fingerprinting, selective research, change detection, retained history, disappearance handling, resumable execution, and durable run reports. Include synthetic regression cases for new, unchanged, field-changed, documentation-changed, disappeared, ambiguous, and interrupted records.
+
+### Post 3 — Build the Model Registry UI
+
+Build the UI over the canonical Registry and resolver. This is a Registry/maintenance experience, not a redesign of the Cloud model picker.
+
+Required overview:
+
+- Total registered model count.
+- **Model updates detected** (use this label rather than “Research pending”).
+- New models detected.
+- Catalog/research source indicators.
+- Last resolver run and its outcome.
+- An explicit **Filter** button to start an on-demand resolver run.
+- No runtime-limit badge or fixed 60-second display.
+
+The run/change report must let the user inspect new, changed, unlisted, documentation-updated, and unresolved models, with exact fields changed, before/after values, source/evidence, timestamps, and status. Clearly distinguish a provider catalog change from a research/evidence refresh and from a Gallery adapter/experience decision change. Show errors and resumable work without discarding successful results.
+
+Keep the existing Cloud model picker behavior and all of its established filter dimensions intact—including Series and Model Type. The Registry UI must not remove or repurpose those picker filters. Preserve the existing provider separation and exact model identities. Do not add chat-window buttons for model administration; model selection remains in the model-selection experience.
+
+**Post 3 deliverable:** a usable Registry overview, on-demand Filter workflow, model detail/history inspection, and change-report UI with focused UI/state tests.
+
+### Cross-post implementation and acceptance rules
+
+- Complete Posts 1, 2, and 3 in order. Each post may cover multiple items from the original nine-step development sequence when they belong to that post's coherent deliverable.
+- Before editing, inspect the actual current branch/HEAD and relevant source. Work only on `phase-10j-authoritative-ui-and-model-baseline`; do not use `main` or resurrect the superseded Chunk 01 branch as the working target.
+- Preserve the merged Chunk 01 picker/filter/chat work, including existing filter fields and regression tests. Do not replace working picker behavior with a premature Registry UI redesign.
+- Keep Gemini Developer API and OpenRouter catalogs/provider contexts distinct.
+- Keep local Gemma execution separate from cloud provider inference. The Registry is metadata infrastructure; it must not route Cloud models into local model download/initialization.
+- Keep provider facts, research conclusions, Gallery adapter compatibility, experience eligibility, availability/lifecycle, and pricing/funding as separate dimensions.
+- Unknown is not unsupported; missing is not unavailable; unknown pricing is not free; a listed capability is not a tested Gallery feature.
+- No live provider inference, paid model calls, credential setup, S21 installation, device operation, or unrelated feature work is authorized by these three posts.
+- After each post, report changed files, schema/API decisions, migration/resolver/UI behavior, tests and results, exact preservation counts where applicable, and remaining risks. Stop for owner review before starting the next post.
+
+
 ## Current verified checkpoint — 2026-12-07
 
 **Cloud LLM implementation:** Substantially further along than the original C1/C2 planning ledger suggests. The current branch records Phases 2–5 as source-implementation complete: provider streaming/inference and transcript handling; shared local/cloud Standard chat; Cloud Agent Native Commands, MCP, Gallery skills/JavaScript and approval/action hosting; and capability/pricing/quota/catalog-cache/multimodal/settings/usage/feedback features. These are implementation claims, not a claim that every provider/UI path has been exercised live.
