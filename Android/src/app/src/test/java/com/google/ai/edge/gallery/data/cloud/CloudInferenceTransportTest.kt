@@ -64,7 +64,7 @@ class CloudInferenceTransportTest {
   @Test
   fun geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState() = runBlocking {
     val responseBody = """
-      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15}}
+      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15,"cachedContentTokenCount":3,"thoughtsTokenCount":5,"toolUsePromptTokenCount":2}}
 
     """.trimIndent()
     var capturedUrl = ""
@@ -99,7 +99,144 @@ class CloudInferenceTransportTest {
       assertEquals(CloudFinishReason.STOP, completed.finishReason)
       assertEquals(11L, completed.usage.inputTokens)
       assertEquals(4L, completed.usage.outputTokens)
+      assertEquals(3L, completed.usage.cachedInputTokens)
+      assertEquals(5L, completed.usage.thoughtTokens)
+      assertEquals(2L, completed.usage.toolUsePromptTokens)
       assertEquals("gemini-test-request", completed.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiFunctionDeclarationOmitsUnsupportedAdditionalPropertiesWithoutChangingLocalSchema() = runBlocking {
+    val localSchema = """{"type":"object","properties":{"additionalProperties":{"type":"string"},"options":{"type":"object","properties":{"mode":{"type":"string","enum":["fast","safe"]}},"additionalProperties":false}},"required":["options"],"additionalProperties":false}"""
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Ready."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      source.generate(
+        request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          tools = listOf(CloudToolDefinition("inspect", "Inspect safely", localSchema)),
+        ),
+      )
+      assertTrue(capturedBody.contains("\"enum\":[\"fast\",\"safe\"]"))
+      assertTrue(capturedBody.contains("\"required\":[\"options\"]"))
+      assertTrue(capturedBody.contains("\"properties\":{\"additionalProperties\":{\"type\":\"string\"}"))
+      assertTrue(!capturedBody.contains("\"additionalProperties\":false"))
+      assertTrue(localSchema.contains("\"additionalProperties\":false"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun gemini400ProvidesOnlySanitizedUnsupportedSchemaDiagnostic() = runBlocking {
+    val body = """{"error":{"code":400,"message":"Invalid JSON payload received. Unknown name \"additionalProperties\" at 'tools[0].function_declarations[0].parameters': Cannot find field. Secret: private-user-content"}}"""
+    val client = HttpClient(MockEngine {
+      respond(body, HttpStatusCode.BadRequest, headersOf("x-request-id" to listOf("safe-request-id")))
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "private-api-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(400, failure.normalizedError.httpStatus)
+      assertEquals("safe-request-id", failure.normalizedError.providerRequestId)
+      assertTrue(failure.message.orEmpty().contains("additionalProperties field"))
+      assertTrue(!failure.message.orEmpty().contains("private-user-content"))
+      assertTrue(!failure.message.orEmpty().contains("private-api-key"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun gemini3SerializesOriginalThoughtSignatureAndProviderFunctionResponseId() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Done"}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val rawPart = """{"functionCall":{"name":"lookup","id":"provider-call-7","args":{"city":"NYC"}},"thoughtSignature":"opaque-signature"}"""
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      source.generate(
+        request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          model = request(CloudProvider.GEMINI_DEVELOPER).model.copy(id = "gemini-3.8-flash"),
+          messages = listOf(
+            CloudChatMessage(
+              role = CloudMessageRole.ASSISTANT,
+              content = "",
+              toolCalls = listOf(CloudToolCall(
+                id = "gallery-internal-id",
+                name = "lookup",
+                argumentsJson = """{"city":"NYC"}""",
+                providerToolCallId = "provider-call-7",
+                providerCallPartJson = rawPart,
+              )),
+            ),
+            CloudChatMessage(
+              role = CloudMessageRole.TOOL,
+              content = "found NYC",
+              toolCallId = "gallery-internal-id",
+              toolName = "lookup",
+              providerToolCallId = "provider-call-7",
+            ),
+          ),
+        ),
+      )
+      assertTrue(capturedBody.contains("\"thoughtSignature\":\"opaque-signature\""))
+      assertTrue(capturedBody.contains("\"id\":\"provider-call-7\""))
+      assertTrue(!capturedBody.contains("\"id\":\"gallery-internal-id\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun gemini3RejectsToolCallWithoutRequiredThoughtSignatureBeforeDispatch() = runBlocking {
+    val responseBody = """
+      data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"lookup","args":{"city":"NYC"}}}]},"finishReason":"STOP"}]}
+
+    """.trimIndent()
+    val client = HttpClient(MockEngine {
+      respond(responseBody, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("text/event-stream")))
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.GEMINI_DEVELOPER).copy(
+          model = request(CloudProvider.GEMINI_DEVELOPER).model.copy(id = "gemini-3.8-flash"),
+        )).toList()
+      }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure?.message.orEmpty().contains("thought signature"))
     } finally {
       client.close()
     }
@@ -169,6 +306,56 @@ class CloudInferenceTransportTest {
       assertTrue(capturedBody.contains("\"type\":\"file\""))
       assertTrue(capturedBody.contains("\"filename\":\"notes.pdf\""))
       assertTrue(capturedBody.contains("data:application/pdf;base64,AQI="))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"Done."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      source.generate(
+        request(CloudProvider.OPENROUTER).copy(
+          stream = false,
+          messages = listOf(
+            CloudChatMessage(
+              CloudMessageRole.ASSISTANT,
+              "",
+              toolCalls = listOf(
+                CloudToolCall(
+                  id = "gallery-internal-call",
+                  name = "lookup",
+                  argumentsJson = """{"city":"NYC"}""",
+                  providerToolCallId = "provider-call-42",
+                ),
+              ),
+            ),
+            CloudChatMessage(
+              CloudMessageRole.TOOL,
+              """{"result":"found"}""",
+              toolCallId = "gallery-internal-call",
+              toolName = "lookup",
+              providerToolCallId = "provider-call-42",
+            ),
+          ),
+        ),
+      )
+      assertTrue(capturedBody.contains("\"id\":\"provider-call-42\""))
+      assertTrue(capturedBody.contains("\"tool_call_id\":\"provider-call-42\""))
+      assertTrue(!capturedBody.contains("gallery-internal-call"))
     } finally {
       client.close()
     }

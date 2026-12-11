@@ -38,9 +38,14 @@ data class CloudToolDefinition(
 )
 
 data class CloudToolCall(
+  /** Exact provider call ID; may be absent on providers that do not issue one. */
   val id: String,
   val name: String,
   val argumentsJson: String,
+  /** Exact provider call ID, distinct from Gallery's internal duplicate-execution ID. */
+  val providerToolCallId: String? = null,
+  /** Exact provider-native call part, retained opaquely for faithful follow-up serialization. */
+  val providerCallPartJson: String? = null,
 )
 
 /** Bounded attachment bytes for provider-native multimodal message serialization. */
@@ -77,6 +82,10 @@ data class CloudChatMessage(
   val content: String,
   val toolCallId: String? = null,
   val toolName: String? = null,
+  /** Provider correlation ID; intentionally separate from Gallery's execution ID. */
+  val providerToolCallId: String? = null,
+  /** Raw provider part retained on tool results for faithful restored correlation. */
+  val providerCallPartJson: String? = null,
   val toolCalls: List<CloudToolCall> = emptyList(),
   val attachments: List<CloudChatAttachment> = emptyList(),
 )
@@ -87,6 +96,8 @@ data class CloudInferenceRequest(
   val tools: List<CloudToolDefinition> = emptyList(),
   val temperature: Double? = null,
   val maxOutputTokens: Int? = null,
+  /** Only emitted for models with an explicit provider-documented supported level. */
+  val thinkingLevel: CloudThinkingLevel? = null,
   val stream: Boolean = false,
   /** Explicitly scoped user confirmation for this provider/model pair. */
   val paidOrUnknownAcknowledged: Boolean = false,
@@ -96,6 +107,10 @@ data class CloudTokenUsage(
   val inputTokens: Long? = null,
   val outputTokens: Long? = null,
   val totalTokens: Long? = null,
+  val cachedInputTokens: Long? = null,
+  val thoughtTokens: Long? = null,
+  val toolUsePromptTokens: Long? = null,
+  val reasoningTokens: Long? = null,
 )
 
 /**
@@ -112,6 +127,19 @@ data class CloudInferenceMetrics(
   val elapsedMillis: Long,
   /** Time to first visible text delta across this user turn, when text was emitted. */
   val timeToFirstTokenMillis: Long? = null,
+  /** Provider-reported cached subset; not added to input or total. */
+  val cachedInputTokens: Long? = null,
+  /** Provider-reported thought/reasoning counts; not added to output or total. */
+  val thoughtTokens: Long? = null,
+  val reasoningTokens: Long? = null,
+  /** Provider-reported tool-use prompt category, when supplied. */
+  val toolUsePromptTokens: Long? = null,
+  /** Retry attempts beyond the first, with no request contents or credentials. */
+  val retryCount: Int = 0,
+  /** Client-observed wall-clock time from the start of the user turn through this request. */
+  val turnElapsedMillis: Long = 0,
+  /** Time spent inside native tool execution between provider requests. */
+  val toolExecutionMillis: Long = 0,
 )
 
 enum class CloudFinishReason {
@@ -129,11 +157,13 @@ data class CloudInferenceResult(
   val usage: CloudTokenUsage = CloudTokenUsage(),
   val finishReason: CloudFinishReason = CloudFinishReason.UNKNOWN,
   val providerRequestId: String? = null,
+  val retryCount: Int = 0,
 )
 
 sealed interface CloudStreamEvent {
   data class TextDelta(val text: String) : CloudStreamEvent
   data class ToolCallDelta(val call: CloudToolCall) : CloudStreamEvent
+  data class Retried(val retryCount: Int) : CloudStreamEvent
   data class Completed(val result: CloudInferenceResult) : CloudStreamEvent
 }
 
@@ -220,7 +250,15 @@ interface CloudInferenceSource {
       try {
         stream(request).collect { event ->
           emittedAnyEvent = true
-          emit(event)
+          emit(
+            if (event is CloudStreamEvent.Completed) {
+              CloudStreamEvent.Completed(
+                event.result.copy(retryCount = maxOf(event.result.retryCount, attempt - 1)),
+              )
+            } else {
+              event
+            },
+          )
         }
         return@flow
       } catch (cancelled: CancellationException) {
@@ -229,6 +267,7 @@ interface CloudInferenceSource {
         if (emittedAnyEvent || attempt >= maxAttempts || !failure.isSafeCloudInferenceRetry()) {
           throw failure
         }
+        emit(CloudStreamEvent.Retried(attempt))
         val retryAfterSeconds =
           (failure as? CloudProviderException)?.normalizedError?.retryAfterSeconds
         val waitMillis = retryAfterSeconds
@@ -256,7 +295,7 @@ interface CloudInferenceSource {
     while (true) {
       attempt++
       try {
-        return generate(request)
+        return generate(request).copy(retryCount = attempt - 1)
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (failure: Exception) {

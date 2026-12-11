@@ -75,6 +75,7 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
       initialCloudMessages = request.runtimeConfig.initialCloudMessages,
       maxOutputTokens = request.runtimeConfig.cloudMaxOutputTokens,
       temperature = request.runtimeConfig.cloudTemperature,
+      thinkingLevel = request.runtimeConfig.cloudThinkingLevel,
       selectGroupHandler = { groupId ->
         val group = AgentCapabilityGroups.find(groupId)
         if (group == null || group.id == AgentCapabilityGroups.CORE) {

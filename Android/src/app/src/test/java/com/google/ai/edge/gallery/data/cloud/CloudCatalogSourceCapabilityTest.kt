@@ -40,6 +40,48 @@ class CloudCatalogSourceCapabilityTest {
       assertEquals(65_536L, model.capabilities.maxOutputTokens)
       assertEquals(PricingClass.UNKNOWN, model.pricing.classification)
       assertNull(model.pricing.inputUsdPerMillionTokens)
+      assertEquals(CloudModelAvailability.AVAILABLE, model.availability)
+      assertEquals(setOf("generateContent", "streamGenerateContent"), model.supportedGenerationMethods)
+      assertEquals(true, model.generationMethodsReported)
+      assertEquals("Gemini", model.family)
+      assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE, model.chatCompatibility)
+      assertEquals(setOf(ModelModality.TEXT), model.capabilities.outputModalities)
+      assertEquals("https://aistudio.google.com/docs/models/gemini-3.1-pro-preview", model.capabilitySourceUrl)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiSpecializedAndUnknownEntriesKeepTheirClassification() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"models":[{"name":"models/gemini-embedding-001","supportedGenerationMethods":["embedContent"]},{"name":"models/future-model","supportedGenerationMethods":[]},{"name":"models/future-no-method-field"},{"name":"models/gemini-3.1-pro-preview","supportedGenerationMethods":[]},{"name":"models/imagen-4.0-generate-001","supportedGenerationMethods":["predict"]}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val models = GeminiDeveloperCatalogSource(client).fetchCatalog("synthetic-key").associateBy { it.id }
+      assertEquals(5, models.size)
+      assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("gemini-embedding-001").chatCompatibility)
+      assertEquals("Gemini Embedding", models.getValue("gemini-embedding-001").family)
+      assertEquals(CloudChatCompatibility.UNKNOWN, models.getValue("future-model").chatCompatibility)
+      assertEquals(CloudModelAvailability.UNKNOWN, models.getValue("future-model").availability)
+      assertEquals(CloudModelAvailability.UNKNOWN, models.getValue("future-no-method-field").availability)
+      assertEquals(false, models.getValue("future-no-method-field").generationMethodsReported)
+      assertEquals(null, models.getValue("future-model").family)
+      assertEquals(CloudModelAvailability.UNAVAILABLE, models.getValue("gemini-3.1-pro-preview").availability)
+      assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("imagen-4.0-generate-001").chatCompatibility)
+      assertEquals("Imagen", models.getValue("imagen-4.0-generate-001").family)
+      assertEquals(CloudModelAvailability.UNAVAILABLE, models.getValue("imagen-4.0-generate-001").availability)
+      assertEquals(setOf("predict"), models.getValue("imagen-4.0-generate-001").supportedGenerationMethods)
+      assertEquals("https://aistudio.google.com/docs/models/imagen",
+        models.getValue("imagen-4.0-generate-001").capabilitySourceUrl)
+      assertEquals("https://aistudio.google.com/docs/deprecations",
+        models.getValue("imagen-4.0-generate-001").availabilitySourceUrl)
+      assertEquals("https://aistudio.google.com/api-reference/models/list-models",
+        models.getValue("gemini-embedding-001").availabilitySourceUrl)
     } finally {
       client.close()
     }
@@ -49,7 +91,7 @@ class CloudCatalogSourceCapabilityTest {
   fun openRouterCatalogNormalizesFileAndRequiresExplicitToolsParameter() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        """{"data":[{"id":"provider/document-model","name":"Document model","architecture":{"input_modalities":["text","file"],"output_modalities":["text"]},"supported_parameters":["tool_choice","structured_outputs"],"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"provider/tool-model","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0","completion":"0"}},{"id":"provider/unknown-capabilities","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000001"}}]}""",
+        """{"data":[{"id":"provider/document-model","name":"Document model","architecture":{"input_modalities":["text","file"],"output_modalities":["text"]},"supported_parameters":["tool_choice","structured_outputs"],"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"provider/tool-model","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0","completion":"0"}},{"id":"provider/unknown-capabilities","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000001"}},{"id":"provider/vector","architecture":{"input_modalities":["text"],"output_modalities":["embedding"]},"pricing":{"prompt":"0","completion":"0"}}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -62,10 +104,19 @@ class CloudCatalogSourceCapabilityTest {
       assertEquals(CapabilitySupport.SUPPORTED, documentModel.capabilities.structuredOutput)
       assertEquals(64_000L, documentModel.capabilities.contextWindowTokens)
       assertEquals(4_096L, documentModel.capabilities.maxOutputTokens)
-      assertEquals(1.0, documentModel.pricing.inputUsdPerMillionTokens!!, 0.0)
       assertEquals(CapabilitySupport.SUPPORTED, models[1].capabilities.functionCalling)
       assertEquals(CapabilitySupport.UNKNOWN, models.last().capabilities.functionCalling)
       assertTrue(models[1].capabilities.inputModalities.contains(ModelModality.TEXT))
+      assertEquals(PricingClass.PAID, documentModel.pricing.classification)
+      assertEquals(1.0, documentModel.pricing.inputUsdPerMillionTokens!!, 0.0)
+      assertEquals(2.0, documentModel.pricing.outputUsdPerMillionTokens!!, 0.0)
+      assertEquals(CloudModelAvailability.AVAILABLE, models[2].availability)
+      assertEquals(
+        CloudChatCompatibility.CHAT_COMPATIBLE,
+        models[2].chatCompatibility,
+      )
+      assertEquals(CloudModelType.EMBEDDING, models[3].modelType)
+      assertEquals(CloudChatCompatibility.SPECIALIZED, models[3].chatCompatibility)
     } finally {
       client.close()
     }

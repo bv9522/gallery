@@ -115,6 +115,7 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.ConfigKeys
+import com.google.ai.edge.gallery.data.DropdownConfig
 import com.google.ai.edge.gallery.data.NumberSliderConfig
 import com.google.ai.edge.gallery.data.ValueType
 import com.google.ai.edge.gallery.ui.common.ConfigDialog
@@ -140,6 +141,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
 import com.google.ai.edge.gallery.data.cloud.attachmentMimeTypes
+import com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
@@ -201,6 +203,9 @@ fun CloudChatScreen(
   var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
     .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+  val cloudThinkingOptions = selection.model.capabilities.thinkingLevels
+  val cloudThinkingProviderDefault = stringResource(R.string.cloud_thinking_level_provider_default)
+  var cloudThinkingLevel by remember(selection) { mutableStateOf<CloudThinkingLevel?>(null) }
   val cloudAgentToolsSupported =
     selection.model.capabilities.functionCalling == com.google.ai.edge.gallery.data.cloud.CapabilitySupport.SUPPORTED
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
@@ -217,9 +222,12 @@ fun CloudChatScreen(
       cloudSettingsError = "Saved model settings could not be read. Current session defaults are in use."
       null
     }
-    val restoredSettings = restoreCloudModelSettings(saved, cloudOutputTokenLimit)
+    val restoredSettings = restoreCloudModelSettings(
+      saved, cloudOutputTokenLimit, cloudThinkingOptions,
+    )
     cloudTemperature = restoredSettings.temperature
     cloudMaxOutputTokens = restoredSettings.maxOutputTokens
+    cloudThinkingLevel = restoredSettings.thinkingLevel
     cloudSettingsLoaded = true
   }
   val uiState by viewModel.uiState.collectAsState()
@@ -355,6 +363,7 @@ fun CloudChatScreen(
       cloudAgentSessionConfiguration = cloudAgentConfiguration,
       cloudTemperature = cloudTemperature?.toDouble(),
       cloudMaxOutputTokens = cloudMaxOutputTokens,
+      cloudThinkingLevel = cloudThinkingLevel,
       systemInstruction = run {
         val initialPrompt = viewModel.uiSystemPrompt.value.ifBlank { task.defaultSystemPrompt }
         if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
@@ -841,14 +850,26 @@ fun CloudChatScreen(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-              text = "Request elapsed: ${metrics.elapsedMillis} ms  ·  first text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}",
+              text = "Provider request elapsed: ${metrics.elapsedMillis} ms  ·  turn wall time: ${metrics.turnElapsedMillis} ms  ·  native tools: ${metrics.toolExecutionMillis} ms  ·  first visible text: ${metrics.timeToFirstTokenMillis?.let { "$it ms" } ?: "not reported"}  ·  retries: ${metrics.retryCount}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            listOfNotNull(
+              metrics.cachedInputTokens?.let { "Cached input: $it tokens" },
+              metrics.thoughtTokens?.let { "Thought tokens: $it" },
+              metrics.reasoningTokens?.let { "Reasoning tokens: $it" },
+              metrics.toolUsePromptTokens?.let { "Tool-use prompt tokens: $it" },
+            ).takeIf { it.isNotEmpty() }?.forEach { label ->
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
             Text(
               text = estimatedTokenCostUsd?.let {
-                "Estimated token cost: ${String.format(java.util.Locale.US, "\$%.6f", it)} · catalog rates, before provider-specific adjustments"
-              } ?: "Estimated token cost: unavailable (usage or catalog pricing not reported)",
+                "Estimated input/output cost: ${String.format(java.util.Locale.US, "\$%.6f", it)} · catalog rates; separately reported thought/tool-use tokens and provider adjustments excluded"
+              } ?: "Estimated input/output cost: unavailable (usage or catalog pricing not reported)",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1083,7 +1104,7 @@ fun CloudChatScreen(
   }
 
   if (showCloudSettingsDialog) {
-    val cloudSettingsConfigs = remember(selection, cloudOutputTokenLimit) {
+    val cloudSettingsConfigs = remember(selection, cloudOutputTokenLimit, cloudThinkingProviderDefault) {
       listOf(
         NumberSliderConfig(
           key = ConfigKeys.TEMPERATURE,
@@ -1099,7 +1120,17 @@ fun CloudChatScreen(
           defaultValue = cloudOutputTokenLimit.toFloat(),
           valueType = ValueType.INT,
         ),
-      )
+      ) + if (cloudThinkingOptions.isNotEmpty()) {
+        listOf(
+          DropdownConfig(
+            key = ConfigKeys.CLOUD_THINKING_LEVEL,
+            defaultValue = cloudThinkingProviderDefault,
+            options = listOf(cloudThinkingProviderDefault) +
+              cloudThinkingOptions.sortedBy { it.ordinal }.map { it.name },
+            valueType = ValueType.STRING,
+          ),
+        )
+      } else emptyList()
     }
     ConfigDialog(
       title = "Model settings",
@@ -1108,12 +1139,24 @@ fun CloudChatScreen(
       initialValues = mapOf(
         ConfigKeys.TEMPERATURE.label to (cloudTemperature ?: 0.7f),
         ConfigKeys.MAX_OUTPUT_TOKENS.label to cloudMaxOutputTokens.toFloat(),
-      ),
+      ) + if (cloudThinkingOptions.isNotEmpty()) {
+        mapOf(
+          ConfigKeys.CLOUD_THINKING_LEVEL.label to (
+            cloudThinkingLevel?.name ?: cloudThinkingProviderDefault
+          ),
+        )
+      } else emptyMap(),
       onDismissed = { showCloudSettingsDialog = false },
       onOk = { values, _, _ ->
         cloudTemperature = (values[ConfigKeys.TEMPERATURE.label] as Number).toFloat()
         cloudMaxOutputTokens = (values[ConfigKeys.MAX_OUTPUT_TOKENS.label] as Number)
           .toInt().coerceIn(1, cloudOutputTokenLimit)
+        cloudThinkingLevel = if (cloudThinkingOptions.isNotEmpty()) {
+          values[ConfigKeys.CLOUD_THINKING_LEVEL.label].toString()
+            .takeUnless { it == cloudThinkingProviderDefault }
+            ?.let { selected -> runCatching { CloudThinkingLevel.valueOf(selected) }.getOrNull() }
+            ?.takeIf { it in cloudThinkingOptions }
+        } else null
         cloudSettingsError = null
         scope.launch {
           try {
@@ -1122,6 +1165,7 @@ fun CloudChatScreen(
               JSONObject()
                 .put("temperature", cloudTemperature)
                 .put("maxOutputTokens", cloudMaxOutputTokens)
+                .put("thinkingLevel", cloudThinkingLevel?.name)
                 .toString(),
             )
           } catch (cancelled: CancellationException) {

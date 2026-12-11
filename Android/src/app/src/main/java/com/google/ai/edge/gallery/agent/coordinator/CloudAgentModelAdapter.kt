@@ -60,11 +60,13 @@ class CloudAgentModelAdapter(
   private val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   private val maxOutputTokens: Int? = null,
   private val temperature: Double? = null,
+  private val thinkingLevel: com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel? = null,
   private val selectGroupHandler: (String) -> Boolean = { false },
-) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, CloudInferenceMetricsProvider, CloudAttachmentAwareAgentModel {
+) : OptionalAgentModelSession, StreamingAgentModel, AgentConversationHistoryObserver, AgentToolExecutionMetricsObserver, CloudInferenceMetricsProvider, CloudAttachmentAwareAgentModel {
   private val turnSequence = AtomicLong(0)
   private var budgetUserTurnCount = -1
   private var toolCallsInCurrentTurn = 0
+  @Volatile private var turnStartedAtNanos: Long? = null
   @Volatile private var latestConversationHistory: List<CloudChatMessage> = initialCloudMessages.toList()
   @Volatile private var latestInputTokenCount: Int? = null
   @Volatile private var turnMetrics: CloudInferenceMetrics? = null
@@ -77,6 +79,17 @@ class CloudAgentModelAdapter(
 
   override fun currentTurnMetrics(): CloudInferenceMetrics? = turnMetrics
 
+  override fun onToolExecutionElapsed(elapsedMillis: Long) {
+    val current = turnMetrics ?: return
+    val now = System.nanoTime()
+    val startedAt = turnStartedAtNanos
+    turnMetrics = current.copy(
+      turnElapsedMillis = startedAt?.let { ((now - it) / NANOS_PER_MILLISECOND).coerceAtLeast(0L) }
+        ?: current.turnElapsedMillis,
+      toolExecutionMillis = current.toolExecutionMillis + elapsedMillis.coerceAtLeast(0L),
+    )
+  }
+
   override fun conversationHistory(): List<CloudChatMessage> = latestConversationHistory.toList()
 
   override fun onToolResult(message: AgentMessage) {
@@ -88,6 +101,8 @@ class CloudAgentModelAdapter(
       content = message.content,
       toolCallId = message.toolCallId,
       toolName = message.toolName,
+      providerToolCallId = message.providerToolCallId,
+      providerCallPartJson = message.providerCallPartJson,
     )
   }
 
@@ -138,6 +153,7 @@ class CloudAgentModelAdapter(
         budgetUserTurnCount = userTurnCount
         toolCallsInCurrentTurn = 0
         turnMetrics = null
+        turnStartedAtNanos = System.nanoTime()
         activeTurnAttachments = pendingAttachments
         pendingAttachments = emptyList()
       }
@@ -158,6 +174,7 @@ class CloudAgentModelAdapter(
         )
       }
       var completed: com.google.ai.edge.gallery.data.cloud.CloudInferenceResult? = null
+      var retryCount = 0
       val streamedToolCalls = mutableListOf<com.google.ai.edge.gallery.data.cloud.CloudToolCall>()
       val streamedText = StringBuilder()
       val inferenceRequest = CloudInferenceRequest(
@@ -165,6 +182,7 @@ class CloudAgentModelAdapter(
         messages = cloudMessages,
         tools = toolDefinitions,
         temperature = temperature,
+        thinkingLevel = thinkingLevel?.takeIf { it in model.capabilities.thinkingLevels },
         maxOutputTokens = maxOutputTokens?.let { requested ->
           model.capabilities.maxOutputTokens
             ?.coerceAtMost(Int.MAX_VALUE.toLong())
@@ -190,15 +208,21 @@ class CloudAgentModelAdapter(
               onTextDelta(event.text)
             }
             is CloudStreamEvent.ToolCallDelta -> streamedToolCalls += event.call
-            is CloudStreamEvent.Completed -> completed = event.result
+            is CloudStreamEvent.Retried -> retryCount = maxOf(retryCount, event.retryCount)
+            is CloudStreamEvent.Completed -> {
+              retryCount = maxOf(retryCount, event.result.retryCount)
+              completed = event.result
+            }
           }
         }
       } else {
         // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
         // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
         val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
+        retryCount = result.retryCount
         if (result.text.isNotEmpty()) {
-          // A non-streaming response has no observable first-token timestamp.
+          // The complete response becomes visible at this point; record that client-observed time.
+          firstTextDeltaAt = System.nanoTime() / NANOS_PER_MILLISECOND
           streamedText.append(result.text)
           onTextDelta(result.text)
         }
@@ -220,6 +244,14 @@ class CloudAgentModelAdapter(
         latestPromptTokens = terminal.usage.inputTokens,
         elapsedMillis = ((System.nanoTime() / NANOS_PER_MILLISECOND) - requestStartedAt).coerceAtLeast(0L),
         timeToFirstTokenMillis = firstTextDeltaAt?.let { (it - requestStartedAt).coerceAtLeast(0L) },
+        cachedInputTokens = terminal.usage.cachedInputTokens,
+        thoughtTokens = terminal.usage.thoughtTokens,
+        reasoningTokens = terminal.usage.reasoningTokens,
+        toolUsePromptTokens = terminal.usage.toolUsePromptTokens,
+        retryCount = retryCount,
+        turnElapsedMillis = ((System.nanoTime() - (turnStartedAtNanos ?: requestStartedAt * NANOS_PER_MILLISECOND)) /
+          1_000_000L).coerceAtLeast(0L),
+        toolExecutionMillis = 0L,
       )
       val previousMetrics = turnMetrics
       turnMetrics = if (previousMetrics == null) requestMetrics else CloudInferenceMetrics(
@@ -231,6 +263,13 @@ class CloudAgentModelAdapter(
         elapsedMillis = previousMetrics.elapsedMillis + requestMetrics.elapsedMillis,
         timeToFirstTokenMillis = previousMetrics.timeToFirstTokenMillis
           ?: requestMetrics.timeToFirstTokenMillis,
+        cachedInputTokens = addReportedUsage(previousMetrics.cachedInputTokens, requestMetrics.cachedInputTokens),
+        thoughtTokens = addReportedUsage(previousMetrics.thoughtTokens, requestMetrics.thoughtTokens),
+        reasoningTokens = addReportedUsage(previousMetrics.reasoningTokens, requestMetrics.reasoningTokens),
+        toolUsePromptTokens = addReportedUsage(previousMetrics.toolUsePromptTokens, requestMetrics.toolUsePromptTokens),
+        retryCount = previousMetrics.retryCount + requestMetrics.retryCount,
+        turnElapsedMillis = requestMetrics.turnElapsedMillis,
+        toolExecutionMillis = previousMetrics.toolExecutionMillis,
       )
       val response = terminal.copy(
         text = terminal.text.ifEmpty { streamedText.toString() },
@@ -267,6 +306,9 @@ class CloudAgentModelAdapter(
             arguments = arguments,
             callId = "cloud-$turnId-$index-${providerId.ifBlank { "call" }}",
             precedingText = response.text,
+            providerToolCallId = call.providerToolCallId
+              ?: call.id.takeIf { model.provider == com.google.ai.edge.gallery.data.cloud.CloudProvider.OPENROUTER },
+            providerCallPartJson = call.providerCallPartJson,
           )
         }
         // Persist the exact IDs returned to AgentCoordinator. The next coordinator turn adds
@@ -275,13 +317,30 @@ class CloudAgentModelAdapter(
           transcript + CloudChatMessage(
             role = CloudMessageRole.ASSISTANT,
             content = response.text,
-            toolCalls = calls.map { call ->
-              CloudToolCall(call.callId, call.name, call.arguments.toString())
+            toolCalls = calls.mapIndexed { index, call ->
+              val providerCall = response.toolCalls[index]
+              CloudToolCall(
+                id = call.callId,
+                name = call.name,
+                argumentsJson = call.arguments.toString(),
+                providerToolCallId = providerCall.providerToolCallId
+                  ?: providerCall.id.takeIf {
+                    model.provider == com.google.ai.edge.gallery.data.cloud.CloudProvider.OPENROUTER
+                  },
+                providerCallPartJson = providerCall.providerCallPartJson,
+              )
             },
           )
         return if (calls.size == 1) {
           val call = calls.single()
-          AgentModelResponse.ToolCall(call.name, call.arguments, call.callId, response.text)
+          AgentModelResponse.ToolCall(
+            call.name,
+            call.arguments,
+            call.callId,
+            response.text,
+            providerToolCallId = call.providerToolCallId,
+            providerCallPartJson = call.providerCallPartJson,
+          )
         } else {
           AgentModelResponse.ToolCalls(calls, response.text)
         }
@@ -350,7 +409,13 @@ class CloudAgentModelAdapter(
                 ?: error("Assistant tool-call message is missing its tool name.")
               val arguments = pending.toolArguments
                 ?: error("Assistant tool-call message is missing structured arguments.")
-              calls += CloudToolCall(pending.toolCallId, name, arguments.toString())
+              calls += CloudToolCall(
+                id = pending.providerToolCallId ?: pending.toolCallId,
+                name = name,
+                argumentsJson = arguments.toString(),
+                providerToolCallId = pending.providerToolCallId,
+                providerCallPartJson = pending.providerCallPartJson,
+              )
               index++
             }
             output += CloudChatMessage(
@@ -369,7 +434,13 @@ class CloudAgentModelAdapter(
                 ?: error("Assistant tool-call message is missing its tool name.")
               val arguments = pending.toolArguments
                 ?: error("Assistant tool-call message is missing structured arguments.")
-              followingCalls += CloudToolCall(pending.toolCallId, name, arguments.toString())
+              followingCalls += CloudToolCall(
+                id = pending.providerToolCallId ?: pending.toolCallId,
+                name = name,
+                argumentsJson = arguments.toString(),
+                providerToolCallId = pending.providerToolCallId,
+                providerCallPartJson = pending.providerCallPartJson,
+              )
               index++
             }
             output += CloudChatMessage(
@@ -385,6 +456,8 @@ class CloudAgentModelAdapter(
             content = message.content,
             toolCallId = message.toolCallId,
             toolName = message.toolName,
+            providerToolCallId = message.providerToolCallId,
+            providerCallPartJson = message.providerCallPartJson,
           )
           index++
         }

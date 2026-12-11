@@ -25,12 +25,14 @@ import kotlinx.serialization.json.jsonObject
 data class RestoredCloudModelSettings(
   val temperature: Float?,
   val maxOutputTokens: Int,
+  val thinkingLevel: CloudThinkingLevel?,
 )
 
 /** Parses saved settings defensively; invalid values fall back to provider defaults and limits. */
 internal fun restoreCloudModelSettings(
   settingsJson: String?,
   outputTokenLimit: Int,
+  supportedThinkingLevels: Set<CloudThinkingLevel> = emptySet(),
 ): RestoredCloudModelSettings {
   require(outputTokenLimit > 0)
   val settings = settingsJson?.let {
@@ -38,9 +40,11 @@ internal fun restoreCloudModelSettings(
   }
   val temperature = (settings?.get("temperature") as? JsonPrimitive)
     ?.doubleOrNull?.toFloat()?.takeIf { it.isFinite() && it in 0f..2f }
-  val maxOutputTokens = (settings?.get("maxOutputTokens") as? JsonPrimitive)?.intOrNull
+  val savedOutputLimit = (settings?.get("maxOutputTokens") as? JsonPrimitive)?.intOrNull
     ?.takeIf { it > 0 }
-    ?.coerceAtMost(outputTokenLimit)
-    ?: outputTokenLimit
-  return RestoredCloudModelSettings(temperature, maxOutputTokens)
+  val maxOutputTokens = savedOutputLimit?.coerceAtMost(outputTokenLimit) ?: outputTokenLimit
+  val thinkingLevel = (settings?.get("thinkingLevel") as? JsonPrimitive)
+    ?.content?.let { runCatching { CloudThinkingLevel.valueOf(it) }.getOrNull() }
+    ?.takeIf { it in supportedThinkingLevels }
+  return RestoredCloudModelSettings(temperature, maxOutputTokens, thinkingLevel)
 }

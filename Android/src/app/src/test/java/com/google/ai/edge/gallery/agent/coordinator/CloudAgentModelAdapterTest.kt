@@ -83,6 +83,45 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun providerCorrelationAndSignedPartSurviveCoordinatorToolRoundTrip() = runBlocking {
+    val rawPart = """{"functionCall":{"name":"read_device_status","id":"provider-id","args":{}},"thoughtSignature":"opaque-signature"}"""
+    val requests = mutableListOf<CloudInferenceRequest>()
+    val registry = AgentToolRegistry(listOf(object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject) = AgentToolResult("ready")
+    }))
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        requests += request
+        if (requests.size == 1) CloudInferenceResult(
+          text = "",
+          toolCalls = listOf(CloudToolCall(
+            id = "provider-id",
+            name = "read_device_status",
+            argumentsJson = "{}",
+            providerToolCallId = "provider-id",
+            providerCallPartJson = rawPart,
+          )),
+          finishReason = CloudFinishReason.TOOL_CALLS,
+        ) else CloudInferenceResult(text = "ready")
+      },
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    AgentCoordinator(adapter, registry).run("Read status.")
+
+    val nextMessages = requests[1].messages
+    assertEquals("provider-id", nextMessages[1].toolCalls.single().providerToolCallId)
+    assertEquals(rawPart, nextMessages[1].toolCalls.single().providerCallPartJson)
+    assertEquals("provider-id", nextMessages[2].providerToolCallId)
+    assertEquals("cloud-1-0-provider-id", nextMessages[2].toolCallId)
+  }
+
+  @Test
   fun unknownFunctionCallingDoesNotExposeToolSchemasOrDispatchAllowance() = runBlocking {
     var capturedRequest: CloudInferenceRequest? = null
     val registry = AgentToolRegistry(listOf(object : AgentTool {

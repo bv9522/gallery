@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
@@ -61,8 +62,15 @@ fun MessageBodyToolResult(
           style = MaterialTheme.typography.labelLarge,
           color = if (result.succeeded) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.error,
+          modifier = Modifier.weight(1f),
+          softWrap = true,
         )
-        Text(text = result.toolCallId, style = MaterialTheme.typography.labelSmall)
+        Text(
+          text = result.toolCallId,
+          style = MaterialTheme.typography.labelSmall,
+          modifier = Modifier.weight(1f),
+          softWrap = true,
+        )
       }
       if (factRows.isNotEmpty()) {
         Text("Verified facts", style = MaterialTheme.typography.labelMedium)
@@ -105,6 +113,8 @@ fun MessageBodyToolResult(
           Text(
             text = if (shell.stdout.isEmpty()) "(empty)" else if (!expanded && shell.stdout.length > COLLAPSED_OUTPUT_CHARS) shell.stdout.take(COLLAPSED_OUTPUT_CHARS) + "\n…" else shell.stdout,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.fillMaxWidth().testTag("tool_result_stdout"),
+            softWrap = true,
           )
         }
         Text("STDERR", style = MaterialTheme.typography.labelMedium)
@@ -112,6 +122,8 @@ fun MessageBodyToolResult(
           Text(
             text = if (shell.stderr.isEmpty()) "(empty)" else if (!expanded && shell.stderr.length > COLLAPSED_OUTPUT_CHARS) shell.stderr.take(COLLAPSED_OUTPUT_CHARS) + "\n…" else shell.stderr,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.fillMaxWidth().testTag("tool_result_stderr"),
+            softWrap = true,
           )
         }
         if (shell.outputTruncated && shell.stdout.isEmpty() && shell.stderr.isEmpty()) {
@@ -120,6 +132,8 @@ fun MessageBodyToolResult(
             Text(
               text = visible,
               style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+              modifier = Modifier.fillMaxWidth().testTag("tool_result_raw_output"),
+              softWrap = true,
             )
           }
         }
@@ -130,6 +144,8 @@ fun MessageBodyToolResult(
           Text(
             text = visible,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.fillMaxWidth().testTag("tool_result_raw_output"),
+            softWrap = true,
           )
         }
       }

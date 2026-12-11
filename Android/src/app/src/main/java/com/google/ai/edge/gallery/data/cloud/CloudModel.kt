@@ -48,11 +48,38 @@ enum class ModelModality {
   VIDEO,
   /** PDF document input; OpenRouter routes PDFs through its documented file-part parser. */
   FILE,
+  /** Vector embedding output; distinct from user-facing text generation. */
+  EMBEDDING,
+}
+
+enum class CloudThinkingLevel {
+  LOW,
+  MEDIUM,
+  HIGH,
 }
 
 enum class CloudModelAvailability {
   AVAILABLE,
   UNAVAILABLE,
+  UNKNOWN,
+}
+
+enum class CloudChatCompatibility {
+  CHAT_COMPATIBLE,
+  SPECIALIZED,
+  UNKNOWN,
+}
+
+/** Normalized primary task taxonomy; Unknown is retained internally, never shown as a picker choice. */
+enum class CloudModelType {
+  TEXT,
+  MULTIMODAL,
+  IMAGE,
+  AUDIO,
+  VIDEO,
+  EMBEDDING,
+  SPECIALIZED,
+  /** The available catalog evidence does not establish a primary model task. */
   UNKNOWN,
 }
 
@@ -75,6 +102,8 @@ data class CloudModelCapabilities(
   val streaming: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
+  /** Exact documented levels accepted by this model; empty means unreported/not offered. */
+  val thinkingLevels: Set<CloudThinkingLevel> = emptySet(),
   val contextWindowTokens: Long? = null,
   val maxOutputTokens: Long? = null,
 )
@@ -102,6 +131,23 @@ data class CloudModel(
   val pricing: CloudModelPricing = CloudModelPricing(PricingClass.UNKNOWN),
   val capabilities: CloudModelCapabilities = CloudModelCapabilities(),
   val availability: CloudModelAvailability = CloudModelAvailability.UNKNOWN,
+  /** Provider-reported generation methods; absent catalog metadata remains empty. */
+  val supportedGenerationMethods: Set<String> = emptySet(),
+  /** Distinguishes an omitted methods field from an explicitly reported empty list. */
+  val generationMethodsReported: Boolean = false,
+  /** Documentation sources for normalized capability metadata, when known. */
+  val capabilitySourceUrl: String? = null,
+  val availabilitySourceUrl: String? = null,
+  /** Provider documentation note for availability/deprecation, when known. */
+  val availabilityNotes: String? = null,
+  /** A documented family label, or null when the provider ID does not identify one safely. */
+  val family: String? = null,
+  /** A maintained provider product series such as Flash, Pro, Nano, or Super when identifiable. */
+  val modelSeries: String? = null,
+  /** Gallery workflow classification; provider capability alone does not imply Gallery support. */
+  val modelType: CloudModelType = CloudModelType.UNKNOWN,
+  /** Requires explicit evidence for text input/output and a Gallery-invokable workflow. */
+  val chatCompatibility: CloudChatCompatibility = CloudChatCompatibility.UNKNOWN,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */

@@ -183,6 +183,8 @@ class AgentCoordinator(
         toolCallId = retainedCallId(call.callId),
         toolName = call.name,
         toolArguments = call.arguments.deepCopy(),
+        providerToolCallId = call.providerToolCallId,
+        providerCallPartJson = call.providerCallPartJson,
       )
     }
     // Execute sequentially: shell sessions are stateful and ordering must be deterministic.
@@ -192,6 +194,7 @@ class AgentCoordinator(
         arguments = call.arguments.deepCopy(),
         callId = call.callId,
       )
+      val toolExecutionStartedAt = System.nanoTime()
       val execution = when {
         call.callId.isBlank() || call.callId.length > AgentToolExecutor.MAX_CALL_ID_LENGTH ->
           toolExecutor.rejectInvalidCallId(invocation, sessionId, userTurnId)
@@ -203,6 +206,9 @@ class AgentCoordinator(
           allowedToolNames = visibleToolNames?.invoke(),
         )
       }
+      (model as? AgentToolExecutionMetricsObserver)?.onToolExecutionElapsed(
+        ((System.nanoTime() - toolExecutionStartedAt) / 1_000_000L).coerceAtLeast(0L),
+      )
       val result = execution.result
       val authoritative = execution.authoritativeResult
       authoritativeResults += authoritative
@@ -213,6 +219,8 @@ class AgentCoordinator(
         toolName = call.name,
         toolSucceeded = result.isSuccessful,
         toolImageBytes = result.imageBytes,
+        providerToolCallId = call.providerToolCallId,
+        providerCallPartJson = call.providerCallPartJson,
       )
       messages += toolMessage
       (model as? AgentConversationHistoryObserver)?.onToolResult(toolMessage)
