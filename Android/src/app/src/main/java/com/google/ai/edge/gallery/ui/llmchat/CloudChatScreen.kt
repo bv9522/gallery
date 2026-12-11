@@ -136,6 +136,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatTimeline
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatScreenShell
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTopBar
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
+import com.google.ai.edge.gallery.ui.common.chat.CloudChatEmptyConversationState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
@@ -593,86 +594,69 @@ fun CloudChatScreen(
           )
         }
         if (messages.isEmpty()) {
-            Box(
+          if (initialized || initializationError == null) {
+            CloudChatEmptyConversationState(
+              modelName = selection.model.displayName,
+              isAgentChat = agentTools != null,
+              initialized = initialized,
               modifier = Modifier.weight(1f).fillMaxWidth(),
-              contentAlignment = Alignment.Center,
             ) {
-              if (initialized) {
-                if (!WindowInsets.isImeVisible) {
-                  SharedChatEmptyState(
-                    title = if (agentTools != null) stringResource(R.string.agent_skills) else "Start a conversation",
-                    description = if (agentTools != null) {
-                      "Start a conversation or choose a skill to try."
-                    } else {
-                      "Send a message to begin chatting with ${selection.model.displayName}."
-                    },
-                    modifier = Modifier.padding(horizontal = 48.dp).padding(bottom = 48.dp),
-                  )
-                }
-                if (
-                  !WindowInsets.isImeVisible &&
-                    task.id == BuiltInTaskId.LLM_AGENT_CHAT &&
-                    skillManagerViewModel != null
+              if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && skillManagerViewModel != null) {
+                Row(
+                  modifier = Modifier.align(Alignment.BottomCenter)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  Row(
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                      .horizontalScroll(rememberScrollState())
-                      .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    if (agentTools != null) {
-                      FilledTonalButton(
-                        enabled = isCloudNativeCommandsEnabled(
-                          initialized = initialized,
-                          inProgress = uiState.inProgress,
-                          isResettingSession = uiState.isResettingSession,
-                        ),
-                        onClick = { showNativeCommandsSheet = true },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                      ) {
-                        Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Native Commands")
-                      }
+                  if (agentTools != null) {
+                    FilledTonalButton(
+                      enabled = isCloudNativeCommandsEnabled(
+                        initialized = initialized,
+                        inProgress = uiState.inProgress,
+                        isResettingSession = uiState.isResettingSession,
+                      ),
+                      onClick = { showNativeCommandsSheet = true },
+                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    ) {
+                      Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text("Native Commands")
                     }
-                    for (promptChip in getTryOutChips(context)) {
-                      if (promptChip.skillName == "learn-something-new") continue
-                      FilledTonalButton(
-                        enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
-                        onClick = {
-                          if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
-                            viewModel.addMessage(
-                              identity,
-                              ChatMessageText(content = promptChip.prompt, side = ChatSide.USER),
-                            )
-                            viewModel.generateCloudResponse(
-                              selection = selection,
-                              input = promptChip.prompt,
-                              onError = { error -> Log.e("CloudChatScreen", error) },
-                            )
-                          } else {
-                            disabledSkillName = promptChip.skillName
-                            showAlertForDisabledSkill = true
-                          }
-                        },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                      ) {
-                        Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(promptChip.label)
-                      }
+                  }
+                  for (promptChip in getTryOutChips(context)) {
+                    if (promptChip.skillName == "learn-something-new") continue
+                    FilledTonalButton(
+                      enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
+                      onClick = {
+                        if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
+                          viewModel.addMessage(
+                            identity,
+                            ChatMessageText(content = promptChip.prompt, side = ChatSide.USER),
+                          )
+                          viewModel.generateCloudResponse(
+                            selection = selection,
+                            input = promptChip.prompt,
+                            onError = { error -> Log.e("CloudChatScreen", error) },
+                          )
+                        } else {
+                          disabledSkillName = promptChip.skillName
+                          showAlertForDisabledSkill = true
+                        }
+                      },
+                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                    ) {
+                      Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text(promptChip.label)
                     }
                   }
                 }
-              } else if (initializationError == null) {
-                SharedChatLoadingState(
-                  title = "Preparing your chat",
-                  description = "Preparing ${selection.model.displayName} and restoring your conversation.",
-                  modifier = Modifier.padding(horizontal = 24.dp),
-                )
               }
             }
+          } else {
+            Spacer(modifier = Modifier.weight(1f))
+          }
         } else SharedChatTimeline(
           scrollState = listState,
           modifier = Modifier.weight(1f).fillMaxWidth().padding(
