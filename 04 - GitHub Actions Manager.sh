@@ -168,15 +168,26 @@ case "$action" in
 
         echo
         echo "JOBS"
-        jq -r '.jobs[]? | "  [\(.conclusion // .status)] \(.name) | Duration: \(
-            if .startedAt and .completedAt then
-                ((.completedAt | fromdateiso8601) - (.startedAt | fromdateiso8601) | tostring) + "s"
-            else "not completed" end
-        ) | Check run: \(.databaseId)"' <<< "$run_json"
+        jq -r '.jobs[]? | "  [\(.conclusion // .status)] \(.name) | Check run: \(.databaseId)"' <<< "$run_json"
 
         echo
         echo "ANNOTATIONS"
-        while IFS=
+        while IFS= read -r job_id; do
+            [[ -n "$job_id" ]] || continue
+            annotations="$(gh api --paginate "repos/$repo/check-runs/$job_id/annotations" \
+                --jq '.[] | "[\(.annotation_level | ascii_upcase)] \(.title // "Annotation")\n  \(.message // "")\n  File: \(.path // "not specified") | Lines: \(.start_line // "?")-\(.end_line // "?")\n"' 2>/dev/null || true)"
+            if [[ -n "$annotations" ]]; then
+                echo "  Check run $job_id:"
+                printf '%s\n' "$annotations"
+            fi
+        done < <(jq -r '.jobs[]?.databaseId' <<< "$run_json")
+
+        echo
+        read -r -p "Show failed job logs? [y/N] " show_logs </dev/tty
+        if [[ "$show_logs" =~ ^[Yy]$ ]]; then
+            gh run view "$run_id" --repo "$repo" --log-failed
+        fi
+        ;;
     4)
         gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
         read -r -p "Run ID to download: " run_id </dev/tty
