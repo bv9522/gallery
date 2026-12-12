@@ -225,15 +225,20 @@ case "$action" in
         read -r -p "Run ID to download: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
 
-        # Never download artifacts from a failed run or a different workflow/repository/branch.
         run_result="$(gh run view "$run_id" --repo "$repo" --json status,conclusion)"
-        if ! jq -e '.status == "completed" and .conclusion == "success"' >/dev/null <<< "$run_result"; then
-            echo "Refusing to download artifacts: the selected run is not completed successfully."
-            jq -r '"Run status: \(.status) | Conclusion: \(.conclusion // "none")"' <<< "$run_result"
+        run_status="$(jq -r '.status' <<< "$run_result")"
+        run_conclusion="$(jq -r '.conclusion // "none"' <<< "$run_result")"
+        if [[ "$run_status" != "completed" ]]; then
+            echo "Refusing to download artifacts: the selected run has not completed."
+            echo "Run status: $run_status | Conclusion: $run_conclusion"
+            exit 1
+        fi
+        if [[ "$run_conclusion" != "success" && "$run_conclusion" != "failure" ]]; then
+            echo "Refusing to download artifacts for this run conclusion: $run_conclusion"
             exit 1
         fi
 
-        run_metadata="$(gh api "repos/$repo/actions/runs/$run_id" --jq '{path, head_branch, head_sha, head_repository: .head_repository.full_name}')"
+        run_metadata="$(gh api "repos/$repo/actions/runs/$run_id" --jq '{path, head_branch, head_sha, head_repository: .head_repository.full_name, name, run_number, event}')"
         if ! jq -e --arg path "$workflow_path" --arg branch "$branch" --arg repo "$repo" '
             .path == $path and
             .head_branch == $branch and
@@ -250,6 +255,74 @@ case "$action" in
         artifact_root="/root/GitHub-artifacts/$artifact_repo_path"
         mkdir -p "$artifact_root"
         artifact_dir="$(mktemp -d "$artifact_root/$run_id.XXXXXX")"
+
+        if [[ "$run_conclusion" == "failure" ]]; then
+            echo
+            echo "The workflow failed. Only troubleshooting artifacts will be collected; executable and APK artifacts will not be downloaded."
+            diagnostics_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[]? | select(.expired == false) | .name]')"
+            mapfile -t diagnostic_artifacts < <(jq -r '.[] | select(test("^[A-Za-z0-9._-]+-ci-diagnostics-[0-9]+$"))' <<< "$diagnostics_json")
+            if (("\${#diagnostic_artifacts[@]}" == 0)); then
+                echo "No unexpired CI diagnostics artifacts matching the generic '*-ci-diagnostics-<run-id>' convention were found."
+                echo "Run logs remain available through GitHub Actions."
+                exit 1
+            fi
+
+            command -v python3 >/dev/null 2>&1 || {
+                echo "Python 3 is required to assemble the diagnostics ZIP."
+                exit 1
+            }
+
+            diagnostics_dir="$artifact_dir/diagnostics"
+            mkdir -p "$diagnostics_dir"
+            downloaded=0
+            for artifact_name in "\${diagnostic_artifacts[@]}"; do
+                echo "Downloading troubleshooting artifact: $artifact_name"
+                target_dir="$diagnostics_dir/$artifact_name"
+                mkdir -p "$target_dir"
+                gh run download "$run_id" --repo "$repo" --name "$artifact_name" --dir "$target_dir"
+                ((downloaded += 1))
+            done
+
+            {
+                echo "Repository: $repo"
+                echo "Branch: $(jq -r '.head_branch' <<< "$run_metadata")"
+                echo "Commit SHA: $(jq -r '.head_sha' <<< "$run_metadata")"
+                echo "Workflow: $(jq -r '.name' <<< "$run_metadata")"
+                echo "Workflow path: $(jq -r '.path' <<< "$run_metadata")"
+                echo "Run ID: $run_id"
+                echo "Run number: $(jq -r '.run_number' <<< "$run_metadata")"
+                echo "Event: $(jq -r '.event' <<< "$run_metadata")"
+                echo "Status: $run_status"
+                echo "Conclusion: $run_conclusion"
+                echo "Diagnostics artifacts: $downloaded"
+            } > "$diagnostics_dir/run-info.txt"
+
+            zip_file="$artifact_dir/\${name}-\${run_id}-diagnostics.zip"
+            python3 - "$diagnostics_dir" "$zip_file" <<'PYZIP'
+import os
+import sys
+import zipfile
+
+source, destination = sys.argv[1:3]
+with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    for root, _, files in os.walk(source):
+        for filename in sorted(files):
+            path = os.path.join(root, filename)
+            archive.write(path, os.path.relpath(path, source))
+PYZIP
+
+            downloads_dir="/storage/emulated/0/Download/Android-MCP/Diagnostics/$artifact_repo_path/$run_id"
+            mkdir -p "$downloads_dir"
+            cp -f -- "$zip_file" "$downloads_dir/"
+            echo
+            echo "Troubleshooting ZIP created and copied to Android Downloads:"
+            echo "  $downloads_dir/\${zip_file##*/}"
+            echo "Original diagnostic files remain at: $diagnostics_dir"
+            echo "No APK or Windows executable was downloaded."
+            exit 0
+        fi
+
+        # Successful runs retain the existing artifact and Android APK trust-verification flow.
         gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
         echo "Artifacts downloaded to: $artifact_dir"
 
