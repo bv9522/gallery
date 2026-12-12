@@ -6,9 +6,9 @@ echo "== Installing/checking the latest Ubuntu LTS supported by proot-distro =="
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 checksum_file="$script_dir/config/github-cli-archive-keyring.sha256"
 policy_template="$script_dir/config/android-mcp-trust-policy.template.json"
-[[ -r "$checksum_file" ]] || {
+[[ -r "$checksum_file" && -r "$policy_template" ]] || {
     echo "ERROR: Required config files are missing beside this script."
-    echo "Expected: config/github-cli-archive-keyring.sha256"
+    echo "Expected: config/github-cli-archive-keyring.sha256 and config/android-mcp-trust-policy.template.json"
     exit 1
 }
 gh_keyring_sha256="$(tr -d '[:space:]' < "$checksum_file")"
