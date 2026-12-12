@@ -20,6 +20,7 @@ proot-distro login ubuntu -- env REPOSITORY="$repo" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 repo="$REPOSITORY"
+export LC_ALL=C
 
 command -v gh >/dev/null && command -v git >/dev/null && command -v jq >/dev/null || {
     echo "Git, jq, and GitHub CLI are required. Run the preparation scripts first."
@@ -59,21 +60,31 @@ branch_rows="$(gh api --paginate "repos/$repo/branches?per_page=100" \
 
 best_branch=""
 best_date=""
+best_epoch=-1
 
 while IFS=$'\t' read -r branch sha; do
     [[ -n "$branch" && -n "$sha" ]] || continue
 
-    date="$(gh api "repos/$repo/commits/$sha" \
+    date_iso="$(gh api "repos/$repo/commits/$sha" \
         --jq '.commit.committer.date // .commit.author.date // empty')"
 
-    [[ -n "$date" ]] || {
+    [[ -n "$date_iso" ]] || {
         echo "WARNING: No readable commit date for branch: $branch" >&2
         continue
     }
 
-    if [[ -z "$best_date" || "$date" > "$best_date" || ( "$date" == "$best_date" && "$branch" < "$best_branch" ) ]]; then
+    if ! tip_epoch="$(date -u -d "$date_iso" +%s 2>/dev/null)"; then
+        echo "WARNING: Could not parse the tip-commit date for branch: $branch" >&2
+        continue
+    fi
+
+    # Compare actual Unix timestamps. Use C-locale branch ordering as a
+    # deterministic tie-breaker when two branches have the same timestamp.
+    if (( tip_epoch > best_epoch )) || \
+        { (( tip_epoch == best_epoch )) && [[ -z "$best_branch" || "$branch" < "$best_branch" ]]; }; then
         best_branch="$branch"
-        best_date="$date"
+        best_date="$date_iso"
+        best_epoch="$tip_epoch"
     fi
 done <<< "$branch_rows"
 
@@ -83,7 +94,7 @@ done <<< "$branch_rows"
 }
 
 echo "Selected branch: $best_branch"
-echo "Tip commit timestamp: $best_date"
+echo "Tip commit date: $best_date (Unix: $best_epoch)"
 
 mkdir -p "$(dirname "$dest")"
 
