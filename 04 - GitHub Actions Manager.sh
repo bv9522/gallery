@@ -1,6 +1,19 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
+# Keep long workflow downloads alive while Android is in the background.
+wake_lock_active=0
+if command -v termux-wake-lock >/dev/null 2>&1; then
+    if termux-wake-lock; then
+        wake_lock_active=1
+        trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
+    else
+        echo "WARNING: Could not acquire the Termux wake-lock; continuing without it." >&2
+    fi
+else
+    echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long downloads." >&2
+fi
+
 repo="${1:-}"
 if [[ -z "$repo" ]]; then
     read -r -p "Repository (default owner bv9522; owner/repo also accepted): " repo
@@ -256,74 +269,141 @@ case "$action" in
         # Also expose APKs in Android shared Downloads for easy access from Samsung Files.
         mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
 
-        # Gallery artifacts must match the repository-pinned update signing certificate.
-        if [[ "$repo" == "bv9522/gallery" && "$workflow_path" == ".github/workflows/build_android.yaml" ]]; then
-            # Script 02 installs these tools in Ubuntu. Keep this action read-only:
-            # artifact verification must not trigger package installation or upgrades.
+        # APKs are copied to Android Downloads only when an exact repository +
+        # workflow entry exists in the device-local trust policy. Unknown
+        # repositories and workflows fail closed; downloaded originals remain.
+        apk_verified=0
+        if (( "\${#apk_files[@]}" > 0 )); then
+            policy_file="/root/.config/android-mcp/trust-policy.json"
+            if [[ ! -r "$policy_file" ]] || ! jq -e '
+                .schema_version == 1 and
+                .unlisted_repositories == "block" and
+                (.repositories | type == "object")
+            ' "$policy_file" >/dev/null 2>&1; then
+                echo "ERROR: Local APK trust policy is missing, unreadable, or invalid."
+                echo "Expected a valid policy at: $policy_file"
+                echo "APKs remain in the artifact directory and were not copied."
+                exit 1
+            fi
+
+            repo_policy="$(jq -c --arg repo "$repo" '.repositories[$repo] // empty' "$policy_file")"
+            if [[ -z "$repo_policy" ]]; then
+                echo "BLOCKED: Repository is not listed in the local APK trust policy: $repo"
+                echo "APKs remain in the artifact directory and were not copied."
+                exit 1
+            fi
+
+            workflow_policy="$(jq -c --arg workflow "$workflow_path" '.workflows[$workflow] // empty' <<< "$repo_policy")"
+            if [[ -z "$workflow_policy" ]]; then
+                echo "BLOCKED: Workflow is not trusted for repository $repo:"
+                echo "  $workflow_path"
+                echo "APKs remain in the artifact directory and were not copied."
+                exit 1
+            fi
+
+            package_id="$(jq -r '.package_id // empty' <<< "$workflow_policy")"
+            if [[ -z "$package_id" ]] || ! jq -e '.variants | type == "object" and length > 0' <<< "$workflow_policy" >/dev/null; then
+                echo "ERROR: The trusted workflow policy has no package ID or variant rules."
+                exit 1
+            fi
+
             command -v apksigner >/dev/null 2>&1 || {
                 echo "ERROR: Ubuntu apksigner is missing. Run Script 02 - Install Ubuntu LTS.sh."
                 exit 1
             }
-            command -v aapt >/dev/null 2>&1 || {
-                echo "ERROR: Ubuntu aapt is missing. Run Script 02 - Install Ubuntu LTS.sh."
+            aapt_tool="$(command -v aapt || command -v aapt2 || true)"
+            [[ -n "$aapt_tool" ]] || {
+                echo "ERROR: Neither aapt nor aapt2 is available. Run Script 02 - Install Ubuntu LTS.sh."
                 exit 1
             }
 
-            expected_certificate="AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
-            if (("${#apk_files[@]}" != 2)); then
-                echo "ERROR: Expected exactly two Gallery APKs (debug and release); found ${#apk_files[@]}."
-                exit 1
-            fi
+            mapfile -t policy_variants < <(jq -r '.variants | keys[]' <<< "$workflow_policy")
+            echo "Verifying every APK against the local repository/workflow/variant policy..."
+            for apk in "\${apk_files[@]}"; do
+                relative_path="\${apk#"$artifact_dir"/}"
+                case "$relative_path" in
+                    ""|/*|../*|*/../*)
+                        echo "ERROR: APK has an unsafe or invalid artifact-relative path: $relative_path"
+                        exit 1
+                        ;;
+                esac
 
-            for expected_name in app-shizuku-debug.apk app-shizuku-release.apk; do
-                found=0
-                for apk in "${apk_files[@]}"; do
-                    if [[ "${apk##*/}" == "$expected_name" ]]; then found=1; break; fi
+                matching_variants=()
+                for variant_name in "\${policy_variants[@]}"; do
+                    path_segment="$(jq -r --arg variant "$variant_name" '.variants[$variant].path_segment // empty' <<< "$workflow_policy")"
+                    [[ "$path_segment" =~ ^[A-Za-z0-9._-]+$ ]] || {
+                        echo "ERROR: Invalid path_segment in trust policy for variant: $variant_name"
+                        exit 1
+                    }
+                    if [[ "/$relative_path/" == *"/$path_segment/"* ]]; then
+                        matching_variants+=("$variant_name")
+                    fi
                 done
-                if ((found == 0)); then
-                    echo "ERROR: Required APK is missing: $expected_name"
+
+                if (( "\${#matching_variants[@]}" != 1 )); then
+                    echo "ERROR: Could not uniquely classify APK build variant from its artifact path:"
+                    echo "  $relative_path"
+                    echo "Matching policy variants: \${matching_variants[*]:-none}"
                     exit 1
                 fi
-            done
+                variant="\${matching_variants[0]}"
 
-            echo "Verifying Gallery APK signatures against the trusted certificate..."
-            for apk in "${apk_files[@]}"; do
+                mapfile -t allowed_digests < <(jq -r --arg variant "$variant" '.variants[$variant].signer_sha256[]?' <<< "$workflow_policy" | tr -d ':' | tr '[:lower:]' '[:upper:]')
+                if (( "\${#allowed_digests[@]}" == 0 )); then
+                    echo "ERROR: No trusted signer fingerprints are configured for variant: $variant"
+                    exit 1
+                fi
+                for allowed_digest in "\${allowed_digests[@]}"; do
+                    [[ "$allowed_digest" =~ ^[A-F0-9]{64}$ ]] || {
+                        echo "ERROR: Malformed trusted signer fingerprint in policy for variant: $variant"
+                        exit 1
+                    }
+                done
+
                 if ! signer_output="$(apksigner verify --print-certs "$apk" 2>&1)"; then
-                    echo "ERROR: APK signature verification failed: ${apk##*/}"
+                    echo "ERROR: APK signature verification failed: $relative_path"
                     printf '%s\n' "$signer_output"
                     exit 1
                 fi
                 mapfile -t signer_digests < <(printf '%s\n' "$signer_output" | awk -F': ' '/certificate SHA-256 digest:/ { gsub(/:/, "", $NF); print toupper($NF) }')
-                if (("${#signer_digests[@]}" != 1)) || [[ "${signer_digests[0]:-}" != "$expected_certificate" ]]; then
-                    echo "ERROR: Trusted signing-certificate mismatch: ${apk##*/}"
-                    printf 'Expected: %s\n' "$expected_certificate"
-                    printf 'Found:    %s\n' "${signer_digests[*]:-no SHA-256 signer digest found}"
+                if (( "\${#signer_digests[@]}" == 0 )); then
+                    echo "ERROR: No signer SHA-256 digest was reported for: $relative_path"
                     exit 1
                 fi
-                echo "PASS: ${apk##*/} — signature valid; trusted SHA-256 certificate matches."
+                for signer_digest in "\${signer_digests[@]}"; do
+                    [[ "$signer_digest" =~ ^[A-F0-9]{64}$ ]] || {
+                        echo "ERROR: Malformed signer fingerprint reported for: $relative_path"
+                        exit 1
+                    }
+                    trusted=0
+                    for allowed_digest in "\${allowed_digests[@]}"; do
+                        if [[ "$signer_digest" == "$allowed_digest" ]]; then trusted=1; break; fi
+                    done
+                    if (( trusted == 0 )); then
+                        echo "ERROR: APK signer is not trusted for variant $variant: $relative_path"
+                        printf 'Found: %s\n' "$signer_digest"
+                        exit 1
+                    fi
+                done
 
-                package_output="$(aapt dump badging "$apk" 2>&1)" || {
-                    echo "ERROR: Could not read Android package metadata: ${apk##*/}"
+                if ! package_output="$("$aapt_tool" dump badging "$apk" 2>&1)"; then
+                    echo "ERROR: Could not read Android package metadata: $relative_path"
                     printf '%s\n' "$package_output"
                     exit 1
-                }
+                fi
                 mapfile -t package_ids < <(printf '%s\n' "$package_output" | awk -F"'" '/^package: name=/ { print $2 }')
-                if (("${#package_ids[@]}" != 1)) || [[ "${package_ids[0]:-}" != "com.google.aiedge.gallery.shizuku" ]]; then
-                    echo "ERROR: Unexpected or unreadable Android package ID: ${apk##*/}"
-                    printf 'Expected: %s\n' "com.google.aiedge.gallery.shizuku"
-                    printf 'Found:    %s\n' "${package_ids[*]:-no package ID found}"
+                if (( "\${#package_ids[@]}" != 1 )) || [[ "\${package_ids[0]:-}" != "$package_id" ]]; then
+                    echo "ERROR: Unexpected or unreadable Android package ID: $relative_path"
+                    printf 'Expected: %s\n' "$package_id"
+                    printf 'Found:    %s\n' "\${package_ids[*]:-no package ID found}"
                     exit 1
                 fi
-                echo "PASS: ${apk##*/} — package ID matches com.google.aiedge.gallery.shizuku."
-            done
-            echo "Both Gallery APKs passed signing verification."
-        fi
 
-        if [[ "$repo" == "bv9522/gallery" && "$workflow_path" != ".github/workflows/build_android.yaml" && "${#apk_files[@]}" -gt 0 ]]; then
-            echo "WARNING: This is not the trusted Gallery Android build workflow."
-            echo "APK files were not copied to Downloads because they were not verified."
-            echo "The downloaded artifacts remain available at: $artifact_dir"
-            exit 0
+                echo "PASS: $relative_path — variant=$variant, signature trusted, package=$package_id"
+            done
+
+            apk_verified=1
+            echo "All \${#apk_files[@]} APK(s) passed signature, variant, and package-ID verification."
         fi
 
         if (("${#apk_files[@]}" == 0)); then
@@ -349,8 +429,8 @@ case "$action" in
             fi
         fi
 
-        if [[ "$repo" == "bv9522/gallery" && "$workflow_path" == ".github/workflows/build_android.yaml" ]]; then
-            echo "Both Gallery APKs passed signature and package-ID verification."
+        if (( apk_verified == 1 )); then
+            echo "All APKs were verified before copying."
             echo "No APK was installed; installation remains a separate manual step."
         fi
         ;;
