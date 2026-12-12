@@ -46,7 +46,7 @@ branch="$(git -C "$dest" branch --show-current)"
     exit 1
 }
 
-gh api "repos/$repo/branches/$branch" >/dev/null || {
+git -C "$dest" ls-remote --exit-code --heads origin "$branch" >/dev/null || {
     echo "The checked-out branch does not exist on GitHub: $branch"
     exit 1
 }
