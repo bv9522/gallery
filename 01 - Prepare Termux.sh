@@ -13,7 +13,8 @@ fi
 required_packages=(git curl wget proot-distro jq util-linux coreutils apksigner)
 missing_packages=()
 for package in "${required_packages[@]}"; do
-    if ! dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null | grep -qx 'installed'; then
+    package_status="$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+    if [[ "$package_status" != "installed" ]]; then
         missing_packages+=("$package")
     fi
 done
