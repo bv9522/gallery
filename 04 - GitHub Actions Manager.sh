@@ -225,7 +225,7 @@ case "$action" in
         mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
 
         # Gallery artifacts must match the repository-pinned update signing certificate.
-        if [[ "$repo" == "bv9522/gallery" ]]; then
+        if [[ "$repo" == "bv9522/gallery" && "$workflow_path" == ".github/workflows/build_android.yaml" ]]; then
             if ! command -v apksigner >/dev/null 2>&1; then
                 echo "ERROR: apksigner is missing. Run Script 01 to install Termux prerequisites."
                 exit 1
