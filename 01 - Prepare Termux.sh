@@ -5,7 +5,16 @@ echo "== Preparing Termux =="
 
 # Request shared-storage access only when the Termux link is not present.
 if [[ ! -d "$HOME/storage/shared" ]]; then
+    command -v termux-setup-storage >/dev/null 2>&1 || {
+        echo "ERROR: termux-setup-storage is unavailable."
+        exit 1
+    }
     termux-setup-storage
+    if [[ ! -d "$HOME/storage/shared" ]]; then
+        echo "ERROR: Shared storage is still unavailable."
+        echo "Grant Termux storage access in Android settings, then rerun this script."
+        exit 1
+    fi
 fi
 
 # Ensure a mirror group or individual mirror has been selected before any
