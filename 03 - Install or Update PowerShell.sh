@@ -1,10 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-bash "$SCRIPT_DIR/02 - Install Ubuntu 24.04.sh"
-
-echo "== Installing/updating latest stable PowerShell =="
+echo "== Installing/updating latest stable PowerShell in existing Ubuntu =="
 
 proot-distro login ubuntu -- bash -s <<'UBUNTU'
 set -Eeuo pipefail
