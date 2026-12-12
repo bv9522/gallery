@@ -269,11 +269,11 @@ case "$action" in
         # Also expose APKs in Android shared Downloads for easy access from Samsung Files.
         mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
 
-        # APKs are copied to Android Downloads only when an exact repository +
+        # APKs are copied to Android Downloads only when an exact repository and
         # workflow entry exists in the device-local trust policy. Unknown
         # repositories and workflows fail closed; downloaded originals remain.
         apk_verified=0
-        if (( "\${#apk_files[@]}" > 0 )); then
+        if (( "${#apk_files[@]}" > 0 )); then
             policy_file="/root/.config/android-mcp/trust-policy.json"
             if [[ ! -r "$policy_file" ]] || ! jq -e '
                 .schema_version == 1 and
@@ -319,8 +319,8 @@ case "$action" in
 
             mapfile -t policy_variants < <(jq -r '.variants | keys[]' <<< "$workflow_policy")
             echo "Verifying every APK against the local repository/workflow/variant policy..."
-            for apk in "\${apk_files[@]}"; do
-                relative_path="\${apk#"$artifact_dir"/}"
+            for apk in "${apk_files[@]}"; do
+                relative_path="${apk#"$artifact_dir"/}"
                 case "$relative_path" in
                     ""|/*|../*|*/../*)
                         echo "ERROR: APK has an unsafe or invalid artifact-relative path: $relative_path"
@@ -329,7 +329,7 @@ case "$action" in
                 esac
 
                 matching_variants=()
-                for variant_name in "\${policy_variants[@]}"; do
+                for variant_name in "${policy_variants[@]}"; do
                     path_segment="$(jq -r --arg variant "$variant_name" '.variants[$variant].path_segment // empty' <<< "$workflow_policy")"
                     [[ "$path_segment" =~ ^[A-Za-z0-9._-]+$ ]] || {
                         echo "ERROR: Invalid path_segment in trust policy for variant: $variant_name"
@@ -340,20 +340,20 @@ case "$action" in
                     fi
                 done
 
-                if (( "\${#matching_variants[@]}" != 1 )); then
+                if (( "${#matching_variants[@]}" != 1 )); then
                     echo "ERROR: Could not uniquely classify APK build variant from its artifact path:"
                     echo "  $relative_path"
-                    echo "Matching policy variants: \${matching_variants[*]:-none}"
+                    echo "Matching policy variants: ${matching_variants[*]:-none}"
                     exit 1
                 fi
-                variant="\${matching_variants[0]}"
+                variant="${matching_variants[0]}"
 
                 mapfile -t allowed_digests < <(jq -r --arg variant "$variant" '.variants[$variant].signer_sha256[]?' <<< "$workflow_policy" | tr -d ':' | tr '[:lower:]' '[:upper:]')
-                if (( "\${#allowed_digests[@]}" == 0 )); then
+                if (( "${#allowed_digests[@]}" == 0 )); then
                     echo "ERROR: No trusted signer fingerprints are configured for variant: $variant"
                     exit 1
                 fi
-                for allowed_digest in "\${allowed_digests[@]}"; do
+                for allowed_digest in "${allowed_digests[@]}"; do
                     [[ "$allowed_digest" =~ ^[A-F0-9]{64}$ ]] || {
                         echo "ERROR: Malformed trusted signer fingerprint in policy for variant: $variant"
                         exit 1
@@ -366,17 +366,17 @@ case "$action" in
                     exit 1
                 fi
                 mapfile -t signer_digests < <(printf '%s\n' "$signer_output" | awk -F': ' '/certificate SHA-256 digest:/ { gsub(/:/, "", $NF); print toupper($NF) }')
-                if (( "\${#signer_digests[@]}" == 0 )); then
+                if (( "${#signer_digests[@]}" == 0 )); then
                     echo "ERROR: No signer SHA-256 digest was reported for: $relative_path"
                     exit 1
                 fi
-                for signer_digest in "\${signer_digests[@]}"; do
+                for signer_digest in "${signer_digests[@]}"; do
                     [[ "$signer_digest" =~ ^[A-F0-9]{64}$ ]] || {
                         echo "ERROR: Malformed signer fingerprint reported for: $relative_path"
                         exit 1
                     }
                     trusted=0
-                    for allowed_digest in "\${allowed_digests[@]}"; do
+                    for allowed_digest in "${allowed_digests[@]}"; do
                         if [[ "$signer_digest" == "$allowed_digest" ]]; then trusted=1; break; fi
                     done
                     if (( trusted == 0 )); then
@@ -392,10 +392,10 @@ case "$action" in
                     exit 1
                 fi
                 mapfile -t package_ids < <(printf '%s\n' "$package_output" | awk -F"'" '/^package: name=/ { print $2 }')
-                if (( "\${#package_ids[@]}" != 1 )) || [[ "\${package_ids[0]:-}" != "$package_id" ]]; then
+                if (( "${#package_ids[@]}" != 1 )) || [[ "${package_ids[0]:-}" != "$package_id" ]]; then
                     echo "ERROR: Unexpected or unreadable Android package ID: $relative_path"
                     printf 'Expected: %s\n' "$package_id"
-                    printf 'Found:    %s\n' "\${package_ids[*]:-no package ID found}"
+                    printf 'Found:    %s\n' "${package_ids[*]:-no package ID found}"
                     exit 1
                 fi
 
@@ -403,7 +403,7 @@ case "$action" in
             done
 
             apk_verified=1
-            echo "All \${#apk_files[@]} APK(s) passed signature, variant, and package-ID verification."
+            echo "All ${#apk_files[@]} APK(s) passed signature, variant, and package-ID verification."
         fi
 
         if (("${#apk_files[@]}" == 0)); then
