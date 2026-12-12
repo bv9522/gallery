@@ -172,16 +172,21 @@ case "$action" in
 
         echo
         echo "ANNOTATIONS"
-        while IFS= read -r job_id; do
-            [[ -n "$job_id" ]] || continue
-            annotations="$(gh api --paginate "repos/$repo/check-runs/$job_id/annotations" \
-                --jq '.[] | "[\(.annotation_level | ascii_upcase)] \(.title // "Annotation")\n  \(.message // "")\n  File: \(.path // "not specified") | Lines: \(.start_line // "?")-\(.end_line // "?")\n"' 2>/dev/null || true)"
-            if [[ -n "$annotations" ]]; then
-                echo "  Check run $job_id:"
-                printf '%s\n' "$annotations"
-            fi
-        done < <(jq -r '.jobs[]?.databaseId' <<< "$run_json")
-
+        check_runs="$(gh api --paginate "repos/$repo/commits/$(jq -r '.headSha' <<< "$run_json")/check-runs" \
+            --jq '.check_runs[] | [.id, .name] | @tsv')"
+        if [[ -z "$check_runs" ]]; then
+            echo "  No check-run annotations are available."
+        else
+            while IFS=$'\t' read -r check_run_id check_name; do
+                [[ -n "$check_run_id" ]] || continue
+                annotations="$(gh api --paginate "repos/$repo/check-runs/$check_run_id/annotations" \
+                    --jq '.[] | "[\(.annotation_level | ascii_upcase)] \(.title // "Annotation")\n  \(.message // "")\n  File: \(.path // "not specified") | Lines: \(.start_line // "?")-\(.end_line // "?")\n"' 2>/dev/null || true)"
+                if [[ -n "$annotations" ]]; then
+                    echo "  $check_name:"
+                    printf '%s\n' "$annotations"
+                fi
+            done <<< "$check_runs"
+        fi
         echo
         read -r -p "Show failed job logs? [y/N] " show_logs </dev/tty
         if [[ "$show_logs" =~ ^[Yy]$ ]]; then
