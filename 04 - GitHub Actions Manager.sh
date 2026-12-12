@@ -162,7 +162,7 @@ case "$action" in
         if (("${#apk_files[@]}" == 0)); then
             echo "No APK files were included in this run's artifacts."
         else
-            android_apk_dir="/sdcard/Download/Android-MCP/$name/$run_id"
+            android_apk_dir="/storage/emulated/0/Download/Android-MCP/$name/$run_id"
             if mkdir -p "$android_apk_dir"; then
                 copied_apks=0
                 for apk in "${apk_files[@]}"; do
