@@ -23,7 +23,7 @@ echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update && apt-get upgrade -y && apt-get install -y \
-    ca-certificates curl wget git jq tar gzip xz-utils libicu-dev
+    ca-certificates curl wget git jq tar gzip xz-utils libicu-dev apksigner aapt
 
 # Install GitHub CLI from GitHub's official signed APT repository.
 install -d -m 0755 /etc/apt/keyrings
@@ -45,7 +45,12 @@ command -v gh >/dev/null || {
     exit 1
 }
 
-echo "Ubuntu and GitHub CLI are ready."
+command -v apksigner >/dev/null && command -v aapt >/dev/null || {
+    echo "APK verification tools (apksigner and aapt) were not installed successfully."
+    exit 1
+}
+
+echo "Ubuntu, GitHub CLI, and APK verification tools are ready."
 gh --version | head -n 1
 UBUNTU
 
