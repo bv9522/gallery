@@ -3,18 +3,8 @@ set -Eeuo pipefail
 
 echo "== Preparing Termux =="
 
-# Keep long package operations alive while Android is in the background.
-wake_lock_active=0
-if command -v termux-wake-lock >/dev/null 2>&1; then
-    if command -v timeout >/dev/null 2>&1 && timeout 3s termux-wake-lock; then
-        wake_lock_active=1
-        trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
-    else
-        echo "WARNING: termux-wake-lock did not respond within 3 seconds (or timeout is unavailable); continuing without it." >&2
-    fi
-else
-    echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long operations." >&2
-fi
+# Do not request a wake lock automatically. Android may surface battery/background
+# activity settings prompts; keep the device awake manually during long operations.
 
 # Request shared-storage access only when the Termux link is not present.
 if [[ ! -d "$HOME/storage/shared" ]]; then
