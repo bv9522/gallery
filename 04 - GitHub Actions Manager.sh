@@ -261,7 +261,7 @@ case "$action" in
             echo "The workflow failed. Only troubleshooting artifacts will be collected; executable and APK artifacts will not be downloaded."
             diagnostics_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[]? | select(.expired == false) | .name]')"
             mapfile -t diagnostic_artifacts < <(jq -r '.[] | select(test("^[A-Za-z0-9._-]+-ci-diagnostics-[0-9]+$"))' <<< "$diagnostics_json")
-            if (("\${#diagnostic_artifacts[@]}" == 0)); then
+            if (("${#diagnostic_artifacts[@]}" == 0)); then
                 echo "No unexpired CI diagnostics artifacts matching the generic '*-ci-diagnostics-<run-id>' convention were found."
                 echo "Run logs remain available through GitHub Actions."
                 exit 1
@@ -275,7 +275,7 @@ case "$action" in
             diagnostics_dir="$artifact_dir/diagnostics"
             mkdir -p "$diagnostics_dir"
             downloaded=0
-            for artifact_name in "\${diagnostic_artifacts[@]}"; do
+            for artifact_name in "${diagnostic_artifacts[@]}"; do
                 echo "Downloading troubleshooting artifact: $artifact_name"
                 target_dir="$diagnostics_dir/$artifact_name"
                 mkdir -p "$target_dir"
@@ -297,7 +297,7 @@ case "$action" in
                 echo "Diagnostics artifacts: $downloaded"
             } > "$diagnostics_dir/run-info.txt"
 
-            zip_file="$artifact_dir/\${name}-\${run_id}-diagnostics.zip"
+            zip_file="$artifact_dir/${name}-${run_id}-diagnostics.zip"
             python3 - "$diagnostics_dir" "$zip_file" <<'PYZIP'
 import os
 import sys
@@ -316,7 +316,7 @@ PYZIP
             cp -f -- "$zip_file" "$downloads_dir/"
             echo
             echo "Troubleshooting ZIP created and copied to Android Downloads:"
-            echo "  $downloads_dir/\${zip_file##*/}"
+            echo "  $downloads_dir/${zip_file##*/}"
             echo "Original diagnostic files remain at: $diagnostics_dir"
             echo "No APK or Windows executable was downloaded."
             exit 0
