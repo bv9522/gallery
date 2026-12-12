@@ -312,6 +312,13 @@ case "$action" in
             echo "Both Gallery APKs passed signing verification."
         fi
 
+        if [[ "$repo" == "bv9522/gallery" && "$workflow_path" != ".github/workflows/build_android.yaml" && "${#apk_files[@]}" -gt 0 ]]; then
+            echo "WARNING: This is not the trusted Gallery Android build workflow."
+            echo "APK files were not copied to Downloads because they were not verified."
+            echo "The downloaded artifacts remain available at: $artifact_dir"
+            exit 0
+        fi
+
         if (("${#apk_files[@]}" == 0)); then
             echo "No APK files were included in this run's artifacts."
         else
@@ -335,9 +342,9 @@ case "$action" in
             fi
         fi
 
-        if [[ "$repo" == "bv9522/gallery" ]]; then
-            echo "IMPORTANT: Install an APK only if this run succeeded and the workflow's"
-            echo "trusted SHA-256 signing-certificate verification passed."
+        if [[ "$repo" == "bv9522/gallery" && "$workflow_path" == ".github/workflows/build_android.yaml" ]]; then
+            echo "Both Gallery APKs passed signature and package-ID verification."
+            echo "No APK was installed; installation remains a separate manual step."
         fi
         ;;
     *)
