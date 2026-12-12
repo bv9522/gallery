@@ -272,14 +272,14 @@ case "$action" in
 
                 package_output="$(aapt dump badging "$apk" 2>&1)" || {
                     echo "ERROR: Could not read Android package metadata: ${apk##*/}"
-                    printf '%s\\n' "$package_output"
+                    printf '%s\n' "$package_output"
                     exit 1
                 }
-                mapfile -t package_ids < <(printf '%s\\n' "$package_output" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")
+                mapfile -t package_ids < <(printf '%s\n' "$package_output" | awk -F"'" '/^package: name=/ { print $2 }')
                 if (("${#package_ids[@]}" != 1)) || [[ "${package_ids[0]:-}" != "com.google.aiedge.gallery.shizuku" ]]; then
                     echo "ERROR: Unexpected or unreadable Android package ID: ${apk##*/}"
-                    printf 'Expected: %s\\n' "com.google.aiedge.gallery.shizuku"
-                    printf 'Found:    %s\\n' "${package_ids[*]:-no package ID found}"
+                    printf 'Expected: %s\n' "com.google.aiedge.gallery.shizuku"
+                    printf 'Found:    %s\n' "${package_ids[*]:-no package ID found}"
                     exit 1
                 fi
                 echo "PASS: ${apk##*/} — package ID matches com.google.aiedge.gallery.shizuku."
