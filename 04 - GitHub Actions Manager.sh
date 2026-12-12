@@ -35,8 +35,13 @@ repo_info="$(gh repo view "$repo" --json nameWithOwner)" || {
     exit 1
 }
 repo="$(jq -r '.nameWithOwner' <<< "$repo_info")"
+owner="${repo%%/*}"
 name="${repo##*/}"
-dest="/root/GitHub/$name"
+if [[ "$owner" == "bv9522" ]]; then
+    dest="/root/GitHub/$name"
+else
+    dest="/root/GitHub/$owner/$name"
+fi
 
 [[ -d "$dest/.git" ]] || {
     echo "Local repository checkout not found: $dest"
