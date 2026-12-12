@@ -3,6 +3,34 @@ set -Eeuo pipefail
 
 echo "== Installing/checking the latest Ubuntu LTS supported by proot-distro =="
 
+script_dir="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+checksum_file="$script_dir/config/github-cli-archive-keyring.sha256"
+policy_template="$script_dir/config/android-mcp-trust-policy.template.json"
+[[ -r "$checksum_file" && -r "$policy_template" ]] || {
+    echo "ERROR: Required config files are missing beside this script."
+    echo "Expected: config/github-cli-archive-keyring.sha256"
+    echo "Expected: config/android-mcp-trust-policy.template.json"
+    exit 1
+}
+gh_keyring_sha256="$(tr -d '[:space:]' < "$checksum_file")"
+[[ "$gh_keyring_sha256" =~ ^[A-Fa-f0-9]{64}$ ]] || {
+    echo "ERROR: The GitHub CLI keyring SHA-256 config is malformed."
+    exit 1
+}
+
+# Protect Ubuntu installation and APT operations from background CPU sleep.
+wake_lock_active=0
+if command -v termux-wake-lock >/dev/null 2>&1; then
+    if termux-wake-lock; then
+        wake_lock_active=1
+        trap 'if (( \${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
+    else
+        echo "WARNING: Could not acquire the Termux wake-lock; continuing without it." >&2
+    fi
+else
+    echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long operations." >&2
+fi
+
 if ! proot-distro list --installed 2>/dev/null | grep -qi ubuntu; then
     # Let proot-distro select its current supported Ubuntu image.
     # This avoids pinning the setup to a release number that will age.
@@ -11,7 +39,7 @@ else
     echo "An Ubuntu environment is already installed; it will not be replaced."
 fi
 
-proot-distro login ubuntu -- bash -s <<'UBUNTU'
+proot-distro login ubuntu -- env GH_KEYRING_SHA256="$gh_keyring_sha256" POLICY_TEMPLATE_PATH="$policy_template" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 . /etc/os-release
@@ -22,10 +50,29 @@ set -Eeuo pipefail
 echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
 
-# Keep GitHub CLI's APT signing key current. GitHub rotated its Linux
-# repository key in 2026; refresh an existing keyring before any APT update.
+# Seed a device-local trust policy once. Later runs never overwrite user edits.
+policy_path="/root/.config/android-mcp/trust-policy.json"
+install -d -m 0700 "$(dirname "$policy_path")"
+if [[ ! -e "$policy_path" ]]; then
+    [[ -r "\${POLICY_TEMPLATE_PATH:-}" ]] || {
+        echo "ERROR: The APK trust-policy template is unavailable."
+        exit 1
+    }
+    install -m 0600 "$POLICY_TEMPLATE_PATH" "$policy_path"
+fi
+jq -e '
+    .schema_version == 1 and
+    .unlisted_repositories == "block" and
+    (.repositories | type == "object")
+' "$policy_path" >/dev/null || {
+    echo "ERROR: The local APK trust policy is malformed or uses an unsupported schema."
+    echo "Review: $policy_path"
+    exit 1
+}
+
+# Keep GitHub CLI's APT signing key current using a separately pinned digest.
 gh_keyring_path="/etc/apt/keyrings/githubcli-archive-keyring.gpg"
-gh_keyring_sha256="6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b"
+gh_keyring_sha256="\${GH_KEYRING_SHA256:?Missing pinned GitHub CLI keyring SHA-256}"
 
 refresh_gh_keyring() {
     local temporary_keyring
@@ -39,9 +86,17 @@ refresh_gh_keyring() {
 
     temporary_keyring="$(mktemp)"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$temporary_keyring"
+        if ! curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o "$temporary_keyring"; then
+            rm -f "$temporary_keyring"
+            echo "ERROR: Could not download the GitHub CLI APT keyring."
+            return 1
+        fi
     elif command -v wget >/dev/null 2>&1; then
-        wget -qO "$temporary_keyring" https://cli.github.com/packages/githubcli-archive-keyring.gpg
+        if ! wget -qO "$temporary_keyring" https://cli.github.com/packages/githubcli-archive-keyring.gpg; then
+            rm -f "$temporary_keyring"
+            echo "ERROR: Could not download the GitHub CLI APT keyring."
+            return 1
+        fi
     else
         rm -f "$temporary_keyring"
         echo "ERROR: curl or wget is required to refresh the GitHub CLI APT keyring."
@@ -65,7 +120,7 @@ if [[ -f /etc/apt/sources.list.d/github-cli.list ]]; then
 fi
 
 # Install only missing Ubuntu packages. Do not run a full system upgrade here.
-required_packages=(ca-certificates curl wget git jq tar gzip xz-utils apksigner aapt)
+required_packages=(ca-certificates curl wget git jq tar gzip xz-utils apksigner)
 missing_packages=()
 for package in "${required_packages[@]}"; do
     package_status="$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
@@ -80,6 +135,20 @@ if (("${#missing_packages[@]}" > 0)); then
     apt-get install -y "${missing_packages[@]}"
 else
     echo "All required Ubuntu packages are already installed; skipping package operations."
+fi
+
+# Install an available Android package-metadata reader. Script 04 prefers aapt
+# and falls back to aapt2, since Ubuntu package availability varies by release.
+if ! command -v aapt >/dev/null 2>&1 && ! command -v aapt2 >/dev/null 2>&1; then
+    apt-get update
+    if apt-cache show aapt >/dev/null 2>&1; then
+        apt-get install -y aapt
+    elif apt-cache show aapt2 >/dev/null 2>&1; then
+        apt-get install -y aapt2
+    else
+        echo "ERROR: Neither aapt nor aapt2 is available from the configured Ubuntu repositories."
+        exit 1
+    fi
 fi
 
 # Install GitHub CLI from GitHub's official signed APT repository only when absent.
@@ -101,10 +170,18 @@ command -v gh >/dev/null || {
     exit 1
 }
 
-command -v apksigner >/dev/null && command -v aapt >/dev/null || {
-    echo "APK verification tools (apksigner and aapt) were not installed successfully."
+command -v apksigner >/dev/null || {
+    echo "APK signature verification tool (apksigner) was not installed successfully."
     exit 1
 }
+if command -v aapt >/dev/null 2>&1; then
+    echo "APK metadata reader: aapt"
+elif command -v aapt2 >/dev/null 2>&1; then
+    echo "APK metadata reader: aapt2"
+else
+    echo "APK metadata reader (aapt or aapt2) is unavailable."
+    exit 1
+fi
 
 echo "Ubuntu, GitHub CLI, and APK verification tools are ready."
 gh --version | head -n 1
