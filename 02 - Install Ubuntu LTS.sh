@@ -19,18 +19,11 @@ set -Eeuo pipefail
     echo "Expected Ubuntu; found ${PRETTY_NAME:-unknown}."
     exit 1
 }
-[[ "${VERSION:-}" == *"LTS"* ]] || {
-    echo "The selected Ubuntu image is not identified as an LTS release:"
-    echo "  ${PRETTY_NAME:-unknown}"
-    echo "Refusing to continue with an interim release."
-    exit 1
-}
-
 echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update && apt-get upgrade -y && apt-get install -y \
-    ca-certificates curl wget git jq tar gzip xz-utils
+    ca-certificates curl wget git jq tar gzip xz-utils libicu-dev
 
 # Install GitHub CLI from GitHub's official signed APT repository.
 install -d -m 0755 /etc/apt/keyrings
