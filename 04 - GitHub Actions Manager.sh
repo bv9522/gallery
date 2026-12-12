@@ -275,7 +275,7 @@ case "$action" in
         apk_verified=0
         if (( "${#apk_files[@]}" > 0 )); then
             policy_file="/root/.config/android-mcp/trust-policy.json"
-            if [[ ! -r "$policy_file" ]] || ! jq -e '
+            if [[ ! -r "$policy_file" || -L "$policy_file" ]] || ! jq -e '
                 .schema_version == 1 and
                 .unlisted_repositories == "block" and
                 (.repositories | type == "object")
