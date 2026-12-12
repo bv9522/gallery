@@ -135,13 +135,103 @@ case "$action" in
         echo "Use this script again and choose option 2 or 3 to monitor the run."
         ;;
     2)
-        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
+        echo "Recent workflow runs (one run per block):"
+        echo
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20 \
+            --json databaseId,status,conclusion,displayTitle,headBranch,event,createdAt \
+            --jq '.[] |
+                (if .conclusion == "success" then "SUCCESS"
+                 elif .conclusion == "failure" then "FAILURE"
+                 elif .status == "in_progress" then "RUNNING"
+                 elif .status == "queued" then "QUEUED"
+                 else ((.conclusion // .status // "unknown") | ascii_upcase) end) as $result |
+                "[\($result)] \(.displayTitle)\n  Run ID: \(.databaseId)\n  Branch: \(.headBranch) | Event: \(.event)\n  Created: \(.createdAt)\n"'
         ;;
     3)
-        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
         read -r -p "Run ID to inspect: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
-        gh run view "$run_id" --repo "$repo"
+
+        run_json="$(gh run view "$run_id" --repo "$repo" --json databaseId,status,conclusion,displayTitle,event,headBranch,headSha,createdAt,updatedAt,url,jobs)"
+        echo
+        echo "RUN SUMMARY"
+        jq -r '
+            "Title:      \(.displayTitle)",
+            "Result:     \(.conclusion // .status)",
+            "Run ID:     \(.databaseId)",
+            "Branch:     \(.headBranch)",
+            "Event:      \(.event)",
+            "Commit:     \(.headSha)",
+            "Created:    \(.createdAt)",
+            "Updated:    \(.updatedAt)",
+            "GitHub URL: \(.url)"
+        ' <<< "$run_json"
+
+        echo
+        echo "JOBS"
+        jq -r '.jobs[]? | "  [\(.conclusion // .status)] \(.name) | Duration: \(
+            if .startedAt and .completedAt then
+                ((.completedAt | fromdateiso8601) - (.startedAt | fromdateiso8601) | tostring) + "s"
+            else "not completed" end
+        ) | Check run: \(.databaseId)"' <<< "$run_json"
+
+        echo
+        echo "ANNOTATIONS"
+        while IFS=
+    4)
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
+        read -r -p "Run ID to download: " run_id </dev/tty
+        [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
+        artifact_dir="/root/GitHub-artifacts/$name/$run_id"
+        mkdir -p "$artifact_dir"
+        gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
+        echo "Artifacts downloaded to: $artifact_dir"
+
+        # Also expose APKs in Android shared Downloads for easy access from Samsung Files.
+        mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
+        if (("${#apk_files[@]}" == 0)); then
+            echo "No APK files were included in this run's artifacts."
+        else
+            android_apk_dir="/storage/emulated/0/Download/Android-MCP/$name/$run_id"
+            if mkdir -p "$android_apk_dir"; then
+                copied_apks=0
+                for apk in "${apk_files[@]}"; do
+                    relative_path="${apk#"$artifact_dir"/}"
+                    target_dir="$android_apk_dir/$(dirname "$relative_path")"
+                    if mkdir -p "$target_dir" && cp -f -- "$apk" "$target_dir/"; then
+                        echo "APK copied to Android Downloads: $target_dir/"
+                        ((copied_apks += 1))
+                    else
+                        echo "WARNING: Could not copy APK to Android Downloads: $apk"
+                    fi
+                done
+                echo "APK files copied to Android Downloads: $copied_apks/${#apk_files[@]}"
+            else
+                echo "WARNING: Android shared Downloads is unavailable or not writable."
+                echo "The original artifacts remain available at: $artifact_dir"
+            fi
+        fi
+
+        if [[ "$repo" == "bv9522/gallery" ]]; then
+            echo "IMPORTANT: Install an APK only if this run succeeded and the workflow's"
+            echo "update-compatible SHA-256 signing-certificate verification passed."
+        fi
+        ;;
+    *)
+        echo "Invalid action."
+        exit 2
+        ;;
+esac
+UBUNTU
+\t' read -r job_id job_name; do
+            [[ -n "$job_id" ]] || continue
+            annotations="$(gh api --paginate "repos/$repo/check-runs/$job_id/annotations" \
+                --jq '.[] | "[\(.annotation_level | ascii_upcase)] \(.title // "Annotation")\n  \(.message // "")\n  File: \(.path // "not specified") | Lines: \(.start_line // "?")-\(.end_line // "?")\n"' 2>/dev/null || true)"
+            if [[ -n "$annotations" ]]; then
+                echo "  $job_name:"
+                printf '%s\n' "$annotations"
+            fi
+        done < <(jq -r '.jobs[]? | [.databaseId, .name] | @tsv' <<< "$run_json")
+
         echo
         read -r -p "Show failed job logs? [y/N] " show_logs </dev/tty
         if [[ "$show_logs" =~ ^[Yy]$ ]]; then
