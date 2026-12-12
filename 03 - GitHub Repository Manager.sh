@@ -20,8 +20,6 @@ proot-distro login ubuntu -- env REPOSITORY="$repo" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 repo="$REPOSITORY"
-name="${repo##*/}"
-dest="/root/GitHub/$name"
 
 command -v gh >/dev/null && command -v git >/dev/null && command -v jq >/dev/null || {
     echo "Git, jq, and GitHub CLI are required. Run the preparation scripts first."
@@ -35,11 +33,14 @@ gh auth status >/dev/null 2>&1 || {
 }
 gh auth setup-git
 
-gh repo view "$repo" --json nameWithOwner,url,visibility >/dev/null || {
+repo_info="$(gh repo view "$repo" --json nameWithOwner,url,visibility)" || {
     echo "Repository is inaccessible: $repo"
     echo "Check its name, visibility, and your GitHub account permissions."
     exit 1
 }
+repo="$(jq -r '.nameWithOwner' <<< "$repo_info")"
+name="${repo##*/}"
+dest="/root/GitHub/$name"
 
 echo "Finding the branch with the newest tip commit..."
 echo "Reading branch names and tip SHAs..."
@@ -98,7 +99,7 @@ else
     normalized_remote="${normalized_remote#http://}"
     normalized_remote="${normalized_remote#ssh://git@}"
     normalized_remote="${normalized_remote#git@}"
-    normalized_remote="${normalized_remote/:/\\/}"
+normalized_remote="${normalized_remote/:/\/}"
 
     [[ "$normalized_remote" == "github.com/$repo" ]] || {
         echo "The existing origin does not match $repo:"
