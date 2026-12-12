@@ -23,7 +23,7 @@ echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
 
 # Install only missing Ubuntu packages. Do not run a full system upgrade here.
-required_packages=(ca-certificates curl wget git jq tar gzip xz-utils libicu-dev apksigner aapt)
+required_packages=(ca-certificates curl wget git jq tar gzip xz-utils apksigner aapt)
 missing_packages=()
 for package in "${required_packages[@]}"; do
     package_status="$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
