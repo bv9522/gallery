@@ -22,23 +22,43 @@ set -Eeuo pipefail
 echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
 
-apt-get update && apt-get upgrade -y && apt-get install -y \
-    ca-certificates curl wget git jq tar gzip xz-utils libicu-dev apksigner aapt
+# Install only missing Ubuntu packages. Do not run a full system upgrade here.
+required_packages=(ca-certificates curl wget git jq tar gzip xz-utils libicu-dev apksigner aapt)
+missing_packages=()
+for package in "${required_packages[@]}"; do
+    package_status="$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
+    if [[ "$package_status" != "installed" ]]; then
+        missing_packages+=("$package")
+    fi
+done
 
-# Install GitHub CLI from GitHub's official signed APT repository.
-install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-    -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
-printf '%s  %s\n' \
-    '6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b' \
-    '/etc/apt/keyrings/githubcli-archive-keyring.gpg' | sha256sum -c -
-chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+if (("${#missing_packages[@]}" > 0)); then
+    echo "Installing missing Ubuntu packages: ${missing_packages[*]}"
+    apt-get update
+    apt-get install -y "${missing_packages[@]}"
+else
+    echo "All required Ubuntu packages are already installed; skipping package operations."
+fi
 
-architecture="$(dpkg --print-architecture)"
-echo "deb [arch=${architecture} signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-    > /etc/apt/sources.list.d/github-cli.list
+# Install GitHub CLI from GitHub's official signed APT repository only when absent.
+if ! command -v gh >/dev/null 2>&1; then
+    install -d -m 0755 /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    printf '%s  %s\n' \
+        '6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b' \
+        '/etc/apt/keyrings/githubcli-archive-keyring.gpg' | sha256sum -c -
+    chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
 
-apt-get update && apt-get install -y gh
+    architecture="$(dpkg --print-architecture)"
+    echo "deb [arch=${architecture} signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list
+
+    apt-get update
+    apt-get install -y gh
+else
+    echo "GitHub CLI is already installed; skipping its package installation."
+fi
 
 command -v gh >/dev/null || {
     echo "GitHub CLI (gh) was not installed successfully."
