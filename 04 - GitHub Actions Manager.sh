@@ -221,7 +221,7 @@ case "$action" in
             if mkdir -p "$android_apk_dir"; then
                 copied_apks=0
                 for apk in "${apk_files[@]}"; do
-                    relative_path="${apk#"$artifact_dir"/}"
+                    relative_path="${apk#${artifact_dir}/}"
                     target_dir="$android_apk_dir/$(dirname "$relative_path")"
                     if mkdir -p "$target_dir" && cp -f -- "$apk" "$target_dir/"; then
                         echo "APK copied to Android Downloads: $target_dir/"
