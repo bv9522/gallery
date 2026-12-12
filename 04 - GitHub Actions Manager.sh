@@ -18,8 +18,6 @@ proot-distro login ubuntu -- env REPOSITORY="$repo" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 repo="$REPOSITORY"
-name="${repo##*/}"
-dest="/root/GitHub/$name"
 
 command -v gh >/dev/null && command -v git >/dev/null && command -v jq >/dev/null || {
     echo "GitHub CLI, Git, and jq are required in Ubuntu."
@@ -31,7 +29,14 @@ gh auth status >/dev/null 2>&1 || {
     exit 1
 }
 gh auth setup-git
-gh repo view "$repo" >/dev/null
+
+repo_info="$(gh repo view "$repo" --json nameWithOwner)" || {
+    echo "Repository is inaccessible: $repo"
+    exit 1
+}
+repo="$(jq -r '.nameWithOwner' <<< "$repo_info")"
+name="${repo##*/}"
+dest="/root/GitHub/$name"
 
 [[ -d "$dest/.git" ]] || {
     echo "Local repository checkout not found: $dest"
@@ -103,7 +108,7 @@ read -r -p "Select workflow number: " selection </dev/tty
 }
 
 IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$((selection - 1))]}"
-workflow_file="${workflow_path##*/}"
+workflow_file="$workflow_path"
 
 echo
 echo "Selected: $workflow_name"
@@ -208,7 +213,7 @@ case "$action" in
         read -r -p "Run ID to download: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
 
-        # Never download artifacts from a run that did not complete successfully.
+        # Never download artifacts from a failed run or a different workflow/repository/branch.
         run_result="$(gh run view "$run_id" --repo "$repo" --json status,conclusion)"
         if ! jq -e '.status == "completed" and .conclusion == "success"' >/dev/null <<< "$run_result"; then
             echo "Refusing to download artifacts: the selected run is not completed successfully."
@@ -216,8 +221,23 @@ case "$action" in
             exit 1
         fi
 
-        artifact_dir="/root/GitHub-artifacts/$name/$run_id"
-        mkdir -p "$artifact_dir"
+        run_metadata="$(gh api "repos/$repo/actions/runs/$run_id" --jq '{path, head_branch, head_sha, head_repository: .head_repository.full_name}')"
+        if ! jq -e --arg path "$workflow_path" --arg branch "$branch" --arg repo "$repo" '
+            .path == $path and
+            .head_branch == $branch and
+            ((.head_repository // "") | ascii_downcase) == ($repo | ascii_downcase)
+        ' >/dev/null <<< "$run_metadata"; then
+            echo "Refusing to download artifacts: the run does not belong to the selected workflow, repository, and branch."
+            jq -r '"Workflow: \(.path)\nRepository: \(.head_repository // "unknown")\nBranch: \(.head_branch // "unknown")\nCommit: \(.head_sha // "unknown")"' <<< "$run_metadata"
+            exit 1
+        fi
+
+        echo "Verified run provenance:"
+        jq -r '"  Workflow: \(.path)\n  Repository: \(.head_repository)\n  Branch: \(.head_branch)\n  Commit: \(.head_sha)"' <<< "$run_metadata"
+
+        artifact_root="/root/GitHub-artifacts/$name"
+        mkdir -p "$artifact_root"
+        artifact_dir="$(mktemp -d "$artifact_root/$run_id.XXXXXX")"
         gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
         echo "Artifacts downloaded to: $artifact_dir"
 
