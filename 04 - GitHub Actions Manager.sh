@@ -189,8 +189,8 @@ case "$action" in
 
         echo
         echo "ANNOTATIONS"
-        check_runs="$(gh api --paginate "repos/$repo/commits/$(jq -r '.headSha' <<< "$run_json")/check-runs" \
-            --jq '.check_runs[] | [.id, .name] | @tsv')"
+        # Restrict annotations to check runs belonging to this workflow run's jobs.
+        check_runs="$(jq -r '.jobs[]? | [.databaseId, .name] | @tsv' <<< "$run_json")"
         if [[ -z "$check_runs" ]]; then
             echo "  No check-run annotations are available."
         else
@@ -288,7 +288,7 @@ case "$action" in
                 target_dir="$diagnostics_dir/$artifact_name"
                 mkdir -p "$target_dir"
                 gh run download "$run_id" --repo "$repo" --name "$artifact_name" --dir "$target_dir"
-                ((downloaded += 1))
+                ((++downloaded))
             done
 
             {
@@ -370,16 +370,23 @@ PYZIP
                 exit 1
             fi
 
-            repo_policy="$(jq -c --arg repo "$repo" '
+            repo_policy_matches="$(jq -c --arg repo "$repo" '
     [.repositories | to_entries[]
      | select((.key | ascii_downcase) == ($repo | ascii_downcase))]
-    | if length == 1 then .[0].value else empty end
 ' "$policy_file")"
-            if [[ -z "$repo_policy" ]]; then
+            repo_policy_match_count="$(jq 'length' <<< "$repo_policy_matches")"
+            if (( repo_policy_match_count > 1 )); then
+                echo "ERROR: Duplicate case-insensitive repository policy keys were found for: $repo"
+                echo "Remove the duplicate entries from: $policy_file"
+                echo "APKs remain in the artifact directory and were not copied."
+                exit 1
+            fi
+            if (( repo_policy_match_count == 0 )); then
                 echo "BLOCKED: Repository is not listed in the local APK trust policy: $repo"
                 echo "APKs remain in the artifact directory and were not copied."
                 exit 1
             fi
+            repo_policy="$(jq -c '.[0].value' <<< "$repo_policy_matches")"
 
             workflow_policy="$(jq -c --arg workflow "$workflow_path" '.workflows[$workflow] // empty' <<< "$repo_policy")"
             if [[ -z "$workflow_policy" ]]; then
@@ -522,11 +529,11 @@ PYZIP
             if mkdir -p "$android_apk_dir"; then
                 copied_apks=0
                 for apk in "${apk_files[@]}"; do
-                    relative_path="${apk#${artifact_dir}/}"
+                    relative_path="${apk#"$artifact_dir"/}"
                     target_dir="$android_apk_dir/$(dirname "$relative_path")"
                     if mkdir -p "$target_dir" && cp -f -- "$apk" "$target_dir/"; then
                         echo "APK copied to Android Downloads: $target_dir/"
-                        ((copied_apks += 1))
+                        ((++copied_apks))
                     else
                         echo "WARNING: Could not copy APK to Android Downloads: $apk"
                     fi
