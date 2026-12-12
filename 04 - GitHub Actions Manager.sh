@@ -4,11 +4,11 @@ set -Eeuo pipefail
 # Keep long workflow downloads alive while Android is in the background.
 wake_lock_active=0
 if command -v termux-wake-lock >/dev/null 2>&1; then
-    if termux-wake-lock; then
+    if command -v timeout >/dev/null 2>&1 && timeout 3s termux-wake-lock; then
         wake_lock_active=1
         trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
     else
-        echo "WARNING: Could not acquire the Termux wake-lock; continuing without it." >&2
+        echo "WARNING: termux-wake-lock did not respond within 3 seconds (or timeout is unavailable); continuing without it." >&2
     fi
 else
     echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long downloads." >&2
@@ -351,14 +351,14 @@ case "$action" in
                             variant_match=1
                             break
                         fi
-                    }
+                    done
                     if (( variant_match == 0 )); then
                         for filename_token in "${filename_tokens[@]}"; do
                             if [[ "$filename_token" == "$path_segment_lower" ]]; then
                                 variant_match=1
                                 break
                             fi
-                        }
+                        done
                     fi
                     if (( variant_match == 1 )); then
                         matching_variants+=("$variant_name")
