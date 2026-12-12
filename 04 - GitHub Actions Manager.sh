@@ -226,10 +226,21 @@ case "$action" in
 
         # Gallery artifacts must match the repository-pinned update signing certificate.
         if [[ "$repo" == "bv9522/gallery" && "$workflow_path" == ".github/workflows/build_android.yaml" ]]; then
-            if ! command -v apksigner >/dev/null 2>&1; then
-                echo "ERROR: apksigner is missing. Run Script 01 to install Termux prerequisites."
-                exit 1
+            # This workflow runs inside Ubuntu PRoot, so Termux packages are not
+            # visible here. Install Ubuntu's native verification tools only when absent.
+            if ! command -v apksigner >/dev/null 2>&1 || ! command -v aapt >/dev/null 2>&1; then
+                if ! command -v apt-get >/dev/null 2>&1; then
+                    echo "ERROR: Ubuntu apt-get is unavailable; cannot install APK verification tools."
+                    exit 1
+                fi
+                echo "Installing missing Ubuntu APK verification tools (apksigner and aapt)..."
+                apt-get update
+                DEBIAN_FRONTEND=noninteractive apt-get install -y apksigner aapt
             fi
+            command -v apksigner >/dev/null 2>&1 && command -v aapt >/dev/null 2>&1 || {
+                echo "ERROR: APK verification tools are still unavailable after installation."
+                exit 1
+            }
 
             expected_certificate="AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
             if (("${#apk_files[@]}" != 2)); then
@@ -263,6 +274,20 @@ case "$action" in
                     exit 1
                 fi
                 echo "PASS: ${apk##*/} — signature valid; trusted SHA-256 certificate matches."
+
+                package_output="$(aapt dump badging "$apk" 2>&1)" || {
+                    echo "ERROR: Could not read Android package metadata: ${apk##*/}"
+                    printf '%s\\n' "$package_output"
+                    exit 1
+                }
+                mapfile -t package_ids < <(printf '%s\\n' "$package_output" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")
+                if (("${#package_ids[@]}" != 1)) || [[ "${package_ids[0]:-}" != "com.google.aiedge.gallery.shizuku" ]]; then
+                    echo "ERROR: Unexpected or unreadable Android package ID: ${apk##*/}"
+                    printf 'Expected: %s\\n' "com.google.aiedge.gallery.shizuku"
+                    printf 'Found:    %s\\n' "${package_ids[*]:-no package ID found}"
+                    exit 1
+                fi
+                echo "PASS: ${apk##*/} — package ID matches com.google.aiedge.gallery.shizuku."
             done
             echo "Both Gallery APKs passed signing verification."
         fi
