@@ -20,11 +20,11 @@ gh_keyring_sha256="$(tr -d '[:space:]' < "$checksum_file")"
 # Protect Ubuntu installation and APT operations from background CPU sleep.
 wake_lock_active=0
 if command -v termux-wake-lock >/dev/null 2>&1; then
-    if termux-wake-lock; then
+    if command -v timeout >/dev/null 2>&1 && timeout 3s termux-wake-lock; then
         wake_lock_active=1
         trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
     else
-        echo "WARNING: Could not acquire the Termux wake-lock; continuing without it." >&2
+        echo "WARNING: termux-wake-lock did not respond within 3 seconds (or timeout is unavailable); continuing without it." >&2
     fi
 else
     echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long operations." >&2
