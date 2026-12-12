@@ -194,7 +194,17 @@ case "$action" in
         fi
         ;;
     4)
-        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
+        echo "Recent workflow runs (one run per block):"
+        echo
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20 \
+            --json databaseId,status,conclusion,displayTitle,headBranch,event,createdAt \
+            --jq '.[] |
+                (if .conclusion == "success" then "SUCCESS"
+                 elif .conclusion == "failure" then "FAILURE"
+                 elif .status == "in_progress" then "RUNNING"
+                 elif .status == "queued" then "QUEUED"
+                 else ((.conclusion // .status // "unknown") | ascii_upcase) end) as $result |
+                "[\($result)] \(.displayTitle)\n  Run ID: \(.databaseId)\n  Branch: \(.headBranch) | Event: \(.event)\n  Created: \(.createdAt)\n"
         read -r -p "Run ID to download: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
         artifact_dir="/root/GitHub-artifacts/$name/$run_id"
