@@ -99,7 +99,7 @@ else
     normalized_remote="${normalized_remote#http://}"
     normalized_remote="${normalized_remote#ssh://git@}"
     normalized_remote="${normalized_remote#git@}"
-normalized_remote="${normalized_remote/:/\/}"
+    normalized_remote="${normalized_remote/:/\/}"
 
     [[ "$normalized_remote" == "github.com/$repo" ]] || {
         echo "The existing origin does not match $repo:"
