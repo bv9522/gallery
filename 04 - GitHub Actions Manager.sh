@@ -322,9 +322,21 @@ PYZIP
             exit 0
         fi
 
-        # Successful runs retain the existing artifact and Android APK trust-verification flow.
-        gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
-        echo "Artifacts downloaded to: $artifact_dir"
+        # On successful runs, download only explicitly named APK deliverables.
+        # This keeps successful non-Android workflows from downloading diagnostics or executables.
+        artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[]? | select(.expired == false) | .name]')"
+        mapfile -t apk_artifacts < <(jq -r '.[] | select(test("apk"; "i"))' <<< "$artifacts_json")
+        if (("${#apk_artifacts[@]}" == 0)); then
+            echo "The workflow succeeded and published no APK artifacts."
+            echo "No successful-run artifacts were downloaded."
+            exit 0
+        fi
+
+        for artifact_name in "${apk_artifacts[@]}"; do
+            echo "Downloading APK artifact: $artifact_name"
+            gh run download "$run_id" --repo "$repo" --name "$artifact_name" --dir "$artifact_dir"
+        done
+        echo "APK artifacts downloaded to: $artifact_dir"
 
         # Also expose APKs in Android shared Downloads for easy access from Samsung Files.
         mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
