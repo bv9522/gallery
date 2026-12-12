@@ -207,6 +207,15 @@ case "$action" in
                 "[\($result)] \(.displayTitle)\n  Run ID: \(.databaseId)\n  Branch: \(.headBranch) | Event: \(.event)\n  Created: \(.createdAt)\n"'
         read -r -p "Run ID to download: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
+
+        # Never download artifacts from a run that did not complete successfully.
+        run_result="$(gh run view "$run_id" --repo "$repo" --json status,conclusion)"
+        if ! jq -e '.status == "completed" and .conclusion == "success"' >/dev/null <<< "$run_result"; then
+            echo "Refusing to download artifacts: the selected run is not completed successfully."
+            jq -r '"Run status: \(.status) | Conclusion: \(.conclusion // "none")"' <<< "$run_result"
+            exit 1
+        fi
+
         artifact_dir="/root/GitHub-artifacts/$name/$run_id"
         mkdir -p "$artifact_dir"
         gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
@@ -214,6 +223,50 @@ case "$action" in
 
         # Also expose APKs in Android shared Downloads for easy access from Samsung Files.
         mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
+
+        # Gallery artifacts must match the repository-pinned update signing certificate.
+        if [[ "$repo" == "bv9522/gallery" ]]; then
+            if ! command -v apksigner >/dev/null 2>&1; then
+                echo "ERROR: apksigner is missing. Run Script 01 to install Termux prerequisites."
+                exit 1
+            fi
+
+            expected_certificate="AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
+            if (("${#apk_files[@]}" != 2)); then
+                echo "ERROR: Expected exactly two Gallery APKs (debug and release); found ${#apk_files[@]}."
+                exit 1
+            fi
+
+            for expected_name in app-shizuku-debug.apk app-shizuku-release.apk; do
+                found=0
+                for apk in "${apk_files[@]}"; do
+                    if [[ "${apk##*/}" == "$expected_name" ]]; then found=1; break; fi
+                done
+                if ((found == 0)); then
+                    echo "ERROR: Required APK is missing: $expected_name"
+                    exit 1
+                fi
+            done
+
+            echo "Verifying Gallery APK signatures against the trusted certificate..."
+            for apk in "${apk_files[@]}"; do
+                if ! signer_output="$(apksigner verify --print-certs "$apk" 2>&1)"; then
+                    echo "ERROR: APK signature verification failed: ${apk##*/}"
+                    printf '%s\n' "$signer_output"
+                    exit 1
+                fi
+                mapfile -t signer_digests < <(printf '%s\n' "$signer_output" | awk -F': ' '/certificate SHA-256 digest:/ { gsub(/:/, "", $NF); print toupper($NF) }')
+                if (("${#signer_digests[@]}" != 1)) || [[ "${signer_digests[0]:-}" != "$expected_certificate" ]]; then
+                    echo "ERROR: Trusted signing-certificate mismatch: ${apk##*/}"
+                    printf 'Expected: %s\n' "$expected_certificate"
+                    printf 'Found:    %s\n' "${signer_digests[*]:-no SHA-256 signer digest found}"
+                    exit 1
+                fi
+                echo "PASS: ${apk##*/} — signature valid; trusted SHA-256 certificate matches."
+            done
+            echo "Both Gallery APKs passed signing verification."
+        fi
+
         if (("${#apk_files[@]}" == 0)); then
             echo "No APK files were included in this run's artifacts."
         else
