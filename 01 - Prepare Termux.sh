@@ -51,7 +51,7 @@ else
 fi
 
 # Install only missing prerequisites. Avoid a full package upgrade on every run.
-required_packages=(git curl wget proot-distro jq util-linux coreutils)
+required_packages=(git curl wget proot-distro jq util-linux coreutils termux-api)
 missing_packages=()
 for package in "${required_packages[@]}"; do
     package_status="$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
