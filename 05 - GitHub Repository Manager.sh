@@ -1,74 +1,63 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-bash "$SCRIPT_DIR/04 - Install or Update Pester.sh"
-
 repo="${1:-}"
-
 if [[ -z "$repo" ]]; then
-    read -r -p "Repository name under github.com/bv9522: " repo
+    read -r -p "Repository (default owner bv9522; owner/repo also accepted): " repo
 fi
 
 repo="${repo%.git}"
+[[ "$repo" == */* ]] || repo="bv9522/$repo"
 
-[[ "$repo" =~ ^[A-Za-z0-9._-]+$ ]] || {
-    echo "Invalid repository name."
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+    echo "Invalid repository. Use owner/repository."
     exit 2
 }
 
-echo "== Managing bv9522/$repo =="
+echo "== Managing $repo =="
 
-proot-distro login ubuntu -- env REPO_NAME="$repo" bash -s <<'UBUNTU'
+proot-distro login ubuntu -- env REPOSITORY="$repo" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
-repo="$REPO_NAME"
-owner="bv9522"
-api="https://api.github.com/repos/$owner/$repo"
-remote="https://github.com/$owner/$repo.git"
-dest="/root/GitHub/$repo"
+repo="$REPOSITORY"
+name="${repo##*/}"
+dest="/root/GitHub/$name"
 
-tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
+command -v gh >/dev/null && command -v git >/dev/null && command -v jq >/dev/null || {
+    echo "Git, jq, and GitHub CLI are required. Run the Termux and Ubuntu preparation steps first."
+    exit 1
+}
 
-# Find the branch with the newest tip-commit timestamp.
-page=1
+gh auth status >/dev/null 2>&1 || {
+    echo "GitHub CLI is not authenticated in Ubuntu."
+    echo "Run: proot-distro login ubuntu -- gh auth login --web"
+    exit 1
+}
+gh auth setup-git
+gh repo view "$repo" --json nameWithOwner,url,visibility >/dev/null || {
+    echo "Repository is inaccessible: $repo"
+    echo "Check its name, visibility, and your GitHub account permissions."
+    exit 1
+}
+
+echo "Finding the branch with the newest tip commit..."
+
 best_branch=""
 best_date=""
 
-while :; do
-    status="$(curl -sS -w '%{http_code}' -o "$tmp" \
-        "$api/branches?per_page=100&page=$page")"
-
-    if [[ "$status" != "200" ]]; then
-        echo "GitHub API returned HTTP $status."
-        echo "Check the repository name, visibility, or API rate limit."
-        cat "$tmp"
-        exit 1
+while IFS=$'\t' read -r branch date; do
+    [[ -n "$branch" && -n "$date" ]] || continue
+    if [[ -z "$best_date" || "$date" > "$best_date" || ( "$date" == "$best_date" && "$branch" < "$best_branch" ) ]]; then
+        best_branch="$branch"
+        best_date="$date"
     fi
-
-    count="$(jq 'length' "$tmp")"
-    (( count > 0 )) || break
-
-    while IFS=$'\t' read -r branch date; do
-        [[ -n "$branch" && -n "$date" ]] || continue
-
-        if [[ -z "$best_date" || "$date" > "$best_date" ]]; then
-            best_branch="$branch"
-            best_date="$date"
-        fi
-    done < <(
-        jq -r '.[] |
-        [.name, (.commit.commit.committer.date //
-                 .commit.commit.author.date // "")] | @tsv' "$tmp"
-    )
-
-    (( count < 100 )) && break
-    page=$((page + 1))
-done
+done < <(
+    gh api --paginate "repos/$repo/branches?per_page=100" \
+        --jq '.[] | [.name, (.commit.commit.committer.date // .commit.commit.author.date // "")] | @tsv'
+)
 
 [[ -n "$best_branch" ]] || {
-    echo "No branches found."
+    echo "No branches with readable tip-commit dates were returned."
     exit 1
 }
 
@@ -77,29 +66,49 @@ echo "Tip commit timestamp: $best_date"
 
 mkdir -p /root/GitHub
 
-if [[ ! -d "$dest/.git" ]]; then
-    git clone --single-branch --branch "$best_branch" "$remote" "$dest"
+if [[ ! -e "$dest" ]]; then
+    git clone --single-branch --branch "$best_branch" "https://github.com/$repo.git" "$dest"
+elif [[ ! -d "$dest/.git" ]]; then
+    echo "Destination exists but is not a Git repository: $dest"
+    exit 1
 else
-    git -C "$dest" remote set-url origin "$remote"
-
     if [[ -n "$(git -C "$dest" status --porcelain)" ]]; then
-        echo "Local changes detected."
+        echo "Local changes detected at $dest."
         echo "Refusing to switch branches or pull over local changes."
-        echo "Commit or stash your changes, then retry."
+        echo "Commit, stash, or otherwise resolve them before retrying."
         exit 1
     fi
 
+    current_remote="$(git -C "$dest" remote get-url origin)"
+    normalized_remote="${current_remote%.git}"
+    normalized_remote="${normalized_remote#https://}"
+    normalized_remote="${normalized_remote#http://}"
+    normalized_remote="${normalized_remote#ssh://git@}"
+    normalized_remote="${normalized_remote#git@}"
+    normalized_remote="${normalized_remote/:/\/}"
+
+    [[ "$normalized_remote" == "github.com/$repo" ]] || {
+        echo "The existing origin does not match $repo:"
+        echo "  $current_remote"
+        echo "Refusing to change the remote automatically."
+        exit 1
+    }
+
     git -C "$dest" fetch --prune origin
 
-    if git -C "$dest" show-ref --verify --quiet \
-        "refs/heads/$best_branch"; then
+    if git -C "$dest" show-ref --verify --quiet "refs/heads/$best_branch"; then
         git -C "$dest" switch "$best_branch"
     else
-        git -C "$dest" switch --track \
-            -c "$best_branch" "origin/$best_branch"
+        git -C "$dest" switch --track -c "$best_branch" "origin/$best_branch"
     fi
 
-    git -C "$dest" pull --ff-only origin "$best_branch"
+    if ! git -C "$dest" merge-base --is-ancestor HEAD "origin/$best_branch"; then
+        echo "Local branch contains commits not present on origin/$best_branch."
+        echo "Refusing to reset or overwrite local commits."
+        exit 1
+    fi
+
+    git -C "$dest" merge --ff-only "origin/$best_branch"
 fi
 
 echo
@@ -107,4 +116,3 @@ echo "Repository: $dest"
 echo "Checked-out branch: $(git -C "$dest" branch --show-current)"
 git -C "$dest" log -1 --format='Latest commit: %h %cI %s'
 UBUNTU
-
