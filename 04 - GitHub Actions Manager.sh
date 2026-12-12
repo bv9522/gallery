@@ -226,19 +226,14 @@ case "$action" in
 
         # Gallery artifacts must match the repository-pinned update signing certificate.
         if [[ "$repo" == "bv9522/gallery" && "$workflow_path" == ".github/workflows/build_android.yaml" ]]; then
-            # This workflow runs inside Ubuntu PRoot, so Termux packages are not
-            # visible here. Install Ubuntu's native verification tools only when absent.
-            if ! command -v apksigner >/dev/null 2>&1 || ! command -v aapt >/dev/null 2>&1; then
-                if ! command -v apt-get >/dev/null 2>&1; then
-                    echo "ERROR: Ubuntu apt-get is unavailable; cannot install APK verification tools."
-                    exit 1
-                fi
-                echo "Installing missing Ubuntu APK verification tools (apksigner and aapt)..."
-                apt-get update
-                DEBIAN_FRONTEND=noninteractive apt-get install -y apksigner aapt
-            fi
-            command -v apksigner >/dev/null 2>&1 && command -v aapt >/dev/null 2>&1 || {
-                echo "ERROR: APK verification tools are still unavailable after installation."
+            # Script 02 installs these tools in Ubuntu. Keep this action read-only:
+            # artifact verification must not trigger package installation or upgrades.
+            command -v apksigner >/dev/null 2>&1 || {
+                echo "ERROR: Ubuntu apksigner is missing. Run Script 02 - Install Ubuntu LTS.sh."
+                exit 1
+            }
+            command -v aapt >/dev/null 2>&1 || {
+                echo "ERROR: Ubuntu aapt is missing. Run Script 02 - Install Ubuntu LTS.sh."
                 exit 1
             }
 
