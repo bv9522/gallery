@@ -3,6 +3,19 @@ set -Eeuo pipefail
 
 echo "== Preparing Termux =="
 
+# Keep long package operations alive while Android is in the background.
+wake_lock_active=0
+if command -v termux-wake-lock >/dev/null 2>&1; then
+    if termux-wake-lock; then
+        wake_lock_active=1
+        trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
+    else
+        echo "WARNING: Could not acquire the Termux wake-lock; continuing without it." >&2
+    fi
+else
+    echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long operations." >&2
+fi
+
 # Request shared-storage access only when the Termux link is not present.
 if [[ ! -d "$HOME/storage/shared" ]]; then
     command -v termux-setup-storage >/dev/null 2>&1 || {
