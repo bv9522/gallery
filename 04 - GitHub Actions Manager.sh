@@ -96,7 +96,7 @@ for i in "${!workflows[@]}"; do
     printf '  %d) %s [%s]\n' "$((i + 1))" "$workflow_name" "$workflow_path"
 done
 
-read -r -p "Select workflow number: " selection
+read -r -p "Select workflow number: " selection </dev/tty
 [[ "$selection" =~ ^[0-9]+$ ]] && ((selection >= 1 && selection <= ${#workflows[@]})) || {
     echo "Invalid workflow selection."
     exit 2
@@ -114,7 +114,7 @@ echo "1) Dispatch workflow"
 echo "2) List recent runs"
 echo "3) View a run's details and failed logs"
 echo "4) Download a run's artifacts"
-read -r -p "Action: " action
+read -r -p "Action: " action </dev/tty
 
 case "$action" in
     1)
@@ -122,7 +122,7 @@ case "$action" in
         echo "  Repository: $repo"
         echo "  Workflow:   $workflow_name"
         echo "  Branch:     $branch"
-        read -r -p "Type DISPATCH to confirm: " confirmation
+        read -r -p "Type DISPATCH to confirm: " confirmation </dev/tty
         [[ "$confirmation" == "DISPATCH" ]] || {
             echo "Dispatch cancelled."
             exit 0
@@ -139,18 +139,18 @@ case "$action" in
         ;;
     3)
         gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
-        read -r -p "Run ID to inspect: " run_id
+        read -r -p "Run ID to inspect: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
         gh run view "$run_id" --repo "$repo"
         echo
-        read -r -p "Show failed job logs? [y/N] " show_logs
+        read -r -p "Show failed job logs? [y/N] " show_logs </dev/tty
         if [[ "$show_logs" =~ ^[Yy]$ ]]; then
             gh run view "$run_id" --repo "$repo" --log-failed
         fi
         ;;
     4)
         gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
-        read -r -p "Run ID to download: " run_id
+        read -r -p "Run ID to download: " run_id </dev/tty
         [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
         artifact_dir="/root/GitHub-artifacts/$name/$run_id"
         mkdir -p "$artifact_dir"
