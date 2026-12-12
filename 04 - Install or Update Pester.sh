@@ -1,10 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-bash "$SCRIPT_DIR/03 - Install or Update PowerShell.sh"
-
-echo "== Installing/updating latest Pester =="
+echo "== Installing/updating Pester in existing PowerShell environment =="
 
 proot-distro login ubuntu -- pwsh -NoLogo -NoProfile -Command '
 $ErrorActionPreference = "Stop"
