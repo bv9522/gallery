@@ -104,7 +104,15 @@ read -r -p "Action: " action
 
 case "$action" in
     1)
-        echo "Dispatching $workflow_name against $branch..."
+        echo "You are about to dispatch:"
+        echo "  Repository: $repo"
+        echo "  Workflow:   $workflow_name"
+        echo "  Branch:     $branch"
+        read -r -p "Type DISPATCH to confirm: " confirmation
+        [[ "$confirmation" == "DISPATCH" ]] || {
+            echo "Dispatch cancelled."
+            exit 0
+        }
         gh workflow run "$workflow_file" --repo "$repo" --ref "$branch"
         echo
         echo "Workflow dispatched. Recent runs:"
