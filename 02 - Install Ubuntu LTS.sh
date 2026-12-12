@@ -38,7 +38,9 @@ else
     echo "An Ubuntu environment is already installed; it will not be replaced."
 fi
 
-proot-distro login ubuntu -- env GH_KEYRING_SHA256="$gh_keyring_sha256" POLICY_TEMPLATE_PATH="$policy_template" bash -s <<'UBUNTU'
+policy_template_json="$(< "$policy_template")"
+
+proot-distro login ubuntu -- env GH_KEYRING_SHA256="$gh_keyring_sha256" POLICY_TEMPLATE_JSON="$policy_template_json" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 . /etc/os-release
@@ -129,11 +131,19 @@ if [[ -L "$policy_path" ]]; then
     exit 1
 fi
 if [[ ! -e "$policy_path" ]]; then
-    [[ -r "${POLICY_TEMPLATE_PATH:-}" ]] || {
-        echo "ERROR: The APK trust-policy template is unavailable."
+    [[ -n "${POLICY_TEMPLATE_JSON:-}" ]] || {
+        echo "ERROR: The APK trust-policy template content was not passed into Ubuntu."
         exit 1
     }
-    install -m 0600 "$POLICY_TEMPLATE_PATH" "$policy_path"
+    printf '%s\n' "$POLICY_TEMPLATE_JSON" | jq -e '
+        .schema_version == 1 and
+        .unlisted_repositories == "block" and
+        (.repositories | type == "object")
+    ' >/dev/null || {
+        echo "ERROR: The supplied APK trust-policy template is invalid."
+        exit 1
+    }
+    (umask 077; printf '%s\n' "$POLICY_TEMPLATE_JSON" > "$policy_path")
 fi
 chmod 0600 "$policy_path"
 jq -e '
