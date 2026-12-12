@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 echo "== Installing/checking the latest Ubuntu LTS supported by proot-distro =="
 
-script_dir="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 checksum_file="$script_dir/config/github-cli-archive-keyring.sha256"
 policy_template="$script_dir/config/android-mcp-trust-policy.template.json"
 [[ -r "$checksum_file" && -r "$policy_template" ]] || {
@@ -23,7 +23,7 @@ wake_lock_active=0
 if command -v termux-wake-lock >/dev/null 2>&1; then
     if termux-wake-lock; then
         wake_lock_active=1
-        trap 'if (( \${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
+        trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
     else
         echo "WARNING: Could not acquire the Termux wake-lock; continuing without it." >&2
     fi
@@ -50,29 +50,9 @@ set -Eeuo pipefail
 echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
 
-# Seed a device-local trust policy once. Later runs never overwrite user edits.
-policy_path="/root/.config/android-mcp/trust-policy.json"
-install -d -m 0700 "$(dirname "$policy_path")"
-if [[ ! -e "$policy_path" ]]; then
-    [[ -r "\${POLICY_TEMPLATE_PATH:-}" ]] || {
-        echo "ERROR: The APK trust-policy template is unavailable."
-        exit 1
-    }
-    install -m 0600 "$POLICY_TEMPLATE_PATH" "$policy_path"
-fi
-jq -e '
-    .schema_version == 1 and
-    .unlisted_repositories == "block" and
-    (.repositories | type == "object")
-' "$policy_path" >/dev/null || {
-    echo "ERROR: The local APK trust policy is malformed or uses an unsupported schema."
-    echo "Review: $policy_path"
-    exit 1
-}
-
 # Keep GitHub CLI's APT signing key current using a separately pinned digest.
 gh_keyring_path="/etc/apt/keyrings/githubcli-archive-keyring.gpg"
-gh_keyring_sha256="\${GH_KEYRING_SHA256:?Missing pinned GitHub CLI keyring SHA-256}"
+gh_keyring_sha256="${GH_KEYRING_SHA256:?Missing pinned GitHub CLI keyring SHA-256}"
 
 refresh_gh_keyring() {
     local temporary_keyring
@@ -136,6 +116,26 @@ if (("${#missing_packages[@]}" > 0)); then
 else
     echo "All required Ubuntu packages are already installed; skipping package operations."
 fi
+
+# Seed a device-local trust policy once. Later runs never overwrite user edits.
+policy_path="/root/.config/android-mcp/trust-policy.json"
+install -d -m 0700 "$(dirname "$policy_path")"
+if [[ ! -e "$policy_path" ]]; then
+    [[ -r "${POLICY_TEMPLATE_PATH:-}" ]] || {
+        echo "ERROR: The APK trust-policy template is unavailable."
+        exit 1
+    }
+    install -m 0600 "$POLICY_TEMPLATE_PATH" "$policy_path"
+fi
+jq -e '
+    .schema_version == 1 and
+    .unlisted_repositories == "block" and
+    (.repositories | type == "object")
+' "$policy_path" >/dev/null || {
+    echo "ERROR: The local APK trust policy is malformed or uses an unsupported schema."
+    echo "Review: $policy_path"
+    exit 1
+}
 
 # Install an available Android package-metadata reader. Script 04 prefers aapt
 # and falls back to aapt2, since Ubuntu package availability varies by release.
