@@ -1,56 +1,137 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-
 repo="${1:-}"
-
 if [[ -z "$repo" ]]; then
-    read -r -p "Repository name under github.com/bv9522 to test: " repo
+    read -r -p "Repository (default owner bv9522; owner/repo also accepted): " repo
 fi
 
 repo="${repo%.git}"
+[[ "$repo" == */* ]] || repo="bv9522/$repo"
 
-[[ "$repo" =~ ^[A-Za-z0-9._-]+$ ]] || {
-    echo "Invalid repository name."
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+    echo "Invalid repository. Use owner/repository."
     exit 2
 }
 
-# This runs scripts 01 through 05 automatically.
-bash "$SCRIPT_DIR/05 - GitHub Repository Manager.sh" "$repo"
-
-echo "== Running Pester tests for $repo =="
-
-proot-distro login ubuntu -- env REPO_NAME="$repo" bash -s <<'UBUNTU'
+proot-distro login ubuntu -- env REPOSITORY="$repo" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
-dest="/root/GitHub/$REPO_NAME"
+repo="$REPOSITORY"
+name="${repo##*/}"
+dest="/root/GitHub/$name"
 
-[[ -d "$dest/tests" ]] || {
-    echo "No tests directory found at $dest/tests."
+command -v gh >/dev/null && command -v git >/dev/null && command -v jq >/dev/null || {
+    echo "GitHub CLI, Git, and jq are required in Ubuntu."
+    exit 1
+}
+gh auth status >/dev/null 2>&1 || {
+    echo "GitHub CLI is not authenticated in Ubuntu."
+    echo "Run: proot-distro login ubuntu -- gh auth login --web"
+    exit 1
+}
+gh auth setup-git
+gh repo view "$repo" >/dev/null
+
+[[ -d "$dest/.git" ]] || {
+    echo "Local repository checkout not found: $dest"
+    echo "Run the repository manager first, then retry."
     exit 1
 }
 
-cd "$dest"
-
-pwsh -NoLogo -NoProfile -Command '
-$ErrorActionPreference = "Stop"
-
-$pester = Get-Module Pester -ListAvailable |
-    Sort-Object Version -Descending |
-    Select-Object -First 1
-
-if (-not $pester) {
-    throw "Pester is not installed."
-}
-
-Import-Module Pester -RequiredVersion $pester.Version -Force
-
-$result = Invoke-Pester -Path ./tests -PassThru
-
-if ($result.FailedCount -gt 0) {
+branch="$(git -C "$dest" branch --show-current)"
+[[ -n "$branch" ]] || {
+    echo "The local checkout is in a detached-HEAD state."
+    echo "Check out a branch with the repository manager first."
     exit 1
 }
-'
+
+gh api "repos/$repo/branches/$branch" >/dev/null || {
+    echo "The checked-out branch does not exist on GitHub: $branch"
+    exit 1
+}
+
+echo "Repository: $repo"
+echo "Source branch: $branch"
+echo
+
+mapfile -t workflows < <(
+    gh workflow list --repo "$repo" --all --json name,path,state \
+        --jq '.[] | select(.state == "active") | [.name, .path] | @tsv'
+)
+
+(("${#workflows[@]}" > 0)) || {
+    echo "No active GitHub Actions workflows were found in $repo."
+    echo "A workflow YAML file must exist under .github/workflows/ on the repository's default branch."
+    exit 1
+}
+
+echo "Available workflows:"
+for i in "${!workflows[@]}"; do
+    IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$i]}"
+    printf '  %d) %s [%s]\n' "$((i + 1))" "$workflow_name" "$workflow_path"
+done
+
+read -r -p "Select workflow number: " selection
+[[ "$selection" =~ ^[0-9]+$ ]] && ((selection >= 1 && selection <= ${#workflows[@]})) || {
+    echo "Invalid workflow selection."
+    exit 2
+}
+
+IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$((selection - 1))]}"
+workflow_file="${workflow_path##*/}"
+
+echo
+echo "Selected: $workflow_name"
+echo "Workflow: $workflow_path"
+echo "Branch:   $branch"
+echo
+echo "1) Dispatch workflow"
+echo "2) List recent runs"
+echo "3) View a run's details and failed logs"
+echo "4) Download a run's artifacts"
+read -r -p "Action: " action
+
+case "$action" in
+    1)
+        echo "Dispatching $workflow_name against $branch..."
+        gh workflow run "$workflow_file" --repo "$repo" --ref "$branch"
+        echo
+        echo "Workflow dispatched. Recent runs:"
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 5
+        echo
+        echo "Use this script again and choose option 2 or 3 to monitor the run."
+        ;;
+    2)
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
+        ;;
+    3)
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
+        read -r -p "Run ID to inspect: " run_id
+        [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
+        gh run view "$run_id" --repo "$repo"
+        echo
+        read -r -p "Show failed job logs? [y/N] " show_logs
+        if [[ "$show_logs" =~ ^[Yy]$ ]]; then
+            gh run view "$run_id" --repo "$repo" --log-failed
+        fi
+        ;;
+    4)
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 20
+        read -r -p "Run ID to download: " run_id
+        [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "Invalid run ID."; exit 2; }
+        artifact_dir="/root/GitHub-artifacts/$name/$run_id"
+        mkdir -p "$artifact_dir"
+        gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
+        echo "Artifacts downloaded to: $artifact_dir"
+        if [[ "$repo" == "bv9522/gallery" ]]; then
+            echo "IMPORTANT: Install an APK only if this run succeeded and the workflow's"
+            echo "update-compatible SHA-256 signing-certificate verification passed."
+        fi
+        ;;
+    *)
+        echo "Invalid action."
+        exit 2
+        ;;
+esac
 UBUNTU
-
