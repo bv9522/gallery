@@ -3,6 +3,9 @@ name: Build Android APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build_apk:
     name: Test and build Android APKs
@@ -13,6 +16,17 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Initialize CI diagnostics
+        working-directory: .
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Ref: $GITHUB_REF"
+            echo "Commit: $GITHUB_SHA"
+            echo "Runner OS: $RUNNER_OS"
+            echo "Java setup: pending"
+          } > "$GITHUB_WORKSPACE/ci-diagnostics/runner-environment.txt"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -21,9 +35,15 @@ jobs:
       - name: Install Android SDK Platform 37
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       - name: Run Shizuku debug unit tests
-        run: ./gradlew :app:testShizukuDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew :app:testShizukuDebugUnitTest --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/unit-tests.log"
       - name: Compile Shizuku debug instrumentation tests
-        run: ./gradlew :app:assembleShizukuDebugAndroidTest
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleShizukuDebugAndroidTest --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-compile.log"
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
@@ -49,7 +69,10 @@ jobs:
           ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
           ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
           ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleShizukuDebug
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleShizukuDebug --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/shizuku-debug-build.log"
       - name: Verify update-compatible APK certificate
         run: |
           set -euo pipefail
@@ -62,14 +85,42 @@ jobs:
             echo "::error::APK signing certificate mismatch. Expected $expected but got $actual"
             exit 1
           fi
-          echo "Verified update-compatible signing certificate: $actual"
+          echo "Verified update-compatible signing certificate: $actual" |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/signing-verification.log"
       - name: Build release APK
         env:
           ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
           ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
           ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
           ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/release-build.log"
+      - name: Finalize run diagnostics
+        if: always()
+        working-directory: .
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Branch/ref: $GITHUB_REF"
+            echo "Commit SHA: $GITHUB_SHA"
+            echo "Workflow: $GITHUB_WORKFLOW"
+            echo "Run ID: $GITHUB_RUN_ID"
+            echo "Run attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Job status: $JOB_STATUS"
+          } > "$GITHUB_WORKSPACE/ci-diagnostics/run-info.txt"
+      - name: Upload Android troubleshooting diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ci-diagnostics-${{ github.run_id }}
+          path: ci-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
