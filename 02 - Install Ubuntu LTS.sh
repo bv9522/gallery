@@ -4,11 +4,37 @@ set -Eeuo pipefail
 echo "== Installing/checking the latest Ubuntu LTS supported by proot-distro =="
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-checksum_file="$script_dir/config/github-cli-archive-keyring.sha256"
-policy_template="$script_dir/config/android-mcp-trust-policy.template.json"
-[[ -r "$checksum_file" && -r "$policy_template" ]] || {
-    echo "ERROR: Required config files are missing beside this script."
-    echo "Expected: config/github-cli-archive-keyring.sha256 and config/android-mcp-trust-policy.template.json"
+
+# Accept the repository's canonical config/ layout and the flat layout used
+# by the Termux Scripts folder. The checksum's downloaded .txt suffix is also
+# accepted, but its contents must still be exactly one SHA-256 digest.
+checksum_file=""
+for candidate in \
+    "$script_dir/config/github-cli-archive-keyring.sha256" \
+    "$script_dir/github-cli-archive-keyring.sha256" \
+    "$script_dir/github-cli-archive-keyring.sha256.txt"; do
+    if [[ -f "$candidate" && -r "$candidate" ]]; then
+        checksum_file="$candidate"
+        break
+    fi
+done
+
+policy_template=""
+for candidate in \
+    "$script_dir/config/android-mcp-trust-policy.template.json" \
+    "$script_dir/android-mcp-trust-policy.template.json"; do
+    if [[ -f "$candidate" && -r "$candidate" ]]; then
+        policy_template="$candidate"
+        break
+    fi
+done
+
+[[ -n "$checksum_file" && -n "$policy_template" ]] || {
+    echo "ERROR: Required config files could not be found."
+    echo "Accepted checksum paths: config/github-cli-archive-keyring.sha256,"
+    echo "  github-cli-archive-keyring.sha256, or github-cli-archive-keyring.sha256.txt"
+    echo "Accepted policy paths: config/android-mcp-trust-policy.template.json"
+    echo "  or android-mcp-trust-policy.template.json"
     exit 1
 }
 gh_keyring_sha256="$(tr -d '[:space:]' < "$checksum_file")"
