@@ -156,6 +156,32 @@ case "$action" in
         mkdir -p "$artifact_dir"
         gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
         echo "Artifacts downloaded to: $artifact_dir"
+
+        # Also expose APKs in Android shared Downloads for easy access from Samsung Files.
+        mapfile -d '' -t apk_files < <(find "$artifact_dir" -type f -iname '*.apk' -print0)
+        if (("${#apk_files[@]}" == 0)); then
+            echo "No APK files were included in this run's artifacts."
+        else
+            android_apk_dir="/sdcard/Download/Android-MCP/$name/$run_id"
+            if mkdir -p "$android_apk_dir"; then
+                copied_apks=0
+                for apk in "${apk_files[@]}"; do
+                    relative_path="${apk#"$artifact_dir"/}"
+                    target_dir="$android_apk_dir/$(dirname "$relative_path")"
+                    if mkdir -p "$target_dir" && cp -f -- "$apk" "$target_dir/"; then
+                        echo "APK copied to Android Downloads: $target_dir/"
+                        ((copied_apks += 1))
+                    else
+                        echo "WARNING: Could not copy APK to Android Downloads: $apk"
+                    fi
+                done
+                echo "APK files copied to Android Downloads: $copied_apks/${#apk_files[@]}"
+            else
+                echo "WARNING: Android shared Downloads is unavailable or not writable."
+                echo "The original artifacts remain available at: $artifact_dir"
+            fi
+        fi
+
         if [[ "$repo" == "bv9522/gallery" ]]; then
             echo "IMPORTANT: Install an APK only if this run succeeded and the workflow's"
             echo "update-compatible SHA-256 signing-certificate verification passed."
