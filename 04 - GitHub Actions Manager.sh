@@ -252,6 +252,10 @@ case "$action" in
         echo "Verified run provenance:"
         jq -r '"  Workflow: \(.path)\n  Repository: \(.head_repository)\n  Branch: \(.head_branch)\n  Commit: \(.head_sha)"' <<< "$run_metadata"
 
+        # Fetch all artifact pages once. --slurp makes the paginated response
+        # one JSON array, avoiding concatenated per-page JSON on larger runs.
+        artifacts_json="$(gh api --paginate --slurp "repos/$repo/actions/runs/$run_id/artifacts")"
+
         artifact_root="/root/GitHub-artifacts/$artifact_repo_path"
         mkdir -p "$artifact_root"
         artifact_dir="$(mktemp -d "$artifact_root/$run_id.XXXXXX")"
@@ -259,8 +263,12 @@ case "$action" in
         if [[ "$run_conclusion" == "failure" ]]; then
             echo
             echo "The workflow failed. Only troubleshooting artifacts will be collected; executable and APK artifacts will not be downloaded."
-            diagnostics_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[]? | select(.expired == false) | .name]')"
-            mapfile -t diagnostic_artifacts < <(jq -r '.[] | select(test("^[A-Za-z0-9._-]+-ci-diagnostics-[0-9]+$"))' <<< "$diagnostics_json")
+            mapfile -t diagnostic_artifacts < <(jq -r --arg run_id "$run_id" '
+                .[] | .artifacts[]?
+                | select(.expired == false)
+                | .name
+                | select(test("^[A-Za-z0-9._-]+-ci-diagnostics-" + $run_id + "$"))
+            ' <<< "$artifacts_json")
             if (("${#diagnostic_artifacts[@]}" == 0)); then
                 echo "No unexpired CI diagnostics artifacts matching the generic '*-ci-diagnostics-<run-id>' convention were found."
                 echo "Run logs remain available through GitHub Actions."
@@ -324,8 +332,12 @@ PYZIP
 
         # On successful runs, download only explicitly named APK deliverables.
         # This keeps successful non-Android workflows from downloading diagnostics or executables.
-        artifacts_json="$(gh api --paginate "repos/$repo/actions/runs/$run_id/artifacts" --jq '[.artifacts[]? | select(.expired == false) | .name]')"
-        mapfile -t apk_artifacts < <(jq -r '.[] | select(test("apk"; "i"))' <<< "$artifacts_json")
+        mapfile -t apk_artifacts < <(jq -r '
+            .[] | .artifacts[]?
+            | select(.expired == false)
+            | .name
+            | select(test("apk"; "i"))
+        ' <<< "$artifacts_json")
         if (("${#apk_artifacts[@]}" == 0)); then
             echo "The workflow succeeded and published no APK artifacts."
             echo "No successful-run artifacts were downloaded."
