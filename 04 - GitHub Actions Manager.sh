@@ -292,7 +292,7 @@ case "$action" in
 
         if [[ "$repo" == "bv9522/gallery" ]]; then
             echo "IMPORTANT: Install an APK only if this run succeeded and the workflow's"
-            echo "update-compatible SHA-256 signing-certificate verification passed."
+            echo "trusted SHA-256 signing-certificate verification passed."
         fi
         ;;
     *)
