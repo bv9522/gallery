@@ -36,6 +36,9 @@ apt-get update && apt-get upgrade -y && apt-get install -y \
 install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
     -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+printf '%s  %s\n' \
+    '6084d5d7bd8e288441e0e94fc6275570895da18e6751f70f057485dc2d1a811b' \
+    '/etc/apt/keyrings/githubcli-archive-keyring.gpg' | sha256sum -c -
 chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
 
 architecture="$(dpkg --print-architecture)"
