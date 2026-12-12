@@ -1,12 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-repo="\${1:-}"
+repo="${1:-}"
 if [[ -z "$repo" ]]; then
     read -r -p "Repository (default owner bv9522; owner/repo also accepted): " repo
 fi
 
-repo="\${repo%.git}"
+repo="${repo%.git}"
 [[ "$repo" == */* ]] || repo="bv9522/$repo"
 
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
@@ -20,7 +20,7 @@ proot-distro login ubuntu -- env REPOSITORY="$repo" bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 repo="$REPOSITORY"
-name="\${repo##*/}"
+name="${repo##*/}"
 dest="/root/GitHub/$name"
 
 command -v gh >/dev/null && command -v git >/dev/null && command -v jq >/dev/null || {
@@ -93,12 +93,12 @@ else
     fi
 
     current_remote="$(git -C "$dest" remote get-url origin)"
-    normalized_remote="\${current_remote%.git}"
-    normalized_remote="\${normalized_remote#https://}"
-    normalized_remote="\${normalized_remote#http://}"
-    normalized_remote="\${normalized_remote#ssh://git@}"
-    normalized_remote="\${normalized_remote#git@}"
-    normalized_remote="\${normalized_remote/:/\\/}"
+    normalized_remote="${current_remote%.git}"
+    normalized_remote="${normalized_remote#https://}"
+    normalized_remote="${normalized_remote#http://}"
+    normalized_remote="${normalized_remote#ssh://git@}"
+    normalized_remote="${normalized_remote#git@}"
+    normalized_remote="${normalized_remote/:/\\/}"
 
     [[ "$normalized_remote" == "github.com/$repo" ]] || {
         echo "The existing origin does not match $repo:"
