@@ -84,10 +84,15 @@ echo "Repository: $repo"
 echo "Source branch: $branch"
 echo
 
-mapfile -t workflows < <(
-    gh workflow list --repo "$repo" --all --json name,path,state \
-        --jq '.[] | select(.state == "active") | [.name, .path] | @tsv'
-)
+workflow_output="$(gh workflow list --repo "$repo" --all --limit 100 --json name,path,state \
+    --jq '.[] | select(.state == "active") | [.name, .path] | @tsv')" || {
+    echo "ERROR: Could not retrieve GitHub Actions workflows for $repo."
+    exit 1
+}
+workflows=()
+if [[ -n "$workflow_output" ]]; then
+    mapfile -t workflows <<< "$workflow_output"
+fi
 
 (("${#workflows[@]}" > 0)) || {
     echo "No active GitHub Actions workflows were found in $repo."
