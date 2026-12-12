@@ -1,35 +1,55 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-echo "== Installing/checking Ubuntu 24.04 =="
+echo "== Installing/checking the latest Ubuntu LTS supported by proot-distro =="
 
 if ! proot-distro list --installed 2>/dev/null | grep -qi ubuntu; then
-    proot-distro install ubuntu:24.04
+    # Let proot-distro select its current supported Ubuntu image.
+    # This avoids pinning the setup to a release number that will age.
+    proot-distro install ubuntu
 else
-    echo "Ubuntu is already installed."
+    echo "An Ubuntu environment is already installed; it will not be replaced."
 fi
 
 proot-distro login ubuntu -- bash -s <<'UBUNTU'
 set -Eeuo pipefail
 
 . /etc/os-release
-[[ "${VERSION_ID:-}" == "24.04" ]] || {
-    echo "Expected Ubuntu 24.04; found ${PRETTY_NAME:-unknown}."
+[[ "${ID:-}" == "ubuntu" ]] || {
+    echo "Expected Ubuntu; found ${PRETTY_NAME:-unknown}."
+    exit 1
+}
+[[ "${VERSION:-}" == *"LTS"* ]] || {
+    echo "The selected Ubuntu image is not identified as an LTS release:"
+    echo "  ${PRETTY_NAME:-unknown}"
+    echo "Refusing to continue with an interim release."
     exit 1
 }
 
+echo "Selected Ubuntu release: ${PRETTY_NAME}"
 export DEBIAN_FRONTEND=noninteractive
+
 apt-get update && apt-get upgrade -y && apt-get install -y \
-    ca-certificates curl wget git jq gh \
-    tar gzip xz-utils
+    ca-certificates curl wget git jq tar gzip xz-utils
+
+# Install GitHub CLI from GitHub's official signed APT repository.
+install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+    -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
+chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+
+architecture="$(dpkg --print-architecture)"
+echo "deb [arch=${architecture} signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+    > /etc/apt/sources.list.d/github-cli.list
+
+apt-get update && apt-get install -y gh
 
 command -v gh >/dev/null || {
-    echo "GitHub CLI (gh) was not installed from the Ubuntu package sources."
-    echo "Install it using GitHub's official Linux installation instructions."
+    echo "GitHub CLI (gh) was not installed successfully."
     exit 1
 }
 
-echo "Ubuntu 24.04 and GitHub CLI are ready."
+echo "Ubuntu and GitHub CLI are ready."
 gh --version | head -n 1
 UBUNTU
 
