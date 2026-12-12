@@ -145,7 +145,7 @@ case "$action" in
                  elif .status == "in_progress" then "RUNNING"
                  elif .status == "queued" then "QUEUED"
                  else ((.conclusion // .status // "unknown") | ascii_upcase) end) as $result |
-                "[\($result)] \(.displayTitle)\n  Run ID: \(.databaseId)\n  Branch: \(.headBranch) | Event: \(.event)\n  Created: \(.createdAt)\n"''
+                "[\($result)] \(.displayTitle)\n  Run ID: \(.databaseId)\n  Branch: \(.headBranch) | Event: \(.event)\n  Created: \(.createdAt)\n"'
         ;;
     3)
         read -r -p "Run ID to inspect: " run_id </dev/tty
