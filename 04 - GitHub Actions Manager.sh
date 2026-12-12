@@ -108,7 +108,7 @@ read -r -p "Select workflow number: " selection </dev/tty
 }
 
 IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$((selection - 1))]}"
-workflow_file="$workflow_path"
+workflow_file="${workflow_path##*/}"
 
 echo
 echo "Selected: $workflow_name"
