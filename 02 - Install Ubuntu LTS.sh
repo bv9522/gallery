@@ -43,26 +43,20 @@ gh_keyring_sha256="$(tr -d '[:space:]' < "$checksum_file")"
     exit 1
 }
 
-# Protect Ubuntu installation and APT operations from background CPU sleep.
-wake_lock_active=0
-if command -v termux-wake-lock >/dev/null 2>&1; then
-    if command -v timeout >/dev/null 2>&1 && timeout 3s termux-wake-lock; then
-        wake_lock_active=1
-        trap 'if (( ${wake_lock_active:-0} )); then termux-wake-unlock >/dev/null 2>&1 || true; fi' EXIT
-    else
-        echo "WARNING: termux-wake-lock did not respond within 3 seconds (or timeout is unavailable); continuing without it." >&2
-    fi
-else
-    echo "WARNING: termux-wake-lock is unavailable; install/configure Termux:API to protect long operations." >&2
-fi
-
-if ! proot-distro list --installed 2>/dev/null | grep -qi ubuntu; then
+# Use PRoot-Distro's supported quiet listing. Version 5.11.0 does not
+# implement the newer-looking --installed option.
+installed_distros="$(proot-distro list --quiet)"
+if ! printf '%s\\n' "$installed_distros" | grep -Fxq ubuntu; then
     # Let proot-distro select its current supported Ubuntu image.
     # This avoids pinning the setup to a release number that will age.
     proot-distro install ubuntu
 else
     echo "An Ubuntu environment is already installed; it will not be replaced."
 fi
+
+# This setup script deliberately does not request a Termux wake lock. Android
+# may surface battery/background-activity settings prompts for that request.
+# Keep the device awake manually during long APT operations if necessary.
 
 policy_template_json="$(< "$policy_template")"
 
