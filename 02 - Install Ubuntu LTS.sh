@@ -46,7 +46,7 @@ gh_keyring_sha256="$(tr -d '[:space:]' < "$checksum_file")"
 # Use PRoot-Distro's supported quiet listing. Version 5.11.0 does not
 # implement the newer-looking --installed option.
 installed_distros="$(proot-distro list --quiet)"
-if ! printf '%s\\n' "$installed_distros" | grep -Fxq ubuntu; then
+if ! printf '%s\n' "$installed_distros" | grep -Fxq ubuntu; then
     # Let proot-distro select its current supported Ubuntu image.
     # This avoids pinning the setup to a release number that will age.
     proot-distro install ubuntu
