@@ -123,6 +123,11 @@ fi
 # Seed a device-local trust policy once. Later runs never overwrite user edits.
 policy_path="/root/.config/android-mcp/trust-policy.json"
 install -d -m 0700 "$(dirname "$policy_path")"
+chmod 0700 "$(dirname "$policy_path")"
+if [[ -L "$policy_path" ]]; then
+    echo "ERROR: The local APK trust policy must not be a symbolic link."
+    exit 1
+fi
 if [[ ! -e "$policy_path" ]]; then
     [[ -r "${POLICY_TEMPLATE_PATH:-}" ]] || {
         echo "ERROR: The APK trust-policy template is unavailable."
@@ -130,6 +135,7 @@ if [[ ! -e "$policy_path" ]]; then
     }
     install -m 0600 "$POLICY_TEMPLATE_PATH" "$policy_path"
 fi
+chmod 0600 "$policy_path"
 jq -e '
     .schema_version == 1 and
     .unlisted_repositories == "block" and
