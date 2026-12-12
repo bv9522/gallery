@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.tools
 
 import android.util.Log
-import com.google.ai.edge.gallery.common.LOCAL_URL_BASE
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.skills.SkillsProvider
 import com.google.ai.edge.gallery.skills.getJsSkillUrl
@@ -57,11 +56,7 @@ class RunJsTool(
     data: String,
   ): Map<String, Any> {
     return runBlocking(Dispatchers.Default) {
-      Log.d(
-        TAG,
-        "runJS tool called with:" +
-          "\n- skillName: ${skillName}\n- scriptName: ${scriptName}\n- data: ${data}\n",
-      )
+      Log.d(TAG, "runJS tool invoked for skill '$skillName' and script '$scriptName'; input omitted.")
 
       val skill = skillsProvider.loadSkill(skillName)
 
@@ -101,7 +96,7 @@ class RunJsTool(
               key = getSkillSecretKey(skillName = skillName),
               value = secret,
             )
-            Log.d(TAG, "Got Secret from ask info dialog: ${secret.substring(0, 3)}")
+            Log.d(TAG, "Secret supplied for JS skill; value omitted.")
           } else {
             Log.d(TAG, "The ask info dialog got cancelled. No secret.")
           }
@@ -116,7 +111,7 @@ class RunJsTool(
           ?: return@runBlocking mapOf(
             "result" to "JS Skill URL not set properly or skill not found"
           )
-      Log.d(TAG, "Calling JS script.\n- url: $url\n- data: $data")
+      Log.d(TAG, "Calling JS script for skill '$skillName' and script '$scriptName'; input omitted.")
 
       // Update progress.
       executionContext
@@ -126,7 +121,7 @@ class RunJsTool(
             label = "Calling JS script \"${skillName}/${scriptName}\"",
             inProgress = true,
             addItemTitle = "Call JS script: \"${skillName}/${scriptName}\"",
-            addItemDescription = "- URL: ${url.replace(LOCAL_URL_BASE, "")}\n- Data: $data",
+            addItemDescription = "- Script URL and input data omitted for privacy.",
             customData = skill,
           )
         )
@@ -159,17 +154,25 @@ class RunJsTool(
         // Handle image and webview in result.
         val image = resultJson.image
         val webview = resultJson.webview
+        val resolvedWebview = webview?.let {
+          val webviewUrl = skill.getJsSkillWebviewUrl(url = it.url ?: "")
+          Log.d(TAG, "Resolved JS skill webview URL; URL omitted.")
+          it.copy(url = webviewUrl)
+        }
         if (image != null) {
           Log.d(TAG, "Got an image response.")
           resultImageToShow = image
         }
-        if (webview != null) {
-          Log.d(TAG, "Got an webview response.")
-          val webviewUrl = skill.getJsSkillWebviewUrl(url = webview.url ?: "")
-          Log.d(TAG, "Webview url: $webviewUrl")
-          resultWebviewToShow = webview.copy(url = webviewUrl)
+        if (resolvedWebview != null) {
+          Log.d(TAG, "Got a webview response.")
+          resultWebviewToShow = resolvedWebview
         }
-        Log.d(TAG, "Result: ${resultJson.result}")
+        if (image != null || resolvedWebview != null) {
+          executionContext?.actionChannel?.send(
+            SkillResultToolAction(image = image, webview = resolvedWebview)
+          )
+        }
+        Log.d(TAG, "JS skill returned a structured result; payload omitted.")
         mapOf("result" to (resultJson.result ?: ""), "status" to "succeeded")
       }
     }

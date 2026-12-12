@@ -51,15 +51,37 @@ interface AgentTools : ToolsProvider {
   var resultWebviewToShow: CallJsSkillResultWebview?
 
   fun sendToolAction(action: ToolAction)
+
+  fun clearMcpManagerViewModel(expected: McpManagerViewModel)
 }
 
 open class AgentToolsImpl : AgentTools {
   override lateinit var context: Context
   override lateinit var skillsProvider: SkillsProvider
   override lateinit var dataStoreRepository: DataStoreRepository
-  override lateinit var mcpManagerViewModel: McpManagerViewModel
+  private val mcpToolBindings = McpAgentToolBindings(
+    skillsProvider = { skillsProvider },
+    taskId = { taskId },
+  )
+  private var attachedMcpManagerViewModel: McpManagerViewModel? = null
+  override var mcpManagerViewModel: McpManagerViewModel
+    get() = checkNotNull(attachedMcpManagerViewModel) {
+      "MCP manager must be attached before Agent tools are initialized."
+    }
+    set(value) {
+      if (attachedMcpManagerViewModel !== value) {
+        attachedMcpManagerViewModel = value
+        mcpToolBindings.attach(value)
+      }
+    }
   override lateinit var modelManagerViewModel: ModelManagerViewModel
-  override lateinit var taskId: String
+  override var taskId: String = ""
+    set(value) {
+      if (field != value) {
+        field = value
+        mcpToolBindings.invalidateRunTool()
+      }
+    }
 
   private val _actionChannel = Channel<ToolAction>(Channel.UNLIMITED)
   override val receiveActionChannel: ReceiveChannel<ToolAction> = _actionChannel
@@ -71,21 +93,14 @@ open class AgentToolsImpl : AgentTools {
 
   val discoverSkillsTool by lazy { DiscoverSkillsTool(skillsProvider = skillsProvider) }
 
-  val discoverMcpToolsTool by lazy {
-    DiscoverMcpToolsTool(mcpServersProvider = mcpManagerViewModel)
-  }
+  val discoverMcpToolsTool: ToolDefinition
+    get() = mcpToolBindings.discoverMcpToolsTool
 
-  val getMcpToolSchemaTool by lazy {
-    GetMcpToolSchemaTool(mcpServersProvider = mcpManagerViewModel)
-  }
+  val getMcpToolSchemaTool: ToolDefinition
+    get() = mcpToolBindings.getMcpToolSchemaTool
 
-  val runMcpTool by lazy {
-    RunMcpTool(
-      mcpServersProvider = mcpManagerViewModel,
-      skillsProvider = skillsProvider,
-      taskId = taskId,
-    )
-  }
+  val runMcpTool: ToolDefinition
+    get() = mcpToolBindings.runMcpTool
 
   val runJsTool by lazy {
     RunJsTool(skillsProvider = skillsProvider, dataStoreRepository = dataStoreRepository)
@@ -94,6 +109,9 @@ open class AgentToolsImpl : AgentTools {
   val runIntentTool by lazy { RunIntentTool(context = context, skillsProvider = skillsProvider) }
 
   override fun getAvailableTools(): List<ToolDefinition> {
+    check(attachedMcpManagerViewModel != null) {
+      "MCP manager must be attached before Agent tools are initialized."
+    }
     return listOf(
       discoverSkillsTool,
       loadSkillTool,
@@ -126,6 +144,13 @@ open class AgentToolsImpl : AgentTools {
     set(value) {
       runJsTool.resultWebviewToShow = value
     }
+
+  override fun clearMcpManagerViewModel(expected: McpManagerViewModel) {
+    if (attachedMcpManagerViewModel === expected) {
+      attachedMcpManagerViewModel = null
+      mcpToolBindings.clear(expected)
+    }
+  }
 
   override fun sendToolAction(action: ToolAction) {
     runBlocking(Dispatchers.Default) { _actionChannel.send(action) }

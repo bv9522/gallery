@@ -1,0 +1,135 @@
+/* Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+syntax = "proto3";
+
+package com.google.ai.edge.gallery.proto;
+
+option java_package = "com.google.ai.edge.gallery.proto";
+option java_multiple_files = true;
+
+// Versioned, local, canonical Cloud Model Registry. Provider identities are always
+// the exact (provider, exact_model_id) pair; no normalized display identifier is stored.
+message CloudModelRegistryData {
+  uint32 schema_version = 1;
+  string migration_id = 2;
+  string baseline_commit = 3;
+  int64 installed_at_epoch_millis = 4;
+  repeated CloudRegistryProviderCatalog provider_catalogs = 5;
+  repeated CloudRegistryModelRecord records = 6;
+  repeated CloudRegistryReviewCase review_cases = 7;
+  repeated CloudRegistryHistoryEvent history = 8;
+  repeated CloudRegistryProposedChange proposed_changes = 9;
+  bytes source_artifacts_archive_gzip = 10;
+  string source_artifacts_manifest_json = 11;
+  bool migration_complete = 12;
+}
+
+message CloudRegistryProviderCatalog {
+  string provider = 1;
+  string source = 2;
+  string snapshot_file = 3;
+  string snapshot_identity = 4;
+  string catalog_version = 5;
+  int64 captured_at_epoch_millis = 6;
+  int64 last_seen_at_epoch_millis = 7;
+  // Exact provider catalog JSON snapshot preserved for provenance and audit.
+  string raw_snapshot_json = 8;
+}
+
+message CloudRegistryModelRecord {
+  string stable_record_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string developer_attribution = 4;
+  string display_name = 5;
+  string family = 6;
+  string model_series = 7;
+  string model_type = 8;
+  string primary_task = 9;
+  repeated string input_modalities = 10;
+  repeated string output_modalities = 11;
+  optional int64 context_window_tokens = 12;
+  optional int64 maximum_output_tokens = 13;
+  string streaming_support = 14;
+  string function_calling_support = 15;
+  string structured_output_support = 16;
+  string api_surfaces_json = 17;
+  string pricing_json = 18;
+  string availability_state = 19;
+  string availability_qualification = 20;
+  string lifecycle_json = 21;
+  string confidence = 22;
+  string ambiguity_review_note = 23;
+  string review_status = 24;
+  string original_provider_object_json = 25;
+  string inventory_fields_json = 26;
+  string enrichment_fields_json = 27;
+  string field_evidence_json = 28;
+  string research_evidence_urls_json = 29;
+  string catalog_source = 30;
+  int64 catalog_captured_at_epoch_millis = 31;
+  int64 last_seen_at_epoch_millis = 32;
+  string catalog_version = 33;
+  string catalog_fingerprint_sha256 = 34;
+  string gallery_adapter_compatibility = 35;
+  string gallery_adapter_version = 36;
+  string gallery_adapter_evidence = 37;
+  repeated CloudRegistryExperienceDecision experience_decisions = 38;
+  string catalog_listing_state = 39;
+  string api_access_state = 40;
+}
+
+message CloudRegistryExperienceDecision {
+  string experience = 1;
+  string decision = 2;
+  string evidence = 3;
+}
+
+message CloudRegistryReviewCase {
+  string queue = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string stable_record_id = 4;
+  string review_reason = 5;
+  string original_row_json = 6;
+  string source_artifact = 7;
+}
+
+message CloudRegistryHistoryEvent {
+  string event_id = 1;
+  string stable_record_id = 2;
+  string provider = 3;
+  string exact_model_id = 4;
+  int64 changed_at_epoch_millis = 5;
+  string field_path = 6;
+  string previous_value_json = 7;
+  string current_value_json = 8;
+  string source_references_json = 9;
+  string reason = 10;
+}
+
+// Proposals remain separate from accepted/inherited experience decisions.
+message CloudRegistryProposedChange {
+  string stable_record_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string experience = 4;
+  string inherited_decision = 5;
+  string proposed_decision = 6;
+  string rationale = 7;
+  string source_artifact = 8;
+  string status = 9;
+}

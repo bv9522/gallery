@@ -83,6 +83,8 @@ message ChatMessageProto {
   bool shell_unavailable = 29;
   string session_id = 30;
   string user_turn_id = 31;
+  // Stable UI message identity, used to restore per-message feedback across sessions.
+  string message_id = 32;
 }
 
 // Represents an audio recording associated with a chat session message.
@@ -91,6 +93,43 @@ message AudioMessageProto {
   string file_path = 1;
   // The sample rate of the audio data (e.g., 16000).
   int32 sample_rate = 2;
+}
+
+// Provider-neutral roles used by the cloud conversation transcript.
+enum CloudConversationRoleProto {
+  CLOUD_ROLE_UNSPECIFIED = 0;
+  CLOUD_ROLE_SYSTEM = 1;
+  CLOUD_ROLE_USER = 2;
+  CLOUD_ROLE_ASSISTANT = 3;
+  CLOUD_ROLE_TOOL = 4;
+}
+
+// A structured function call in an assistant transcript message.
+message CloudToolCallProto {
+  string id = 1;
+  string name = 2;
+  string arguments_json = 3;
+  string provider_call_part_json = 4;
+  string provider_tool_call_id = 5;
+}
+
+// A provider-neutral transcript message, including structured tool calls and tool results.
+message CloudAttachmentProto {
+  string display_name = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
+// A provider-neutral transcript message, including structured tool calls and tool results.
+message CloudConversationMessageProto {
+  CloudConversationRoleProto role = 1;
+  string content = 2;
+  string tool_call_id = 3;
+  string tool_name = 4;
+  repeated CloudToolCallProto tool_calls = 5;
+  repeated CloudAttachmentProto attachments = 6;
+  string provider_tool_call_id = 7;
+  string provider_call_part_json = 8;
 }
 
 // Represents a saved chat session containing a history of messages.
@@ -107,4 +146,25 @@ message ChatSessionProto {
   string task_id = 5;
   // The list of messages in the session history.
   repeated ChatMessageProto messages = 6;
+  // Canonical provider key for the model used by this conversation (e.g. local, gemini_developer, openrouter).
+  string model_provider = 7;
+  // Canonical provider model ID; separate from the user-facing display label.
+  string model_id = 8;
+  // Structured provider-neutral transcript; UI messages remain in `messages`.
+  repeated CloudConversationMessageProto cloud_conversation_messages = 9;
+  // Absent on older sessions; those restore using the current UI selection.
+  CloudAgentSessionConfigurationProto cloud_agent_session_configuration = 10;
+}
+
+
+// Frozen Agent capability selection persisted with a cloud conversation.
+message CloudAgentMcpToolSelectionProto {
+  string server_url = 1;
+  string tool_name = 2;
+}
+
+message CloudAgentSessionConfigurationProto {
+  repeated string selected_skill_names = 1;
+  repeated string enabled_mcp_server_urls = 2;
+  repeated CloudAgentMcpToolSelectionProto enabled_mcp_tools = 3;
 }

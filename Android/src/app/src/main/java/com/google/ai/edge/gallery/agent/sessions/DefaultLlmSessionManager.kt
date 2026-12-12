@@ -27,6 +27,7 @@ import com.google.ai.edge.gallery.di.IoDispatcher
 import com.google.ai.edge.gallery.proto.ChatMessageProto
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.proto.ChatSideProto
+import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
 import com.google.ai.edge.gallery.runtime.CleanUpListener
 import com.google.ai.edge.gallery.runtime.ResultListener
 import com.google.ai.edge.gallery.runtime.runtimeHelper
@@ -272,6 +273,10 @@ constructor(
     messages: List<ChatMessageProto>,
     originalModel: String?,
     taskId: String?,
+    modelProvider: String?,
+    modelId: String?,
+    cloudConversation: List<CloudConversationMessageProto>?,
+    cloudAgentSessionConfiguration: com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto?,
   ): Unit =
     withContext(ioDispatcher) {
       val existingSessions = chatSessionRepository.getAllChatSessions()
@@ -281,6 +286,16 @@ constructor(
           ?: sessionConfigs[sessionId]?.model?.name?.ifEmpty { null }
           ?: existing?.originalModel?.ifEmpty { null }
           ?: ""
+      val resolvedModelProvider =
+        modelProvider?.ifEmpty { null }
+          ?: existing?.modelProvider?.ifEmpty { null }
+          ?: sessionConfigs[sessionId]?.model?.let { "local" }
+          ?: ""
+      val resolvedModelId =
+        modelId?.ifEmpty { null }
+          ?: existing?.modelId?.ifEmpty { null }
+          ?: sessionConfigs[sessionId]?.model?.name?.ifEmpty { null }
+          ?: resolvedOriginalModel
       val resolvedTaskId =
         taskId?.ifEmpty { null }
           ?: sessionConfigs[sessionId]?.taskId?.ifEmpty { null }
@@ -296,14 +311,23 @@ constructor(
           ?: existing?.title?.ifEmpty { null }
           ?: "New Chat Session"
 
+      val transcript = cloudConversation ?: existing?.cloudConversationMessagesList.orEmpty()
       val updatedSession =
         ChatSessionProto.newBuilder()
           .setSessionId(sessionId)
           .setTitle(title)
           .setTimestampMs(System.currentTimeMillis())
           .setOriginalModel(resolvedOriginalModel)
+          .setModelProvider(resolvedModelProvider)
+          .setModelId(resolvedModelId)
           .setTaskId(resolvedTaskId)
           .addAllMessages(messages)
+          .addAllCloudConversationMessages(transcript)
+          .apply {
+            (cloudAgentSessionConfiguration ?: existing?.cloudAgentSessionConfiguration)?.let {
+              setCloudAgentSessionConfiguration(it)
+            }
+          }
           .build()
 
       chatSessionRepository.saveChatSession(updatedSession)
