@@ -286,7 +286,11 @@ case "$action" in
                 exit 1
             fi
 
-            repo_policy="$(jq -c --arg repo "$repo" '.repositories[$repo] // empty' "$policy_file")"
+            repo_policy="$(jq -c --arg repo "$repo" '
+    [.repositories | to_entries[]
+     | select((.key | ascii_downcase) == ($repo | ascii_downcase))]
+    | if length == 1 then .[0].value else empty end
+' "$policy_file")"
             if [[ -z "$repo_policy" ]]; then
                 echo "BLOCKED: Repository is not listed in the local APK trust policy: $repo"
                 echo "APKs remain in the artifact directory and were not copied."
@@ -329,13 +333,34 @@ case "$action" in
                 esac
 
                 matching_variants=()
+                relative_path_lower="${relative_path,,}"
+                filename_lower="${relative_path_lower##*/}"
+                filename_stem="${filename_lower%.*}"
+                IFS='/' read -r -a path_parts <<< "$relative_path_lower"
+                IFS='._-' read -r -a filename_tokens <<< "$filename_stem"
                 for variant_name in "${policy_variants[@]}"; do
                     path_segment="$(jq -r --arg variant "$variant_name" '.variants[$variant].path_segment // empty' <<< "$workflow_policy")"
                     [[ "$path_segment" =~ ^[A-Za-z0-9._-]+$ ]] || {
                         echo "ERROR: Invalid path_segment in trust policy for variant: $variant_name"
                         exit 1
                     }
-                    if [[ "/$relative_path/" == *"/$path_segment/"* ]]; then
+                    path_segment_lower="${path_segment,,}"
+                    variant_match=0
+                    for path_part in "${path_parts[@]}"; do
+                        if [[ "$path_part" == "$path_segment_lower" ]]; then
+                            variant_match=1
+                            break
+                        fi
+                    }
+                    if (( variant_match == 0 )); then
+                        for filename_token in "${filename_tokens[@]}"; do
+                            if [[ "$filename_token" == "$path_segment_lower" ]]; then
+                                variant_match=1
+                                break
+                            fi
+                        }
+                    fi
+                    if (( variant_match == 1 )); then
                         matching_variants+=("$variant_name")
                     fi
                 done
