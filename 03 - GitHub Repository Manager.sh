@@ -39,8 +39,15 @@ repo_info="$(gh repo view "$repo" --json nameWithOwner,url,visibility)" || {
     exit 1
 }
 repo="$(jq -r '.nameWithOwner' <<< "$repo_info")"
+owner="${repo%%/*}"
 name="${repo##*/}"
-dest="/root/GitHub/$name"
+if [[ "$owner" == "bv9522" ]]; then
+    # Preserve the existing default-owner checkout path.
+    dest="/root/GitHub/$name"
+else
+    # Keep repositories with identical names from different owners separate.
+    dest="/root/GitHub/$owner/$name"
+fi
 
 echo "Finding the branch with the newest tip commit..."
 echo "Reading branch names and tip SHAs..."
@@ -78,7 +85,7 @@ done <<< "$branch_rows"
 echo "Selected branch: $best_branch"
 echo "Tip commit timestamp: $best_date"
 
-mkdir -p /root/GitHub
+mkdir -p "$(dirname "$dest")"
 
 if [[ ! -e "$dest" ]]; then
     git clone --single-branch --branch "$best_branch" "https://github.com/$repo.git" "$dest"
