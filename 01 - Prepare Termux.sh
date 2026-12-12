@@ -29,7 +29,7 @@ else
 fi
 
 # Install only missing prerequisites. Avoid a full package upgrade on every run.
-required_packages=(git curl wget proot-distro jq util-linux coreutils apksigner)
+required_packages=(git curl wget proot-distro jq util-linux coreutils)
 missing_packages=()
 for package in "${required_packages[@]}"; do
     package_status="$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)"
@@ -45,9 +45,4 @@ else
     echo "All required Termux packages are already installed; skipping package operations."
 fi
 
-if ! command -v apksigner >/dev/null 2>&1; then
-    echo "ERROR: apksigner installation did not complete."
-    exit 1
-fi
-
-echo "Termux prerequisites are ready (including apksigner)."
+echo "Termux prerequisites are ready."
