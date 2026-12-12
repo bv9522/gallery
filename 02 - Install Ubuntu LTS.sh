@@ -88,7 +88,11 @@ refresh_gh_keyring() {
         return 1
     fi
 
-    install -m 0644 "$temporary_keyring" "$gh_keyring_path"
+    if ! install -m 0644 "$temporary_keyring" "$gh_keyring_path"; then
+        rm -f "$temporary_keyring"
+        echo "ERROR: Could not install the verified GitHub CLI APT keyring."
+        return 1
+    fi
     rm -f "$temporary_keyring"
     echo "GitHub CLI APT keyring refreshed and verified."
 }
