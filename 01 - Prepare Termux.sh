@@ -8,8 +8,27 @@ if [[ ! -d "$HOME/storage/shared" ]]; then
     termux-setup-storage
 fi
 
-# Install only missing prerequisites. Avoid a full package upgrade on every run:
-# it is noisy, slow, and can repeatedly trigger Termux mirror-selection warnings.
+# Ensure a mirror group or individual mirror has been selected before any
+# package operation. A fresh Termux install or cleared app data needs this once.
+chosen_mirrors="$PREFIX/etc/termux/chosen_mirrors"
+if [[ ! -e "$chosen_mirrors" ]]; then
+    echo "No Termux mirror selection found."
+    echo "Choose 'Mirror group', then 'Mirrors in North America'."
+    if ! command -v termux-change-repo >/dev/null 2>&1; then
+        echo "ERROR: termux-change-repo is unavailable."
+        echo "Update or reinstall the Termux base tools before running this script."
+        exit 1
+    fi
+    termux-change-repo
+    if [[ ! -e "$chosen_mirrors" ]]; then
+        echo "ERROR: No mirror was selected. Termux setup cannot continue."
+        exit 1
+    fi
+else
+    echo "Termux mirror selection already configured; keeping the existing selection."
+fi
+
+# Install only missing prerequisites. Avoid a full package upgrade on every run.
 required_packages=(git curl wget proot-distro jq util-linux coreutils apksigner)
 missing_packages=()
 for package in "${required_packages[@]}"; do
@@ -32,4 +51,3 @@ if ! command -v apksigner >/dev/null 2>&1; then
 fi
 
 echo "Termux prerequisites are ready (including apksigner)."
-
