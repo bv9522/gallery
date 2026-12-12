@@ -39,8 +39,10 @@ owner="${repo%%/*}"
 name="${repo##*/}"
 if [[ "$owner" == "bv9522" ]]; then
     dest="/root/GitHub/$name"
+    artifact_repo_path="$name"
 else
     dest="/root/GitHub/$owner/$name"
+    artifact_repo_path="$owner/$name"
 fi
 
 [[ -d "$dest/.git" ]] || {
@@ -245,7 +247,7 @@ case "$action" in
         echo "Verified run provenance:"
         jq -r '"  Workflow: \(.path)\n  Repository: \(.head_repository)\n  Branch: \(.head_branch)\n  Commit: \(.head_sha)"' <<< "$run_metadata"
 
-        artifact_root="/root/GitHub-artifacts/$name"
+        artifact_root="/root/GitHub-artifacts/$artifact_repo_path"
         mkdir -p "$artifact_root"
         artifact_dir="$(mktemp -d "$artifact_root/$run_id.XXXXXX")"
         gh run download "$run_id" --repo "$repo" --dir "$artifact_dir"
@@ -327,7 +329,7 @@ case "$action" in
         if (("${#apk_files[@]}" == 0)); then
             echo "No APK files were included in this run's artifacts."
         else
-            android_apk_dir="/storage/emulated/0/Download/Android-MCP/$name/$run_id"
+            android_apk_dir="/storage/emulated/0/Download/Android-MCP/$artifact_repo_path/$run_id"
             if mkdir -p "$android_apk_dir"; then
                 copied_apks=0
                 for apk in "${apk_files[@]}"; do
