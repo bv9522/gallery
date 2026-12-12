@@ -46,8 +46,18 @@ branch="$(git -C "$dest" branch --show-current)"
     exit 1
 }
 
-git -C "$dest" ls-remote --exit-code --heads origin "$branch" >/dev/null || {
-    echo "The checked-out branch does not exist on GitHub: $branch"
+if [[ -n "$(git -C "$dest" status --porcelain)" ]]; then
+    echo "Local uncommitted changes detected at $dest."
+    echo "GitHub Actions can only build committed content from GitHub."
+    echo "Commit and push the intended changes, then synchronize the repository before dispatch."
+    exit 1
+fi
+
+local_sha="$(git -C "$dest" rev-parse HEAD)"
+remote_sha="$(git -C "$dest" ls-remote --exit-code --heads origin "refs/heads/$branch" | awk 'NR == 1 {print $1}')"
+[[ -n "$remote_sha" && "$local_sha" == "$remote_sha" ]] || {
+    echo "The local branch does not match the current GitHub branch: $branch"
+    echo "Run the repository manager to synchronize it before dispatch."
     exit 1
 }
 
