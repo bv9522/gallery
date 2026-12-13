@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build_apk:
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in ANDROID_CI_SIGNING_KEYSTORE_BASE64 ANDROID_CI_SIGNING_STORE_PASSWORD ANDROID_CI_SIGNING_KEY_ALIAS ANDROID_CI_SIGNING_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
+            if [ -z "$(printenv "$name")" ]; then
               echo "::error::Missing required repository Actions secret: $name. Configure all four signing secrets before building installable APK artifacts."
               exit 1
             fi
@@ -97,6 +97,36 @@ jobs:
           set -o pipefail
           ./gradlew :app:assembleRelease --stacktrace --info 2>&1 |
             tee "$GITHUB_WORKSPACE/ci-diagnostics/release-build.log"
+      # Keep the existing Actions artifact for Script 04 and as a fallback.
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-mcp-apks
+          path: |
+            Android/src/app/build/outputs/apk/shizuku/debug/*.apk
+            Android/src/app/build/outputs/apk/shizuku/release/*.apk
+          if-no-files-found: error
+      # Publish individual APK files as Release assets for direct GitHub Mobile downloads.
+      # Each workflow attempt gets its own immutable prerelease and tag.
+      - name: Publish APKs to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-ci-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Gallery Android CI #${{ github.run_number }} (attempt ${{ github.run_attempt }})
+          target_commitish: ${{ github.sha }}
+          body: |
+            Automated Android build from ${{ github.ref_name }}.
+
+            Commit: ${{ github.sha }}
+            Workflow run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            These are CI-generated Shizuku APKs. The debug APK is the normal install/update build for device testing.
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            Android/src/app/build/outputs/apk/shizuku/debug/app-shizuku-debug.apk
+            Android/src/app/build/outputs/apk/shizuku/release/app-shizuku-release.apk
       - name: Finalize run diagnostics
         if: always()
         working-directory: .
@@ -121,11 +151,3 @@ jobs:
           path: ci-diagnostics/
           if-no-files-found: warn
           retention-days: 14
-      - name: Upload APK artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-mcp-apks
-          path: |
-            Android/src/app/build/outputs/apk/shizuku/debug/*.apk
-            Android/src/app/build/outputs/apk/shizuku/release/*.apk
-          if-no-files-found: error
