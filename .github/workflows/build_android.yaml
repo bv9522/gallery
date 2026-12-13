@@ -15,6 +15,7 @@ jobs:
         working-directory: ./Android/src
     steps:
       - name: Checkout source
+        id: checkout
         uses: actions/checkout@v4
       - name: Initialize CI diagnostics
         working-directory: .
@@ -118,7 +119,7 @@ jobs:
             Android/src/app/build/outputs/apk/shizuku/release/*.apk
           if-no-files-found: error
       - name: Enrich diagnostics with test XML and source context
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         shell: bash
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ci/enrich_diagnostics.py" "$GITHUB_WORKSPACE/Android/src" "$GITHUB_WORKSPACE/ci-diagnostics"
@@ -391,6 +392,15 @@ jobs:
               for pattern, replacement in patterns:
                   content = pattern.sub(replacement, content)
               path.write_text(content, encoding="utf-8")
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("ci-diagnostics")
+          lines = ["CI DIAGNOSTICS MANIFEST", "=" * 38, "All paths are relative to ci-diagnostics.", ""]
+          for path in sorted(root.rglob("*")):
+              if path.is_file() and path.name != "artifact-manifest.txt":
+                  lines.append(f"{path.relative_to(root)} ({path.stat().st_size:,} bytes)")
+          (root / "artifact-manifest.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
           zip -qr "$GITHUB_WORKSPACE/android-ci-diagnostics.zip" ci-diagnostics
           test -s "$GITHUB_WORKSPACE/android-ci-diagnostics.zip"
