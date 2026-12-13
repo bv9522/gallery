@@ -109,7 +109,7 @@ jobs:
       # Publish individual APK files as Release assets for direct GitHub Mobile downloads.
       # Each workflow attempt gets its own immutable prerelease and tag.
       - name: Publish APKs to GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: android-ci-${{ github.run_number }}-${{ github.run_attempt }}
           name: "Gallery Android CI #${{ github.run_number }} (attempt ${{ github.run_attempt }})"
