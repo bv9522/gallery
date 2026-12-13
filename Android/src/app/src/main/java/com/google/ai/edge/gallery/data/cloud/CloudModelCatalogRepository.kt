@@ -620,6 +620,14 @@ private fun cloudModelTypeFromModalities(
     }
   }
 
+  // Media input with text output is a multimodal understanding workflow, not a
+  // media-only generator. Check this before the output-first specialized classifications.
+  if (ModelModality.TEXT in output &&
+    input.any { it != ModelModality.TEXT && it != ModelModality.EMBEDDING }
+  ) {
+    return CloudModelType.MULTIMODAL
+  }
+
   // Without a text-in/text-out conversation workflow, media output/input identifies a
   // specialized generation or processing task.
   if (ModelModality.VIDEO in output) return CloudModelType.VIDEO
