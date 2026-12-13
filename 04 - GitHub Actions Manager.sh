@@ -126,7 +126,6 @@ else
     IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$((selection - 1))]}"
 fi
 workflow_file="${workflow_path##*/}"
-workflow_file="${workflow_path##*/}"
 
 echo
 echo "Selected: $workflow_name"
