@@ -320,9 +320,8 @@ case "$action" in
             } > "$diagnostics_dir/run-info.txt"
 
             # Normalize log extensions for Android file viewers, then create a concise
-            # cross-platform failure report while retaining every original diagnostic file.
+            # cross-platform failure report while retaining every diagnostic file's contents.
             python3 - "$diagnostics_dir" "$run_id" "$run_conclusion" <<'PYSUMMARY'
-import os
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -345,9 +344,9 @@ summary = [
     f"Run ID: {run_id}",
     f"Workflow conclusion: {conclusion.upper()}",
     "",
-    "This is an automatically extracted quick diagnosis. Original diagnostic",
-    "contents are retained in this ZIP; .log files are renamed to .txt only",
-    "so they can be opened easily on Android. File contents are not modified.",
+    "Automatically extracted diagnosis. Full diagnostic files are retained in",
+    "this ZIP. .log files are renamed to .txt for easier viewing on Android;",
+    "their contents are not changed.",
     "",
 ]
 
@@ -362,61 +361,77 @@ for name in ("run-info.txt", "runner-environment.txt"):
 
 if renamed:
     summary.extend(["LOG FILE EXTENSION CHANGES", "-" * 38])
-    for old, new in renamed:
-        summary.append(f"{old} -> {new}")
+    summary.extend(f"{old} -> {new}" for old, new in renamed)
     summary.append("")
 
-text_patterns = [
-    re.compile(r"\b(?:FAILED|FAILURE|FATAL)\b", re.I),
-    re.compile(r"\b(?:error|exception|assertionerror|invalidoperationexception)\b", re.I),
-    re.compile(r"expected\s*[:=].{0,180}\bbut\s+(?:was|got)\b", re.I),
-    re.compile(r"\b(?:failedcount|error\s+[A-Z]{2,}\d+|warning\s+[A-Z]{2,}\d+)\b", re.I),
-    re.compile(r"^\s*\[-\]\s", re.I),
-    re.compile(r"\b(?:\.kt|\.java|\.cs|\.ps1|\.psm1|\.sh):\d+\b", re.I),
-    re.compile(r"\b(?:test|tests)\s+completed?,?\s+\d+.*\bfailed\b", re.I),
-    re.compile(r"\bthere (?:were|was) failing tests?\b", re.I),
-    re.compile(r"^\s*\*\s+What went wrong:", re.I),
-]
-skip_patterns = [
-    re.compile(r"^\s*(?:warning:.*deprecated|npm warn deprecated)", re.I),
-]
-max_per_file = 35
-total_matches = 0
-max_total = 140
-found_any = False
+def clean_line(line):
+    # Strip GitHub Actions timestamps so patterns work on both raw job logs and tee'd files.
+    return re.sub(r"^\s*\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\s+", "", line).rstrip()
 
-summary.extend(["DETECTED ERRORS AND FAILURES", "-" * 38])
+text_files = []
 for path in sorted(root.rglob("*")):
-    if not path.is_file() or path.suffix.lower() not in (".txt", ".xml", ".out", ".err"):
-        continue
-    if path.name == "failure-summary.txt":
-        continue
-    try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        continue
+    if path.is_file() and path.suffix.lower() in (".txt", ".out", ".err"):
+        if path.name != "failure-summary.txt" and path.name not in ("run-info.txt", "runner-environment.txt"):
+            try:
+                text_files.append((path, path.read_text(encoding="utf-8", errors="replace").splitlines()))
+            except OSError:
+                pass
 
-    matches = []
-    for index, line in enumerate(lines):
-        if any(p.search(line) for p in skip_patterns):
+# Gradle's concise test-event block is the highest-signal source for JVM/Kotlin unit tests.
+gradle_failure_re = re.compile(
+    r"^\s*(?P<class>[\w.$]+)\s*>\s*(?P<test>.+?)\s+FAILED\s*$", re.I
+)
+assertion_re = re.compile(
+    r"\b(?:java\.lang\.)?(?:AssertionError|ComparisonFailure)\s*:\s*(?P<message>.*)$", re.I
+)
+expected_actual_re = re.compile(
+    r"expected\s*[:<].{0,240}?\bbut\s+(?:was|got)\s*[:<].{0,240}", re.I
+)
+stack_location_re = re.compile(
+    r"\bat\s+[\w.$<>]+\([^()\s]+\.(?:kt|java|cs|ps1):(?P<line>\d+)\)"
+)
+gradle_failures = []
+for file_path, lines in text_files:
+    cleaned = [clean_line(line) for line in lines]
+    for index, line in enumerate(cleaned):
+        match = gradle_failure_re.search(line)
+        if not match:
             continue
-        if any(p.search(line) for p in text_patterns):
-            matches.append((index + 1, line.strip()))
-    if matches:
-        found_any = True
-        summary.extend(["", f"FILE: {path.relative_to(root)}", "-" * 38])
-        for line_number, line in matches[:max_per_file]:
-            summary.append(f"Line {line_number}: {line[:700]}")
-            total_matches += 1
-            if total_matches >= max_total:
+        block = []
+        assertion = ""
+        expected_actual = ""
+        source_location = ""
+        for candidate in cleaned[index + 1:min(len(cleaned), index + 18)]:
+            stripped = candidate.strip()
+            if not stripped:
+                if block:
+                    break
+                continue
+            if re.search(r"^> Task .+ (?:FAILED|UP-TO-DATE|SKIPPED)$", stripped):
                 break
-        if len(matches) > max_per_file:
-            summary.append(f"... {len(matches) - max_per_file} additional matching lines omitted from this quick summary.")
-    if total_matches >= max_total:
-        summary.extend(["", "Summary match limit reached; consult the full text logs for remaining details."])
-        break
+            block.append(stripped)
+            if not assertion:
+                am = assertion_re.search(stripped)
+                if am:
+                    assertion = am.group("message").strip()
+            if not expected_actual and expected_actual_re.search(stripped):
+                expected_actual = stripped
+            if not source_location:
+                lm = stack_location_re.search(stripped)
+                if lm:
+                    source_location = stripped
+            if assertion and source_location:
+                break
+        gradle_failures.append({
+            "file": str(file_path.relative_to(root)),
+            "class": match.group("class"),
+            "test": match.group("test"),
+            "assertion": assertion,
+            "expected_actual": expected_actual,
+            "location": source_location,
+        })
 
-# Parse NUnit/JUnit XML result files for structured failed test names and messages.
+# Structured NUnit/JUnit XML is also authoritative and works for .NET/Windows test workflows.
 xml_failures = []
 for path in sorted(root.rglob("*.xml")):
     try:
@@ -435,22 +450,80 @@ for path in sorted(root.rglob("*.xml")):
             if failure is not None:
                 message_node = next((child for child in failure if child.tag.rsplit("}", 1)[-1].lower() in ("message", "stack-trace", "stacktrace")), None)
                 message = (message_node.text or "").strip() if message_node is not None else (failure.text or "").strip()
-            xml_failures.append((str(path.relative_to(root)), name, message[:1200]))
+            xml_failures.append((str(path.relative_to(root)), name, message[:1000]))
 
-if xml_failures:
-    summary.extend(["", "STRUCTURED TEST-RESULT FAILURES", "-" * 38])
-    for file_name, test_name, message in xml_failures[:80]:
-        summary.append(f"{file_name}: {test_name}")
+if gradle_failures or xml_failures:
+    summary.extend(["PRIMARY TEST FAILURES", "-" * 38])
+    for item in gradle_failures[:40]:
+        summary.append(f"Test: {item['class']} > {item['test']}")
+        summary.append(f"Log: {item['file']}")
+        if item["assertion"]:
+            summary.append(f"Assertion: {item['assertion']}")
+        elif item["expected_actual"]:
+            summary.append(f"Assertion: {item['expected_actual']}")
+        if item["location"]:
+            summary.append(f"Source: {item['location']}")
+        summary.append("")
+    for file_name, test_name, message in xml_failures[:40]:
+        summary.append(f"Test: {test_name}")
+        summary.append(f"Results: {file_name}")
         if message:
-            summary.append(f"  {message}")
-    if len(xml_failures) > 80:
-        summary.append(f"... {len(xml_failures) - 80} additional failed test cases omitted.")
+            summary.append(f"Failure: {message}")
+        summary.append("")
+    if len(gradle_failures) > 40 or len(xml_failures) > 40:
+        summary.append("Additional structured test failures were omitted; see the full logs/XML.")
 
-if not found_any and not xml_failures:
-    summary.extend(["", "No standard error/failure patterns were detected in the downloaded diagnostic files.",
-                    "The workflow's GitHub run log may contain the failure details."])
+# Keep a small, filtered fallback for non-test failures (Gradle configuration, Pester,
+# compiler failures, etc.). Deliberately omit stack frames, generic status metadata and
+# routine Gradle task output.
+actionable_patterns = [
+    re.compile(r"^\s*\* What went wrong:", re.I),
+    re.compile(r"^\s*Execution failed for task\b", re.I),
+    re.compile(r"^\s*> (?:Could not|Failed to|No matching|Unresolved reference)\b", re.I),
+    re.compile(r"\b(?:error|fatal error|exception|assertionerror)\b", re.I),
+    re.compile(r"\b(?:FAILED|FATAL)\b", re.I),
+    re.compile(r"\b(?:Pester|NUnit|JUnit)\b.*\b(?:failed|failure)\b", re.I),
+    re.compile(r"\b(?:\.kt|\.java|\.cs|\.ps1|\.psm1|\.sh):\d+\b", re.I),
+]
+noise_patterns = [
+    re.compile(r"^\s*at\s+"),
+    re.compile(r"^\s*Caused by:\s*org\.gradle\."),
+    re.compile(r"^\s*(?:> Task |BUILD (?:SUCCESSFUL|FAILED)|Deprecated Gradle features)", re.I),
+    re.compile(r"^\s*(?:warning:|w: file:|Note: )", re.I),
+    re.compile(r"^\s*(?:Job status:|Conclusion:|Status:)", re.I),
+    re.compile(r"^\s*(?:Compiling |Caching |Starting process |Successfully started process )", re.I),
+]
+fallback = []
+for file_path, lines in text_files:
+    if file_path.name in ("run-info.txt", "runner-environment.txt"):
+        continue
+    for number, raw in enumerate(lines, 1):
+        line = clean_line(raw).strip()
+        if not line or any(pattern.search(line) for pattern in noise_patterns):
+            continue
+        if any(pattern.search(line) for pattern in actionable_patterns):
+            # The Gradle test failure block is already represented above; suppress its
+            # repetitive executor stack and assertion lines from this fallback section.
+            if gradle_failure_re.search(line) or assertion_re.search(line) or stack_location_re.search(line):
+                continue
+            fallback.append((str(file_path.relative_to(root)), number, line[:500]))
 
-summary.extend(["", "DIAGNOSTIC FILE INVENTORY", "-" * 38])
+if fallback:
+    summary.extend(["OTHER ACTIONABLE ERRORS", "-" * 38])
+    for file_name, number, line in fallback[:30]:
+        summary.append(f"{file_name}:{number}: {line}")
+    if len(fallback) > 30:
+        summary.append(f"... {len(fallback) - 30} additional matches omitted; consult the full diagnostic files.")
+    summary.append("")
+
+if not gradle_failures and not xml_failures and not fallback:
+    summary.extend([
+        "No recognized test failures or actionable error messages were detected.",
+        "Check the full diagnostic files and the GitHub Actions run log.",
+        "",
+    ])
+
+summary.extend(["DIAGNOSTIC FILE INVENTORY", "-" * 38])
 for path in sorted(root.rglob("*")):
     if path.is_file() and path.name != "failure-summary.txt":
         try:
