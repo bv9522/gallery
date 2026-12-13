@@ -133,6 +133,91 @@ jobs:
             echo "Run attempt: $GITHUB_RUN_ATTEMPT"
             echo "Job status: $JOB_STATUS"
           } > "$GITHUB_WORKSPACE/ci-diagnostics/run-info.txt"
+      - name: Generate concise build error report
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, os
+          root = pathlib.Path("ci-diagnostics")
+          report = root / "BUILD-ERROR-REPORT.txt"
+          logs = [
+              ("Unit tests", root / "unit-tests.log"),
+              ("Instrumentation test compilation", root / "instrumentation-compile.log"),
+              ("Shizuku debug APK build", root / "shizuku-debug-build.log"),
+              ("Release APK build", root / "release-build.log"),
+              ("Signing verification", root / "signing-verification.log"),
+          ]
+          patterns = [
+              re.compile(r"FAILURE: Build failed", re.I),
+              re.compile(r"Execution failed for task", re.I),
+              re.compile(r"What went wrong:", re.I),
+              re.compile(r"^e: .+\.kt:\\d+:\\d+", re.I),
+              re.compile(r"\\berror:", re.I),
+              re.compile(r"^> Task .+ FAILED$", re.I),
+              re.compile(r"Exception in thread|\\bCaused by:", re.I),
+              re.compile(r"^::error::", re.I),
+          ]
+          lines = [
+              "GALLERY ANDROID BUILD — ERROR SUMMARY",
+              "=" * 48,
+              f"Repository: {os.environ.get('GITHUB_REPOSITORY', 'unknown')}",
+              f"Branch/ref: {os.environ.get('GITHUB_REF', 'unknown')}",
+              f"Commit: {os.environ.get('GITHUB_SHA', 'unknown')}",
+              f"Workflow run: {os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
+              f"Overall job status: {os.environ.get('JOB_STATUS', 'unknown')}",
+              "",
+              "STAGE RESULTS",
+              "-------------",
+          ]
+          findings = []
+          for label, path in logs:
+              if not path.exists():
+                  status = "NO LOG (stage may not have started)"
+                  content = []
+              else:
+                  content = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  joined = "\\n".join(content)
+                  if re.search(r"BUILD SUCCESSFUL", joined, re.I):
+                      status = "SUCCESS"
+                  elif re.search(r"BUILD FAILED|FAILED|::error::", joined, re.I):
+                      status = "FAILED"
+                  else:
+                      status = "INCOMPLETE / REVIEW"
+                  for i, line in enumerate(content):
+                      if any(p.search(line) for p in patterns):
+                          start, end = max(0, i - 1), min(len(content), i + 2)
+                          excerpt = "\\n".join(f"    {j+1}: {content[j]}" for j in range(start, end))
+                          findings.append((label, i + 1, excerpt))
+              lines.append(f"- {label}: {status} ({path.name})")
+          lines += ["", "DETECTED ERRORS", "---------------"]
+          if findings:
+              seen = set()
+              for label, number, excerpt in findings[:100]:
+                  key = (label, excerpt)
+                  if key in seen:
+                      continue
+                  seen.add(key)
+                  lines += [f"[{label}, log line {number}]", excerpt, ""]
+              if len(findings) > 100:
+                  lines.append(f"Additional matches omitted: {len(findings) - 100}")
+          else:
+              lines += [
+                  "No recognized compiler/build error markers were found in the available logs.",
+                  "If the job failed, inspect the full logs in android-ci-diagnostics.zip; the failure may use an unrecognized format or occur before a log was created."
+              ]
+          lines += [
+              "",
+              "FULL LOGS",
+              "---------",
+              "See the matching *.log files in the ci-diagnostics folder of android-ci-diagnostics.zip.",
+              "This summary is an automated extraction; it does not replace the full logs."
+          ]
+          report.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          print(report.read_text(encoding="utf-8"))
+          PY
       # Finalize diagnostics before sanitizing and attaching them to the public Release.
       - name: Finalize run diagnostics
         if: always()
@@ -185,8 +270,10 @@ jobs:
                   content = pattern.sub(replacement, content)
               path.write_text(content, encoding="utf-8")
           PY
+          cp ci-diagnostics/BUILD-ERROR-REPORT.txt "$GITHUB_WORKSPACE/BUILD-ERROR-REPORT.txt"
           zip -qr "$GITHUB_WORKSPACE/android-ci-diagnostics.zip" ci-diagnostics
           test -s "$GITHUB_WORKSPACE/android-ci-diagnostics.zip"
+          test -s "$GITHUB_WORKSPACE/BUILD-ERROR-REPORT.txt"
       - name: Publish Android build and diagnostics to GitHub Release
         if: always()
         uses: softprops/action-gh-release@v3
@@ -207,6 +294,7 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             release-assets/*
+            BUILD-ERROR-REPORT.txt
             android-ci-diagnostics.zip
       - name: Upload Android troubleshooting diagnostics
         if: always()
