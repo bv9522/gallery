@@ -340,7 +340,7 @@ for path in sorted(root.rglob("*.log")):
     renamed.append((str(path.relative_to(root)), str(target.relative_to(root))))
 
 summary = [
-    "ANDROID MCP — CI FAILURE SUMMARY",
+    "CI FAILURE SUMMARY",
     "=" * 38,
     f"Run ID: {run_id}",
     f"Workflow conclusion: {conclusion.upper()}",
