@@ -72,6 +72,27 @@ normalized_remote="${normalized_remote/:/\/}"
 }
 
 g() { git -C "$dest" "$@"; }
+
+# Normalize narrow/single-branch clones so every GitHub branch is discoverable.
+ensure_all_remote_branches() {
+    local desired='+refs/heads/*:refs/remotes/origin/*'
+    local configured
+    configured="$(g config --get-all remote.origin.fetch || true)"
+    if [[ "$configured" != "$desired" ]]; then
+        echo "Configuring origin to fetch all GitHub branches..."
+        g config --unset-all remote.origin.fetch || true
+        g config --add remote.origin.fetch "$desired"
+    fi
+}
+
+fetch_all_remote_branches() {
+    ensure_all_remote_branches
+    g fetch --prune origin
+}
+
+# Repair existing single-branch clones and normalize newly created clones.
+ensure_all_remote_branches
+
 pause() { read -r -p "Press Enter to continue..." _ </dev/tty; }
 dirty() { [[ -n "$(g status --porcelain)" ]]; }
 confirm() {
@@ -94,7 +115,7 @@ sync_current_branch() {
         return 0
     fi
     echo "Fetching GitHub updates..."
-    g fetch --prune origin
+    fetch_all_remote_branches
     remote_ref="refs/remotes/origin/$branch"
     if ! g show-ref --verify --quiet "$remote_ref"; then
         echo "No origin/$branch branch exists yet."
@@ -164,10 +185,10 @@ branch_manager() {
     echo "4) Return"
     read -r -p "Choose: " action </dev/tty
     case "$action" in
-        1) show_branches ;;
+        1) fetch_all_remote_branches; show_branches ;;
         2)
             if dirty; then echo "Commit or stash local changes before switching."; return 0; fi
-            g fetch --prune origin
+            fetch_all_remote_branches
             branch="$(choose_remote_branch)" || return 0
             if g show-ref --verify --quiet "refs/heads/$branch"; then
                 if ! g merge-base --is-ancestor "refs/heads/$branch" "origin/$branch" &&
@@ -288,7 +309,7 @@ publish_changes() {
 
     echo
     echo "Checking GitHub before pushing..."
-    g fetch origin
+    fetch_all_remote_branches
     if g show-ref --verify --quiet "refs/remotes/origin/$branch"; then
         if ! g merge-base --is-ancestor "origin/$branch" HEAD; then
             echo "PUSH BLOCKED: GitHub has commits not contained in this local branch."
