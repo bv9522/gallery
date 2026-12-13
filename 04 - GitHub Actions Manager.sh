@@ -109,8 +109,23 @@ fi
 
 if (("${#workflows[@]}" == 1)); then
     selection=1
-    echo "Workflow: ${workflows[0]%%
+    IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[0]}"
+    echo "Workflow: $workflow_name (only available workflow)"
+else
+    echo "Available workflows:"
+    for i in "${!workflows[@]}"; do
+        IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$i]}"
+        printf '  %d) %s [%s]\n' "$((i + 1))" "$workflow_name" "$workflow_path"
+    done
 
+    read -r -p "Select workflow number: " selection </dev/tty
+    [[ "$selection" =~ ^[0-9]+$ ]] && ((selection >= 1 && selection <= ${#workflows[@]})) || {
+        echo "Invalid workflow selection."
+        exit 2
+    }
+    IFS=$'\t' read -r workflow_name workflow_path <<< "${workflows[$((selection - 1))]}"
+fi
+workflow_file="${workflow_path##*/}"
 echo
 echo "Selected: $workflow_name"
 echo "Workflow: $workflow_path"
