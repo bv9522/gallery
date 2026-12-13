@@ -106,7 +106,7 @@ jobs:
           (
             cd "$GITHUB_WORKSPACE/release-assets"
             sha256sum app-shizuku-debug.apk app-shizuku-release.apk > SHA256SUMS.txt
-            printf '%s\\n' "$expected" > SIGNING-CERT-SHA256.txt
+            printf '%s\n' "$expected" > SIGNING-CERT-SHA256.txt
           )
       # Keep the existing Actions artifact for Script 04 and as a fallback.
       - name: Upload APK artifacts
