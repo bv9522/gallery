@@ -151,8 +151,17 @@ case "$action" in
         }
         gh workflow run "$workflow_file" --repo "$repo" --ref "$branch"
         echo
-        echo "Workflow dispatched. Recent runs:"
-        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 5
+        echo "Workflow dispatched. Recent runs (one run per block):"
+        echo
+        gh run list --repo "$repo" --workflow "$workflow_file" --branch "$branch" --limit 5 \
+            --json databaseId,status,conclusion,displayTitle,headBranch,event,createdAt \
+            --jq '.[] |
+                (if .conclusion == "success" then "SUCCESS"
+                 elif .conclusion == "failure" then "FAILURE"
+                 elif .status == "in_progress" then "RUNNING"
+                 elif .status == "queued" then "QUEUED"
+                 else ((.conclusion // .status // "unknown") | ascii_upcase) end) as $result |
+                "[\($result)] \(.displayTitle)\n  Run ID: \(.databaseId)\n  Branch: \(.headBranch) | Event: \(.event)\n  Created: \(.createdAt)\n"'
         echo
         echo "Use this script again and choose option 2 or 3 to monitor the run."
         ;;
