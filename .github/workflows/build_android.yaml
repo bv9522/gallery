@@ -121,7 +121,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          python3 scripts/ci/enrich_diagnostics.py "$GITHUB_WORKSPACE/Android/src" "$GITHUB_WORKSPACE/ci-diagnostics"
+          python3 "$GITHUB_WORKSPACE/scripts/ci/enrich_diagnostics.py" "$GITHUB_WORKSPACE/Android/src" "$GITHUB_WORKSPACE/ci-diagnostics"
       - name: Generate proven CI failure summary
         if: always()
         working-directory: ${{ github.workspace }}
@@ -408,7 +408,7 @@ jobs:
             Workflow run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
             Successful runs include certificate-verified APKs and SHA-256 manifests.
-            Failed runs include the sanitized troubleshooting ZIP. The debug APK is the normal install/update build for device testing.
+            Failed runs include one sanitized troubleshooting ZIP containing the summary, original test XML, source context, runner metadata, and full text logs. The debug APK is the normal install/update build for device testing.
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: false
