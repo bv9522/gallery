@@ -123,7 +123,7 @@ sync_current_branch() {
         echo "BRANCH DIVERGENCE: local and GitHub both contain unique commits."
         echo "No merge, reset, rebase, or overwrite was attempted."
         echo "Resolve the divergence manually, then retry."
-        return 1
+        return 0
     fi
 }
 
