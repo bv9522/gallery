@@ -117,22 +117,6 @@ jobs:
             Android/src/app/build/outputs/apk/shizuku/debug/*.apk
             Android/src/app/build/outputs/apk/shizuku/release/*.apk
           if-no-files-found: error
-      - name: Finalize run diagnostics
-        if: always()
-        working-directory: .
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
-          {
-            echo "Repository: $GITHUB_REPOSITORY"
-            echo "Branch/ref: $GITHUB_REF"
-            echo "Commit SHA: $GITHUB_SHA"
-            echo "Workflow: $GITHUB_WORKFLOW"
-            echo "Run ID: $GITHUB_RUN_ID"
-            echo "Run attempt: $GITHUB_RUN_ATTEMPT"
-            echo "Job status: $JOB_STATUS"
-          } > "$GITHUB_WORKSPACE/ci-diagnostics/run-info.txt"
       - name: Generate concise build error report
         if: always()
         working-directory: ${{ github.workspace }}
