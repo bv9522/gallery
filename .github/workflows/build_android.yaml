@@ -117,6 +117,11 @@ jobs:
             Android/src/app/build/outputs/apk/shizuku/debug/*.apk
             Android/src/app/build/outputs/apk/shizuku/release/*.apk
           if-no-files-found: error
+      - name: Enrich diagnostics with test XML and source context
+        if: always()
+        shell: bash
+        run: |
+          python3 scripts/ci/enrich_diagnostics.py "$GITHUB_WORKSPACE/Android/src" "$GITHUB_WORKSPACE/ci-diagnostics"
       - name: Generate proven CI failure summary
         if: always()
         working-directory: ${{ github.workspace }}
@@ -336,7 +341,6 @@ jobs:
 
           (root / "failure-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
           PYSUMMARY
-          cp "$GITHUB_WORKSPACE/ci-diagnostics/failure-summary.txt" "$GITHUB_WORKSPACE/failure-summary.txt"
       - name: Finalize run diagnostics
         if: always()
         working-directory: ${{ github.workspace }}
@@ -388,10 +392,8 @@ jobs:
                   content = pattern.sub(replacement, content)
               path.write_text(content, encoding="utf-8")
           PY
-          cp ci-diagnostics/failure-summary.txt "$GITHUB_WORKSPACE/failure-summary.txt"
           zip -qr "$GITHUB_WORKSPACE/android-ci-diagnostics.zip" ci-diagnostics
           test -s "$GITHUB_WORKSPACE/android-ci-diagnostics.zip"
-          test -s "$GITHUB_WORKSPACE/failure-summary.txt"
       - name: Publish Android build and diagnostics to GitHub Release
         if: always()
         uses: softprops/action-gh-release@v3
@@ -412,13 +414,12 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             release-assets/*
-            failure-summary.txt
             android-ci-diagnostics.zip
       - name: Upload Android troubleshooting diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-ci-diagnostics-${{ github.run_id }}
-          path: ci-diagnostics/
-          if-no-files-found: warn
+          path: android-ci-diagnostics.zip
+          if-no-files-found: error
           retention-days: 14
