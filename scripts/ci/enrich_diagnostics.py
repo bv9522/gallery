@@ -29,7 +29,7 @@ for candidate in repo.rglob("*.xml"):
         pass
 
 ref_re = re.compile(
-    r"(?P<path>(?:[A-Za-z]:)?(?:[A-Za-z0-9_. @()+-]+[/\\])+[A-Za-z0-9_. @()+-]+\.(?:kt|java|cs|ps1|psm1)):(?P<line>\d+)",
+    r"(?P<path>(?:[A-Za-z]:)?(?:[A-Za-z0-9_. @()+-]+[/\\])+[A-Za-z0-9_. @()+-]+\.(?:kt|java|cs|ps1|psm1)):(?:line\s*)?(?P<line>\d+)",
     re.I,
 )
 refs: set[tuple[str, int]] = set()
