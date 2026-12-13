@@ -319,6 +319,149 @@ case "$action" in
                 echo "Diagnostics artifacts: $downloaded"
             } > "$diagnostics_dir/run-info.txt"
 
+            # Normalize log extensions for Android file viewers, then create a concise
+            # cross-platform failure report while retaining every original diagnostic file.
+            python3 - "$diagnostics_dir" "$run_id" "$run_conclusion" <<'PYSUMMARY'
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = Path(sys.argv[1])
+run_id, conclusion = sys.argv[2:4]
+renamed = []
+
+for path in sorted(root.rglob("*.log")):
+    target = path.with_suffix(".txt")
+    if target.exists():
+        target = path.with_name(path.name + ".txt")
+    path.rename(target)
+    renamed.append((str(path.relative_to(root)), str(target.relative_to(root))))
+
+summary = [
+    "ANDROID MCP — CI FAILURE SUMMARY",
+    "=" * 38,
+    f"Run ID: {run_id}",
+    f"Workflow conclusion: {conclusion.upper()}",
+    "",
+    "This is an automatically extracted quick diagnosis. Original diagnostic",
+    "contents are retained in this ZIP; .log files are renamed to .txt only",
+    "so they can be opened easily on Android. File contents are not modified.",
+    "",
+]
+
+for name in ("run-info.txt", "runner-environment.txt"):
+    for path in root.rglob(name):
+        summary.extend([f"RUN METADATA — {path.relative_to(root)}", "-" * 38])
+        try:
+            summary.extend(path.read_text(encoding="utf-8", errors="replace").splitlines())
+        except OSError as exc:
+            summary.append(f"Could not read metadata: {exc}")
+        summary.append("")
+
+if renamed:
+    summary.extend(["LOG FILE EXTENSION CHANGES", "-" * 38])
+    for old, new in renamed:
+        summary.append(f"{old} -> {new}")
+    summary.append("")
+
+text_patterns = [
+    re.compile(r"\b(?:FAILED|FAILURE|FATAL)\b", re.I),
+    re.compile(r"\b(?:error|exception|assertionerror|invalidoperationexception)\b", re.I),
+    re.compile(r"expected\s*[:=].{0,180}\bbut\s+(?:was|got)\b", re.I),
+    re.compile(r"\b(?:failedcount|error\s+[A-Z]{2,}\d+|warning\s+[A-Z]{2,}\d+)\b", re.I),
+    re.compile(r"^\s*\[-\]\s", re.I),
+    re.compile(r"\b(?:\.kt|\.java|\.cs|\.ps1|\.psm1|\.sh):\d+\b", re.I),
+    re.compile(r"\b(?:test|tests)\s+completed?,?\s+\d+.*\bfailed\b", re.I),
+    re.compile(r"\bthere (?:were|was) failing tests?\b", re.I),
+    re.compile(r"^\s*\*\s+What went wrong:", re.I),
+]
+skip_patterns = [
+    re.compile(r"^\s*(?:warning:.*deprecated|npm warn deprecated)", re.I),
+]
+max_per_file = 35
+total_matches = 0
+max_total = 140
+found_any = False
+
+summary.extend(["DETECTED ERRORS AND FAILURES", "-" * 38])
+for path in sorted(root.rglob("*")):
+    if not path.is_file() or path.suffix.lower() not in (".txt", ".xml", ".out", ".err"):
+        continue
+    if path.name == "failure-summary.txt":
+        continue
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        continue
+
+    matches = []
+    for index, line in enumerate(lines):
+        if any(p.search(line) for p in skip_patterns):
+            continue
+        if any(p.search(line) for p in text_patterns):
+            matches.append((index + 1, line.strip()))
+    if matches:
+        found_any = True
+        summary.extend(["", f"FILE: {path.relative_to(root)}", "-" * 38])
+        for line_number, line in matches[:max_per_file]:
+            summary.append(f"Line {line_number}: {line[:700]}")
+            total_matches += 1
+            if total_matches >= max_total:
+                break
+        if len(matches) > max_per_file:
+            summary.append(f"... {len(matches) - max_per_file} additional matching lines omitted from this quick summary.")
+    if total_matches >= max_total:
+        summary.extend(["", "Summary match limit reached; consult the full text logs for remaining details."])
+        break
+
+# Parse NUnit/JUnit XML result files for structured failed test names and messages.
+xml_failures = []
+for path in sorted(root.rglob("*.xml")):
+    try:
+        tree = ET.parse(path)
+    except (ET.ParseError, OSError):
+        continue
+    for node in tree.iter():
+        tag = node.tag.rsplit("}", 1)[-1].lower()
+        if tag not in ("test-case", "testcase"):
+            continue
+        result = (node.attrib.get("result") or node.attrib.get("status") or "").lower()
+        failure = next((child for child in node if child.tag.rsplit("}", 1)[-1].lower() in ("failure", "error")), None)
+        if result in ("failed", "failure") or failure is not None:
+            name = node.attrib.get("fullname") or node.attrib.get("name") or "(unnamed test)"
+            message = ""
+            if failure is not None:
+                message_node = next((child for child in failure if child.tag.rsplit("}", 1)[-1].lower() in ("message", "stack-trace", "stacktrace")), None)
+                message = (message_node.text or "").strip() if message_node is not None else (failure.text or "").strip()
+            xml_failures.append((str(path.relative_to(root)), name, message[:1200]))
+
+if xml_failures:
+    summary.extend(["", "STRUCTURED TEST-RESULT FAILURES", "-" * 38])
+    for file_name, test_name, message in xml_failures[:80]:
+        summary.append(f"{file_name}: {test_name}")
+        if message:
+            summary.append(f"  {message}")
+    if len(xml_failures) > 80:
+        summary.append(f"... {len(xml_failures) - 80} additional failed test cases omitted.")
+
+if not found_any and not xml_failures:
+    summary.extend(["", "No standard error/failure patterns were detected in the downloaded diagnostic files.",
+                    "The workflow's GitHub run log may contain the failure details."])
+
+summary.extend(["", "DIAGNOSTIC FILE INVENTORY", "-" * 38])
+for path in sorted(root.rglob("*")):
+    if path.is_file() and path.name != "failure-summary.txt":
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0
+        summary.append(f"{path.relative_to(root)} ({size:,} bytes)")
+
+(root / "failure-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
+PYSUMMARY
+
             zip_file="$artifact_dir/${name}-${run_id}-diagnostics.zip"
             python3 - "$diagnostics_dir" "$zip_file" <<'PYZIP'
 import os
