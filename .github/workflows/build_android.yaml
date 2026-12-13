@@ -166,7 +166,12 @@ jobs:
                   joined = "\n".join(content)
                   if re.search(r"BUILD SUCCESSFUL", joined, re.I):
                       status = "SUCCESS"
-                  elif re.search(r"BUILD FAILED|FAILED|::error::", joined, re.I):
+                  elif label == "Signing verification" and "certificate SHA-256:" in joined and not re.search(r"error|failed|mismatch", joined, re.I):
+                      status = "SUCCESS"
+                  elif re.search(r"BUILD FAILED|FAILED|::error::|mismatch", joined, re.I):
+                      status = "FAILED"
+                  else:
+                      status = "INCOMPLETE / REVIEW"
                       status = "FAILED"
                   else:
                       status = "INCOMPLETE / REVIEW"
