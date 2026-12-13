@@ -138,10 +138,10 @@ jobs:
               re.compile(r"FAILURE: Build failed", re.I),
               re.compile(r"Execution failed for task", re.I),
               re.compile(r"What went wrong:", re.I),
-              re.compile(r"^e: .+\.kt:\\d+:\\d+", re.I),
-              re.compile(r"\\berror:", re.I),
+              re.compile(r"^e: .+\.kt:\d+:\d+", re.I),
+              re.compile(r"\berror:", re.I),
               re.compile(r"^> Task .+ FAILED$", re.I),
-              re.compile(r"Exception in thread|\\bCaused by:", re.I),
+              re.compile(r"Exception in thread|\bCaused by:", re.I),
               re.compile(r"^::error::", re.I),
           ]
           lines = [
@@ -163,7 +163,7 @@ jobs:
                   content = []
               else:
                   content = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                  joined = "\\n".join(content)
+                  joined = "\n".join(content)
                   if re.search(r"BUILD SUCCESSFUL", joined, re.I):
                       status = "SUCCESS"
                   elif re.search(r"BUILD FAILED|FAILED|::error::", joined, re.I):
@@ -173,7 +173,7 @@ jobs:
                   for i, line in enumerate(content):
                       if any(p.search(line) for p in patterns):
                           start, end = max(0, i - 1), min(len(content), i + 2)
-                          excerpt = "\\n".join(f"    {j+1}: {content[j]}" for j in range(start, end))
+                          excerpt = "\n".join(f"    {j+1}: {content[j]}" for j in range(start, end))
                           findings.append((label, i + 1, excerpt))
               lines.append(f"- {label}: {status} ({path.name})")
           lines += ["", "DETECTED ERRORS", "---------------"]
@@ -199,7 +199,7 @@ jobs:
               "See the matching *.log files in the ci-diagnostics folder of android-ci-diagnostics.zip.",
               "This summary is an automated extraction; it does not replace the full logs."
           ]
-          report.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          report.write_text("\n".join(lines) + "\n", encoding="utf-8")
           print(report.read_text(encoding="utf-8"))
           PY
       # Finalize diagnostics before sanitizing and attaching them to the public Release.
