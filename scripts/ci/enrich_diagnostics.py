@@ -29,7 +29,7 @@ for candidate in repo.rglob("*.xml"):
         pass
 
 ref_re = re.compile(
-    r"(?P<path>(?:[A-Za-z]:)?(?:[A-Za-z0-9_. @()+-]+[/\\])+[A-Za-z0-9_. @()+-]+\.(?:kt|java|cs|ps1|psm1)):(?:line\s*)?(?P<line>\d+)",
+    r"(?P<path>(?:[A-Za-z]:)?(?:[A-Za-z0-9_. @()+-]+[/\\])*[A-Za-z0-9_. @()+-]+\.(?:kt|java|cs|ps1|psm1)):(?:line\s*)?(?P<line>\d+)",
     re.I,
 )
 refs: set[tuple[str, int]] = set()
@@ -55,6 +55,11 @@ for path in diag.rglob("*"):
             if candidate.is_file():
                 resolved = candidate
                 break
+        if resolved is None and len(parts) == 1:
+            matches = [p for p in repo.rglob(parts[0]) if p.is_file() and
+                       not any(part in {".git", ".gradle", "build", "node_modules"} for part in p.parts)]
+            if len(matches) == 1:
+                resolved = matches[0].resolve()
         if resolved is not None and 1 <= line <= 10_000_000:
             refs.add((resolved.relative_to(repo).as_posix(), line))
 
