@@ -168,8 +168,8 @@ jobs:
               key=len, reverse=True
           )
           patterns = [
-              (re.compile(r"(?i)(authorization\\s*[:=]\\s*bearer\\s+)\\S+"), r"\\1[REDACTED]"),
-              (re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\\s*([:=])\\s*([^\\s,;]+)"), r"\\1\\2[REDACTED]"),
+              (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
+              (re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\s*([:=])\s*([^\s,;]+)"), r"\1\2[REDACTED]"),
               (re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"), "[REDACTED_GITHUB_TOKEN]"),
           ]
           for path in root.rglob("*"):
