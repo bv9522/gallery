@@ -86,12 +86,12 @@ sync_current_branch() {
     if dirty; then
         echo "STOP: Uncommitted changes exist. Commit or stash them before syncing."
         g status --short
-        return 1
+        return 0
     fi
     branch="$(current_branch)"
     if [[ -z "$branch" ]]; then
         echo "This checkout is in detached-HEAD state. Switch to a branch first."
-        return 1
+        return 0
     fi
     echo "Fetching GitHub updates..."
     g fetch --prune origin
@@ -166,7 +166,7 @@ branch_manager() {
     case "$action" in
         1) show_branches ;;
         2)
-            if dirty; then echo "Commit or stash local changes before switching."; return 1; fi
+            if dirty; then echo "Commit or stash local changes before switching."; return 0; fi
             g fetch --prune origin
             branch="$(choose_remote_branch)" || return 0
             if g show-ref --verify --quiet "refs/heads/$branch"; then
@@ -174,7 +174,7 @@ branch_manager() {
                    ! g merge-base --is-ancestor "origin/$branch" "refs/heads/$branch"; then
                     echo "That local branch and GitHub branch have diverged."
                     echo "Refusing to switch into a conflicting local branch."
-                    return 1
+                    return 0
                 fi
                 g switch "$branch"
                 g branch --set-upstream-to="origin/$branch" "$branch"
@@ -185,15 +185,15 @@ branch_manager() {
             g status --short --branch
             ;;
         3)
-            if [[ -z "$(current_branch)" ]]; then echo "Detached HEAD; cannot create branch safely."; return 1; fi
-            if dirty; then echo "Commit or stash local changes before creating a branch."; return 1; fi
+            if [[ -z "$(current_branch)" ]]; then echo "Detached HEAD; cannot create branch safely."; return 0; fi
+            if dirty; then echo "Commit or stash local changes before creating a branch."; return 0; fi
             read -r -p "New branch name: " new_branch </dev/tty
             [[ "$new_branch" =~ ^[A-Za-z0-9._/-]+$ && "$new_branch" != -* ]] || {
-                echo "Invalid branch name."; return 1;
+                echo "Invalid branch name."; return 0;
             }
-            g check-ref-format --branch "$new_branch" >/dev/null || { echo "Invalid branch name."; return 1; }
+            g check-ref-format --branch "$new_branch" >/dev/null || { echo "Invalid branch name."; return 0; }
             if g show-ref --verify --quiet "refs/heads/$new_branch"; then
-                echo "That local branch already exists."; return 1
+                echo "That local branch already exists."; return 0
             fi
             g switch -c "$new_branch"
             echo "Created and switched to $new_branch."
@@ -236,7 +236,7 @@ publish_changes() {
     local branch answer commit_message
     local -a changed=() selected=()
     branch="$(current_branch)"
-    [[ -n "$branch" ]] || { echo "Detached HEAD. Switch to a branch before publishing."; return 1; }
+    [[ -n "$branch" ]] || { echo "Detached HEAD. Switch to a branch before publishing."; return 0; }
 
     mapfile -d '' -t changed < <(g ls-files --modified --deleted --others --exclude-standard -z)
     if (("${#changed[@]}" == 0)); then
@@ -254,7 +254,7 @@ publish_changes() {
             for pick in "${picks[@]}"; do
                 pick="${pick//[[:space:]]/}"
                 [[ "$pick" =~ ^[0-9]+$ ]] && (( pick >= 1 && pick <= ${#changed[@]} )) || {
-                    echo "Invalid file selection; nothing staged."; return 1;
+                    echo "Invalid file selection; nothing staged."; return 0;
                 }
                 selected+=("${changed[$((pick - 1))]}")
             done
@@ -273,7 +273,7 @@ publish_changes() {
         echo
         confirm "Commit exactly these staged changes?" || { echo "Commit cancelled."; return 0; }
         read -r -p "Commit message: " commit_message </dev/tty
-        [[ -n "$commit_message" ]] || { echo "Commit message cannot be empty."; return 1; }
+        [[ -n "$commit_message" ]] || { echo "Commit message cannot be empty."; return 0; }
         g commit -m "$commit_message"
     else
         echo "No staged changes to commit."
@@ -293,7 +293,7 @@ publish_changes() {
         if ! g merge-base --is-ancestor "origin/$branch" HEAD; then
             echo "PUSH BLOCKED: GitHub has commits not contained in this local branch."
             echo "Sync/reconcile first. No force-push will ever be issued by this script."
-            return 1
+            return 0
         fi
     fi
     if g rev-parse --verify -q '@{upstream}' >/dev/null; then
