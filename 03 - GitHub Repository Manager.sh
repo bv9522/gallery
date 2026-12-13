@@ -144,8 +144,8 @@ choose_remote_branch() {
         echo "No remote branches found. Fetch first." >&2
         return 1
     fi
-    echo "Available GitHub branches:"
-    for i in "${!branches[@]}"; do printf '  %d) %s\n' "$((i + 1))" "${branches[$i]}"; done
+    echo "Available GitHub branches:" >&2
+    for i in "${!branches[@]}"; do printf '  %d) %s\n' "$((i + 1))" "${branches[$i]}" >&2; done
     read -r -p "Branch number (0 to cancel): " choice </dev/tty
     [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 0 && choice <= ${#branches[@]} )) || {
         echo "Invalid selection." >&2; return 1;
@@ -170,11 +170,19 @@ branch_manager() {
             g fetch --prune origin
             branch="$(choose_remote_branch)" || return 0
             if g show-ref --verify --quiet "refs/heads/$branch"; then
+                if ! g merge-base --is-ancestor "refs/heads/$branch" "origin/$branch" &&
+                   ! g merge-base --is-ancestor "origin/$branch" "refs/heads/$branch"; then
+                    echo "That local branch and GitHub branch have diverged."
+                    echo "Refusing to switch into a conflicting local branch."
+                    return 1
+                fi
                 g switch "$branch"
+                g branch --set-upstream-to="origin/$branch" "$branch"
             else
                 g switch --track -c "$branch" "origin/$branch"
             fi
             echo "Now on branch: $(current_branch)"
+            g status --short --branch
             ;;
         3)
             if [[ -z "$(current_branch)" ]]; then echo "Detached HEAD; cannot create branch safely."; return 1; fi
