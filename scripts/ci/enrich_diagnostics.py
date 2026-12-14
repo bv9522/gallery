@@ -10,7 +10,6 @@ repo = Path(sys.argv[1]).resolve()
 diag = Path(sys.argv[2]).resolve()
 diag.mkdir(parents=True, exist_ok=True)
 
-# Preserve original test result XML, including Gradle's reports under build/test-results.
 xml_dir = diag / "test-results"
 xml_dir.mkdir(exist_ok=True)
 for candidate in repo.rglob("*.xml"):
@@ -28,8 +27,9 @@ for candidate in repo.rglob("*.xml"):
     except OSError:
         pass
 
+# Accept both full paths and stack-frame basenames such as FooTest.kt:123.
 ref_re = re.compile(
-    r"(?P<path>(?:[A-Za-z]:)?(?:[A-Za-z0-9_. @()+-]+[/\\])*[A-Za-z0-9_. @()+-]+\.(?:kt|java|cs|ps1|psm1)):(?:line\s*)?(?P<line>\d+)",
+    r"(?P<path>(?:[A-Za-z]:)?(?:[A-Za-z0-9_. @()+-]+[/\\])*[A-Za-z0-9_. @()+-]+\.(?:kt|java|cs|ps1|psm1)):(?P<line>\d+)",
     re.I,
 )
 refs: set[tuple[str, int]] = set()
@@ -43,9 +43,8 @@ for path in diag.rglob("*"):
     for match in ref_re.finditer(content):
         raw = match.group("path").replace("\\", "/")
         line = int(match.group("line"))
-        # Resolve absolute runner paths by testing each trailing path suffix against checkout.
         parts = [p for p in raw.split("/") if p and not re.fullmatch(r"[A-Za-z]:", p)]
-        resolved = None
+        candidates = []
         for offset in range(len(parts)):
             candidate = (repo / Path(*parts[offset:])).resolve()
             try:
@@ -53,23 +52,23 @@ for path in diag.rglob("*"):
             except ValueError:
                 continue
             if candidate.is_file():
-                resolved = candidate
+                candidates.append(candidate)
                 break
-        if resolved is None and len(parts) == 1:
-            matches = [p for p in repo.rglob(parts[0]) if p.is_file() and
-                       not any(part in {".git", ".gradle", "build", "node_modules"} for part in p.parts)]
-            if len(matches) == 1:
-                resolved = matches[0].resolve()
-        if resolved is not None and 1 <= line <= 10_000_000:
-            refs.add((resolved.relative_to(repo).as_posix(), line))
+        if not candidates and parts:
+            basename = parts[-1]
+            try:
+                candidates = [p for p in repo.rglob(basename)
+                              if p.is_file() and not any(x in {".git", "build", "bin", "obj", "node_modules"} for x in p.parts)]
+            except OSError:
+                candidates = []
+        if len(candidates) == 1 and 1 <= line <= 10_000_000:
+            refs.add((candidates[0].relative_to(repo).as_posix(), line))
 
 source_root = diag / "source-context"
 source_root.mkdir(exist_ok=True)
-index = [
-    "SOURCE CONTEXT", "=" * 38,
-    "Repository excerpts around source locations referenced by test XML/logs.",
-    "Context window: up to 12 lines before and after each referenced line.", "",
-]
+index = ["SOURCE CONTEXT", "=" * 38,
+         "Repository excerpts around source locations referenced by test XML/logs.",
+         "Context window: up to 12 lines before and after each referenced line.", ""]
 for raw, line in sorted(refs):
     source = (repo / raw).resolve()
     try:
