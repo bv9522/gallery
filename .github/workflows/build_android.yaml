@@ -198,9 +198,25 @@ jobs:
           stack_location_re = re.compile(
               r"\bat\s+[\w.$<>]+\([^()\s]+\.(?:kt|java|cs|ps1):(?P<line>\d+)\)"
           )
+          compiler_error_re = re.compile(
+              r"^\s*e:\s+file://(?P<source>.+?\.(?:kt|java)):(?P<line>\d+):(?P<column>\d+)\s+(?P<message>.+)$",
+              re.I,
+          )
+          compiler_errors = []
           gradle_failures = []
           for file_path, lines in text_files:
               cleaned = [clean_line(line) for line in lines]
+              for line_number, line in enumerate(cleaned, 1):
+                  compiler_match = compiler_error_re.search(line)
+                  if compiler_match:
+                      compiler_errors.append({
+                          "log": str(file_path.relative_to(root)),
+                          "log_line": line_number,
+                          "source": compiler_match.group("source"),
+                          "line": compiler_match.group("line"),
+                          "column": compiler_match.group("column"),
+                          "message": compiler_match.group("message").strip(),
+                      })
               for index, line in enumerate(cleaned):
                   match = gradle_failure_re.search(line)
                   if not match:
@@ -281,6 +297,19 @@ jobs:
               if len(gradle_failures) > 40 or len(xml_failures) > 40:
                   summary.append("Additional structured test failures were omitted; see the full logs/XML.")
 
+          if compiler_errors:
+              summary.extend(["COMPILER ERRORS", "-" * 38])
+              seen_compiler_errors = set()
+              for item in compiler_errors:
+                  identity = (item["source"], item["line"], item["column"], item["message"])
+                  if identity in seen_compiler_errors:
+                      continue
+                  seen_compiler_errors.add(identity)
+                  summary.append(f"Source: {item['source']}:{item['line']}:{item['column']}")
+                  summary.append(f"Compiler: {item['message']}")
+                  summary.append(f"Log: {item['log']}:{item['log_line']}")
+                  summary.append("")
+
           # Keep a small, filtered fallback for non-test failures (Gradle configuration, Pester,
           # compiler failures, etc.). Deliberately omit stack frames, generic status metadata and
           # routine Gradle task output.
@@ -310,9 +339,9 @@ jobs:
                   if not line or any(pattern.search(line) for pattern in noise_patterns):
                       continue
                   if any(pattern.search(line) for pattern in actionable_patterns):
-                      # The Gradle test failure block is already represented above; suppress its
-                      # repetitive executor stack and assertion lines from this fallback section.
-                      if gradle_failure_re.search(line) or assertion_re.search(line) or stack_location_re.search(line):
+                      # Structured test and compiler diagnostics are already represented above.
+                      if (gradle_failure_re.search(line) or assertion_re.search(line)
+                              or stack_location_re.search(line) or compiler_error_re.search(line)):
                           continue
                       fallback.append((str(file_path.relative_to(root)), number, line[:500]))
 
@@ -324,7 +353,7 @@ jobs:
                   summary.append(f"... {len(fallback) - 30} additional matches omitted; consult the full diagnostic files.")
               summary.append("")
 
-          if not gradle_failures and not xml_failures and not fallback:
+          if not gradle_failures and not xml_failures and not compiler_errors and not fallback:
               summary.extend([
                   "No recognized test failures or actionable error messages were detected.",
                   "Check the full diagnostic files and the GitHub Actions run log.",
@@ -371,8 +400,12 @@ jobs:
           python3 - <<'PY'
           import os, pathlib, re
           root = pathlib.Path("ci-diagnostics")
+          # Global replacement of short values corrupts ordinary source paths
+          # (for example, an alias of "Test" damages "androidTest"). Short
+          # credentials are redacted only by the key/value patterns below.
           secrets = sorted(
-              (v for k, v in os.environ.items() if k.startswith("ANDROID_CI_SIGNING_") and v),
+              (v for k, v in os.environ.items()
+               if k.startswith("ANDROID_CI_SIGNING_") and v and len(v) >= 8),
               key=len, reverse=True
           )
           patterns = [
