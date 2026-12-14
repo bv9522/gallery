@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent
 
 import android.content.Context
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -49,6 +50,9 @@ interface AgentRuntimeExecutor {
    */
   val activeSessionId: String?
     get() = null
+
+  /** Returns the active provider-neutral transcript when the selected runtime supports it. */
+  fun cloudConversationHistory(): List<CloudChatMessage>? = null
 
   /**
    * Initializes the underlying model engine, tool dispatcher, and prompt context for an agent

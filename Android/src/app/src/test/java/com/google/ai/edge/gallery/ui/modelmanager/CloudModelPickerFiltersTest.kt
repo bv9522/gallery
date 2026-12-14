@@ -1,0 +1,280 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.ui.modelmanager
+
+import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
+import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
+import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
+import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
+import com.google.ai.edge.gallery.data.cloud.CloudModelType
+import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.ModelModality
+import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.PricingClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudModelPickerFiltersTest {
+  private fun model(
+    id: String,
+    name: String = id,
+    series: String? = null,
+    compatibility: CloudChatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+    availability: CloudModelAvailability = CloudModelAvailability.AVAILABLE,
+    type: CloudModelType = CloudModelType.TEXT,
+    input: Set<ModelModality> = setOf(ModelModality.TEXT),
+    output: Set<ModelModality> = setOf(ModelModality.TEXT),
+    functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
+    structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
+    pricingClass: PricingClass = PricingClass.UNKNOWN,
+  ) = CloudModel(
+    provider = CloudProvider.GEMINI_DEVELOPER,
+    id = id,
+    displayName = name,
+    pricing = CloudModelPricing(classification = pricingClass),
+    availability = availability,
+    chatCompatibility = compatibility,
+    modelType = type,
+    modelSeries = series,
+    capabilities = CloudModelCapabilities(
+      inputModalities = input,
+      outputModalities = output,
+      functionCalling = functionCalling,
+      structuredOutput = structuredOutput,
+    ),
+  )
+
+  private fun selected(vararg filters: CloudPickerFilter) =
+    CloudPickerFilterState(selected = filters.toSet())
+
+  @Test
+  fun defaultChatFilterExcludesUnknownButMakesItExplicitlyDiscoverable() {
+    val models = listOf(model("a"), model("b", compatibility = CloudChatCompatibility.UNKNOWN))
+    assertEquals(listOf("a"), filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id })
+    val unknown = cloudPickerFilterOptions(models)
+      .getValue(CloudPickerFilterCategory.CHAT_AND_AVAILABILITY)
+      .single { it.value == "UNKNOWN|AVAILABLE" }
+    assertEquals(listOf("b"), filterAndSortCloudModels(models, selected(unknown)).map { it.id })
+  }
+
+  @Test
+  fun multipleSelectionsUseOrWithinCategoryAndAndAcrossCategories() {
+    val flash = model("flash", series = "Flash", functionCalling = CapabilitySupport.SUPPORTED)
+    val pro = model("pro", series = "Pro", functionCalling = CapabilitySupport.SUPPORTED)
+    val flashNoTools = model("flash-no-tools", series = "Flash", functionCalling = CapabilitySupport.UNSUPPORTED)
+    val models = listOf(flash, pro, flashNoTools)
+    val options = cloudPickerFilterOptions(models)
+    val flashOption = options.getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Flash" }
+    val proOption = options.getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Pro" }
+    val supported = options.getValue(CloudPickerFilterCategory.FUNCTION_CALLING)
+      .single { it.value == "function:SUPPORTED" }
+
+    assertEquals(
+      setOf("flash", "flash-no-tools", "pro"),
+      filterAndSortCloudModels(models, selected(flashOption, proOption)).map { it.id }.toSet(),
+    )
+    assertEquals(
+      listOf("flash", "pro"),
+      filterAndSortCloudModels(models, selected(flashOption, proOption, supported)).map { it.id },
+    )
+  }
+
+  @Test
+  fun modelTypeAndSeriesAreSeparateOrFacetsCombinedWithAnd() {
+    val textFlash = model("text-flash", series = "Flash", type = CloudModelType.TEXT)
+    val multimodalFlash = model("multimodal-flash", series = "Flash", type = CloudModelType.MULTIMODAL)
+    val imagePro = model(
+      "image-pro", series = "Pro", type = CloudModelType.IMAGE,
+      input = setOf(ModelModality.TEXT), output = setOf(ModelModality.IMAGE),
+    )
+    val unknownType = model("unknown-type", series = "Unrecognized", type = CloudModelType.UNKNOWN)
+      .copy(family = "Gemini")
+    val models = listOf(textFlash, multimodalFlash, imagePro, unknownType)
+    val options = cloudPickerFilterOptions(models)
+    val typeOptions = options.getValue(CloudPickerFilterCategory.MODEL_TYPE)
+    val seriesOptions = options.getValue(CloudPickerFilterCategory.SERIES)
+    assertEquals(
+      setOf("TEXT", "MULTIMODAL", "IMAGE", "AUDIO", "VIDEO", "EMBEDDING", "SPECIALIZED"),
+      typeOptions.map { it.value }.toSet(),
+    )
+    assertEquals(
+      setOf("Text", "Multimodal", "Image", "Audio", "Video", "Embedding", "Specialized"),
+      typeOptions.map { it.label }.toSet(),
+    )
+    assertTrue(typeOptions.none { it.value == "UNKNOWN" })
+    assertEquals(setOf("Flash", "Pro"), seriesOptions.map { it.value }.toSet())
+    assertTrue(seriesOptions.none { it.value == "Unrecognized" || it.label == "Family: Gemini" })
+    assertTrue(CloudPickerFilterCategory.MODEL_TYPE in options)
+    assertTrue(CloudPickerFilterCategory.SERIES in options)
+    assertTrue(options.values.flatten().none { it.label.startsWith("Family:") })
+    val text = typeOptions.single { it.value == "TEXT" }
+    val multimodal = typeOptions.single { it.value == "MULTIMODAL" }
+    val image = typeOptions.single { it.value == "IMAGE" }
+    val flash = seriesOptions.single { it.value == "Flash" }
+    val pro = seriesOptions.single { it.value == "Pro" }
+
+    assertEquals(
+      setOf("text-flash", "multimodal-flash"),
+      filterAndSortCloudModels(models, selected(text, multimodal)).map { it.id }.toSet(),
+    )
+    assertEquals(
+      setOf("text-flash", "multimodal-flash"),
+      filterAndSortCloudModels(models, selected(text, multimodal, flash)).map { it.id }.toSet(),
+    )
+    assertEquals(
+      emptyList<String>(),
+      filterAndSortCloudModels(models, selected(image, flash)).map { it.id },
+    )
+    assertEquals(
+      listOf("image-pro"),
+      filterAndSortCloudModels(models, selected(image, pro)).map { it.id },
+    )
+  }
+
+  @Test
+  fun requestedFlashFunctionCallingImageInputAcceptanceAndReverseSort() {
+    val expected = listOf(
+      model("b", name = "Bravo Flash", series = "Flash", input = setOf(ModelModality.TEXT, ModelModality.IMAGE), functionCalling = CapabilitySupport.SUPPORTED),
+      model("a", name = "Alpha Flash", series = "Flash", input = setOf(ModelModality.TEXT, ModelModality.IMAGE), functionCalling = CapabilitySupport.SUPPORTED),
+    )
+    val models = expected + listOf(
+      model("no-image", name = "Charlie Flash", series = "Flash", functionCalling = CapabilitySupport.SUPPORTED),
+      model("no-tools", name = "Delta Flash", series = "Flash", input = setOf(ModelModality.IMAGE), functionCalling = CapabilitySupport.UNSUPPORTED),
+      model("pro", name = "Echo Pro", series = "Pro", input = setOf(ModelModality.IMAGE), functionCalling = CapabilitySupport.SUPPORTED),
+    )
+    val options = cloudPickerFilterOptions(models)
+    val flash = options.getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Flash" }
+    val tools = options.getValue(CloudPickerFilterCategory.FUNCTION_CALLING).single { it.value == "function:SUPPORTED" }
+    val image = options.getValue(CloudPickerFilterCategory.MODALITIES).single { it.value == "input:IMAGE" }
+    val state = selected(flash, tools, image)
+
+    assertEquals(listOf("a", "b"), filterAndSortCloudModels(models, state).map { it.id })
+    assertEquals(
+      listOf("b", "a"),
+      filterAndSortCloudModels(models, state.copy(sortOrder = CloudPickerSortOrder.Z_TO_A)).map { it.id },
+    )
+    // Removing one category selection leaves the other two independent filters active.
+    assertEquals(listOf("a", "b", "no-tools"), filterAndSortCloudModels(models, selected(flash, image)).map { it.id })
+  }
+
+  @Test
+  fun searchCombinesWithFiltersAndClearAllRestoresFullCatalog() {
+    val models = listOf(
+      model("id-alpha", name = "Alpha", series = "Flash"),
+      model("id-beta", name = "Beta", series = "Pro"),
+      model("id-alpha-other", name = "Other", series = "Flash"),
+    )
+    val flash = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.SERIES)
+      .single { it.value == "Flash" }
+    val filtered = selected(flash).copy(query = "Beta")
+    assertEquals(emptyList<String>(), filterAndSortCloudModels(models, filtered).map { it.id })
+    assertEquals(listOf("id-alpha", "id-alpha-other"),
+      filterAndSortCloudModels(models, selected(flash).copy(query = "alpha")).map { it.id })
+    assertEquals(models.sortedBy { it.displayName.lowercase() }.map { it.id },
+      filterAndSortCloudModels(models, CloudPickerFilterState()).map { it.id })
+  }
+
+  @Test
+  fun unknownAndSpecializedModelsRemainDiscoverableButNotInDefaultChatFilter() {
+    val chat = model("chat")
+    val unknown = model("unknown", compatibility = CloudChatCompatibility.UNKNOWN)
+    val specialized = model(
+      "image-gen",
+      compatibility = CloudChatCompatibility.SPECIALIZED,
+      type = CloudModelType.IMAGE,
+      input = setOf(ModelModality.TEXT),
+      output = setOf(ModelModality.IMAGE),
+    )
+    assertEquals(listOf("chat"), filterAndSortCloudModels(listOf(chat, unknown, specialized), defaultCloudPickerFilterState()).map { it.id })
+    assertEquals(setOf("chat", "image-gen", "unknown"),
+      filterAndSortCloudModels(listOf(chat, unknown, specialized), CloudPickerFilterState()).map { it.id }.toSet())
+  }
+
+  @Test
+  fun capabilityTriStatesAndModalitiesRemainSeparate() {
+    val models = listOf(
+      model("yes", functionCalling = CapabilitySupport.SUPPORTED, structuredOutput = CapabilitySupport.UNSUPPORTED,
+        input = setOf(ModelModality.IMAGE)),
+      model("no", functionCalling = CapabilitySupport.UNSUPPORTED, structuredOutput = CapabilitySupport.SUPPORTED),
+      model("unknown"),
+    )
+    val options = cloudPickerFilterOptions(models)
+    val functionUnknown = options.getValue(CloudPickerFilterCategory.FUNCTION_CALLING).single { it.value == "function:UNKNOWN" }
+    val structuredSupported = options.getValue(CloudPickerFilterCategory.STRUCTURED_OUTPUT).single { it.value == "structured:SUPPORTED" }
+    val image = options.getValue(CloudPickerFilterCategory.MODALITIES).single { it.value == "input:IMAGE" }
+    assertEquals(listOf("unknown"), filterAndSortCloudModels(models, selected(functionUnknown)).map { it.id })
+    assertEquals(listOf("no"), filterAndSortCloudModels(models, selected(structuredSupported)).map { it.id })
+    assertEquals(listOf("yes"), filterAndSortCloudModels(models, selected(image)).map { it.id })
+    assertTrue(options.getValue(CloudPickerFilterCategory.MODALITIES).any { it.value == "output:UNKNOWN" })
+  }
+
+  @Test
+  fun pricingOptionsOrWithinPriceFacetAndAndWithChatAndOtherFacets() {
+    val free = model("free", pricingClass = PricingClass.FREE)
+    val paid = model("paid", pricingClass = PricingClass.PAID)
+    val unknown = model("unknown-price", pricingClass = PricingClass.UNKNOWN)
+    val options = cloudPickerFilterOptions(listOf(free, paid, unknown))
+      .getValue(CloudPickerFilterCategory.CHAT_AND_AVAILABILITY)
+    val freeOption = options.single { it.facet == "pricing" && it.value == "FREE" }
+    val paidOption = options.single { it.facet == "pricing" && it.value == "PAID" }
+    val unknownOption = options.single { it.facet == "pricing" && it.value == "UNKNOWN" }
+    val compatibleAvailable = options.single { it.facet == "default" && it.value == "CHAT_COMPATIBLE|AVAILABLE" }
+
+    assertEquals(setOf("free", "paid"),
+      filterAndSortCloudModels(listOf(free, paid, unknown), selected(freeOption, paidOption)).map { it.id }.toSet())
+    assertEquals(setOf("free"),
+      filterAndSortCloudModels(listOf(free, paid, unknown), selected(freeOption, compatibleAvailable)).map { it.id }.toSet())
+    assertEquals(setOf("unknown-price"),
+      filterAndSortCloudModels(listOf(free, paid, unknown), selected(unknownOption)).map { it.id }.toSet())
+  }
+
+  @Test
+  fun openRouterPriceFacetPreservesOrWithinPricesAndAndAcrossCompatibility() {
+    val freeChat = model("free-chat", compatibility = CloudChatCompatibility.CHAT_COMPATIBLE, pricingClass = PricingClass.FREE)
+    val paidChat = model("paid-chat", compatibility = CloudChatCompatibility.CHAT_COMPATIBLE, pricingClass = PricingClass.PAID)
+    val paidSpecialized = model(
+      "paid-image", compatibility = CloudChatCompatibility.SPECIALIZED,
+      type = CloudModelType.IMAGE, output = setOf(ModelModality.IMAGE), pricingClass = PricingClass.PAID,
+    )
+    val unknownPrice = model("unknown-price", pricingClass = PricingClass.UNKNOWN)
+    val catalog = listOf(freeChat, paidChat, paidSpecialized, unknownPrice)
+    val options = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.CHAT_AND_AVAILABILITY)
+    val freePrice = options.single { it.facet == "pricing" && it.value == "FREE" }
+    val paidPrice = options.single { it.facet == "pricing" && it.value == "PAID" }
+    val compatibleAvailable = options.single {
+      it.facet == "default" && it.value == "CHAT_COMPATIBLE|AVAILABLE"
+    }
+
+    assertEquals(
+      setOf("free-chat", "paid-chat"),
+      filterAndSortCloudModels(catalog, selected(freePrice, paidPrice, compatibleAvailable)).map { it.id }.toSet(),
+    )
+    assertEquals(
+      listOf("paid-image"),
+      filterAndSortCloudModels(catalog, selected(paidPrice)).filter {
+        it.chatCompatibility == CloudChatCompatibility.SPECIALIZED
+      }.map { it.id },
+    )
+    assertEquals(
+      listOf("unknown-price"),
+      filterAndSortCloudModels(catalog, selected(options.single { it.facet == "pricing" && it.value == "UNKNOWN" }))
+        .map { it.id },
+    )
+  }
+
+  @Test
+  fun unavailableModelsAreFilteredByDefaultAndRemovableIndividuallyWhenIncluded() {
+    val available = model("available")
+    val unavailable = model("offline", availability = CloudModelAvailability.UNAVAILABLE)
+    val models = listOf(available, unavailable)
+    assertEquals(listOf("available"), filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id })
+    val option = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.CHAT_AND_AVAILABILITY)
+      .single { it.value == "CHAT_COMPATIBLE|UNAVAILABLE" }
+    assertEquals(listOf("offline"), filterAndSortCloudModels(models, selected(option)).map { it.id })
+  }
+}

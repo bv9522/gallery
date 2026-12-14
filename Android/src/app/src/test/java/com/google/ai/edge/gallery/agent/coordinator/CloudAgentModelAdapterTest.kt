@@ -1,0 +1,489 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.agent.coordinator
+
+import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
+import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
+import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
+import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
+import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceResult
+import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
+import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudToolCall
+import com.google.ai.edge.gallery.data.cloud.PricingClass
+import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudAgentModelAdapterTest {
+  @Test
+  fun structuredCloudToolCallBecomesCoordinatorRequestWithoutExecutingTool() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    var executions = 0
+    val tool = object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read device status."
+      override val parametersSchema = JsonObject().apply {
+        addProperty("type", "object")
+      }
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("""{"status":"ok"}""")
+      }
+    }
+    val registry = AgentToolRegistry(listOf(tool))
+    val source = FakeCloudInferenceSource { request ->
+      capturedRequest = request
+      CloudInferenceResult(
+        text = "",
+        toolCalls = listOf(CloudToolCall("call-1", "read_device_status", """{"detail":true}""")),
+        finishReason = CloudFinishReason.TOOL_CALLS,
+      )
+    }
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = source,
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+      systemInstruction = "Use registered tools only.",
+    )
+
+    val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read device status.")))
+
+    assertTrue(response is AgentModelResponse.ToolCall)
+    assertEquals("read_device_status", (response as AgentModelResponse.ToolCall).name)
+    assertEquals(0, executions)
+    assertEquals("read_device_status", capturedRequest!!.tools.single().name)
+    assertEquals("Use registered tools only.", capturedRequest!!.messages.first().content)
+  }
+
+  @Test
+  fun providerCorrelationAndSignedPartSurviveCoordinatorToolRoundTrip() = runBlocking {
+    val rawPart = """{"functionCall":{"name":"read_device_status","id":"provider-id","args":{}},"thoughtSignature":"opaque-signature"}"""
+    val requests = mutableListOf<CloudInferenceRequest>()
+    val registry = AgentToolRegistry(listOf(object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject) = AgentToolResult("ready")
+    }))
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        requests += request
+        if (requests.size == 1) CloudInferenceResult(
+          text = "",
+          toolCalls = listOf(CloudToolCall(
+            id = "provider-id",
+            name = "read_device_status",
+            argumentsJson = "{}",
+            providerToolCallId = "provider-id",
+            providerCallPartJson = rawPart,
+          )),
+          finishReason = CloudFinishReason.TOOL_CALLS,
+        ) else CloudInferenceResult(text = "ready")
+      },
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    AgentCoordinator(adapter, registry).run("Read status.")
+
+    val nextMessages = requests[1].messages
+    assertEquals("provider-id", nextMessages[1].toolCalls.single().providerToolCallId)
+    assertEquals(rawPart, nextMessages[1].toolCalls.single().providerCallPartJson)
+    assertEquals("provider-id", nextMessages[2].providerToolCallId)
+    assertEquals("cloud-1-0-provider-id", nextMessages[2].toolCallId)
+  }
+
+  @Test
+  fun unknownFunctionCallingDoesNotExposeToolSchemasOrDispatchAllowance() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val registry = AgentToolRegistry(listOf(object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read device status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject) = AgentToolResult("ready")
+    }))
+    val model = freeToolModel().copy(
+      capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.UNKNOWN),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "No tool needed.")
+      },
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+
+    assertTrue(capturedRequest!!.tools.isEmpty())
+    assertTrue(adapter.visibleToolNames().isEmpty())
+  }
+
+  @Test
+  fun priorToolCallAndAuthoritativeResultAreReturnedToProviderWithSameCallId() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val source = FakeCloudInferenceSource { request ->
+      capturedRequest = request
+      CloudInferenceResult(text = "The device is ready.")
+    }
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = source,
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    val arguments = JsonObject().apply { addProperty("detail", true) }
+
+    val response = adapter.generate(
+      listOf(
+        AgentMessage(AgentMessage.Role.USER, "Check the device."),
+        AgentMessage(
+          role = AgentMessage.Role.ASSISTANT,
+          toolCallId = "call-42",
+          toolName = "read_device_status",
+          toolArguments = arguments,
+        ),
+        AgentMessage(
+          role = AgentMessage.Role.TOOL,
+          content = """{"tool":"read_device_status","success":true,"result":{"status":"ready"}}""",
+          toolCallId = "call-42",
+          toolName = "read_device_status",
+          toolSucceeded = true,
+        ),
+      )
+    )
+
+    assertEquals("The device is ready.", (response as AgentModelResponse.FinalAnswer).text)
+    val history = capturedRequest!!.messages
+    assertEquals("call-42", history[1].toolCalls.single().id)
+    assertEquals("read_device_status", history[2].toolName)
+    assertEquals("call-42", history[2].toolCallId)
+  }
+
+  @Test
+  fun restoredCloudHistoryIsPrependedAndSnapshotIncludesFinalAssistantAnswer() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val restoredHistory = listOf(
+      CloudChatMessage(CloudMessageRole.USER, "My name is Brian."),
+      CloudChatMessage(CloudMessageRole.ASSISTANT, "Hello, Brian."),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "I remember our conversation.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      initialCloudMessages = restoredHistory,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "What did I tell you?")))
+
+    assertEquals("My name is Brian.", capturedRequest!!.messages[0].content)
+    assertEquals("Hello, Brian.", capturedRequest!!.messages[1].content)
+    assertEquals("What did I tell you?", capturedRequest!!.messages[2].content)
+    assertEquals(restoredHistory, adapter.conversationHistory().take(2))
+    assertEquals("I remember our conversation.", adapter.conversationHistory().last().content)
+  }
+
+  @Test
+  fun completedCloudTurnIsIncludedInTheNextTurnWithoutDuplicatingToolIterations() = runBlocking {
+    val requests = mutableListOf<CloudInferenceRequest>()
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        requests += request
+        CloudInferenceResult(text = if (requests.size == 1) "First answer." else "Second answer.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "First question.")))
+    // AgentCoordinator passes the accumulated in-memory transcript on the next turn.
+    adapter.generate(
+      listOf(
+        AgentMessage(AgentMessage.Role.USER, "First question."),
+        AgentMessage(AgentMessage.Role.ASSISTANT, "First answer."),
+        AgentMessage(AgentMessage.Role.USER, "Second question."),
+      )
+    )
+
+    assertEquals("First question.", requests[1].messages[0].content)
+    assertEquals("First answer.", requests[1].messages[1].content)
+    assertEquals("Second question.", requests[1].messages[2].content)
+    assertEquals(4, adapter.conversationHistory().size)
+  }
+
+  @Test
+  fun coordinatorExecutesCloudRequestedToolAndFeedsAuthoritativeResultBack() = runBlocking {
+    var executions = 0
+    val providerRequests = mutableListOf<CloudInferenceRequest>()
+    val tool = object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read device status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject): AgentToolResult {
+        executions++
+        return AgentToolResult("""{"status":"ready","battery_percent":80}""")
+      }
+    }
+    val registry = AgentToolRegistry(listOf(tool))
+    val source = FakeCloudInferenceSource { request ->
+      providerRequests += request
+      if (providerRequests.size == 1) {
+        CloudInferenceResult(
+          text = "",
+          toolCalls = listOf(CloudToolCall("native-call-1", "read_device_status", "{}")),
+          finishReason = CloudFinishReason.TOOL_CALLS,
+        )
+      } else {
+        CloudInferenceResult(text = "The device is ready.")
+      }
+    }
+    val model = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = source,
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    val result = AgentCoordinator(model, registry).run("Check device status.")
+
+    assertTrue(result.isSuccessful)
+    assertEquals(1, executions)
+    assertEquals(1, result.toolCalls)
+    // The adapter namespaces provider call IDs before handing them to the coordinator.
+    // Verify that the authoritative tool result reuses the exact ID returned to the coordinator,
+    // rather than incorrectly expecting the provider's original, un-namespaced ID.
+    val coordinatorCallId = result.messages.single {
+      it.role == AgentMessage.Role.ASSISTANT && it.toolCallId != null
+    }.toolCallId
+    assertTrue(providerRequests[1].messages.any {
+      it.role == com.google.ai.edge.gallery.data.cloud.CloudMessageRole.TOOL &&
+        it.toolCallId == coordinatorCallId &&
+        it.content.contains("battery_percent")
+    })
+    assertEquals("The device is ready.", result.finalText)
+  }
+
+  @Test
+  fun modelsWithoutReportedStreamingUseNonStreamingInference() = runBlocking {
+    var generateCalls = 0
+    var streamCalls = 0
+    var receivedStreamFlag: Boolean? = null
+    val source = object : CloudInferenceSource {
+      override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+        generateCalls++
+        receivedStreamFlag = request.stream
+        return CloudInferenceResult(text = "Non-streaming answer.")
+      }
+
+      override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> {
+        streamCalls++
+        return flow { emit(CloudStreamEvent.Completed(CloudInferenceResult(text = "Wrong path."))) }
+      }
+    }
+    val model = freeToolModel().copy(
+      capabilities = CloudModelCapabilities(streaming = CapabilitySupport.UNKNOWN)
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = source,
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello."))) {}
+
+    assertEquals(1, generateCalls)
+    assertEquals(0, streamCalls)
+    assertFalse(receivedStreamFlag == true)
+    assertTrue(response is AgentModelResponse.FinalAnswer)
+    assertEquals("Non-streaming answer.", (response as AgentModelResponse.FinalAnswer).text)
+  }
+
+  private class FakeCloudInferenceSource(
+    private val handler: suspend (CloudInferenceRequest) -> CloudInferenceResult,
+  ) : com.google.ai.edge.gallery.data.cloud.CloudInferenceSource {
+    override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult =
+      handler(request)
+  }
+
+  @Test
+  fun mediaAttachmentsSurviveToolRoundTripsAndAreReleasedAfterFinalAnswer() = runBlocking {
+    val attachment = CloudChatAttachment(
+      displayName = "private-photo.jpg",
+      mimeType = "image/jpeg",
+      bytes = byteArrayOf(4, 8, 15, 16, 23, 42),
+    )
+    val requests = mutableListOf<CloudInferenceRequest>()
+    val source = FakeCloudInferenceSource { request ->
+      requests += request
+      if (requests.size == 1) {
+        CloudInferenceResult(
+          text = "",
+          toolCalls = listOf(CloudToolCall("call-media", "inspect_photo", """{"detail":"full"}""")),
+          finishReason = CloudFinishReason.TOOL_CALLS,
+        )
+      } else {
+        CloudInferenceResult(text = "The photo has been inspected.")
+      }
+    }
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = source,
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(attachment))
+    val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
+    val firstResponse = adapter.generate(listOf(userMessage)) as AgentModelResponse.ToolCall
+    val toolArguments = JsonObject().apply { addProperty("detail", "full") }
+
+    adapter.generate(
+      listOf(
+        userMessage,
+        AgentMessage(
+          role = AgentMessage.Role.ASSISTANT,
+          toolCallId = firstResponse.callId,
+          toolName = firstResponse.name,
+          toolArguments = toolArguments,
+        ),
+        AgentMessage(
+          role = AgentMessage.Role.TOOL,
+          content = """{"inspected":true}""",
+          toolCallId = firstResponse.callId,
+          toolName = firstResponse.name,
+          toolSucceeded = true,
+        ),
+      )
+    )
+
+    val firstTurnAttachment = requests[0].messages.single { it.role == CloudMessageRole.USER }
+      .attachments.single()
+    val toolRoundTripAttachment = requests[1].messages.single { it.role == CloudMessageRole.USER }
+      .attachments.single()
+    assertArrayEquals(attachment.bytes, firstTurnAttachment.bytes)
+    assertArrayEquals(attachment.bytes, toolRoundTripAttachment.bytes)
+    assertTrue(adapter.conversationHistory().flatMap { it.attachments }.isEmpty())
+  }
+
+  @Test
+  fun pdfAttachmentIsAcceptedOnlyWhenModelReportsFileInput() = runBlocking {
+    val pdf = CloudChatAttachment("brief.pdf", "application/pdf", byteArrayOf(37, 80, 68, 70))
+    var capturedRequest: CloudInferenceRequest? = null
+    val model = freeToolModel().copy(
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.FILE),
+      ),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "PDF received.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(pdf))
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
+
+    assertEquals("brief.pdf", capturedRequest!!.messages.single().attachments.single().displayName)
+    assertArrayEquals(pdf.bytes, capturedRequest!!.messages.single().attachments.single().bytes)
+
+    val unsupported = CloudAgentModelAdapter(
+      model = model.copy(capabilities = CloudModelCapabilities()),
+      inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "unused") },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    unsupported.setPendingAttachments(listOf(pdf))
+    val failure = runCatching {
+      unsupported.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
+    }.exceptionOrNull()
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("does not report support for file input"))
+  }
+
+  @Test
+  fun failedMediaTurnDoesNotRetainAttachmentsForTheNextAttempt() = runBlocking {
+    val attachment = CloudChatAttachment(
+      displayName = "private-photo.jpg",
+      mimeType = "image/jpeg",
+      bytes = byteArrayOf(1, 2, 3),
+    )
+    var calls = 0
+    var retryRequest: CloudInferenceRequest? = null
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        calls++
+        if (calls == 1) error("simulated provider failure")
+        retryRequest = request
+        CloudInferenceResult(text = "Retry succeeded.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(attachment))
+    val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
+
+    try {
+      adapter.generate(listOf(userMessage))
+      throw AssertionError("Expected the simulated provider failure.")
+    } catch (failure: IllegalStateException) {
+      assertEquals("simulated provider failure", failure.message)
+    }
+
+    adapter.generate(listOf(userMessage))
+    assertTrue(
+      retryRequest!!.messages.flatMap { it.attachments }.isEmpty()
+    )
+  }
+
+  private fun freeToolModel() = CloudModel(
+    provider = CloudProvider.OPENROUTER,
+    id = "test-model:free",
+    displayName = "Test model",
+    pricing = CloudModelPricing(PricingClass.FREE),
+    capabilities = CloudModelCapabilities(
+      inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE),
+      functionCalling = CapabilitySupport.SUPPORTED,
+    ),
+  )
+}

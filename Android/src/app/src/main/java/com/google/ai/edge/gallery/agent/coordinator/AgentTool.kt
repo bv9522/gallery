@@ -19,6 +19,13 @@ package com.google.ai.edge.gallery.agent.coordinator
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
+/** Model-independent invocation envelope shared by deterministic and model-driven callers. */
+data class AgentToolInvocation(
+  val toolName: String,
+  val arguments: JsonObject,
+  val callId: String,
+)
+
 /** A callable capability exposed to the agent model. */
 interface AgentTool {
   /** Stable, model-visible name. Must be unique within an [AgentToolRegistry]. */

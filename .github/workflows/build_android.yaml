@@ -2,26 +2,9 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - phase-6-unified-execution-runtime
-      - stage-10i-binary-artifact-output
-      - phase-10h-mcp-skill-progressive-disclosure
-      - phase-10i-native-capability-groups
-    paths:
-      - 'Android/**'
-      - '.github/workflows/build_android.yaml'
-  pull_request:
-    branches:
-      - main
-      - phase-6-unified-execution-runtime
-      - stage-10i-binary-artifact-output
-      - phase-10h-mcp-skill-progressive-disclosure
-      - phase-10i-native-capability-groups
-    paths:
-      - 'Android/**'
-      - '.github/workflows/build_android.yaml'
+
+permissions:
+  contents: write
 
 jobs:
   build_apk:
@@ -32,7 +15,19 @@ jobs:
         working-directory: ./Android/src
     steps:
       - name: Checkout source
+        id: checkout
         uses: actions/checkout@v4
+      - name: Initialize CI diagnostics
+        working-directory: .
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Ref: $GITHUB_REF"
+            echo "Commit: $GITHUB_SHA"
+            echo "Runner OS: $RUNNER_OS"
+            echo "Java setup: pending"
+          } > "$GITHUB_WORKSPACE/ci-diagnostics/runner-environment.txt"
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -41,7 +36,15 @@ jobs:
       - name: Install Android SDK Platform 37
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       - name: Run Shizuku debug unit tests
-        run: ./gradlew :app:testShizukuDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew :app:testShizukuDebugUnitTest --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/unit-tests.log"
+      - name: Compile Shizuku debug instrumentation tests
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleShizukuDebugAndroidTest --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-compile.log"
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
@@ -53,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           for name in ANDROID_CI_SIGNING_KEYSTORE_BASE64 ANDROID_CI_SIGNING_STORE_PASSWORD ANDROID_CI_SIGNING_KEY_ALIAS ANDROID_CI_SIGNING_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then
+            if [ -z "$(printenv "$name")" ]; then
               echo "::error::Missing required repository Actions secret: $name. Configure all four signing secrets before building installable APK artifacts."
               exit 1
             fi
@@ -67,27 +70,46 @@ jobs:
           ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
           ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
           ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleShizukuDebug
-      - name: Verify update-compatible APK certificate
         run: |
-          set -euo pipefail
-          apk="app/build/outputs/apk/shizuku/debug/app-shizuku-debug.apk"
-          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -n "$apksigner"
-          actual="$( "$apksigner" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest:/ { print toupper($NF); exit }' | tr -d ':')"
-          expected="AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
-          if [ "$actual" != "$expected" ]; then
-            echo "::error::APK signing certificate mismatch. Expected $expected but got $actual"
-            exit 1
-          fi
-          echo "Verified update-compatible signing certificate: $actual"
+          set -o pipefail
+          ./gradlew :app:assembleShizukuDebug --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/shizuku-debug-build.log"
       - name: Build release APK
         env:
           ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
           ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
           ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
           ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleRelease --stacktrace --info 2>&1 |
+            tee "$GITHUB_WORKSPACE/ci-diagnostics/release-build.log"
+      # Verify both APKs before staging either one for public release.
+      - name: Verify APK certificates and generate SHA-256 manifests
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$apksigner"
+          expected="AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
+          debug_apk="app/build/outputs/apk/shizuku/debug/app-shizuku-debug.apk"
+          release_apk="app/build/outputs/apk/shizuku/release/app-shizuku-release.apk"
+          for apk in "$debug_apk" "$release_apk"; do
+            test -s "$apk"
+            actual="$( "$apksigner" verify --print-certs "$apk" | awk -F': ' '/SHA-256 digest:/ { print toupper($NF); exit }' | tr -d ':')"
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::APK signing certificate mismatch for $apk. Expected $expected but got $actual"
+              exit 1
+            fi
+            echo "$apk certificate SHA-256: $actual"
+          done | tee "$GITHUB_WORKSPACE/ci-diagnostics/signing-verification.log"
+          mkdir -p "$GITHUB_WORKSPACE/release-assets"
+          cp "$debug_apk" "$release_apk" "$GITHUB_WORKSPACE/release-assets/"
+          (
+            cd "$GITHUB_WORKSPACE/release-assets"
+            sha256sum app-shizuku-debug.apk app-shizuku-release.apk > SHA256SUMS.txt
+            printf '%s\n' "$expected" > SIGNING-CERT-SHA256.txt
+          )
+      # Keep the existing Actions artifact for Script 04 and as a fallback.
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -96,3 +118,318 @@ jobs:
             Android/src/app/build/outputs/apk/shizuku/debug/*.apk
             Android/src/app/build/outputs/apk/shizuku/release/*.apk
           if-no-files-found: error
+      - name: Enrich diagnostics with test XML and source context
+        if: always() && steps.checkout.outcome == 'success'
+        shell: bash
+        run: |
+          python3 "$GITHUB_WORKSPACE/scripts/ci/enrich_diagnostics.py" "$GITHUB_WORKSPACE/Android/src" "$GITHUB_WORKSPACE/ci-diagnostics"
+      - name: Generate proven CI failure summary
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          python3 - "$GITHUB_WORKSPACE/ci-diagnostics" "$GITHUB_RUN_ID" "$JOB_STATUS" <<'PYSUMMARY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          run_id, conclusion = sys.argv[2:4]
+          renamed = []
+
+          for path in sorted(root.rglob("*.log")):
+              target = path.with_suffix(".txt")
+              if target.exists():
+                  target = path.with_name(path.name + ".txt")
+              path.rename(target)
+              renamed.append((str(path.relative_to(root)), str(target.relative_to(root))))
+
+          summary = [
+              "CI FAILURE SUMMARY",
+              "=" * 38,
+              f"Run ID: {run_id}",
+              f"Workflow conclusion: {conclusion.upper()}",
+              "",
+              "Automatically extracted diagnosis. Full diagnostic files are retained in",
+              "this ZIP. .log files are renamed to .txt for easier viewing on Android;",
+              "their contents are not changed.",
+              "",
+          ]
+
+          for name in ("run-info.txt", "runner-environment.txt"):
+              for path in root.rglob(name):
+                  summary.extend([f"RUN METADATA — {path.relative_to(root)}", "-" * 38])
+                  try:
+                      summary.extend(path.read_text(encoding="utf-8", errors="replace").splitlines())
+                  except OSError as exc:
+                      summary.append(f"Could not read metadata: {exc}")
+                  summary.append("")
+
+          if renamed:
+              summary.extend(["LOG FILE EXTENSION CHANGES", "-" * 38])
+              summary.extend(f"{old} -> {new}" for old, new in renamed)
+              summary.append("")
+
+          def clean_line(line):
+              # Strip GitHub Actions timestamps so patterns work on both raw job logs and tee'd files.
+              return re.sub(r"^\s*\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\s+", "", line).rstrip()
+
+          text_files = []
+          for path in sorted(root.rglob("*")):
+              if path.is_file() and path.suffix.lower() in (".txt", ".out", ".err"):
+                  if path.name != "failure-summary.txt" and path.name not in ("run-info.txt", "runner-environment.txt"):
+                      try:
+                          text_files.append((path, path.read_text(encoding="utf-8", errors="replace").splitlines()))
+                      except OSError:
+                          pass
+
+          # Gradle's concise test-event block is the highest-signal source for JVM/Kotlin unit tests.
+          gradle_failure_re = re.compile(
+              r"^\s*(?P<class>[\w.$]+)\s*>\s*(?P<test>.+?)\s+FAILED\s*$", re.I
+          )
+          assertion_re = re.compile(
+              r"\b(?:java\.lang\.)?(?:AssertionError|ComparisonFailure)\s*:\s*(?P<message>.*)$", re.I
+          )
+          expected_actual_re = re.compile(
+              r"expected\s*[:<].{0,240}?\bbut\s+(?:was|got)\s*[:<].{0,240}", re.I
+          )
+          stack_location_re = re.compile(
+              r"\bat\s+[\w.$<>]+\([^()\s]+\.(?:kt|java|cs|ps1):(?P<line>\d+)\)"
+          )
+          gradle_failures = []
+          for file_path, lines in text_files:
+              cleaned = [clean_line(line) for line in lines]
+              for index, line in enumerate(cleaned):
+                  match = gradle_failure_re.search(line)
+                  if not match:
+                      continue
+                  block = []
+                  assertion = ""
+                  expected_actual = ""
+                  source_location = ""
+                  for candidate in cleaned[index + 1:min(len(cleaned), index + 18)]:
+                      stripped = candidate.strip()
+                      if not stripped:
+                          if block:
+                              break
+                          continue
+                      if re.search(r"^> Task .+ (?:FAILED|UP-TO-DATE|SKIPPED)$", stripped):
+                          break
+                      block.append(stripped)
+                      if not assertion:
+                          am = assertion_re.search(stripped)
+                          if am:
+                              assertion = am.group("message").strip()
+                      if not expected_actual and expected_actual_re.search(stripped):
+                          expected_actual = stripped
+                      if not source_location:
+                          lm = stack_location_re.search(stripped)
+                          if lm:
+                              source_location = stripped
+                      if assertion and source_location:
+                          break
+                  gradle_failures.append({
+                      "file": str(file_path.relative_to(root)),
+                      "class": match.group("class"),
+                      "test": match.group("test"),
+                      "assertion": assertion,
+                      "expected_actual": expected_actual,
+                      "location": source_location,
+                  })
+
+          # Structured NUnit/JUnit XML is also authoritative and works for .NET/Windows test workflows.
+          xml_failures = []
+          for path in sorted(root.rglob("*.xml")):
+              try:
+                  tree = ET.parse(path)
+              except (ET.ParseError, OSError):
+                  continue
+              for node in tree.iter():
+                  tag = node.tag.rsplit("}", 1)[-1].lower()
+                  if tag not in ("test-case", "testcase"):
+                      continue
+                  result = (node.attrib.get("result") or node.attrib.get("status") or "").lower()
+                  failure = next((child for child in node if child.tag.rsplit("}", 1)[-1].lower() in ("failure", "error")), None)
+                  if result in ("failed", "failure") or failure is not None:
+                      name = node.attrib.get("fullname") or node.attrib.get("name") or "(unnamed test)"
+                      message = ""
+                      if failure is not None:
+                          message_node = next((child for child in failure if child.tag.rsplit("}", 1)[-1].lower() in ("message", "stack-trace", "stacktrace")), None)
+                          message = (message_node.text or "").strip() if message_node is not None else (failure.text or "").strip()
+                      xml_failures.append((str(path.relative_to(root)), name, message[:1000]))
+
+          if gradle_failures or xml_failures:
+              summary.extend(["PRIMARY TEST FAILURES", "-" * 38])
+              for item in gradle_failures[:40]:
+                  summary.append(f"Test: {item['class']} > {item['test']}")
+                  summary.append(f"Log: {item['file']}")
+                  if item["assertion"]:
+                      summary.append(f"Assertion: {item['assertion']}")
+                  elif item["expected_actual"]:
+                      summary.append(f"Assertion: {item['expected_actual']}")
+                  if item["location"]:
+                      summary.append(f"Source: {item['location']}")
+                  summary.append("")
+              for file_name, test_name, message in xml_failures[:40]:
+                  summary.append(f"Test: {test_name}")
+                  summary.append(f"Results: {file_name}")
+                  if message:
+                      summary.append(f"Failure: {message}")
+                  summary.append("")
+              if len(gradle_failures) > 40 or len(xml_failures) > 40:
+                  summary.append("Additional structured test failures were omitted; see the full logs/XML.")
+
+          # Keep a small, filtered fallback for non-test failures (Gradle configuration, Pester,
+          # compiler failures, etc.). Deliberately omit stack frames, generic status metadata and
+          # routine Gradle task output.
+          actionable_patterns = [
+              re.compile(r"^\s*\* What went wrong:", re.I),
+              re.compile(r"^\s*Execution failed for task\b", re.I),
+              re.compile(r"^\s*> (?:Could not|Failed to|No matching|Unresolved reference)\b", re.I),
+              re.compile(r"\b(?:error|fatal error|exception|assertionerror)\b", re.I),
+              re.compile(r"\b(?:FAILED|FATAL)\b", re.I),
+              re.compile(r"\b(?:Pester|NUnit|JUnit)\b.*\b(?:failed|failure)\b", re.I),
+              re.compile(r"\b(?:\.kt|\.java|\.cs|\.ps1|\.psm1|\.sh):\d+\b", re.I),
+          ]
+          noise_patterns = [
+              re.compile(r"^\s*at\s+"),
+              re.compile(r"^\s*Caused by:\s*org\.gradle\."),
+              re.compile(r"^\s*(?:> Task |BUILD (?:SUCCESSFUL|FAILED)|Deprecated Gradle features)", re.I),
+              re.compile(r"^\s*(?:warning:|w: file:|Note: )", re.I),
+              re.compile(r"^\s*(?:Job status:|Conclusion:|Status:)", re.I),
+              re.compile(r"^\s*(?:Compiling |Caching |Starting process |Successfully started process )", re.I),
+          ]
+          fallback = []
+          for file_path, lines in text_files:
+              if file_path.name in ("run-info.txt", "runner-environment.txt"):
+                  continue
+              for number, raw in enumerate(lines, 1):
+                  line = clean_line(raw).strip()
+                  if not line or any(pattern.search(line) for pattern in noise_patterns):
+                      continue
+                  if any(pattern.search(line) for pattern in actionable_patterns):
+                      # The Gradle test failure block is already represented above; suppress its
+                      # repetitive executor stack and assertion lines from this fallback section.
+                      if gradle_failure_re.search(line) or assertion_re.search(line) or stack_location_re.search(line):
+                          continue
+                      fallback.append((str(file_path.relative_to(root)), number, line[:500]))
+
+          if fallback:
+              summary.extend(["OTHER ACTIONABLE ERRORS", "-" * 38])
+              for file_name, number, line in fallback[:30]:
+                  summary.append(f"{file_name}:{number}: {line}")
+              if len(fallback) > 30:
+                  summary.append(f"... {len(fallback) - 30} additional matches omitted; consult the full diagnostic files.")
+              summary.append("")
+
+          if not gradle_failures and not xml_failures and not fallback:
+              summary.extend([
+                  "No recognized test failures or actionable error messages were detected.",
+                  "Check the full diagnostic files and the GitHub Actions run log.",
+                  "",
+              ])
+
+          summary.extend(["DIAGNOSTIC FILE INVENTORY", "-" * 38])
+          for path in sorted(root.rglob("*")):
+              if path.is_file() and path.name != "failure-summary.txt":
+                  try:
+                      size = path.stat().st_size
+                  except OSError:
+                      size = 0
+                  summary.append(f"{path.relative_to(root)} ({size:,} bytes)")
+
+          (root / "failure-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
+          PYSUMMARY
+      - name: Finalize run diagnostics
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Branch/ref: $GITHUB_REF"
+            echo "Commit SHA: $GITHUB_SHA"
+            echo "Workflow: $GITHUB_WORKFLOW"
+            echo "Run ID: $GITHUB_RUN_ID"
+            echo "Run attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Job status: $JOB_STATUS"
+          } > "$GITHUB_WORKSPACE/ci-diagnostics/run-info.txt"
+      - name: Package sanitized troubleshooting diagnostics
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          ANDROID_CI_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_CI_SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
+          ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
+          ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, re
+          root = pathlib.Path("ci-diagnostics")
+          secrets = sorted(
+              (v for k, v in os.environ.items() if k.startswith("ANDROID_CI_SIGNING_") and v),
+              key=len, reverse=True
+          )
+          patterns = [
+              (re.compile(r"(?i)(authorization\s*[:=]\s*bearer\s+)\S+"), r"\1[REDACTED]"),
+              (re.compile(r"(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\s*([:=])\s*([^\s,;]+)"), r"\1\2[REDACTED]"),
+              (re.compile(r"gh[pousr]_[A-Za-z0-9_]{20,}"), "[REDACTED_GITHUB_TOKEN]"),
+          ]
+          for path in root.rglob("*"):
+              if not path.is_file():
+                  continue
+              try:
+                  content = path.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              for secret in secrets:
+                  content = content.replace(secret, "[REDACTED_SIGNING_SECRET]")
+              for pattern, replacement in patterns:
+                  content = pattern.sub(replacement, content)
+              path.write_text(content, encoding="utf-8")
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("ci-diagnostics")
+          lines = ["CI DIAGNOSTICS MANIFEST", "=" * 38, "All paths are relative to ci-diagnostics.", ""]
+          for path in sorted(root.rglob("*")):
+              if path.is_file() and path.name != "artifact-manifest.txt":
+                  lines.append(f"{path.relative_to(root)} ({path.stat().st_size:,} bytes)")
+          (root / "artifact-manifest.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+          zip -qr "$GITHUB_WORKSPACE/android-ci-diagnostics.zip" ci-diagnostics
+          test -s "$GITHUB_WORKSPACE/android-ci-diagnostics.zip"
+      - name: Publish Android build and diagnostics to GitHub Release
+        if: always()
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: android-ci-${{ github.run_number }}-${{ github.run_attempt }}
+          name: "Gallery Android CI #${{ github.run_number }} (attempt ${{ github.run_attempt }})"
+          target_commitish: ${{ github.sha }}
+          body: |
+            Automated Android build from ${{ github.ref_name }}.
+
+            Commit: ${{ github.sha }}
+            Workflow run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Successful runs include certificate-verified APKs and SHA-256 manifests.
+            Failed runs include one sanitized troubleshooting ZIP containing the summary, original test XML, source context, runner metadata, and full text logs. The debug APK is the normal install/update build for device testing.
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: false
+          files: |
+            release-assets/*
+            android-ci-diagnostics.zip
+      - name: Upload Android troubleshooting diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ci-diagnostics-${{ github.run_id }}
+          path: android-ci-diagnostics.zip
+          if-no-files-found: error
+          retention-days: 14

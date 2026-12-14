@@ -150,14 +150,34 @@ internal object AgentExecutionDiagnostics {
     val safeName = synchronized(lock) {
       if (toolName in currentVisibleTools) toolName else "unrecognized_tool"
     }
-    val backend = safeArgument(arguments, "backend")?.takeIf { it in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") }
+    val backendText = arguments.get("backend")
+      ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+      ?.asString
+    val backendSelection = when {
+      !arguments.has("backend") -> "missing"
+      backendText == null -> "invalid_type"
+      backendText in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") -> "valid:$backendText"
+      else -> "unsupported_value"
+    }
+    val backend = backendText?.takeIf { it in setOf("TERMUX", "SHIZUKU", "TERMUX_RISH") }
     val operation = safeArgument(arguments, "operation")?.takeIf { it in nativeOperations }
-    val safeKeys = arguments.keySet().mapNotNull(::safeIdentifier).distinct().take(20)
+    val safeKeys = arguments.keySet().mapNotNull(::safeIdentifier).distinct().sorted().take(20)
     val failureCategory = if (succeeded) null else classifyFailure(failureText.orEmpty())
     val details = buildList {
       add("route=$route")
       if (route == "ANDROID_NATIVE") add("identity=GALLERY_APP_UID")
       add("args=[${safeKeys.joinToString()}]")
+      if (route == "SHELL_ROUTER") {
+        add("backend_selection=$backendSelection")
+        val timeoutValue = safeIntegerArgument(arguments, "timeout_ms")
+        add(
+          when {
+            !arguments.has("timeout_ms") -> "timeout_ms=omitted(default=30000)"
+            timeoutValue != null -> "timeout_ms=$timeoutValue"
+            else -> "timeout_ms=invalid"
+          }
+        )
+      }
       backend?.let { add("backend=$it") }
       operation?.let { add("operation=$it") }
       add("state=$dispatchState")
@@ -207,6 +227,16 @@ internal object AgentExecutionDiagnostics {
 
   private fun add(level: LogMessageLevel, source: String, message: String) {
     synchronized(lock) { activeEntries?.add(Entry(level, source, message)) }
+  }
+
+  private fun safeIntegerArgument(arguments: JsonObject, name: String): Long? {
+    val value = arguments.get(name) ?: return null
+    if (!value.isJsonPrimitive || !value.asJsonPrimitive.isNumber) return null
+    return runCatching {
+      val number = value.asDouble
+      val integer = value.asLong
+      integer.takeIf { number.isFinite() && number == integer.toDouble() }
+    }.getOrNull()
   }
 
   private fun safeArgument(arguments: JsonObject, name: String): String? {

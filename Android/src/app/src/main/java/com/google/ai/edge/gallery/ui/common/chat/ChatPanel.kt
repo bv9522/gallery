@@ -54,7 +54,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
@@ -497,12 +496,12 @@ fun ChatPanel(
             .then(ttsViewportPositionModifier),
       ) {
         val cdChatPanel = stringResource(R.string.cd_chat_panel)
-        Column(
+        SharedChatTimeline(
+          scrollState = listState,
           modifier =
             Modifier.fillMaxSize()
               .nestedScroll(nestedScrollConnection)
               .nestedScroll(ttsUserScrollConnection)
-              .verticalScroll(state = listState)
               .semantics { contentDescription = cdChatPanel },
           verticalArrangement = Arrangement.Top,
         ) {
@@ -570,46 +569,35 @@ fun ChatPanel(
               if (message.accelerator.isNotEmpty()) {
                 agentName = "$agentName on ${message.accelerator}"
               }
-              if (!message.hideSenderLabel) {
-                if (message.side == ChatSide.AGENT && ttsController != null) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    MessageSender(
-                      message = message,
-                      agentName = agentName,
-                      imageHistoryCurIndex = imageHistoryCurIndex.intValue,
-                    )
-                    if (
-                      ttsController.isAvailable &&
-                        message is ChatMessageText &&
-                        message.content.isNotBlank()
-                    ) {
-                      TtsSpeakerButton(
-                        messageId = message.id,
-                        messageText = message.content,
-                        controller = ttsController,
-                        capabilityName = task.id,
-                      )
-                    }
-                  }
-                } else {
-                  MessageSender(
-                    message = message,
-                    agentName = agentName,
-                    imageHistoryCurIndex = imageHistoryCurIndex.intValue,
+              SharedChatMessageHeader(
+                message = message,
+                agentName = agentName,
+                imageHistoryCurIndex = imageHistoryCurIndex.intValue,
+              ) {
+                if (
+                  message.side == ChatSide.AGENT &&
+                    ttsController != null &&
+                    ttsController.isAvailable &&
+                    message is ChatMessageText &&
+                    message.content.isNotBlank()
+                ) {
+                  TtsSpeakerButton(
+                    messageId = message.id,
+                    messageText = message.content,
+                    controller = ttsController,
                   )
                 }
               }
 
               // Message body.
               when (message) {
-                is ChatMessageToolResult ->
-                  MessageBodyToolResult(message = message, onCopyClicked = copyToClipboard)
-                // Loading.
-                is ChatMessageLoading -> MessageBodyLoading(message = message)
+                is ChatMessageToolResult, is ChatMessageLoading ->
+                  SharedChatMessageBody(
+                    message = message,
+                    inProgress = uiState.inProgress,
+                    onCopyClicked = copyToClipboard,
+                    ttsController = ttsController,
+                  )
 
                 // Info.
                 is ChatMessageInfo -> MessageBodyInfo(message = message)
@@ -618,7 +606,13 @@ fun ChatPanel(
                 is ChatMessageWarning -> MessageBodyWarning(message = message)
 
                 // Error
-                is ChatMessageError -> MessageBodyError(message = message)
+                is ChatMessageError ->
+                  SharedChatMessageBody(
+                    message = message,
+                    inProgress = uiState.inProgress,
+                    onCopyClicked = copyToClipboard,
+                    ttsController = ttsController,
+                  )
 
                 // Config values change.
                 is ChatMessageConfigValuesChange -> MessageBodyConfigUpdate(message = message)
@@ -641,43 +635,25 @@ fun ChatPanel(
 
                 // Non-system messages.
                 else -> {
-                  // The bubble shape around the message body.
-                  var messageBubbleModifier: Modifier = Modifier
-                  // No bubble shape for agent response text messages.
                   val isAgentResponseText =
                     message.type == ChatMessageType.TEXT && message.side == ChatSide.AGENT
-                  if (!message.disableBubbleShape && !isAgentResponseText) {
-                    // Use a rounded rectangle clip for multi-image image message.
-                    if (message is ChatMessageImage && message.bitmaps.size > 1) {
-                      messageBubbleModifier = messageBubbleModifier.clip(RoundedCornerShape(6.dp))
-                    }
-                    // For other messages, use a bubble shape to clip.
-                    else {
-                      messageBubbleModifier =
-                        messageBubbleModifier.clip(
-                          MessageBubbleShape(
-                            radius = bubbleBorderRadius,
-                            hardCornerAtLeftOrRight = hardCornerAtLeftOrRight,
-                          )
-                        )
-                    }
-                    messageBubbleModifier = messageBubbleModifier.background(backgroundColor)
-                  }
-                  Box(modifier = messageBubbleModifier) {
+                  SharedChatMessageBubble(
+                    message = message,
+                    backgroundColor = backgroundColor,
+                    radius = bubbleBorderRadius,
+                    hardCornerAtLeftOrRight = hardCornerAtLeftOrRight,
+                    useSimpleRoundedRectangle =
+                      message is ChatMessageImage && message.bitmaps.size > 1,
+                  ) {
                     when (message) {
                       // Text
-                      is ChatMessageText ->
-                        MessageBodyText(
+                      is ChatMessageText, is ChatMessageThinking ->
+                        SharedChatMessageBody(
                           message = message,
                           inProgress = uiState.inProgress,
-                          horizontalPadding =
-                            if (isAgentResponseText) {
-                              0.dp
-                            } else {
-                              12.dp
-                            },
                           onCopyClicked = copyToClipboard,
                           ttsController = ttsController,
+                          horizontalPadding = if (isAgentResponseText) 0.dp else 12.dp,
                         )
 
                       // Image
@@ -714,64 +690,25 @@ fun ChatPanel(
                         MessageBodyCollapsableProgressPanel(message = message)
 
                       // Thinking
-                      is ChatMessageThinking ->
-                        MessageBodyThinking(
-                          thinkingText = message.content,
-                          inProgress = message.inProgress,
-                          onCopyClicked = copyToClipboard,
-                        )
 
                       else -> {}
                     }
                   }
 
                   if (message.side == ChatSide.AGENT) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                      LatencyText(message = message)
-                      if (message is ChatMessageText && !uiState.inProgress) {
-                        IconButton(
-                          onClick = { copyToClipboard(message.content) },
-                          modifier = Modifier.size(28.dp),
-                        ) {
-                          Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.copy),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(18.dp),
-                          )
-                        }
-                        if (
-                          ttsController != null &&
-                            ttsController.isAvailable &&
-                            message.content.isNotBlank()
-                        ) {
-                          TtsSpeakerButton(
-                            messageId = message.id,
-                            messageText = message.content,
-                            controller = ttsController,
-                            capabilityName = task.id,
-                          )
-                        }
-                      }
-                    }
+                    SharedChatAgentMessageFooter(
+                      message = message,
+                      isInProgress = uiState.inProgress,
+                      onCopyClicked = copyToClipboard,
+                      ttsController = ttsController,
+                      capabilityName = task.id,
+                    )
                   } else if (message.side == ChatSide.USER) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                      // Run again button.
-                      if (selectedModel.showRunAgainButton) {
-                        MessageActionButton(
-                          label = stringResource(R.string.run_again),
-                          icon = Icons.Rounded.Refresh,
-                          onClick = { onRunAgainClicked(selectedModel, message) },
-                          enabled = !uiState.inProgress,
-                        )
-                      }
-                    }
+                    SharedChatUserMessageFooter(
+                      visible = selectedModel.showRunAgainButton,
+                      enabled = !uiState.inProgress,
+                      onRunAgain = { onRunAgainClicked(selectedModel, message) },
+                    )
                   }
                 }
               }
@@ -805,27 +742,11 @@ fun ChatPanel(
             exit = fadeOut() + scaleOut(targetScale = 0.9f),
           ) {
             Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface).fillMaxSize()) {
-              Column(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                RotationalLoader(size = 32.dp)
-                Text(
-                  stringResource(R.string.aichat_initializing_title),
-                  style =
-                    MaterialTheme.typography.headlineLarge.copy(
-                      fontSize = 24.sp,
-                      fontWeight = FontWeight.Bold,
-                    ),
-                )
-                Text(
-                  stringResource(R.string.aichat_initializing_content),
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  textAlign = TextAlign.Center,
-                )
-              }
+              SharedChatLoadingState(
+                title = stringResource(R.string.aichat_initializing_title),
+                description = stringResource(R.string.aichat_initializing_content),
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+              )
             }
           }
         }

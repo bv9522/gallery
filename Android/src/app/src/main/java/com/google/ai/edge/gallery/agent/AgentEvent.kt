@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResult
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 
 /**
  * Sealed hierarchy representing all lifecycle and streaming events emitted by
@@ -40,6 +41,9 @@ sealed interface AgentEvent {
    */
   /** A coordinator-captured tool result, emitted before model commentary resumes. */
   data class ToolResult(val result: AuthoritativeToolResult) : AgentEvent
+
+  /** Provider usage and client-observed timing for a completed cloud user turn. */
+  data class CloudMetrics(val metrics: CloudInferenceMetrics) : AgentEvent
 
   data class StreamToken(
     val token: String,

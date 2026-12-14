@@ -25,6 +25,7 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.agent.AgentChatExecutor
 import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
 import com.google.ai.edge.gallery.agent.AgentRuntimeExecutor
+import com.google.ai.edge.gallery.agent.coordinator.CloudOptionalAgentModelSessionFactory
 import com.google.ai.edge.gallery.agent.DefaultAgentRuntimeExecutor
 import com.google.ai.edge.gallery.agent.PromptExpander
 import com.google.ai.edge.gallery.agent.sessions.LlmSessionManager
@@ -51,6 +52,12 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+
+@dagger.hilt.EntryPoint
+@InstallIn(SingletonComponent::class)
+interface AgentToolsEntryPoint {
+  fun agentTools(): AgentTools
+}
 
 private const val TAG = "AGAgentChatTask"
 
@@ -276,6 +283,7 @@ internal object AgentChatTaskModule {
     agentTools: AgentTools,
     llmSessionManager: LlmSessionManager,
     downloadRepository: DownloadRepository,
+    cloudOptionalModelSessionFactory: CloudOptionalAgentModelSessionFactory,
   ): AgentRuntimeExecutor {
     val fallbackExecutor =
       DefaultAgentRuntimeExecutor(
@@ -288,6 +296,7 @@ internal object AgentChatTaskModule {
       agentTools = agentTools,
       fallbackExecutor = fallbackExecutor,
       downloadRepository = downloadRepository,
+      cloudOptionalModelSessionFactory = cloudOptionalModelSessionFactory,
     )
   }
 

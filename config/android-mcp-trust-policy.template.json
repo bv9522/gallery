@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "unlisted_repositories": "block",
+  "repositories": {
+    "bv9522/gallery": {
+      "workflows": {
+        ".github/workflows/build_android.yaml": {
+          "package_id": "com.google.aiedge.gallery.shizuku",
+          "variants": {
+            "debug": {
+              "path_segment": "debug",
+              "signer_sha256": [
+                "AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
+              ]
+            },
+            "release": {
+              "path_segment": "release",
+              "signer_sha256": [
+                "AD74215CFA10F3C8D9D99BCA96512D52EB26ABB83A379C7E479E3AF26D0853E4"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

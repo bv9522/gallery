@@ -32,11 +32,21 @@ import kotlinx.coroutines.withContext
  */
 class LegacyGalleryToolDispatcher(toolProviders: List<ToolProvider>) {
   private val toolManager = ToolManager(toolProviders)
+  private val toolDefinitions = toolManager.getToolsDescription()
+
+  /** Dynamic legacy inventory from the active Gallery providers (MCP, skills, JS, intents, etc.). */
+  fun toolNames(): Set<String> = toolDefinitions.map { entry ->
+    entry.asJsonObject.getAsJsonObject("function").get("name").asString
+  }.toSet()
+
+  /** Names intentionally shadowed by native tools, which retain precedence on collisions. */
+  fun shadowedToolNames(preferredTools: AgentToolRegistry): Set<String> =
+    toolNames().intersect(preferredTools.names())
 
   /** Returns the complete legacy dispatcher, with native tools taking precedence on name clashes. */
   fun registry(preferredTools: AgentToolRegistry = AgentToolRegistry(emptyList())): AgentToolRegistry {
     val preferredNames = preferredTools.names()
-    val legacyTools = toolManager.getToolsDescription().map { entry ->
+    val legacyTools = toolDefinitions.map { entry ->
       val function = entry.asJsonObject.getAsJsonObject("function")
       val toolName = function.get("name").asString
       val toolDescription = function.get("description")?.asString.orEmpty()

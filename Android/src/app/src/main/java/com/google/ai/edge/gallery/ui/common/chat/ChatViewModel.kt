@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Check
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.ai.edge.gallery.GalleryEvent
@@ -33,8 +34,11 @@ import com.google.ai.edge.gallery.common.processLlmResponse
 import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
+import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.proto.ChatSessionProto
+import com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +159,8 @@ abstract class ChatViewModel(
 
   /** The current task ID for the session. */
   protected var currentTaskId: String = ""
+  /** Frozen capability snapshot associated with the active cloud conversation. */
+  protected var currentCloudAgentSessionConfiguration: CloudAgentSessionConfigurationProto? = null
 
   private val _uiState = MutableStateFlow(createUiState())
   val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -240,6 +246,129 @@ abstract class ChatViewModel(
       initialValue = emptyList(),
     )
 
+  /**
+   * Adds a message to a provider-neutral conversation bucket.
+   *
+   * Local-model overloads remain intact for existing Gallery tasks. Cloud conversations use the
+   * provider-qualified [ChatModelIdentity.storageKey], never a synthetic local Model.
+   */
+  fun updateCloudSkillProgress(
+    identity: ChatModelIdentity,
+    action: com.google.ai.edge.gallery.tools.SkillProgressToolAction,
+  ) {
+    _uiState.update { state ->
+      val messagesByModel = state.messagesByModel.toMutableMap()
+      val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+      val panelIndex = messages.indexOfLast {
+        it is ChatMessageCollapsableProgressPanel && !it.copyLogsEnabled
+      }
+      val lastUserMessageIndex = messages.indexOfLast {
+        it is ChatMessageText && it.side == ChatSide.USER
+      }
+      val reusePanel = panelIndex >= lastUserMessageIndex && panelIndex >= 0
+      val previous =
+        if (reusePanel) messages.getOrNull(panelIndex) as? ChatMessageCollapsableProgressPanel
+        else null
+      val items = previous?.items.orEmpty() + if (action.addItemTitle.isNotEmpty()) {
+        listOf(ProgressPanelItem(action.addItemTitle, action.addItemDescription))
+      } else {
+        emptyList()
+      }
+      val updated = ChatMessageCollapsableProgressPanel(
+        title = action.label,
+        inProgress = action.inProgress,
+        accelerator = "",
+        doneIcon = previous?.doneIcon ?: androidx.compose.material.icons.Icons.Rounded.Check,
+        items = items,
+        customData = action.customData ?: previous?.customData,
+      )
+      if (reusePanel) messages[panelIndex] = updated else messages.add(updated)
+      messagesByModel[identity.storageKey] = messages
+      state.copy(messagesByModel = messagesByModel)
+    }
+  }
+
+  fun addMessage(identity: ChatModelIdentity, message: ChatMessage) {
+    _uiState.update { state ->
+      val messagesByModel = state.messagesByModel.toMutableMap()
+      val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+      if (messages.lastOrNull()?.type == ChatMessageType.PROMPT_TEMPLATES) {
+        messages.removeAt(messages.lastIndex)
+      }
+      messages.add(message)
+      messagesByModel[identity.storageKey] = messages
+      state.copy(messagesByModel = messagesByModel)
+    }
+  }
+
+  /** Returns a snapshot of messages belonging to [identity]. */
+  fun getMessages(identity: ChatModelIdentity): List<ChatMessage> =
+    _uiState.value.messagesByModel[identity.storageKey]?.toList().orEmpty()
+
+  /** Restores messages into the provider-qualified conversation bucket. */
+  fun setRestoredMessages(identity: ChatModelIdentity, messages: List<ChatMessage>) {
+    _uiState.update { state ->
+      state.copy(messagesByModel = state.messagesByModel + (identity.storageKey to messages.toMutableList()))
+    }
+  }
+
+  /** Clears only the selected provider-qualified conversation bucket. */
+  fun clearMessages(identity: ChatModelIdentity) {
+    _uiState.update { state ->
+      state.copy(
+        messagesByModel = state.messagesByModel + (identity.storageKey to mutableListOf()),
+        streamingMessagesByModel = state.streamingMessagesByModel - identity.storageKey,
+        contextCompactionStatusByModel =
+          state.contextCompactionStatusByModel + (identity.storageKey to ContextCompactionStatus.IDLE),
+      )
+    }
+  }
+
+  fun getLastMessage(identity: ChatModelIdentity): ChatMessage? =
+    _uiState.value.messagesByModel[identity.storageKey]?.lastOrNull()
+
+  fun removeLastMessage(identity: ChatModelIdentity) {
+    _uiState.update { state ->
+      val messagesByModel = state.messagesByModel.toMutableMap()
+      val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: return@update state
+      if (messages.isNotEmpty()) messages.removeAt(messages.lastIndex)
+      messagesByModel[identity.storageKey] = messages
+      state.copy(messagesByModel = messagesByModel)
+    }
+  }
+
+  /**
+   * Persists a provider-neutral conversation snapshot with its canonical provider/model identity.
+   * Media caching still uses the shared session manager, while inference/runtime ownership remains
+   * outside this persistence operation.
+   */
+  protected suspend fun persistCurrentSession(
+    identity: ChatModelIdentity,
+    taskId: String,
+    sessionId: String = currentSessionId,
+  ) {
+    val currentMessages = getMessages(identity)
+    if (currentMessages.isEmpty()) return
+    try {
+      val protoMessages =
+        ChatMessageMapper.serializeMessages(currentMessages, sessionId, llmSessionManager)
+      llmSessionManager.saveSessionHistory(
+        sessionId = sessionId,
+        messages = protoMessages,
+        originalModel = identity.displayName,
+        taskId = taskId,
+        modelProvider = identity.provider,
+        modelId = identity.modelId,
+        cloudConversation =
+          runtimeExecutor?.cloudConversationHistory()?.let(CloudConversationHistoryMapper::toProto),
+        cloudAgentSessionConfiguration = currentCloudAgentSessionConfiguration,
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "Failed to persist ${identity.provider}/${identity.modelId} session $sessionId", e)
+    }
+  }
   fun addMessage(model: Model, message: ChatMessage) {
     _uiState.update { state ->
       val newMessagesByModel = state.messagesByModel.toMutableMap()
@@ -689,6 +818,63 @@ abstract class ChatViewModel(
     return (_uiState.value.messagesByModel[model.name] ?: listOf()).lastOrNull {
       it.type == type && it.side == side
     }
+  }
+
+  fun updateLastThinkingMessageContentIncrementally(
+    identity: ChatModelIdentity,
+    partialContent: String,
+  ) {
+    val messagesByModel = _uiState.value.messagesByModel.toMutableMap()
+    val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+    val lastMessage = messages.lastOrNull()
+    if (lastMessage is ChatMessageThinking) {
+      messages[messages.lastIndex] =
+        ChatMessageThinking(
+          content = processLlmResponse("${lastMessage.content}${partialContent}"),
+          inProgress = lastMessage.inProgress,
+          side = lastMessage.side,
+          hideSenderLabel = lastMessage.hideSenderLabel,
+          accelerator = lastMessage.accelerator,
+        )
+    }
+    messagesByModel[identity.storageKey] = messages
+    _uiState.update { it.copy(messagesByModel = messagesByModel) }
+  }
+
+  fun updateLastTextMessageContentIncrementally(
+    identity: ChatModelIdentity,
+    partialContent: String,
+    latencyMs: Float,
+  ) {
+    val messagesByModel = _uiState.value.messagesByModel.toMutableMap()
+    val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+    val lastMessage = messages.lastOrNull()
+    if (lastMessage is ChatMessageText) {
+      messages[messages.lastIndex] =
+        ChatMessageText(
+          content = processLlmResponse("${lastMessage.content}${partialContent}"),
+          side = lastMessage.side,
+          latencyMs = latencyMs,
+          accelerator = lastMessage.accelerator,
+          hideSenderLabel = lastMessage.hideSenderLabel,
+          id = lastMessage.id,
+        )
+    }
+    messagesByModel[identity.storageKey] = messages
+    _uiState.update { it.copy(messagesByModel = messagesByModel) }
+  }
+
+  fun replaceLastMessage(
+    identity: ChatModelIdentity,
+    message: ChatMessage,
+    type: ChatMessageType,
+  ) {
+    val messagesByModel = _uiState.value.messagesByModel.toMutableMap()
+    val messages = messagesByModel[identity.storageKey]?.toMutableList() ?: mutableListOf()
+    val index = messages.indexOfLast { it.type == type }
+    if (index >= 0) messages[index] = message
+    messagesByModel[identity.storageKey] = messages
+    _uiState.update { it.copy(messagesByModel = messagesByModel) }
   }
 
   fun updateLastThinkingMessageContentIncrementally(model: Model, partialContent: String) {
