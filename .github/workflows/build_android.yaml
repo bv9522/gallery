@@ -463,6 +463,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-ci-diagnostics-${{ github.run_id }}
-          path: android-ci-diagnostics.zip
+          # Upload the directory directly: Actions already packages artifacts as ZIPs.
+          # This avoids nesting android-ci-diagnostics.zip inside another ZIP.
+          path: ci-diagnostics/
           if-no-files-found: error
           retention-days: 14
