@@ -26,10 +26,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -54,7 +54,7 @@ class SharedChatLayoutInstrumentedTest {
 
   @Test
   fun cloudAgentEmptyConversationProgressesFromLoadingToUsableEmptyState() {
-    var initialized by androidx.compose.runtime.mutableStateOf(false)
+    val initialized = mutableStateOf(false)
     var settingsClicks = 0
     var backClicks = 0
     compose.setContent {
@@ -82,7 +82,7 @@ class SharedChatLayoutInstrumentedTest {
             CloudChatEmptyConversationState(
               modelName = "Example cloud model",
               isAgentChat = true,
-              initialized = initialized,
+              initialized = initialized.value,
               modifier = Modifier.fillMaxSize().padding(padding),
             ) {
               TextButton(onClick = {}) { Text("Try a skill") }
@@ -94,11 +94,11 @@ class SharedChatLayoutInstrumentedTest {
 
     compose.onNodeWithText("Agent Chat").assertIsDisplayed()
     compose.onNodeWithText("Preparing your chat").assertIsDisplayed()
-    compose.onNodeWithText("Try a skill").assertDoesNotExist()
+    assertTrue(compose.onAllNodesWithText("Try a skill").fetchSemanticsNodes().isEmpty())
 
-    compose.runOnIdle { initialized = true }
+    compose.runOnIdle { initialized.value = true }
     compose.waitForIdle()
-    compose.onNodeWithText("Preparing your chat").assertDoesNotExist()
+    assertTrue(compose.onAllNodesWithText("Preparing your chat").fetchSemanticsNodes().isEmpty())
     compose.onNodeWithText("Agent Skills").assertIsDisplayed()
     compose.onNodeWithText("Start a conversation or choose a skill to try.").assertIsDisplayed()
     compose.onNodeWithText("Try a skill").assertIsDisplayed()
