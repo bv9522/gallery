@@ -322,7 +322,7 @@ class CloudModelRegistryRepository @Inject constructor(
         .map { it.required("canonical_model_id") }.toSet()
       if (snapshot.optLong("fetchedAtEpochMillis") != source.getLong("captured_at_epoch_millis") ||
         snapshotIds.size != snapshotIds.toSet().size || snapshotIds.toSet() != inventoryIds ||
-        identityFingerprint(snapshotIdentity) != source.getString("snapshot_identity_sha256") ||
+        CloudModelRegistrySnapshotFingerprint.sha256(snapshotIdentity) != source.getString("snapshot_identity_sha256") ||
         inventoryIds.size != (if (provider == CloudProvider.GEMINI_DEVELOPER) EXPECTED_GEMINI else EXPECTED_OPENROUTER)) {
         throw CloudRegistryIntegrityException("Raw provider catalog snapshot identity mismatch for ${provider.name}.")
       }
@@ -353,7 +353,7 @@ class CloudModelRegistryRepository @Inject constructor(
     }
     if (inventory.keys.count { it.first == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
       inventory.keys.count { it.first == CloudProvider.OPENROUTER.name } != EXPECTED_OPENROUTER ||
-      identityFingerprint(inventory.keys) != EXPECTED_IDENTITY_FINGERPRINT) {
+      CloudModelRegistrySnapshotFingerprint.sha256(inventory.keys) != EXPECTED_IDENTITY_FINGERPRINT) {
       throw CloudRegistryIntegrityException("Seed exact provider/model identities do not match the reviewed baseline.")
     }
     val archiveBytes = android.util.Base64.decode(root.getString("source_artifacts_archive_gzip_base64"), android.util.Base64.DEFAULT)
@@ -616,7 +616,7 @@ class CloudModelRegistryRepository @Inject constructor(
         snapshot.optLong("fetchedAtEpochMillis") == catalog.capturedAtEpochMillis &&
           snapshotIds.size == snapshotIds.toSet().size &&
           snapshotIds.toSet() == state.recordsList.filter { it.provider == catalog.provider }.map { it.exactModelId }.toSet() &&
-          identityFingerprint(snapshotIdentity) == catalog.snapshotIdentity
+          CloudModelRegistrySnapshotFingerprint.sha256(snapshotIdentity) == catalog.snapshotIdentity
       }.getOrDefault(false)
     }
     if (state.recordsCount != EXPECTED_RECORDS || state.providerCatalogsCount != expectedProviderNames.size ||
@@ -645,7 +645,7 @@ class CloudModelRegistryRepository @Inject constructor(
         throw CloudRegistryIntegrityException("Proposal improperly changes or misstates inherited experience values.")
       }
     }
-    if (identities.distinct().size != EXPECTED_RECORDS || identityFingerprint(identities.toSet()) != EXPECTED_IDENTITY_FINGERPRINT) {
+    if (identities.distinct().size != EXPECTED_RECORDS || CloudModelRegistrySnapshotFingerprint.sha256(identities.toSet()) != EXPECTED_IDENTITY_FINGERPRINT) {
       throw CloudRegistryIntegrityException("Stored exact provider/model identity set mismatch.")
     }
     if (identities.count { it.first == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
@@ -938,12 +938,19 @@ private fun CloudRegistryModelRecord.Builder.applyOptionalLong(field: String, ra
   }
 }
 
-/** SHA-256 of sorted exact identities encoded as provider + NUL + exact ID + newline. */
-private fun identityFingerprint(identities: Set<Pair<String, String>>): String {
-  val canonical = identities.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
-    .joinToString(separator = "", postfix = "") { "${it.first}\u0000${it.second}\n" }
-  return java.security.MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
-    .joinToString("") { "%02x".format(it) }
+/**
+ * Adopted Registry convention for provider snapshot identity digests: SHA-256 of identities sorted
+ * by exact provider and model ID, encoded as UTF-8 `provider + NUL + exact ID + LF` records.
+ * This convention reproduces the currently bundled hashes; the different hashes in the original
+ * Registry baseline were not explained by available history and are not claimed as equivalent.
+ */
+internal object CloudModelRegistrySnapshotFingerprint {
+  fun sha256(identities: Set<Pair<String, String>>): String {
+    val canonical = identities.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
+      .joinToString(separator = "", postfix = "") { "${it.first}\u0000${it.second}\n" }
+    return java.security.MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+  }
 }
 
 private fun catalogRecordFingerprint(provider: String, rawJson: String): String {

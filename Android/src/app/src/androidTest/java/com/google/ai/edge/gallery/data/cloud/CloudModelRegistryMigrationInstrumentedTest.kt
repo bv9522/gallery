@@ -130,6 +130,30 @@ class CloudModelRegistryMigrationInstrumentedTest {
   }
 
   @Test
+  fun providerSnapshotFingerprintsMatchAdoptedCanonicalIdentityConvention() = runBlocking<Unit> {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val root = JSONObject(
+      GZIPInputStream(context.assets.open("cloud_model_registry_seed.bin")).use {
+        it.readBytes().toString(Charsets.UTF_8)
+      }
+    )
+    val expectedFingerprints = mapOf(
+      CloudProvider.GEMINI_DEVELOPER.name to "d2729f15233400f68c10d9bc237f5ec858a2ece5a95997056070acad5918fbc2",
+      CloudProvider.OPENROUTER.name to "1ca9988d5a9dce93d72585a9d2efc85f134745238c583865ca584ad5b228cb7c",
+    )
+
+    expectedFingerprints.forEach { (provider, expectedFingerprint) ->
+      val source = root.getJSONObject("providers").getJSONObject(provider)
+      val snapshot = JSONObject(source.getString("raw_snapshot_json"))
+      val models = snapshot.getJSONArray("models")
+      val identities = (0 until models.length()).map { provider to models.getJSONObject(it).getString("id") }.toSet()
+
+      assertEquals(expectedFingerprint, CloudModelRegistrySnapshotFingerprint.sha256(identities))
+      assertEquals(expectedFingerprint, source.getString("snapshot_identity_sha256"))
+    }
+  }
+
+  @Test
   fun invalidSeedDoesNotCommitAndRepositoryCanRecoverOnRetry() = runBlocking<Unit> {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val tamperedSeed = tamperedSeedWithArtifactDigestMismatch(context)
