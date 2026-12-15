@@ -53,7 +53,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
 
     val first = repository.initialize()
     assertTrue(first.migratedNow)
-    assertEquals(1, first.schemaVersion)
+    assertEquals(CloudModelRegistryRepository.CURRENT_SCHEMA_VERSION, first.schemaVersion)
     assertEquals(503, first.records)
     assertEquals(68, first.geminiRecords)
     assertEquals(435, first.openRouterRecords)
@@ -127,6 +127,28 @@ class CloudModelRegistryMigrationInstrumentedTest {
     assertEquals(314, repository.overview().reviewCases.size)
     assertEquals(1, repository.overview().historyEvents)
     dataStoreFile.delete()
+  }
+
+  @Test
+  fun schemaOneRegistryUpgradesAtomicallyWithoutDroppingResolverFields() = runBlocking<Unit> {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val fixture = newRegistry(context)
+    fixture.repository.initialize()
+    val oldState = fixture.dataStore.data.first().toBuilder()
+      .setSchemaVersion(1)
+      .addResolverRuns(com.google.ai.edge.gallery.proto.CloudResolverRun.newBuilder()
+        .setRunId("schema-migration-preservation-sentinel")
+        .setStatus(CloudResolverStatus.INTERRUPTED.name))
+      .build()
+    fixture.dataStore.updateData { oldState }
+
+    val result = fixture.repository.initialize()
+    val upgraded = fixture.dataStore.data.first()
+    assertFalse(result.migratedNow)
+    assertEquals(CloudModelRegistryRepository.CURRENT_SCHEMA_VERSION, result.schemaVersion)
+    assertEquals(oldState.toBuilder().setSchemaVersion(CloudModelRegistryRepository.CURRENT_SCHEMA_VERSION).build(), upgraded)
+    assertEquals(503, result.records)
+    fixture.dataStoreFile.delete()
   }
 
   @Test

@@ -175,6 +175,17 @@ class CloudModelRegistryRepository @Inject constructor(
       validateRegistryProto(state)
       return@withLock state.toMigrationResult(migratedNow = false)
     }
+    if (state.migrationComplete && state.schemaVersion == PREVIOUS_SCHEMA_VERSION) {
+      validateRegistryProto(state)
+      val upgraded = dataStore.updateData { current ->
+        if (!current.migrationComplete || current.schemaVersion != PREVIOUS_SCHEMA_VERSION) {
+          throw CloudRegistryIntegrityException("Registry changed during schema migration; refusing to overwrite newer state.")
+        }
+        current.toBuilder().setSchemaVersion(CURRENT_SCHEMA_VERSION).build()
+      }
+      validateRegistryProto(upgraded)
+      return@withLock upgraded.toMigrationResult(migratedNow = false)
+    }
     if (state.migrationComplete && state.schemaVersion > CURRENT_SCHEMA_VERSION) {
       throw CloudRegistryIntegrityException(
         "Registry schema ${state.schemaVersion} is newer than supported schema $CURRENT_SCHEMA_VERSION; refusing downgrade."
@@ -816,7 +827,8 @@ class CloudModelRegistryRepository @Inject constructor(
   }
 
   companion object {
-    const val CURRENT_SCHEMA_VERSION = 1
+    const val CURRENT_SCHEMA_VERSION = 2
+    private const val PREVIOUS_SCHEMA_VERSION = 1
     const val BASELINE_COMMIT = "b9ee20bc2fe1723dce9354866e9c6610203b7084"
     const val SEED_SCHEMA_VERSION = 1
     const val EXPECTED_RECORDS = 503
