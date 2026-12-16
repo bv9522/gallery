@@ -46,6 +46,7 @@ class CloudCatalogResolverInstrumentedTest {
     )
     registry.initialize()
     val originalReviewedRecord = registry.find(CloudProvider.OPENROUTER, "openai/gpt-oss-safeguard-20b")
+    val originalRegistryModelCount = registry.overview().records.size
     val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, mutableListOf(
       Result.failure(CloudCatalogFetchException(CloudProvider.GEMINI_DEVELOPER, 503, "HTTP_ERROR", "fixture failure")),
       Result.success(geminiCatalog("new-gemini-model", "Gemini new")),
@@ -115,6 +116,50 @@ class CloudCatalogResolverInstrumentedTest {
     assertFalse(descriptionChange.eventId == repeatedTransition.eventId)
     assertEquals(originalReviewedRecord, registry.find(CloudProvider.OPENROUTER, "openai/gpt-oss-safeguard-20b"))
     assertEquals(503, registry.overview().records.size)
+    file.delete()
+  }
+
+  @Test
+  fun resumedPartialRunUsesFinalCompletionTimestamp(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-partial-time-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    var now = 1_000L
+    val gemini = FixtureSource(
+      CloudProvider.GEMINI_DEVELOPER,
+      mutableListOf(Result.success(geminiCatalog("timestamp-gemini", "Timestamp Gemini"))),
+    )
+    val router = FixtureSource(
+      CloudProvider.OPENROUTER,
+      mutableListOf(
+        Result.failure(CloudCatalogFetchException(CloudProvider.OPENROUTER, 503, "HTTP_ERROR", "fixture failure")),
+        Result.success(openRouterCatalog("Timestamp Router")),
+      ),
+      beforeRetrieve = { call -> now = if (call == 1) 2_000L else 3_000L },
+    )
+    val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router) { now }
+
+    val partial = resolver.runAll()
+    assertEquals(CloudResolverStatus.PARTIALLY_COMPLETED, partial.status)
+    assertEquals(CloudResolverStatus.COMPLETED, partial.providers.single { it.provider == CloudProvider.GEMINI_DEVELOPER }.status)
+    assertEquals(CloudResolverStatus.FAILED, partial.providers.single { it.provider == CloudProvider.OPENROUTER }.status)
+    assertEquals(2_000L, partial.completedAtEpochMillis)
+    assertEquals(2_000L, dataStore.data.first().resolverRunsList.single { it.runId == partial.runId }.completedAtEpochMillis)
+
+    val resumed = resolver.resume(partial.runId)
+    assertEquals(CloudResolverStatus.COMPLETED, resumed.status)
+    assertEquals(3_000L, resumed.completedAtEpochMillis)
+    assertEquals(3_000L, dataStore.data.first().resolverRunsList.single { it.runId == partial.runId }.completedAtEpochMillis)
+    assertEquals(1, gemini.calls)
+    assertEquals(2, router.calls)
     file.delete()
   }
 
@@ -288,6 +333,7 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    val initialRegistryModelCount = registry.overview().records.size
     val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, mutableListOf(
       Result.success(geminiCatalog("new-gemini-model", "New Gemini")),
       Result.success(geminiCatalog("second-gemini-model", "Second Gemini")),
@@ -332,7 +378,7 @@ class CloudCatalogResolverInstrumentedTest {
     assertEquals(previousRouterLastSeen, dataStore.data.first().resolverModelPresenceList.single {
       it.provider == CloudProvider.OPENROUTER.name && it.exactModelId == "resolver-new-model"
     }.lastSuccessfulObservedAtEpochMillis)
-    assertEquals(503, registry.overview().records.size)
+    assertEquals(initialRegistryModelCount, registry.overview().records.size)
     file.delete()
   }
 
@@ -376,6 +422,7 @@ class CloudCatalogResolverInstrumentedTest {
   private class FixtureSource(
     override val provider: CloudProvider,
     private val results: MutableList<Result<CloudCatalogFetchResult>>,
+    private val beforeRetrieve: (Int) -> Unit = {},
   ) : CloudCatalogResolverSource {
     override val sourceUrl: String = "fixture://${provider.name.lowercase()}"
     var calls: Int = 0
@@ -383,6 +430,7 @@ class CloudCatalogResolverInstrumentedTest {
 
     override suspend fun retrieve(): CloudCatalogFetchResult {
       calls++
+      beforeRetrieve(calls)
       return results.removeAt(0).getOrThrow()
     }
   }

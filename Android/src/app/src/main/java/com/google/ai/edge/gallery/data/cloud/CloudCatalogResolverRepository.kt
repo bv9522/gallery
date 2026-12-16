@@ -87,6 +87,18 @@ class CloudCatalogResolverRepository @Inject constructor(
   private val gemini: CloudCatalogResolverSource,
   private val openRouter: CloudCatalogResolverSource,
 ) {
+  internal constructor(
+    dataStore: DataStore<CloudModelRegistryData>,
+    registry: CloudModelRegistryRepository,
+    gemini: CloudCatalogResolverSource,
+    openRouter: CloudCatalogResolverSource,
+    clock: () -> Long,
+  ) : this(dataStore, registry, gemini, openRouter) {
+    testClock = clock
+  }
+
+  private var testClock: (() -> Long)? = null
+  private fun now(): Long = testClock?.invoke() ?: System.currentTimeMillis()
   private val runMutex = Mutex()
   private val json = Json { explicitNulls = true; encodeDefaults = true }
   private val sources = listOf(gemini, openRouter)
@@ -640,15 +652,22 @@ class CloudCatalogResolverRepository @Inject constructor(
     }
   }
 
+  /**
+   * PARTIALLY_COMPLETED records a resumable attempt timestamp. A later transition to COMPLETED
+   * replaces it with the time all provider checkpoints succeeded; repeated finalization is stable.
+   */
   private suspend fun updateRunStatus(runId: String, status: CloudResolverStatus) {
     dataStore.updateData { state ->
       val index = state.resolverRunsList.indexOfFirst { it.runId == runId }
       if (index < 0) throw NoSuchElementException("No resolver run $runId")
       val old = state.resolverRunsList[index]
-      val now = System.currentTimeMillis()
+      val now = now()
       val isTerminal = status in setOf(CloudResolverStatus.COMPLETED, CloudResolverStatus.PARTIALLY_COMPLETED, CloudResolverStatus.FAILED, CloudResolverStatus.PROVIDER_UNAVAILABLE)
-      val completedAt = old.completedAtEpochMillis.takeIf { it > 0 }
-        ?: if (isTerminal) now else 0L
+      val completedAt = if (status == CloudResolverStatus.COMPLETED && old.status != CloudResolverStatus.COMPLETED.name) {
+        now
+      } else {
+        old.completedAtEpochMillis.takeIf { it > 0 } ?: if (isTerminal) now else 0L
+      }
       val reportRun = old.toBuilder().setStatus(status.name).setCompletedAtEpochMillis(completedAt).build()
       val updated = reportRun.toBuilder().setLastUpdatedAtEpochMillis(now)
         .setReportJson(reportJson(state, reportRun))
