@@ -50,14 +50,9 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
     val pages = mutableListOf<String>()
     val items = mutableListOf<JsonObject>()
     var pageToken: String? = null
-    var pageCount = 0
     val seenTokens = mutableSetOf<String>()
     do {
       currentCoroutineContext().ensureActive()
-      pageCount++
-      if (pageCount > 100) {
-        throw CloudCatalogFetchException(provider, null, "INCOMPLETE_PAGINATION", "Gemini pagination exceeded 100 pages; snapshot was rejected.")
-      }
       val response = try {
         httpClient.get(sourceUrl) {
           header("x-goog-api-key", key)
@@ -99,7 +94,10 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
       if (root["nextPageToken"] is JsonPrimitive && !(root["nextPageToken"] as JsonPrimitive).isString) {
         throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "Gemini response contained a malformed next-page token.")
       }
-      pageToken = root.string("nextPageToken")?.takeIf { it.isNotBlank() }
+      pageToken = root.string("nextPageToken")
+      if (pageToken != null && pageToken.isBlank()) {
+        throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "Gemini response contained a blank next-page token.")
+      }
       if (pageToken != null && !seenTokens.add(pageToken)) {
         throw CloudCatalogFetchException(provider, null, "INCOMPLETE_PAGINATION", "Gemini pagination repeated a page token; snapshot was rejected.")
       }
@@ -112,7 +110,7 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
       CloudCatalogObservation(provider, id, sourceUrl, model.toString(), fields)
     }
     validateCompleteCatalog(provider, observations)
-    return CloudCatalogFetchResult(provider, sourceUrl, System.currentTimeMillis(), pages, observations)
+    return CloudCatalogFetchResult(provider, sourceUrl, System.currentTimeMillis(), pages, observations, isComplete = true)
   }
 
   private fun ensureCredentialStillCurrent(requested: String) {
@@ -130,37 +128,85 @@ class OpenRouterCloudCatalogResolverSource @Inject constructor(
 
   override suspend fun retrieve(): CloudCatalogFetchResult {
     currentCoroutineContext().ensureActive()
-    val response = try {
-      httpClient.get(sourceUrl) {
-        header("HTTP-Referer", "https://github.com/bv9522/gallery")
-        header("X-Title", "Google AI Edge Gallery")
+    val pages = mutableListOf<String>()
+    val observations = mutableListOf<CloudCatalogObservation>()
+    val seenIds = mutableSetOf<String>()
+    var offset = 0
+    var expectedTotal: Int? = null
+    while (true) {
+      currentCoroutineContext().ensureActive()
+      val response = try {
+        httpClient.get(sourceUrl) {
+          header("HTTP-Referer", "https://github.com/bv9522/gallery")
+          header("X-Title", "Google AI Edge Gallery")
+          parameter("output_modalities", "all")
+          parameter("limit", 1000)
+          parameter("offset", offset)
+        }
+      } catch (failure: kotlinx.coroutines.CancellationException) {
+        throw failure
+      } catch (failure: Throwable) {
+        throw CloudCatalogFetchException(provider, null, "NETWORK_ERROR", "OpenRouter catalog retrieval failed before a complete snapshot was received.", failure)
       }
-    } catch (failure: kotlinx.coroutines.CancellationException) {
-      throw failure
-    } catch (failure: Throwable) {
-      throw CloudCatalogFetchException(provider, null, "NETWORK_ERROR", "OpenRouter catalog retrieval failed before a complete snapshot was received.", failure)
-    }
-    if (!response.status.isSuccess()) {
-      val status = response.status.value
-      throw CloudCatalogFetchException(
-        provider, status, if (status == 401 || status == 403) "AUTHENTICATION_FAILED" else "HTTP_ERROR",
-        "OpenRouter catalog request failed with HTTP $status.",
-      )
-    }
-    val body = response.bodyAsText()
-    val root = parseProviderJson(provider, body, "OpenRouter response is not valid JSON.")
-    val models = root["data"] as? JsonArray
-      ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response did not contain a data array.")
-    val observations = models.map { item ->
-      val model = item as? JsonObject
-        ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response contains a non-object model entry.")
-      val id = model.string("id")?.takeIf { it.isNotBlank() }
-        ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response contains a model without an exact ID.")
-      val fields = openRouterMeaningfulFields(model)
-      CloudCatalogObservation(provider, id, sourceUrl, model.toString(), fields)
+      if (!response.status.isSuccess()) {
+        val status = response.status.value
+        throw CloudCatalogFetchException(
+          provider, status, if (status == 401 || status == 403) "AUTHENTICATION_FAILED" else "HTTP_ERROR",
+          "OpenRouter catalog request failed with HTTP $status.",
+        )
+      }
+      val body = response.bodyAsText()
+      pages += body
+      val root = parseProviderJson(provider, body, "OpenRouter response is not valid JSON.")
+      val models = root["data"] as? JsonArray
+        ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response did not contain a data array.")
+      val totalCount = root.int("total_count")
+        ?: throw CloudCatalogFetchException(provider, null, "INCOMPLETE_CATALOG", "OpenRouter response did not contain a valid total_count; snapshot was rejected.")
+      if (totalCount < 0 || (expectedTotal != null && expectedTotal != totalCount)) {
+        throw CloudCatalogFetchException(provider, null, "INCOMPLETE_CATALOG", "OpenRouter total_count changed or was invalid during pagination; snapshot was rejected.")
+      }
+      expectedTotal = totalCount
+      models.forEach { item ->
+        val model = item as? JsonObject
+          ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response contains a non-object model entry.")
+        val id = model.string("id")?.takeIf { it.isNotBlank() }
+          ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response contains a model without an exact ID.")
+        if (!seenIds.add(id)) {
+          throw CloudCatalogFetchException(provider, null, "INCOMPLETE_PAGINATION", "OpenRouter pagination returned a repeated model ID; snapshot was rejected.")
+        }
+        observations += CloudCatalogObservation(provider, id, sourceUrl, model.toString(), openRouterMeaningfulFields(model))
+      }
+      val links = root["links"] as? JsonObject
+        ?: throw CloudCatalogFetchException(provider, null, "INCOMPLETE_CATALOG", "OpenRouter response did not contain pagination links; snapshot was rejected.")
+      if ("next" !in links || (links["next"] != kotlinx.serialization.json.JsonNull && links["next"] !is JsonPrimitive)) {
+        throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response contained malformed pagination links.")
+      }
+      val next = (links["next"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+      if (links["next"] != kotlinx.serialization.json.JsonNull && next == null) {
+        throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter response contained a malformed next-page link.")
+      }
+      if (next == null) {
+        if (observations.size != totalCount) {
+          throw CloudCatalogFetchException(provider, null, "INCOMPLETE_CATALOG", "OpenRouter pagination ended before total_count models were retrieved; snapshot was rejected.")
+        }
+        break
+      }
+      val nextUrl = validateOpenRouterNextLink(provider, next, offset, models.size)
+      if (models.isEmpty()) {
+        throw CloudCatalogFetchException(provider, null, "INCOMPLETE_PAGINATION", "OpenRouter pagination made no progress; snapshot was rejected.")
+      }
+      offset += models.size
+      if (offset >= totalCount) {
+        throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter pagination advertised a next page after total_count was reached.")
+      }
+      // The next-link is provider-generated, but only its validated offset is followed. Query
+      // filters remain fixed so every page belongs to the same complete catalog.
+      if (nextUrl != offset) {
+        throw CloudCatalogFetchException(provider, null, "INCOMPLETE_PAGINATION", "OpenRouter pagination skipped or repeated an offset; snapshot was rejected.")
+      }
     }
     validateCompleteCatalog(provider, observations)
-    return CloudCatalogFetchResult(provider, sourceUrl, System.currentTimeMillis(), listOf(body), observations)
+    return CloudCatalogFetchResult(provider, sourceUrl, System.currentTimeMillis(), pages, observations, isComplete = true)
   }
 }
 
@@ -230,3 +276,29 @@ private fun sortArray(element: JsonElement): JsonElement = if (element is JsonAr
 private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)
   ?.takeIf { it.isString }
   ?.contentOrNull
+
+private fun JsonObject.int(name: String): Int? = (this[name] as? JsonPrimitive)
+  ?.takeIf { !it.isString }
+  ?.contentOrNull
+  ?.toIntOrNull()
+
+private fun validateOpenRouterNextLink(
+  provider: CloudProvider,
+  next: String,
+  currentOffset: Int,
+  pageSize: Int,
+): Int {
+  val parsed = runCatching { io.ktor.http.Url("https://openrouter.ai$next") }.getOrNull()
+    ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter returned an invalid next-page link.")
+  if (parsed.protocol.name != "https" || parsed.host != "openrouter.ai" || parsed.encodedPath != "/api/v1/models" ||
+    parsed.parameters.names() != setOf("output_modalities", "limit", "offset") ||
+    parsed.parameters["output_modalities"] != "all" || parsed.parameters["limit"] != "1000") {
+    throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter returned an unexpected next-page link.")
+  }
+  val offset = parsed.parameters["offset"]?.toIntOrNull()
+    ?: throw CloudCatalogFetchException(provider, null, "MALFORMED_RESPONSE", "OpenRouter returned a malformed pagination offset.")
+  if (offset <= currentOffset || offset != currentOffset + pageSize) {
+    throw CloudCatalogFetchException(provider, null, "INCOMPLETE_PAGINATION", "OpenRouter pagination skipped or repeated an offset; snapshot was rejected.")
+  }
+  return offset
+}

@@ -12,6 +12,7 @@ package com.google.ai.edge.gallery.data.cloud
 import java.math.BigDecimal
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -42,7 +43,7 @@ data class CloudCatalogObservation(
   val rawModelJson: String,
   val fields: JsonObject,
 ) {
-  val modelMetadataFingerprint: String get() = CloudCatalogFingerprint.model(fields)
+  val modelMetadataFingerprint: String get() = CloudCatalogFingerprint.model(provider, fields)
 }
 
 data class CloudCatalogFetchResult(
@@ -52,6 +53,8 @@ data class CloudCatalogFetchResult(
   /** Exact HTTP response bodies, one per page, retained verbatim inside the compressed snapshot. */
   val rawResponsePages: List<String>,
   val observations: List<CloudCatalogObservation>,
+  /** True only after the provider-specific adapter establishes end-of-catalog completeness. */
+  val isComplete: Boolean = false,
 ) {
   val identityFingerprint: String get() = CloudModelRegistrySnapshotFingerprint.sha256(
     observations.map { provider.name to it.exactModelId }.toSet()
@@ -78,11 +81,12 @@ internal object CloudCatalogFingerprint {
     "endpoints", "documentation_urls", "supportedGenerationMethods",
   )
 
-  fun model(fields: JsonObject): String = sha256(canonical(fields))
+  fun model(provider: CloudProvider, fields: JsonObject): String =
+    sha256("${provider.name}\u0000${canonical(fields)}")
 
   fun catalog(observations: List<CloudCatalogObservation>): String {
-    val bytes = observations.sortedBy { it.exactModelId }.joinToString(separator = "", postfix = "") {
-      "${it.exactModelId}\u0000${canonical(it.fields)}\n"
+    val bytes = observations.sortedWith(compareBy<CloudCatalogObservation> { it.provider.name }.thenBy { it.exactModelId }).joinToString(separator = "", postfix = "") {
+      "${it.provider.name}\u0000${it.exactModelId}\u0000${canonical(it.fields)}\n"
     }
     return sha256(bytes)
   }

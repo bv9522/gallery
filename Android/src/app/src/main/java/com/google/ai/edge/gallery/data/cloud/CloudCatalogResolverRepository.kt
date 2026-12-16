@@ -84,8 +84,8 @@ data class CloudCatalogResolverProviderReport(
 class CloudCatalogResolverRepository @Inject constructor(
   private val dataStore: DataStore<CloudModelRegistryData>,
   private val registry: CloudModelRegistryRepository,
-  private val gemini: GeminiCloudCatalogResolverSource,
-  private val openRouter: OpenRouterCloudCatalogResolverSource,
+  private val gemini: CloudCatalogResolverSource,
+  private val openRouter: CloudCatalogResolverSource,
 ) {
   private val runMutex = Mutex()
   private val json = Json { explicitNulls = true; encodeDefaults = true }
@@ -199,7 +199,13 @@ class CloudCatalogResolverRepository @Inject constructor(
     requireInitialized(state)
     var run = state.resolverRunsList.singleOrNull { it.runId == runId }
       ?: throw NoSuchElementException("No resolver run $runId")
+    check(run.providersCount > 0) { "Resolver run $runId has no provider checkpoints." }
     if (run.providersList.all { it.status == CloudResolverStatus.COMPLETED.name }) {
+      if (run.status != CloudResolverStatus.COMPLETED.name || run.completedAtEpochMillis <= 0 || run.reportJson.isBlank()) {
+        updateRunStatus(runId, CloudResolverStatus.COMPLETED)
+        state = dataStore.data.first()
+        run = state.resolverRunsList.single { it.runId == runId }
+      }
       return report(state, run)
     }
     run.providersList.filter { it.status != CloudResolverStatus.COMPLETED.name }.forEach { providerRun ->
@@ -214,6 +220,9 @@ class CloudCatalogResolverRepository @Inject constructor(
         val fetched = source.retrieve()
         if (fetched.provider != source.provider) {
           throw CloudCatalogFetchException(source.provider, null, "INVALID_PROVIDER", "Catalog source returned a snapshot for a different provider.")
+        }
+        if (!fetched.isComplete) {
+          throw CloudCatalogFetchException(source.provider, null, "INCOMPLETE_CATALOG", "Catalog source did not prove that the retrieved snapshot is complete.")
         }
         validateCompleteCatalog(source.provider, fetched.observations)
         commitSuccessfulProvider(runId, fetched)
@@ -382,7 +391,8 @@ class CloudCatalogResolverRepository @Inject constructor(
       disappearedIds.sorted().forEach { modelId ->
         val key = fetched.provider.name to modelId
         val previous = presence[key]
-        if (previous?.status != CloudResolverPresenceStatus.DISAPPEARED.name) {
+        val newlyDisappeared = previous?.status != CloudResolverPresenceStatus.DISAPPEARED.name
+        if (newlyDisappeared) {
           val previousObserved = previous?.lastSuccessfulObservedAtEpochMillis
             ?: original.recordsList.firstOrNull { it.provider == key.first && it.exactModelId == modelId }?.catalogCapturedAtEpochMillis
             ?: 0L
@@ -411,8 +421,10 @@ class CloudCatalogResolverRepository @Inject constructor(
           .setLastSuccessfulObservedAtEpochMillis(previous?.lastSuccessfulObservedAtEpochMillis ?: registryRecord?.catalogCapturedAtEpochMillis ?: 0L)
           .setLastSnapshotId(snapshotId).setLastSuccessfulSnapshotId(previous?.lastSuccessfulSnapshotId ?: "")
           .setLastRunId(runId).build()
-        val taskId = stableId("research\u0000$snapshotId\u0000${fetched.provider.name}\u0000$modelId\u0000PRESENCE_DISAPPEARED")
-        research += task(taskId, fetched.provider, modelId, "PRESENCE", listOf("catalog_presence"), runId, snapshotId, timestamp)
+        if (newlyDisappeared) {
+          val taskId = stableId("research\u0000$snapshotId\u0000${fetched.provider.name}\u0000$modelId\u0000PRESENCE_DISAPPEARED")
+          research += task(taskId, fetched.provider, modelId, "PRESENCE", listOf("catalog_presence"), runId, snapshotId, timestamp)
+        }
       }
 
       val newSnapshot = CloudResolverCatalogSnapshot.newBuilder()
@@ -518,12 +530,18 @@ class CloudCatalogResolverRepository @Inject constructor(
       fields["max_completion_tokens"]?.let { put("max_completion_tokens", it) }
       fields["pricing"]?.jsonObjectOrNull()?.let { pricing ->
         put("pricing", buildJsonObject {
-          pricing["prompt"]?.let { put("prompt", it) }
-          pricing["completion"]?.let { put("completion", it) }
+          pricing["prompt"]?.let { put("prompt", normalizeSeedDecimal(it)) }
+          pricing["completion"]?.let { put("completion", normalizeSeedDecimal(it)) }
         })
       }
     }
   }
+
+  /** Seed pricing originated in binary floating-point JSON; discard representational noise only
+   * during its one-time bridge to the provider's exact decimal-per-token response. */
+  private fun normalizeSeedDecimal(value: JsonElement): JsonElement =
+    value.toString().toBigDecimalOrNull()?.round(java.math.MathContext(15, java.math.RoundingMode.HALF_UP))
+      ?.stripTrailingZeros()?.let(::JsonPrimitive) ?: value
 
   private fun observationFieldsForProvider(provider: CloudProvider, fields: JsonObject): JsonObject = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> fields
@@ -628,7 +646,9 @@ class CloudCatalogResolverRepository @Inject constructor(
       if (index < 0) throw NoSuchElementException("No resolver run $runId")
       val old = state.resolverRunsList[index]
       val now = System.currentTimeMillis()
-      val completedAt = if (status in setOf(CloudResolverStatus.COMPLETED, CloudResolverStatus.PARTIALLY_COMPLETED, CloudResolverStatus.FAILED, CloudResolverStatus.PROVIDER_UNAVAILABLE)) now else 0L
+      val isTerminal = status in setOf(CloudResolverStatus.COMPLETED, CloudResolverStatus.PARTIALLY_COMPLETED, CloudResolverStatus.FAILED, CloudResolverStatus.PROVIDER_UNAVAILABLE)
+      val completedAt = old.completedAtEpochMillis.takeIf { it > 0 }
+        ?: if (isTerminal) now else 0L
       val reportRun = old.toBuilder().setStatus(status.name).setCompletedAtEpochMillis(completedAt).build()
       val updated = reportRun.toBuilder().setLastUpdatedAtEpochMillis(now)
         .setReportJson(reportJson(state, reportRun))
@@ -690,7 +710,7 @@ class CloudCatalogResolverRepository @Inject constructor(
   private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
     .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
   private fun <T : Enum<T>> enumOr(value: String, fallback: T): T =
-    runCatching { java.lang.Enum.valueOf(fallback::class.java, value) }.getOrDefault(fallback)
+    fallback::class.java.enumConstants?.firstOrNull { it.name == value } ?: fallback
 }
 
 private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.content
