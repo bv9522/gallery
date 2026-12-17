@@ -35,6 +35,13 @@ message CloudModelRegistryData {
   bytes source_artifacts_archive_gzip = 10;
   string source_artifacts_manifest_json = 11;
   bool migration_complete = 12;
+  repeated CloudResolverRun resolver_runs = 13;
+  repeated CloudResolverCatalogSnapshot resolver_snapshots = 14;
+  repeated CloudResolverDiscovery resolver_discoveries = 15;
+  repeated CloudResolverChange resolver_changes = 16;
+  repeated CloudResolverModelPresence resolver_model_presence = 17;
+  repeated CloudResolverResearchTask resolver_research_tasks = 18;
+  repeated CloudResolverObservationVersion resolver_observation_versions = 19;
 }
 
 message CloudRegistryProviderCatalog {
@@ -132,4 +139,129 @@ message CloudRegistryProposedChange {
   string rationale = 7;
   string source_artifact = 8;
   string status = 9;
+}
+
+// Durable resolver state shares the canonical Registry DataStore; observations never overwrite
+// reviewed CloudRegistryModelRecord values.
+message CloudResolverRun {
+  string run_id = 1;
+  int64 started_at_epoch_millis = 2;
+  int64 last_updated_at_epoch_millis = 3;
+  int64 completed_at_epoch_millis = 4;
+  string status = 5;
+  repeated CloudResolverProviderRun providers = 6;
+  string report_json = 7;
+}
+
+message CloudResolverProviderRun {
+  string provider = 1;
+  string status = 2;
+  string retrieval_status = 3;
+  string snapshot_id = 4;
+  int64 started_at_epoch_millis = 5;
+  int64 last_updated_at_epoch_millis = 6;
+  int64 last_successful_checkpoint_epoch_millis = 7;
+  int32 models_examined = 8;
+  int32 unchanged_models = 9;
+  int32 new_models = 10;
+  int32 changed_models = 11;
+  int32 disappeared_models = 12;
+  string previous_identity_fingerprint = 13;
+  string current_identity_fingerprint = 14;
+  string previous_metadata_fingerprint = 15;
+  string current_metadata_fingerprint = 16;
+  string error_code = 17;
+  string error_message = 18;
+}
+
+message CloudResolverCatalogSnapshot {
+  string snapshot_id = 1;
+  string run_id = 2;
+  string provider = 3;
+  string source_url = 4;
+  int64 retrieved_at_epoch_millis = 5;
+  string identity_fingerprint = 6;
+  string metadata_fingerprint = 7;
+  bytes raw_snapshot_gzip = 8;
+  string observations_json = 9;
+  int32 model_count = 10;
+  string content_fingerprint = 11;
+}
+
+// Immutable provider-specific normalized model metadata version. Raw provider evidence remains
+// in the referenced immutable catalog snapshot and is decoded on demand.
+message CloudResolverObservationVersion {
+  string provider = 1;
+  string exact_model_id = 2;
+  string observation_fingerprint = 3;
+  string fields_json = 4;
+  string source_snapshot_id = 5;
+  int64 first_observed_at_epoch_millis = 6;
+}
+
+message CloudResolverDiscovery {
+  string discovery_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  int64 discovered_at_epoch_millis = 4;
+  string run_id = 5;
+  string snapshot_id = 6;
+  string source_url = 7;
+  string raw_metadata_json = 8;
+  string available_fields_json = 9;
+  string missing_fields_json = 10;
+  string research_status = 11;
+  string review_status = 12;
+  string research_task_id = 13;
+}
+
+message CloudResolverChange {
+  string event_id = 1;
+  string run_id = 2;
+  string snapshot_id = 3;
+  string provider = 4;
+  string exact_model_id = 5;
+  string field_path = 6;
+  string previous_value_json = 7;
+  string observed_value_json = 8;
+  bool previous_value_present = 9;
+  bool observed_value_present = 10;
+  string observation_kind = 11;
+  string source_url = 12;
+  int64 observed_at_epoch_millis = 13;
+  string research_status = 14;
+  string review_status = 15;
+  bool documentation_change = 16;
+  string evidence_json = 17;
+  string confidence = 18;
+}
+
+message CloudResolverModelPresence {
+  string provider = 1;
+  string exact_model_id = 2;
+  string status = 3;
+  int64 last_observed_at_epoch_millis = 4;
+  int64 last_successful_observed_at_epoch_millis = 5;
+  string last_snapshot_id = 6;
+  string last_successful_snapshot_id = 7;
+  string last_run_id = 8;
+  string observation_fingerprint = 9;
+}
+
+message CloudResolverResearchTask {
+  string task_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string scope = 4;
+  repeated string field_paths = 5;
+  string status = 6;
+  int64 created_at_epoch_millis = 7;
+  int64 last_updated_at_epoch_millis = 8;
+  string run_id = 9;
+  string snapshot_id = 10;
+  string result_json = 11;
+  string evidence_json = 12;
+  string unresolved_fields_json = 13;
+  string error_code = 14;
+  string error_message = 15;
 }

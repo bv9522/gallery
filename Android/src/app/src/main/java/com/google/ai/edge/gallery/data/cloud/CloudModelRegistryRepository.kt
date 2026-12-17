@@ -135,10 +135,7 @@ data class CloudRegistryMigrationResult(
 
 class CloudRegistryIntegrityException(message: String) : IllegalStateException(message)
 
-/**
- * Canonical metadata/data layer for Cloud models. The record key is (provider, exactModelId).
- * Writes use Proto DataStore atomic updateData; seed conversion and validation finish before commit.
- */
+/** Source abstraction for the bundled Registry seed, allowing deterministic migration failures in tests. */
 fun interface CloudModelRegistrySeedSource {
   fun openSeed(): InputStream
 }
@@ -150,6 +147,15 @@ class AssetCloudModelRegistrySeedSource @Inject constructor(
   override fun openSeed(): InputStream = context.assets.open("cloud_model_registry_seed.bin")
 }
 
+/**
+ * Canonical metadata/data layer for Cloud models. The record key is (provider, exactModelId).
+ * Writes use Proto DataStore atomic updateData; seed conversion and validation finish before commit.
+ *
+ * Application startup invokes [initialize] asynchronously. Callers that need Registry data must
+ * await [initialize] as their readiness barrier: reads before successful initialization fail rather
+ * than returning an empty or partial baseline. Initialization errors are propagated to direct
+ * callers; the application startup coroutine logs them and leaves the Registry unavailable.
+ */
 @Singleton
 class CloudModelRegistryRepository @Inject constructor(
   private val dataStore: DataStore<CloudModelRegistryData>,
@@ -158,11 +164,27 @@ class CloudModelRegistryRepository @Inject constructor(
   private val migrationMutex = Mutex()
   private val gson = GsonBuilder().serializeNulls().create()
 
+  /**
+   * Validate the existing Registry or atomically migrate the bundled baseline. Application
+   * startup launches this in the background; Registry consumers must await it before reading.
+   * Errors are not swallowed here, so direct callers can report or retry failed initialization.
+   */
   suspend fun initialize(): CloudRegistryMigrationResult = migrationMutex.withLock {
     val state = dataStore.data.first()
     if (state.migrationComplete && state.schemaVersion == CURRENT_SCHEMA_VERSION) {
       validateRegistryProto(state)
       return@withLock state.toMigrationResult(migratedNow = false)
+    }
+    if (state.migrationComplete && state.schemaVersion == PREVIOUS_SCHEMA_VERSION) {
+      validateRegistryProto(state)
+      val upgraded = dataStore.updateData { current ->
+        if (!current.migrationComplete || current.schemaVersion != PREVIOUS_SCHEMA_VERSION) {
+          throw CloudRegistryIntegrityException("Registry changed during schema migration; refusing to overwrite newer state.")
+        }
+        current.toBuilder().setSchemaVersion(CURRENT_SCHEMA_VERSION).build()
+      }
+      validateRegistryProto(upgraded)
+      return@withLock upgraded.toMigrationResult(migratedNow = false)
     }
     if (state.migrationComplete && state.schemaVersion > CURRENT_SCHEMA_VERSION) {
       throw CloudRegistryIntegrityException(
@@ -186,11 +208,33 @@ class CloudModelRegistryRepository @Inject constructor(
       installedAtEpochMillis = now
       migrationComplete = true
     }
-    // One atomic DataStore update. If interrupted before commit, the old file remains; repeat is safe.
-    dataStore.updateData { current ->
-      if (current.migrationComplete && current.schemaVersion == CURRENT_SCHEMA_VERSION) current else complete
+    // Recheck inside the atomic update: another repository instance may have changed the state
+    // while the seed was being validated. Never replace data that appeared after the first read.
+    var migratedNow = false
+    val committed = dataStore.updateData { current ->
+      migratedNow = false
+      when {
+        current == CloudModelRegistryData.getDefaultInstance() -> {
+          migratedNow = true
+          complete
+        }
+        current.migrationComplete && current.schemaVersion == CURRENT_SCHEMA_VERSION -> {
+          validateRegistryProto(current)
+          current
+        }
+        current.migrationComplete && current.schemaVersion > CURRENT_SCHEMA_VERSION ->
+          throw CloudRegistryIntegrityException(
+            "Registry schema ${current.schemaVersion} is newer than supported schema $CURRENT_SCHEMA_VERSION; refusing downgrade."
+          )
+        current.migrationComplete ->
+          throw CloudRegistryIntegrityException(
+            "No forward migration is defined from Registry schema ${current.schemaVersion} to $CURRENT_SCHEMA_VERSION; preserving existing data."
+          )
+        else ->
+          throw CloudRegistryIntegrityException("Found non-empty unversioned Registry data; refusing to overwrite it.")
+      }
     }
-    dataStore.data.first().toMigrationResult(migratedNow = true)
+    committed.toMigrationResult(migratedNow = migratedNow)
   }
 
   suspend fun overview(): CloudRegistryOverview {
@@ -218,7 +262,10 @@ class CloudModelRegistryRepository @Inject constructor(
       ?.toDomain()
   }
 
-  /** Append-only field history; the accepted current value is changed in the same atomic write. */
+  /**
+   * Append-only field history; the accepted current value is changed in the same atomic write.
+   * Nullable token counts accept only positive JSON integers or JSON null (to clear the value).
+   */
   suspend fun recordFieldChange(
     provider: CloudProvider,
     exactModelId: String,
@@ -231,13 +278,18 @@ class CloudModelRegistryRepository @Inject constructor(
     require(exactModelId.isNotBlank() && fieldPath.isNotBlank() && reason.isNotBlank())
     JsonParser.parseString(newValueJson)
     JsonParser.parseString(sourceReferencesJson)
+    val normalizedValueJson = if (fieldPath in NUMERIC_FIELD_PATHS) {
+      normalizeNullablePositiveLongJson(fieldPath, newValueJson)
+    } else {
+      newValueJson
+    }
     dataStore.updateData { state ->
       requireInitialized(state)
       val index = state.recordsList.indexOfFirst { it.provider == provider.name && it.exactModelId == exactModelId }
       if (index < 0) throw NoSuchElementException("No registry record $provider/$exactModelId")
       val old = state.recordsList[index]
       val previous = currentFieldJson(old, fieldPath)
-      if (previous == newValueJson) return@updateData state
+      if (previous == normalizedValueJson) return@updateData state
       val event = CloudRegistryHistoryEvent.newBuilder()
         .setEventId(UUID.randomUUID().toString())
         .setStableRecordId(old.stableRecordId)
@@ -246,11 +298,11 @@ class CloudModelRegistryRepository @Inject constructor(
         .setChangedAtEpochMillis(changedAtEpochMillis)
         .setFieldPath(fieldPath)
         .setPreviousValueJson(previous)
-        .setCurrentValueJson(newValueJson)
+        .setCurrentValueJson(normalizedValueJson)
         .setSourceReferencesJson(sourceReferencesJson)
         .setReason(reason)
         .build()
-      val updated = updateField(old, fieldPath, newValueJson)
+      val updated = updateField(old, fieldPath, normalizedValueJson)
       state.toBuilder().setRecords(index, updated).addHistory(event).build()
     }
   }
@@ -275,11 +327,13 @@ class CloudModelRegistryRepository @Inject constructor(
       val snapshot = JSONObject(rawSnapshot)
       val snapshotModels = snapshot.getJSONArray("models")
       val snapshotIds = (0 until snapshotModels.length()).map { snapshotModels.getJSONObject(it).getString("id") }
+      val snapshotIdentity = snapshotIds.map { provider.name to it }.toSet()
       val inventoryIds = root.getJSONArray("inventory_records").toJsonRows()
         .filter { it.required("provider") == provider.name }
         .map { it.required("canonical_model_id") }.toSet()
       if (snapshot.optLong("fetchedAtEpochMillis") != source.getLong("captured_at_epoch_millis") ||
         snapshotIds.size != snapshotIds.toSet().size || snapshotIds.toSet() != inventoryIds ||
+        CloudModelRegistrySnapshotFingerprint.sha256(snapshotIdentity) != source.getString("snapshot_identity_sha256") ||
         inventoryIds.size != (if (provider == CloudProvider.GEMINI_DEVELOPER) EXPECTED_GEMINI else EXPECTED_OPENROUTER)) {
         throw CloudRegistryIntegrityException("Raw provider catalog snapshot identity mismatch for ${provider.name}.")
       }
@@ -310,7 +364,7 @@ class CloudModelRegistryRepository @Inject constructor(
     }
     if (inventory.keys.count { it.first == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
       inventory.keys.count { it.first == CloudProvider.OPENROUTER.name } != EXPECTED_OPENROUTER ||
-      identityFingerprint(inventory.keys) != EXPECTED_IDENTITY_FINGERPRINT) {
+      CloudModelRegistrySnapshotFingerprint.sha256(inventory.keys) != EXPECTED_IDENTITY_FINGERPRINT) {
       throw CloudRegistryIntegrityException("Seed exact provider/model identities do not match the reviewed baseline.")
     }
     val archiveBytes = android.util.Base64.decode(root.getString("source_artifacts_archive_gzip_base64"), android.util.Base64.DEFAULT)
@@ -434,9 +488,7 @@ class CloudModelRegistryRepository @Inject constructor(
     val apiParamsJson = enrichment.required("supported_parameters").ifBlank {
       if (provider == CloudProvider.OPENROUTER) "[]" else "{}"
     }
-    val fingerprintInput = "${key.first}\u0000${rawJson}"
-    val fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(fingerprintInput.toByteArray())
-      .joinToString("") { "%02x".format(it) }
+    val fingerprint = catalogRecordFingerprint(key.first, rawJson)
     val apiJson = JSONObject().put("api_methods", parseJsonValue(apiMethodsJson))
       .put("supported_parameters", parseJsonValue(apiParamsJson)).toString()
     val pricing = JSONObject(enrichment.required("pricing_details")).toString()
@@ -571,9 +623,11 @@ class CloudModelRegistryRepository @Inject constructor(
         val snapshot = JSONObject(catalog.rawSnapshotJson)
         val models = snapshot.getJSONArray("models")
         val snapshotIds = (0 until models.length()).map { models.getJSONObject(it).getString("id") }
+        val snapshotIdentity = snapshotIds.map { catalog.provider to it }.toSet()
         snapshot.optLong("fetchedAtEpochMillis") == catalog.capturedAtEpochMillis &&
           snapshotIds.size == snapshotIds.toSet().size &&
-          snapshotIds.toSet() == state.recordsList.filter { it.provider == catalog.provider }.map { it.exactModelId }.toSet()
+          snapshotIds.toSet() == state.recordsList.filter { it.provider == catalog.provider }.map { it.exactModelId }.toSet() &&
+          CloudModelRegistrySnapshotFingerprint.sha256(snapshotIdentity) == catalog.snapshotIdentity
       }.getOrDefault(false)
     }
     if (state.recordsCount != EXPECTED_RECORDS || state.providerCatalogsCount != expectedProviderNames.size ||
@@ -602,7 +656,7 @@ class CloudModelRegistryRepository @Inject constructor(
         throw CloudRegistryIntegrityException("Proposal improperly changes or misstates inherited experience values.")
       }
     }
-    if (identities.distinct().size != EXPECTED_RECORDS || identityFingerprint(identities.toSet()) != EXPECTED_IDENTITY_FINGERPRINT) {
+    if (identities.distinct().size != EXPECTED_RECORDS || CloudModelRegistrySnapshotFingerprint.sha256(identities.toSet()) != EXPECTED_IDENTITY_FINGERPRINT) {
       throw CloudRegistryIntegrityException("Stored exact provider/model identity set mismatch.")
     }
     if (identities.count { it.first == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
@@ -612,6 +666,9 @@ class CloudModelRegistryRepository @Inject constructor(
     state.recordsList.forEach { record ->
       if (record.originalProviderObjectJson.isBlank() || JSONObject(record.originalProviderObjectJson).optString("id") != record.exactModelId) {
         throw CloudRegistryIntegrityException("Raw provider object round-trip identity mismatch at ${record.provider}/${record.exactModelId}")
+      }
+      if (record.catalogFingerprintSha256 != catalogRecordFingerprint(record.provider, record.originalProviderObjectJson)) {
+        throw CloudRegistryIntegrityException("Stored provider record fingerprint mismatch at ${record.provider}/${record.exactModelId}")
       }
       val inventory = JSONObject(record.inventoryFieldsJson)
       val enrichment = JSONObject(record.enrichmentFieldsJson)
@@ -699,11 +756,28 @@ class CloudModelRegistryRepository @Inject constructor(
     "review_status" -> JSONObject.quote(record.reviewStatus)
     "field_evidence_json" -> record.fieldEvidenceJson
     "research_evidence_urls_json" -> record.researchEvidenceUrlsJson
+    "context_window_tokens" -> if (record.hasContextWindowTokens()) record.contextWindowTokens.toString() else "null"
+    "maximum_output_tokens" -> if (record.hasMaximumOutputTokens()) record.maximumOutputTokens.toString() else "null"
     else -> throw IllegalArgumentException("Unsupported registry history field path: $path")
   }
 
   private fun updateField(record: CloudRegistryModelRecord, path: String, json: String): CloudRegistryModelRecord {
     require(path in MUTABLE_FIELD_PATHS) { "Unsupported registry history field path: $path" }
+    if (path in NUMERIC_FIELD_PATHS) {
+      val normalized = normalizeNullablePositiveLongJson(path, json)
+      val builder = record.toBuilder()
+      return when (path) {
+        "context_window_tokens" -> {
+          if (normalized == "null") builder.clearContextWindowTokens() else builder.setContextWindowTokens(normalized.toLong())
+          builder.build()
+        }
+        "maximum_output_tokens" -> {
+          if (normalized == "null") builder.clearMaximumOutputTokens() else builder.setMaximumOutputTokens(normalized.toLong())
+          builder.build()
+        }
+        else -> error("Unhandled numeric Registry field path: $path")
+      }
+    }
     val value = JsonParser.parseString(json)
     val text = when {
       value.isJsonPrimitive && value.asJsonPrimitive.isString -> value.asString
@@ -753,7 +827,8 @@ class CloudModelRegistryRepository @Inject constructor(
   }
 
   companion object {
-    const val CURRENT_SCHEMA_VERSION = 1
+    const val CURRENT_SCHEMA_VERSION = 2
+    private const val PREVIOUS_SCHEMA_VERSION = 1
     const val BASELINE_COMMIT = "b9ee20bc2fe1723dce9354866e9c6610203b7084"
     const val SEED_SCHEMA_VERSION = 1
     const val EXPECTED_RECORDS = 503
@@ -799,7 +874,9 @@ class CloudModelRegistryRepository @Inject constructor(
       "streaming_support", "function_calling_support", "structured_output_support", "api_surfaces_json",
       "availability_qualification", "lifecycle_json", "confidence", "ambiguity_review_note",
       "review_status", "field_evidence_json", "research_evidence_urls_json",
+      "context_window_tokens", "maximum_output_tokens",
     )
+    private val NUMERIC_FIELD_PATHS = setOf("context_window_tokens", "maximum_output_tokens")
     private val JSON_OBJECT_FIELDS = setOf("pricing_json", "api_surfaces_json", "lifecycle_json")
     private val JSON_ARRAY_FIELDS = setOf("field_evidence_json", "input_modalities", "output_modalities", "research_evidence_urls_json")
     private val STRING_ARRAY_FIELDS = setOf("input_modalities", "output_modalities", "research_evidence_urls_json")
@@ -852,6 +929,18 @@ private fun jsonStringList(raw: String): List<String> {
   return value.asJsonArray.map { it.asString }
 }
 
+private fun normalizeNullablePositiveLongJson(field: String, json: String): String {
+  val value = JsonParser.parseString(json)
+  if (value.isJsonNull) return "null"
+  if (!value.isJsonPrimitive || !value.asJsonPrimitive.isNumber) {
+    throw IllegalArgumentException("$field must be a positive JSON integer or null.")
+  }
+  val number = value.asJsonPrimitive.asString.toLongOrNull()
+    ?: throw IllegalArgumentException("$field must be a positive JSON integer or null.")
+  require(number > 0) { "$field must be a positive JSON integer or null." }
+  return number.toString()
+}
+
 private fun CloudRegistryModelRecord.Builder.applyOptionalLong(field: String, raw: String): CloudRegistryModelRecord.Builder {
   val value = raw.toLongOrNull() ?: return this
   return when (field) {
@@ -861,10 +950,24 @@ private fun CloudRegistryModelRecord.Builder.applyOptionalLong(field: String, ra
   }
 }
 
-private fun identityFingerprint(identities: Set<Pair<String, String>>): String {
-  val canonical = identities.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
-    .joinToString(separator = "", postfix = "") { "${it.first}\u0000${it.second}\n" }
-  return java.security.MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+/**
+ * Adopted Registry convention for provider snapshot identity digests: SHA-256 of identities sorted
+ * by exact provider and model ID, encoded as UTF-8 `provider + NUL + exact ID + LF` records.
+ * This convention reproduces the currently bundled hashes; the different hashes in the original
+ * Registry baseline were not explained by available history and are not claimed as equivalent.
+ */
+internal object CloudModelRegistrySnapshotFingerprint {
+  fun sha256(identities: Set<Pair<String, String>>): String {
+    val canonical = identities.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
+      .joinToString(separator = "", postfix = "") { "${it.first}\u0000${it.second}\n" }
+    return java.security.MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+      .joinToString("") { "%02x".format(it) }
+  }
+}
+
+private fun catalogRecordFingerprint(provider: String, rawJson: String): String {
+  val fingerprintInput = "$provider\u0000$rawJson"
+  return java.security.MessageDigest.getInstance("SHA-256").digest(fingerprintInput.toByteArray())
     .joinToString("") { "%02x".format(it) }
 }
 

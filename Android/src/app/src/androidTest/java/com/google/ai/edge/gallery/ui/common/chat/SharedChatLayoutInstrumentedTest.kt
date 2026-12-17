@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -43,6 +44,8 @@ import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.ValueType
 import com.google.ai.edge.gallery.ui.common.ConfigDialog
+import com.google.ai.edge.gallery.ui.theme.LocalCustomColors
+import com.google.ai.edge.gallery.ui.theme.lightCustomColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -62,6 +65,7 @@ class SharedChatLayoutInstrumentedTest {
       MaterialTheme {
         androidx.compose.runtime.CompositionLocalProvider(
           LocalLayoutDirection provides LayoutDirection.Ltr,
+          LocalCustomColors provides lightCustomColors,
         ) {
           SharedChatScreenShell(
             drawerState = rememberDrawerState(DrawerValue.Closed),
@@ -93,13 +97,14 @@ class SharedChatLayoutInstrumentedTest {
       }
     }
 
+    compose.waitForIdle()
     compose.onNodeWithText("Agent Chat").assertIsDisplayed()
     compose.onNodeWithText("Preparing your chat").assertIsDisplayed()
-    assertTrue(compose.onAllNodesWithText("Try a skill").fetchSemanticsNodes().isEmpty())
+    compose.onAllNodesWithText("Try a skill").assertCountEquals(0)
 
     compose.runOnIdle { initialized.value = true }
     compose.waitForIdle()
-    assertTrue(compose.onAllNodesWithText("Preparing your chat").fetchSemanticsNodes().isEmpty())
+    compose.onAllNodesWithText("Preparing your chat").assertCountEquals(0)
     compose.onNodeWithText("Agent Skills").assertIsDisplayed()
     compose.onNodeWithText("Start a conversation or choose a skill to try.").assertIsDisplayed()
     compose.onNodeWithText("Try a skill").assertIsDisplayed()
@@ -137,7 +142,10 @@ class SharedChatLayoutInstrumentedTest {
     var backClicks = 0
     compose.setContent {
       MaterialTheme {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        CompositionLocalProvider(
+          LocalLayoutDirection provides LayoutDirection.Rtl,
+          LocalCustomColors provides lightCustomColors,
+        ) {
           SharedChatScreenShell(
             drawerState = rememberDrawerState(DrawerValue.Closed),
             gesturesEnabled = false,
