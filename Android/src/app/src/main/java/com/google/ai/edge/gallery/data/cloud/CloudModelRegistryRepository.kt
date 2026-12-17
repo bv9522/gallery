@@ -262,6 +262,51 @@ class CloudModelRegistryRepository @Inject constructor(
       ?.toDomain()
   }
 
+  /** Projection input is derived from canonical records and presence without copying them durably. */
+  internal suspend fun pickerProjectionInputs(): List<CloudRegistryRecordInput> {
+    val state = dataStore.data.first()
+    requireInitialized(state)
+    return cloudRegistryProjectionInputs(state)
+  }
+
+  /** Recent summaries are tiny references into existing immutable resolver evidence. */
+  suspend fun recentPickerManifests(): List<CloudPickerChangeManifest> {
+    val state = dataStore.data.first()
+    requireInitialized(state)
+    val changes = state.resolverChangesList.associateBy { it.eventId }
+    return state.resolverChangeManifestsList.asSequence()
+      .map { it.toPickerManifest(changes) }
+      .filter { it.isMeaningful }
+      .sortedByDescending { it.createdAtEpochMillis }
+      .take(10)
+      .toList()
+  }
+
+  suspend fun dismissPickerManifest(manifestId: String) {
+    updatePickerManifest(manifestId, acknowledge = false)
+  }
+
+  suspend fun acknowledgePickerManifest(manifestId: String) {
+    updatePickerManifest(manifestId, acknowledge = true)
+  }
+
+  private suspend fun updatePickerManifest(manifestId: String, acknowledge: Boolean) {
+    require(manifestId.isNotBlank())
+    dataStore.updateData { state ->
+      requireInitialized(state)
+      val index = state.resolverChangeManifestsList.indexOfFirst { it.manifestId == manifestId }
+      if (index < 0) throw NoSuchElementException("No resolver change manifest $manifestId")
+      val old = state.resolverChangeManifestsList[index]
+      if (acknowledge && old.acknowledgedAtEpochMillis > 0L) return@updateData state
+      val now = System.currentTimeMillis()
+      val updated = old.toBuilder()
+        .setDismissedAtEpochMillis(if (!acknowledge && old.dismissedAtEpochMillis == 0L) now else old.dismissedAtEpochMillis)
+        .setAcknowledgedAtEpochMillis(if (acknowledge) now else old.acknowledgedAtEpochMillis)
+        .build()
+      state.toBuilder().setResolverChangeManifests(index, updated).build()
+    }
+  }
+
   /**
    * Append-only field history; the accepted current value is changed in the same atomic write.
    * Nullable token counts accept only positive JSON integers or JSON null (to clear the value).

@@ -418,6 +418,10 @@ class CloudCatalogResolverInstrumentedTest {
     val first = resolver.runAll()
     assertEquals(CloudResolverStatus.COMPLETED, first.status)
     assertTrue(first.newModels.isEmpty())
+    val firstManifests = dataStore.data.first().resolverChangeManifestsList.filter { it.runId == first.runId }
+    assertEquals(2, firstManifests.size)
+    assertTrue(firstManifests.all { it.modelChangesCount > 0 })
+    assertTrue(firstManifests.any { manifest -> manifest.modelChangesList.any { it.category == "DISAPPEARED" } })
     // The two-model synthetic fixture is marked complete, so other seeded entries correctly
     // appear disappeared; constrain this assertion to the seeded identities under comparison.
     assertFalse(
@@ -442,6 +446,8 @@ class CloudCatalogResolverInstrumentedTest {
     )
 
     val second = resolver.runAll()
+    val secondManifests = dataStore.data.first().resolverChangeManifestsList.filter { it.runId == second.runId }
+    assertEquals(2, secondManifests.size)
     val descriptionChange = second.changes.single { it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.fieldPath == "description" }
     assertEquals("CHANGED", descriptionChange.observationKind)
     assertEquals(setOf("gemini-flash-latest", "openai/gpt-oss-safeguard-20b"), second.changes.map { it.exactModelId }.toSet())
@@ -452,8 +458,52 @@ class CloudCatalogResolverInstrumentedTest {
 
     val third = resolver.runAll()
     assertTrue(third.changes.isEmpty())
+    assertTrue(dataStore.data.first().resolverChangeManifestsList.none { it.runId == third.runId })
+    val registryManifests = registry.recentPickerManifests()
+    val manifestToAcknowledge = registryManifests.first()
+    registry.acknowledgePickerManifest(manifestToAcknowledge.manifestId)
+    val acknowledgedAt = registry.recentPickerManifests().single { it.manifestId == manifestToAcknowledge.manifestId }.acknowledgedAtEpochMillis
+    registry.acknowledgePickerManifest(manifestToAcknowledge.manifestId)
+    assertEquals(acknowledgedAt, registry.recentPickerManifests().single { it.manifestId == manifestToAcknowledge.manifestId }.acknowledgedAtEpochMillis)
+    val manifestToDismiss = registry.recentPickerManifests().first { it.manifestId != manifestToAcknowledge.manifestId }
+    registry.dismissPickerManifest(manifestToDismiss.manifestId)
+    assertTrue(registry.recentPickerManifests().single { it.manifestId == manifestToDismiss.manifestId }.dismissedAtEpochMillis > 0)
+    assertEquals(0L, registry.recentPickerManifests().single { it.manifestId == manifestToDismiss.manifestId }.acknowledgedAtEpochMillis)
     assertEquals(3, gemini.calls)
     assertEquals(3, openRouter.calls)
+    file.delete()
+  }
+
+  @Test
+  fun providerScopedRunDoesNotRetrieveOrCheckpointOtherProviders(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-provider-scope-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, mutableListOf(
+      Result.success(geminiCatalog("scoped-gemini-model", "Scoped Gemini")),
+    ))
+    val router = FixtureSource(CloudProvider.OPENROUTER, mutableListOf(
+      Result.success(openRouterCatalog("Should not be fetched")),
+    ))
+    val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router)
+
+    val report = resolver.runProvider(CloudProvider.GEMINI_DEVELOPER)
+    val state = dataStore.data.first()
+    assertEquals(CloudResolverStatus.COMPLETED, report.status)
+    assertEquals(setOf(CloudProvider.GEMINI_DEVELOPER.name), report.providers.map { it.provider }.toSet())
+    assertEquals(1, gemini.calls)
+    assertEquals(0, router.calls)
+    assertEquals(1, state.resolverSnapshotsCount)
+    assertEquals(setOf(CloudProvider.GEMINI_DEVELOPER.name), state.resolverChangeManifestsList
+      .filter { it.runId == report.runId }.map { it.provider }.toSet())
     file.delete()
   }
 
@@ -507,6 +557,9 @@ class CloudCatalogResolverInstrumentedTest {
     assertEquals(CloudResolverStatus.PARTIALLY_COMPLETED, incomplete.status)
     assertTrue(incomplete.providers.single { it.provider == CloudProvider.OPENROUTER }.status != CloudResolverStatus.COMPLETED)
     assertFalse(incomplete.disappeared.any { it.provider == CloudProvider.OPENROUTER.name })
+    assertTrue(dataStore.data.first().resolverChangeManifestsList.none {
+      it.runId == incomplete.runId && it.provider == CloudProvider.OPENROUTER.name
+    })
     assertEquals(snapshotsBeforeIncompleteRun + 1, dataStore.data.first().resolverSnapshotsCount)
     assertTrue(dataStore.data.first().resolverModelPresenceList.any {
       it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == "second-gemini-model" &&

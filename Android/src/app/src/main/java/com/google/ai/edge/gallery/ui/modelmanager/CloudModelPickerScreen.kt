@@ -24,11 +24,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +57,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
+import com.google.ai.edge.gallery.data.cloud.CloudPickerManifestEntry
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 
@@ -127,6 +133,20 @@ fun CloudModelPickerScreen(
     state.errors[provider]?.let {
       Text("Catalog error: $it", color = MaterialTheme.colorScheme.error)
     }
+    state.activeManifest?.let { manifest ->
+      CloudPickerChangeSummary(
+        manifest = manifest,
+        onDismiss = { viewModel.dismissManifest(manifest.manifestId) },
+        onAcknowledge = { viewModel.acknowledgeManifest(manifest.manifestId) },
+      )
+    } ?: state.recentManifests.firstOrNull { !it.isAcknowledged }?.let { manifest ->
+      TextButton(
+        onClick = { viewModel.reopenRecentManifest() },
+        modifier = Modifier.testTag("reopen_cloud_change_summary"),
+      ) {
+        Text("Show recent catalog changes (${manifest.addedCount + manifest.changedCount + manifest.disappearedCount + manifest.reappearedCount})")
+      }
+    }
     snapshot?.let {
       if (it.isStale) {
         Text(
@@ -182,9 +202,81 @@ fun CloudModelPickerScreen(
     }
     TextButton(onClick = onBack) { Text("Back") }
   }
-
 }
 
+@Composable
+internal fun CloudPickerChangeSummary(
+  manifest: CloudPickerChangeManifest,
+  onDismiss: () -> Unit,
+  onAcknowledge: () -> Unit,
+) {
+  var expanded by remember(manifest.manifestId) { mutableStateOf(false) }
+  Card(modifier = Modifier.fillMaxWidth().testTag("cloud_change_summary")) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text("Catalog changes", style = MaterialTheme.typography.titleMedium)
+      Text(
+        listOfNotNull(
+          manifest.addedCount.takeIf { it > 0 }?.let { "$it added" },
+          manifest.changedCount.takeIf { it > 0 }?.let { "$it changed" },
+          manifest.disappearedCount.takeIf { it > 0 }?.let { "$it disappeared" },
+          manifest.reappearedCount.takeIf { it > 0 }?.let { "$it returned" },
+        ).joinToString(" • "),
+        style = MaterialTheme.typography.bodyMedium,
+      )
+      TextButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.testTag("cloud_change_summary_toggle"),
+      ) { Text(if (expanded) "Hide details ▾" else "Show details ▸") }
+      if (expanded) {
+        Column(
+          modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          manifest.entries.forEach { entry -> ChangeManifestEntryDetails(entry) }
+        }
+      }
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier.testTag("dismiss_cloud_change_summary"),
+        ) { Text("Dismiss") }
+        TextButton(
+          onClick = onAcknowledge,
+          modifier = Modifier.testTag("acknowledge_cloud_change_summary"),
+        ) { Text("Mark reviewed") }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ChangeManifestEntryDetails(entry: CloudPickerManifestEntry) {
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    Text("${entry.category.lowercase().replace('_', ' ')} • ${entry.provider.displayLabel()}", style = MaterialTheme.typography.labelLarge)
+    Text(entry.exactModelId, style = MaterialTheme.typography.bodySmall)
+    entry.fieldChanges.forEach { change ->
+      Text(
+        "${change.fieldPath}: ${change.previousValueJson ?: "(not reported)"} → ${change.currentValueJson ?: "(not reported)"}",
+        style = MaterialTheme.typography.bodySmall,
+      )
+      if (change.sourceUrl.isNotBlank()) {
+        Text("Source: ${change.sourceUrl}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+      }
+    }
+    if (entry.unresolvedFields.isNotEmpty()) {
+      Text("Unresolved: ${entry.unresolvedFields.sorted().joinToString()}", style = MaterialTheme.typography.labelSmall)
+    }
+    entry.sourceReferences.filter(String::isNotBlank).distinct().forEach { source ->
+      Text("Evidence: $source", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+    }
+  }
+}
 
 /**
  * Stateless catalog-list boundary so model-selection and cost-acknowledgement behavior can be
@@ -434,6 +526,25 @@ private fun ModelMetadataDetails(model: CloudModel) {
       MetadataLine("Availability note", model.availabilityNotes ?: "Not reported")
       MetadataLine("Availability source", model.availabilitySourceUrl ?: "Not reported")
       MetadataLine("Capability documentation", model.capabilitySourceUrl ?: "Not reported; no exact-model capability source is registered")
+    }
+    model.registryMetadata?.let { registry ->
+      MetadataGroup("Registry evidence (separate from access/runtime)") {
+        MetadataLine("Stable Registry record", registry.stableRecordId)
+        MetadataLine("Registry confidence / review", "${registry.confidence} / ${registry.reviewStatus}")
+        MetadataLine("Registry observation", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(registry.observedAtEpochMillis)))
+        MetadataLine("Provider catalog listing", registry.catalogListingState)
+        MetadataLine("Provider API capabilities", registry.providerApiCapabilitiesJson)
+        MetadataLine("Gallery adapter support", registry.galleryAdapterSupport)
+        MetadataLine("Account access", registry.accountAccess)
+        MetadataLine("Unresolved Registry fields", registry.unresolvedFields.sorted().joinToString().ifEmpty { "None recorded" })
+        registry.fieldEvidence.toSortedMap().forEach { (field, evidence) ->
+          MetadataLine("$field evidence", "${evidence.status} (${evidence.confidence}): ${evidence.note}")
+          evidence.sources.filter(String::isNotBlank).forEach { source -> MetadataLine("$field source", source) }
+        }
+        registry.fieldEvidence["__registry_sources"]?.sources?.forEach { source ->
+          MetadataLine("Registry source reference", source)
+        }
+      }
     }
   }
 }

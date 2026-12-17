@@ -219,6 +219,8 @@ class CloudModelCatalogRepository @Inject constructor(
   private val gemini: GeminiDeveloperCatalogSource,
   private val openRouter: OpenRouterCatalogSource,
   private val dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository,
+  private val registry: CloudModelRegistryRepository,
+  private val resolver: CloudCatalogResolverRepository,
 ) {
   suspend fun refresh(provider: CloudProvider): CloudCatalogSnapshot {
     val key = credentials.getApiKey(provider)
@@ -235,19 +237,39 @@ class CloudModelCatalogRepository @Inject constructor(
     // The ViewModel cancels refresh jobs when credentials change. Check cancellation at the
     // persistence boundary too, so a completed network response cannot repopulate a cleared cache.
     currentCoroutineContext().ensureActive()
-    val snapshot = CloudCatalogSnapshot(
+    val refreshedAt = System.currentTimeMillis()
+    val catalogSnapshot = CloudCatalogSnapshot(
       provider = provider,
       models = models,
-      fetchedAtEpochMillis = System.currentTimeMillis(),
+      fetchedAtEpochMillis = refreshedAt,
     )
-    dataStoreRepository.saveCloudCatalogSnapshot(provider.name, snapshot.toCacheJson())
-    return snapshot
+    // Keep the last-known-good raw provider catalog intact if Registry initialization/resolution
+    // fails. The resolver is evidence-only and applies the same strict complete-pagination gate.
+    var refreshManifestId: String? = null
+    val resolved = try {
+      val report = resolver.runProvider(provider)
+      refreshManifestId = registry.recentPickerManifests()
+        .firstOrNull { it.runId == report.runId && it.provider == provider && it.isMeaningful && !it.isAcknowledged }
+        ?.manifestId
+      registry.pickerProjectionInputs()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+      throw cancelled
+    } catch (_: Exception) {
+      null
+    }
+    val projected = (if (resolved == null) catalogSnapshot else {
+      CloudRegistryPickerProjection.project(catalogSnapshot, resolved)
+    }).copy(changeManifestId = refreshManifestId)
+    dataStoreRepository.saveCloudCatalogSnapshot(provider.name, projected.toCacheJson())
+    return projected
   }
 
   /** Returns the last successful snapshot as stale; cached data is never presented as live. */
   suspend fun readCached(provider: CloudProvider): CloudCatalogSnapshot? {
     val cached = dataStoreRepository.readCloudCatalogSnapshot(provider.name) ?: return null
-    return runCatching { cached.toCloudCatalogSnapshot(provider) }.getOrNull()
+    val snapshot = runCatching { cached.toCloudCatalogSnapshot(provider) }.getOrNull() ?: return null
+    val inputs = runCatching { registry.pickerProjectionInputs() }.getOrNull() ?: return snapshot
+    return CloudRegistryPickerProjection.project(snapshot, inputs)
   }
 
   suspend fun clearCached(provider: CloudProvider) {
@@ -255,8 +277,55 @@ class CloudModelCatalogRepository @Inject constructor(
   }
 }
 
+private fun CloudRegistryPickerMetadata.toCacheJson(): JSONObject = JSONObject()
+  .put("stableRecordId", stableRecordId)
+  .put("confidence", confidence)
+  .put("reviewStatus", reviewStatus)
+  .put("catalogListingState", catalogListingState)
+  .put("providerApiCapabilitiesJson", providerApiCapabilitiesJson)
+  .put("galleryAdapterSupport", galleryAdapterSupport)
+  .put("accountAccess", accountAccess)
+  .put("observedAtEpochMillis", observedAtEpochMillis)
+  .put("unresolvedFields", JSONArray(unresolvedFields.sorted()))
+  .put("fieldEvidence", JSONArray().apply {
+    fieldEvidence.toSortedMap().forEach { (field, evidence) ->
+      put(JSONObject().put("field", field).put("status", evidence.status)
+        .put("confidence", evidence.confidence).put("sources", JSONArray(evidence.sources))
+        .put("note", evidence.note))
+    }
+  })
+
+private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
+  val evidence = linkedMapOf<String, CloudRegistryFieldEvidence>()
+  val array = optJSONArray("fieldEvidence") ?: JSONArray()
+  for (index in 0 until array.length()) {
+    val item = array.optJSONObject(index) ?: continue
+    val field = item.optString("field").takeIf(String::isNotBlank) ?: continue
+    val sources = item.optJSONArray("sources") ?: JSONArray()
+    evidence[field] = CloudRegistryFieldEvidence(
+      item.optString("status"), item.optString("confidence"),
+      (0 until sources.length()).mapNotNull { sources.optString(it).takeIf(String::isNotBlank) },
+      item.optString("note"),
+    )
+  }
+  val unresolved = optJSONArray("unresolvedFields") ?: JSONArray()
+  return CloudRegistryPickerMetadata(
+    stableRecordId = optString("stableRecordId"),
+    confidence = optString("confidence"),
+    reviewStatus = optString("reviewStatus"),
+    catalogListingState = optString("catalogListingState"),
+    providerApiCapabilitiesJson = optString("providerApiCapabilitiesJson"),
+    galleryAdapterSupport = optString("galleryAdapterSupport"),
+    accountAccess = optString("accountAccess"),
+    observedAtEpochMillis = optLong("observedAtEpochMillis"),
+    fieldEvidence = evidence,
+    unresolvedFields = (0 until unresolved.length()).mapNotNull { unresolved.optString(it).takeIf(String::isNotBlank) }.toSet(),
+  )
+}
+
 private fun CloudCatalogSnapshot.toCacheJson(): String {
   val root = JSONObject().put("fetchedAtEpochMillis", fetchedAtEpochMillis)
+    .put("changeManifestId", changeManifestId ?: JSONObject.NULL)
   val modelsJson = JSONArray()
   models.forEach { model ->
     val pricing = JSONObject()
@@ -291,7 +360,8 @@ private fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("family", model.family ?: JSONObject.NULL)
       .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
       .put("modelType", model.modelType.name)
-      .put("chatCompatibility", model.chatCompatibility.name))
+      .put("chatCompatibility", model.chatCompatibility.name)
+      .put("registryMetadata", model.registryMetadata?.toCacheJson() ?: JSONObject.NULL))
   }
   return root.put("models", modelsJson).toString()
 }
@@ -368,6 +438,7 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
         chatCompatibility = runCatching {
           CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
         }.getOrDefault(CloudChatCompatibility.UNKNOWN),
+        registryMetadata = item.optJSONObject("registryMetadata")?.toRegistryPickerMetadata(),
       ))
     }
   }
@@ -376,6 +447,7 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
     models = decoded,
     fetchedAtEpochMillis = root.optLong("fetchedAtEpochMillis"),
     isStale = true,
+    changeManifestId = root.optString("changeManifestId").takeIf(String::isNotBlank),
   )
 }
 

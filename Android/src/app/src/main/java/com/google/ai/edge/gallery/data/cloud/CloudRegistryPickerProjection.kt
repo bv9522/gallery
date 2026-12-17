@@ -1,0 +1,312 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import com.google.ai.edge.gallery.proto.CloudModelRegistryData
+import com.google.ai.edge.gallery.proto.CloudResolverChangeManifest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/**
+ * Provenance retained alongside the existing picker DTO. Provider listing, provider API access,
+ * Gallery adapter support, and user/account access intentionally remain independent facts.
+ */
+data class CloudRegistryPickerMetadata(
+  val stableRecordId: String,
+  val confidence: String,
+  val reviewStatus: String,
+  val catalogListingState: String,
+  val providerApiCapabilitiesJson: String,
+  val galleryAdapterSupport: String,
+  val accountAccess: String,
+  val observedAtEpochMillis: Long,
+  val fieldEvidence: Map<String, CloudRegistryFieldEvidence>,
+  val unresolvedFields: Set<String>,
+)
+
+data class CloudRegistryFieldEvidence(
+  val status: String,
+  val confidence: String,
+  val sources: List<String>,
+  val note: String,
+)
+
+data class CloudPickerFieldChange(
+  val fieldPath: String,
+  val previousValueJson: String?,
+  val currentValueJson: String?,
+  val sourceUrl: String,
+  val evidenceJson: String,
+  val reviewStatus: String,
+  val confidence: String,
+)
+
+data class CloudPickerManifestEntry(
+  val category: String,
+  val provider: CloudProvider,
+  val exactModelId: String,
+  val snapshotId: String,
+  val observedAtEpochMillis: Long,
+  val changeEventIds: List<String>,
+  val discoveryId: String,
+  val unresolvedFields: Set<String>,
+  val sourceReferences: List<String>,
+  val fieldChanges: List<CloudPickerFieldChange>,
+)
+
+data class CloudPickerChangeManifest(
+  val manifestId: String,
+  val runId: String,
+  val provider: CloudProvider,
+  val createdAtEpochMillis: Long,
+  val entries: List<CloudPickerManifestEntry>,
+  val dismissedAtEpochMillis: Long,
+  val acknowledgedAtEpochMillis: Long,
+) {
+  val isAcknowledged: Boolean get() = acknowledgedAtEpochMillis > 0L
+  val isMeaningful: Boolean get() = entries.any { it.category in USER_VISIBLE_CATEGORIES }
+  val addedCount: Int get() = entries.count { it.category == "ADDED" }
+  val changedCount: Int get() = entries.count { it.category == "CHANGED" }
+  val disappearedCount: Int get() = entries.count { it.category == "DISAPPEARED" }
+  val reappearedCount: Int get() = entries.count { it.category == "REAPPEARED" }
+
+  companion object {
+    val USER_VISIBLE_CATEGORIES = setOf("ADDED", "CHANGED", "DISAPPEARED", "REAPPEARED")
+  }
+}
+
+/**
+ * Deterministic, provider-aware enrichment for the existing CloudModel catalog.
+ *
+ * Authority table:
+ * - Provider+exact ID, live listing, directly reported name/description/pricing/capability/limits:
+ *   live catalog is authoritative and is never replaced.
+ * - Curated Registry classification/attribution/series/modalities/capabilities: may fill only
+ *   absent/UNKNOWN live fields, only when the Registry evidence is not older than this catalog
+ *   snapshot. No ID/display-name fuzzy joins are performed.
+ * - Listing presence, provider API access, Gallery adapter support, and account access are retained
+ *   as separate provenance fields; none is inferred from another.
+ * - Unresolved or low-confidence Registry values remain provenance, not Picker claims.
+ */
+internal object CloudRegistryPickerProjection {
+  fun project(
+    snapshot: CloudCatalogSnapshot,
+    records: List<CloudRegistryRecordInput>,
+  ): CloudCatalogSnapshot {
+    val exactRecords = records.asSequence()
+      .filter { it.provider == snapshot.provider }
+      .groupBy { it.exactModelId }
+      .filterValues { it.size == 1 }
+      .mapValues { it.value.single() }
+    return snapshot.copy(models = snapshot.models.map { live ->
+      val record = exactRecords[live.id] ?: return@map live
+      val freshEnough = record.observedAtEpochMillis >= snapshot.fetchedAtEpochMillis
+      val accepted = record.confidence.equals("HIGH", ignoreCase = true) &&
+        record.reviewStatus != "REVIEW_REQUIRED" && freshEnough
+      val canProjectDeveloper = accepted && record.evidenceAllows("developer")
+      val canProjectClassification = accepted && record.evidenceAllows("primary_task_and_experiences")
+      val canProjectCapabilities = accepted && record.evidenceAllows("modalities_context_api_methods")
+      val enriched = live.copy(
+        providerAttribution = live.providerAttribution ?: record.developerAttribution.takeIf {
+          canProjectDeveloper && it.isNotBlank()
+        },
+        family = live.family ?: record.family.takeIf { canProjectClassification && it.isNotBlank() },
+        modelSeries = live.modelSeries ?: record.modelSeries.takeIf { canProjectClassification && it.isNotBlank() },
+        modelType = live.modelType.takeUnless { it == CloudModelType.UNKNOWN }
+          ?: record.modelType.toCloudModelType().takeIf { canProjectClassification }
+          ?: CloudModelType.UNKNOWN,
+        capabilities = live.capabilities.copy(
+          inputModalities = live.capabilities.inputModalities.ifEmpty {
+            if (canProjectCapabilities) record.inputModalities.toModelModalities() else emptySet()
+          },
+          outputModalities = live.capabilities.outputModalities.ifEmpty {
+            if (canProjectCapabilities) record.outputModalities.toModelModalities() else emptySet()
+          },
+          contextWindowTokens = live.capabilities.contextWindowTokens ?: record.contextWindowTokens.takeIf { canProjectCapabilities },
+          maxOutputTokens = live.capabilities.maxOutputTokens ?: record.maximumOutputTokens.takeIf { canProjectCapabilities },
+          streaming = live.capabilities.streaming.takeUnless { it == CapabilitySupport.UNKNOWN }
+            ?: record.streamingSupport.toCapabilitySupport().takeIf { canProjectCapabilities }
+            ?: CapabilitySupport.UNKNOWN,
+          functionCalling = live.capabilities.functionCalling.takeUnless { it == CapabilitySupport.UNKNOWN }
+            ?: record.functionCallingSupport.toCapabilitySupport().takeIf { canProjectCapabilities }
+            ?: CapabilitySupport.UNKNOWN,
+          structuredOutput = live.capabilities.structuredOutput.takeUnless { it == CapabilitySupport.UNKNOWN }
+            ?: record.structuredOutputSupport.toCapabilitySupport().takeIf { canProjectCapabilities }
+            ?: CapabilitySupport.UNKNOWN,
+        ),
+        registryMetadata = record.metadata,
+      )
+      enriched
+    })
+  }
+}
+
+/** Minimal pure input makes projection precedence testable without Proto DataStore or Hilt. */
+internal data class CloudRegistryRecordInput(
+  val provider: CloudProvider,
+  val exactModelId: String,
+  val developerAttribution: String,
+  val family: String,
+  val modelSeries: String,
+  val modelType: String,
+  val inputModalities: List<String>,
+  val outputModalities: List<String>,
+  val contextWindowTokens: Long?,
+  val maximumOutputTokens: Long?,
+  val streamingSupport: String,
+  val functionCallingSupport: String,
+  val structuredOutputSupport: String,
+  val confidence: String,
+  val reviewStatus: String,
+  val observedAtEpochMillis: Long,
+  val metadata: CloudRegistryPickerMetadata,
+)
+
+internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<CloudRegistryRecordInput> {
+  val presence = state.resolverModelPresenceList.associateBy { it.provider to it.exactModelId }
+  return state.recordsList.map { record ->
+    val key = record.provider to record.exactModelId
+    val currentPresence = presence[key]
+    val observedAt = record.catalogCapturedAtEpochMillis
+    val fieldEvidence = parseFieldEvidence(record.fieldEvidenceJson)
+    val unresolved = buildSet {
+      if (record.ambiguityReviewNote.isNotBlank()) add("review")
+      fieldEvidence.filterValues {
+        it.status.contains("UNRESOLVED", true) || it.status.contains("UNKNOWN", true) ||
+          it.status.contains("NOT_REPORTED", true) || it.status.contains("NOT_FOUND", true) ||
+          it.status.contains("NOT_TESTED", true) || it.confidence.equals("LOW", true)
+      }.keys.forEach(::add)
+    }
+    val references = record.researchEvidenceUrlsJson
+    val metadata = CloudRegistryPickerMetadata(
+      stableRecordId = record.stableRecordId,
+      confidence = record.confidence,
+      reviewStatus = record.reviewStatus,
+      catalogListingState = currentPresence?.status ?: record.catalogListingState,
+      providerApiCapabilitiesJson = record.apiSurfacesJson,
+      galleryAdapterSupport = record.galleryAdapterCompatibility,
+      accountAccess = record.apiAccessState,
+      observedAtEpochMillis = observedAt,
+      fieldEvidence = fieldEvidence,
+      unresolvedFields = unresolved + runCatching {
+        (Json.parseToJsonElement(references) as JsonArray).mapNotNull { (it as? JsonPrimitive)?.content }
+          .filter { it.startsWith("UNRESOLVED:") || it.startsWith("UNKNOWN:") || it.startsWith("NOT_REPORTED:") }
+          .map { it.substringAfter(':') }
+      }.getOrDefault(emptyList()),
+    )
+    CloudRegistryRecordInput(
+      provider = CloudProvider.valueOf(record.provider),
+      exactModelId = record.exactModelId,
+      developerAttribution = record.developerAttribution,
+      family = record.family,
+      modelSeries = record.modelSeries,
+      modelType = record.modelType,
+      inputModalities = record.inputModalitiesList,
+      outputModalities = record.outputModalitiesList,
+      contextWindowTokens = if (record.hasContextWindowTokens()) record.contextWindowTokens else null,
+      maximumOutputTokens = if (record.hasMaximumOutputTokens()) record.maximumOutputTokens else null,
+      streamingSupport = record.streamingSupport,
+      functionCallingSupport = record.functionCallingSupport,
+      structuredOutputSupport = record.structuredOutputSupport,
+      confidence = record.confidence,
+      reviewStatus = record.reviewStatus,
+      observedAtEpochMillis = observedAt,
+      metadata = metadata.copy(
+        // Keep all exact evidence references, including unresolved/low-confidence evidence.
+        fieldEvidence = fieldEvidence + ("__registry_sources" to CloudRegistryFieldEvidence(
+          status = "PRESERVED",
+          confidence = record.confidence,
+          sources = runCatching { Json.parseToJsonElement(references) as JsonArray }
+            .getOrNull()?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty(),
+          note = record.ambiguityReviewNote,
+        )),
+      ),
+    )
+  }
+}
+
+private fun CloudRegistryRecordInput.evidenceAllows(field: String): Boolean {
+  val evidence = metadata.fieldEvidence[field] ?: return false
+  return evidence.confidence.equals("HIGH", ignoreCase = true) &&
+    evidence.status.isNotBlank() &&
+    listOf("UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "NOT_REFRESHED", "SNAPSHOT_LISTED_ONLY", "EXISTING_AUDIT_BASELINE")
+      .none { evidence.status.contains(it, ignoreCase = true) }
+}
+
+private fun parseFieldEvidence(raw: String): Map<String, CloudRegistryFieldEvidence> = runCatching {
+  val array = Json.parseToJsonElement(raw) as? JsonArray ?: return@runCatching emptyMap()
+  array.mapNotNull { element ->
+    val obj = element as? JsonObject ?: return@mapNotNull null
+    val field = (obj["field"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+    val sources = (obj["sources"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }.orEmpty()
+    field to CloudRegistryFieldEvidence(
+      status = (obj["status"] as? JsonPrimitive)?.content.orEmpty(),
+      confidence = (obj["confidence"] as? JsonPrimitive)?.content.orEmpty(),
+      sources = sources,
+      note = (obj["note"] as? JsonPrimitive)?.content.orEmpty(),
+    )
+  }.toMap()
+}.getOrDefault(emptyMap())
+
+private fun String.toCloudModelType() = when (uppercase()) {
+  "TEXT", "CONVERSATIONAL_GENERAL" -> CloudModelType.TEXT
+  "MULTIMODAL", "CONVERSATIONAL_MULTIMODAL" -> CloudModelType.MULTIMODAL
+  "IMAGE" -> CloudModelType.IMAGE
+  "AUDIO" -> CloudModelType.AUDIO
+  "VIDEO" -> CloudModelType.VIDEO
+  "EMBEDDING" -> CloudModelType.EMBEDDING
+  "SPECIALIZED" -> CloudModelType.SPECIALIZED
+  else -> CloudModelType.UNKNOWN
+}
+
+private fun List<String>.toModelModalities() = mapNotNull { value ->
+  runCatching { ModelModality.valueOf(value.uppercase()) }.getOrNull()
+}.toSet()
+
+private fun String.toCapabilitySupport() = when (uppercase()) {
+  "YES", "SUPPORTED" -> CapabilitySupport.SUPPORTED
+  "NO", "UNSUPPORTED" -> CapabilitySupport.UNSUPPORTED
+  else -> CapabilitySupport.UNKNOWN
+}
+
+internal fun CloudResolverChangeManifest.toPickerManifest(
+  changesById: Map<String, com.google.ai.edge.gallery.proto.CloudResolverChange>,
+): CloudPickerChangeManifest = CloudPickerChangeManifest(
+  manifestId = manifestId,
+  runId = runId,
+  provider = CloudProvider.valueOf(provider),
+  createdAtEpochMillis = createdAtEpochMillis,
+  entries = modelChangesList.mapNotNull { entry ->
+    val provider = runCatching { CloudProvider.valueOf(entry.provider) }.getOrNull() ?: return@mapNotNull null
+    CloudPickerManifestEntry(
+      category = entry.category,
+      provider = provider,
+      exactModelId = entry.exactModelId,
+      snapshotId = entry.snapshotId,
+      observedAtEpochMillis = entry.observedAtEpochMillis,
+      changeEventIds = entry.changeEventIdsList,
+      discoveryId = entry.discoveryId,
+      unresolvedFields = runCatching { (Json.parseToJsonElement(entry.unresolvedFieldsJson) as JsonArray).mapNotNull { (it as? JsonPrimitive)?.content }.toSet() }.getOrDefault(emptySet()),
+      sourceReferences = runCatching { (Json.parseToJsonElement(entry.sourceReferencesJson) as JsonArray).mapNotNull { (it as? JsonPrimitive)?.content } }.getOrDefault(emptyList()),
+      fieldChanges = entry.changeEventIdsList.mapNotNull { eventId -> changesById[eventId] }.map { change ->
+        CloudPickerFieldChange(
+          fieldPath = change.fieldPath,
+          previousValueJson = change.previousValueJson.takeIf { change.previousValuePresent },
+          currentValueJson = change.observedValueJson.takeIf { change.observedValuePresent },
+          sourceUrl = change.sourceUrl,
+          evidenceJson = change.evidenceJson,
+          reviewStatus = change.reviewStatus,
+          confidence = change.confidence,
+        )
+      },
+    )
+  },
+  dismissedAtEpochMillis = dismissedAtEpochMillis,
+  acknowledgedAtEpochMillis = acknowledgedAtEpochMillis,
+)

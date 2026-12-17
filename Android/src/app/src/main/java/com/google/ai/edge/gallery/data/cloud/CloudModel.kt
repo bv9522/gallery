@@ -148,6 +148,8 @@ data class CloudModel(
   val modelType: CloudModelType = CloudModelType.UNKNOWN,
   /** Requires explicit evidence for text input/output and a Gallery-invokable workflow. */
   val chatCompatibility: CloudChatCompatibility = CloudChatCompatibility.UNKNOWN,
+  /** Registry provenance only; does not imply runtime support or account entitlement. */
+  val registryMetadata: CloudRegistryPickerMetadata? = null,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */
@@ -157,6 +159,8 @@ data class CloudCatalogSnapshot(
   val fetchedAtEpochMillis: Long,
   val isStale: Boolean = false,
   val refreshError: String? = null,
+  /** Stable ID of a newly generated change manifest; not used for model selection. */
+  val changeManifestId: String? = null,
 )
 
 /**

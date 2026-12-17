@@ -42,6 +42,7 @@ message CloudModelRegistryData {
   repeated CloudResolverModelPresence resolver_model_presence = 17;
   repeated CloudResolverResearchTask resolver_research_tasks = 18;
   repeated CloudResolverObservationVersion resolver_observation_versions = 19;
+  repeated CloudResolverChangeManifest resolver_change_manifests = 20;
 }
 
 message CloudRegistryProviderCatalog {
@@ -264,4 +265,28 @@ message CloudResolverResearchTask {
   string unresolved_fields_json = 13;
   string error_code = 14;
   string error_message = 15;
+}
+
+// Compact durable user-facing change set. Entries reference resolver evidence by stable IDs;
+// they do not duplicate raw provider payloads or complete observation snapshots.
+message CloudResolverChangeManifest {
+  string manifest_id = 1;
+  string run_id = 2;
+  string provider = 3;
+  int64 created_at_epoch_millis = 4;
+  repeated CloudResolverManifestModelChange model_changes = 5;
+  int64 dismissed_at_epoch_millis = 6;
+  int64 acknowledged_at_epoch_millis = 7;
+}
+
+message CloudResolverManifestModelChange {
+  string category = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string snapshot_id = 4;
+  int64 observed_at_epoch_millis = 5;
+  repeated string change_event_ids = 6;
+  string discovery_id = 7;
+  string unresolved_fields_json = 8;
+  string source_references_json = 9;
 }

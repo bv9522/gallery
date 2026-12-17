@@ -32,6 +32,9 @@ import com.google.ai.edge.gallery.SkillsSerializer
 import com.google.ai.edge.gallery.UserDataSerializer
 import com.google.ai.edge.gallery.data.cloud.AssetCloudModelRegistrySeedSource
 import com.google.ai.edge.gallery.data.cloud.CloudCredentialStore
+import com.google.ai.edge.gallery.data.cloud.CloudCatalogResolverSource
+import com.google.ai.edge.gallery.data.cloud.GeminiCloudCatalogResolverSource
+import com.google.ai.edge.gallery.data.cloud.OpenRouterCloudCatalogResolverSource
 import com.google.ai.edge.gallery.data.cloud.CloudModelRegistrySeedSource
 import com.google.ai.edge.gallery.data.cloud.EncryptedCloudCredentialStore
 import com.google.ai.edge.gallery.data.ChatSessionRepository
@@ -81,6 +84,16 @@ internal object AppModule {
       }
     }
   }
+
+  @Provides
+  @Singleton
+  @javax.inject.Named("GeminiCloudCatalogResolver")
+  fun provideGeminiCloudCatalogResolverSource(source: GeminiCloudCatalogResolverSource): CloudCatalogResolverSource = source
+
+  @Provides
+  @Singleton
+  @javax.inject.Named("OpenRouterCloudCatalogResolver")
+  fun provideOpenRouterCloudCatalogResolverSource(source: OpenRouterCloudCatalogResolverSource): CloudCatalogResolverSource = source
 
   @Provides
   @Singleton

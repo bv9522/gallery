@@ -13,6 +13,8 @@ import androidx.datastore.core.DataStore
 import com.google.ai.edge.gallery.proto.CloudModelRegistryData
 import com.google.ai.edge.gallery.proto.CloudResolverCatalogSnapshot
 import com.google.ai.edge.gallery.proto.CloudResolverChange
+import com.google.ai.edge.gallery.proto.CloudResolverChangeManifest
+import com.google.ai.edge.gallery.proto.CloudResolverManifestModelChange
 import com.google.ai.edge.gallery.proto.CloudResolverDiscovery
 import com.google.ai.edge.gallery.proto.CloudResolverModelPresence
 import com.google.ai.edge.gallery.proto.CloudResolverProviderRun
@@ -86,8 +88,8 @@ data class CloudCatalogResolverProviderReport(
 class CloudCatalogResolverRepository @Inject constructor(
   private val dataStore: DataStore<CloudModelRegistryData>,
   private val registry: CloudModelRegistryRepository,
-  private val gemini: CloudCatalogResolverSource,
-  private val openRouter: CloudCatalogResolverSource,
+  @javax.inject.Named("GeminiCloudCatalogResolver") private val gemini: CloudCatalogResolverSource,
+  @javax.inject.Named("OpenRouterCloudCatalogResolver") private val openRouter: CloudCatalogResolverSource,
 ) {
   internal constructor(
     dataStore: DataStore<CloudModelRegistryData>,
@@ -105,7 +107,16 @@ class CloudCatalogResolverRepository @Inject constructor(
   private val json = Json { explicitNulls = true; encodeDefaults = true }
   private val sources = listOf(gemini, openRouter)
 
-  suspend fun runAll(): CloudCatalogResolverRunReport = runMutex.withLock {
+  suspend fun runAll(): CloudCatalogResolverRunReport = startRun(sources)
+
+  /** Refresh only the provider whose successful catalog snapshot triggered the Picker update. */
+  suspend fun runProvider(provider: CloudProvider): CloudCatalogResolverRunReport {
+    val source = sources.singleOrNull { it.provider == provider }
+      ?: throw IllegalArgumentException("Unsupported resolver provider $provider.")
+    return startRun(listOf(source))
+  }
+
+  private suspend fun startRun(runSources: List<CloudCatalogResolverSource>): CloudCatalogResolverRunReport = runMutex.withLock {
     registry.initialize()
     val id = UUID.randomUUID().toString()
     val now = System.currentTimeMillis()
@@ -114,7 +125,7 @@ class CloudCatalogResolverRepository @Inject constructor(
       .setStartedAtEpochMillis(now)
       .setLastUpdatedAtEpochMillis(now)
       .setStatus(CloudResolverStatus.RUNNING.name)
-      .addAllProviders(sources.map { source ->
+      .addAllProviders(runSources.map { source ->
         CloudResolverProviderRun.newBuilder()
           .setProvider(source.provider.name)
           .setStatus(CloudResolverStatus.PENDING.name)
@@ -493,6 +504,20 @@ class CloudCatalogResolverRepository @Inject constructor(
       val dedupedChanges = newChanges.filter { candidate -> original.resolverChangesList.none { it.eventId == candidate.eventId } }
       val dedupedDiscoveries = discoveries.filter { candidate -> original.resolverDiscoveriesList.none { it.discoveryId == candidate.discoveryId } }
       val dedupedResearch = research.filter { candidate -> original.resolverResearchTasksList.none { it.taskId == candidate.taskId } }
+      val manifestId = stableId("manifest\u0000$runId\u0000${fetched.provider.name}")
+      val manifest = if (original.resolverChangeManifestsList.any { it.manifestId == manifestId }) {
+        null
+      } else {
+        createChangeManifest(
+          manifestId = manifestId,
+          runId = runId,
+          provider = fetched.provider,
+          timestamp = timestamp,
+          discoveries = dedupedDiscoveries,
+          changes = dedupedChanges,
+          research = dedupedResearch,
+        )
+      }
       val providerResult = previousRun.toBuilder()
         .setStatus(CloudResolverStatus.COMPLETED.name).setRetrievalStatus(CloudResolverRetrievalStatus.SUCCEEDED.name)
         .setSnapshotId(snapshotId).setModelsExamined(observed.size).setUnchangedModels(unchangedModelCount)
@@ -518,8 +543,70 @@ class CloudCatalogResolverRepository @Inject constructor(
         .addAllResolverChanges(dedupedChanges)
         .clearResolverModelPresence().addAllResolverModelPresence(presence.values.sortedWith(compareBy({ it.provider }, { it.exactModelId })))
         .addAllResolverResearchTasks(dedupedResearch)
+        .also { builder -> if (manifest != null) builder.addResolverChangeManifests(manifest) }
         .build()
     }
+  }
+
+  private fun createChangeManifest(
+    manifestId: String,
+    runId: String,
+    provider: CloudProvider,
+    timestamp: Long,
+    discoveries: List<CloudResolverDiscovery>,
+    changes: List<CloudResolverChange>,
+    research: List<CloudResolverResearchTask>,
+  ): CloudResolverChangeManifest? {
+    val discoveriesByModel = discoveries.associateBy { it.exactModelId }
+    val changesByModel = changes.groupBy { it.exactModelId }
+    val researchByModel = research.groupBy { it.exactModelId }
+    val modelIds = (discoveriesByModel.keys + changesByModel.keys).toSortedSet()
+    val entries = modelIds.mapNotNull { modelId ->
+      val modelChanges = changesByModel[modelId].orEmpty()
+      val discovery = discoveriesByModel[modelId]
+      val category = when {
+        discovery != null -> "ADDED"
+        modelChanges.any { it.observationKind == "DISAPPEARED" } -> "DISAPPEARED"
+        modelChanges.any { it.observationKind == "RETURNED" } -> "REAPPEARED"
+        modelChanges.any { !it.documentationChange } -> "CHANGED"
+        else -> return@mapNotNull null
+      }
+      val tasks = researchByModel[modelId].orEmpty()
+      val unresolvedFields = buildSet {
+        discovery?.let { raw ->
+          runCatching { Json.parseToJsonElement(raw.missingFieldsJson) as JsonArray }
+            .getOrNull()?.forEach { (it as? JsonPrimitive)?.content?.let(::add) }
+        }
+        tasks.forEach { task ->
+          runCatching { Json.parseToJsonElement(task.unresolvedFieldsJson) as JsonArray }
+            .getOrNull()?.forEach { (it as? JsonPrimitive)?.content?.let(::add) }
+          if (task.status == CloudResolverResearchStatus.PENDING.name) addAll(task.fieldPathsList)
+        }
+      }
+      val eventIds = modelChanges.map { it.eventId }.sorted()
+      CloudResolverManifestModelChange.newBuilder()
+        .setCategory(category)
+        .setProvider(provider.name)
+        .setExactModelId(modelId)
+        .setSnapshotId(discovery?.snapshotId ?: modelChanges.firstOrNull()?.snapshotId.orEmpty())
+        .setObservedAtEpochMillis(discovery?.discoveredAtEpochMillis ?: modelChanges.maxOfOrNull { it.observedAtEpochMillis } ?: timestamp)
+        .addAllChangeEventIds(eventIds)
+        .setDiscoveryId(discovery?.discoveryId.orEmpty())
+        .setUnresolvedFieldsJson(json.encodeToString(JsonElement.serializer(), JsonArray(unresolvedFields.sorted().map(::JsonPrimitive))))
+        .setSourceReferencesJson(json.encodeToString(JsonElement.serializer(), JsonArray(buildList {
+          discovery?.sourceUrl?.takeIf(String::isNotBlank)?.let(::add)
+          modelChanges.map { it.sourceUrl }.filter(String::isNotBlank).distinct().forEach(::add)
+        }.map(::JsonPrimitive))))
+        .build()
+    }
+    if (entries.isEmpty()) return null
+    return CloudResolverChangeManifest.newBuilder()
+      .setManifestId(manifestId)
+      .setRunId(runId)
+      .setProvider(provider.name)
+      .setCreatedAtEpochMillis(timestamp)
+      .addAllModelChanges(entries)
+      .build()
   }
 
   private fun baselineObservations(

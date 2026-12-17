@@ -21,6 +21,9 @@ import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
+import com.google.ai.edge.gallery.data.cloud.CloudPickerManifestEntry
+import com.google.ai.edge.gallery.data.cloud.CloudPickerFieldChange
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.ModelModality
@@ -334,6 +337,54 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Clear all").performClick()
     composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
     composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+  }
+
+  @Test
+  fun changeSummaryExpandsShowsEvidenceAndDismissesWithoutBlockingPicker() {
+    val manifest = CloudPickerChangeManifest(
+      manifestId = "stable-manifest",
+      runId = "run",
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      createdAtEpochMillis = 100,
+      entries = listOf(
+        CloudPickerManifestEntry(
+          category = "CHANGED",
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          exactModelId = "models/exact-id",
+          snapshotId = "snapshot",
+          observedAtEpochMillis = 100,
+          changeEventIds = listOf("event"),
+          discoveryId = "",
+          unresolvedFields = setOf("pricing"),
+          sourceReferences = listOf("https://example.test/source"),
+          fieldChanges = listOf(
+            CloudPickerFieldChange("displayName", "\"Old\"", "\"New\"", "https://example.test/source", "{}", "PENDING_REVIEW", "HIGH"),
+          ),
+        ),
+      ),
+      dismissedAtEpochMillis = 0,
+      acknowledgedAtEpochMillis = 0,
+    )
+    var dismissed = false
+    composeRule.setContent {
+      MaterialTheme {
+        androidx.compose.foundation.layout.Column {
+          CloudPickerChangeSummary(manifest, onDismiss = { dismissed = true }, onAcknowledge = {})
+          CloudModelPickerModelList(listOf(model("free", "Free Model", PricingClass.FREE))) { _, _ -> }
+        }
+      }
+    }
+
+    composeRule.onNodeWithText("1 changed").assertExists()
+    composeRule.onNodeWithText("Free Model").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Old", substring = true).fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("cloud_change_summary_toggle").performClick()
+    composeRule.onNodeWithText("models/exact-id").assertExists()
+    composeRule.onNodeWithText("Old", substring = true).assertExists()
+    composeRule.onNodeWithText("https://example.test/source", substring = true).assertExists()
+    composeRule.onNodeWithTag("dismiss_cloud_change_summary").performClick()
+    assertTrue(dismissed)
+    composeRule.onNodeWithText("Free Model").assertExists()
   }
 
   @Test

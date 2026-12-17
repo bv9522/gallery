@@ -1,0 +1,149 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+
+class CloudRegistryPickerProjectionTest {
+  private fun metadata() = CloudRegistryPickerMetadata(
+    stableRecordId = "stable",
+    confidence = "HIGH",
+    reviewStatus = "NO_UNRESOLVED_REVIEW_NOTE",
+    catalogListingState = "PRESENT",
+    providerApiCapabilitiesJson = "{\"generateContent\":\"SUPPORTED\"}",
+    galleryAdapterSupport = "NOT_TESTED",
+    accountAccess = "NOT_TESTED_ACCOUNT_ACCESS",
+    observedAtEpochMillis = 200,
+    fieldEvidence = mapOf(
+      "developer" to CloudRegistryFieldEvidence("FIRST_PARTY_PROVIDER_CONTEXT", "HIGH", listOf("https://example.test/developer"), "verified"),
+      "primary_task_and_experiences" to CloudRegistryFieldEvidence("MODEL_DOC_AND_PRICE", "HIGH", listOf("https://example.test/model"), "verified"),
+      "modalities_context_api_methods" to CloudRegistryFieldEvidence("EXACT_MODEL_DOC", "HIGH", listOf("https://example.test/capabilities"), "verified"),
+    ),
+    unresolvedFields = emptySet(),
+  )
+
+  private fun record(
+    provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER,
+    id: String = "models/exact-id",
+    confidence: String = "HIGH",
+    reviewStatus: String = "NO_UNRESOLVED_REVIEW_NOTE",
+    observedAt: Long = 200,
+  ) = CloudRegistryRecordInput(
+    provider = provider,
+    exactModelId = id,
+    developerAttribution = "Curated developer",
+    family = "Curated family",
+    modelSeries = "Curated series",
+    modelType = "CONVERSATIONAL_MULTIMODAL",
+    inputModalities = listOf("TEXT", "IMAGE"),
+    outputModalities = listOf("TEXT"),
+    contextWindowTokens = 32_000,
+    maximumOutputTokens = 4_000,
+    streamingSupport = "SUPPORTED",
+    functionCallingSupport = "SUPPORTED",
+    structuredOutputSupport = "UNKNOWN",
+    confidence = confidence,
+    reviewStatus = reviewStatus,
+    observedAtEpochMillis = observedAt,
+    metadata = metadata().copy(confidence = confidence, reviewStatus = reviewStatus, observedAtEpochMillis = observedAt),
+  )
+
+  private fun snapshot(
+    provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER,
+    fetchedAt: Long = 100,
+    models: List<CloudModel> = listOf(
+      CloudModel(
+        provider = provider,
+        id = "models/exact-id",
+        displayName = "Live name",
+        capabilities = CloudModelCapabilities(contextWindowTokens = 8_000),
+      ),
+    ),
+  ) = CloudCatalogSnapshot(provider, models, fetchedAt)
+
+  @Test
+  fun exactProviderAndIdProjectionFillsOnlyUnknownFieldsAndPreservesLiveFacts() {
+    val projected = CloudRegistryPickerProjection.project(snapshot(), listOf(record())).models.single()
+
+    assertEquals("Live name", projected.displayName)
+    assertEquals("Curated developer", projected.providerAttribution)
+    assertEquals("Curated family", projected.family)
+    assertEquals(CloudModelType.MULTIMODAL, projected.modelType)
+    assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE), projected.capabilities.inputModalities)
+    assertEquals(8_000L, projected.capabilities.contextWindowTokens)
+    assertEquals(CapabilitySupport.SUPPORTED, projected.capabilities.functionCalling)
+    assertEquals(CapabilitySupport.UNKNOWN, projected.capabilities.structuredOutput)
+    assertEquals("PRESENT", projected.registryMetadata?.catalogListingState)
+    assertEquals("NOT_TESTED", projected.registryMetadata?.galleryAdapterSupport)
+    assertEquals("NOT_TESTED_ACCOUNT_ACCESS", projected.registryMetadata?.accountAccess)
+  }
+
+  @Test
+  fun perFieldEvidenceMustBeHighAndCurrentBeforeProjection() {
+    val input = record().copy(metadata = metadata().copy(fieldEvidence = mapOf(
+      "developer" to CloudRegistryFieldEvidence("FIRST_PARTY_PROVIDER_CONTEXT", "HIGH", emptyList(), "verified"),
+      "primary_task_and_experiences" to CloudRegistryFieldEvidence("EXISTING_AUDIT_BASELINE", "HIGH", emptyList(), "not independently established"),
+      "modalities_context_api_methods" to CloudRegistryFieldEvidence("GOOGLE_SNAPSHOT_FACTS_NOT_REFRESHED", "MEDIUM", emptyList(), "stale evidence"),
+    )))
+    val projected = CloudRegistryPickerProjection.project(snapshot(), listOf(input)).models.single()
+    assertEquals("Curated developer", projected.providerAttribution)
+    assertNull(projected.family)
+    assertEquals(CloudModelType.UNKNOWN, projected.modelType)
+    assertEquals(emptySet<ModelModality>(), projected.capabilities.inputModalities)
+    assertEquals(8_000L, projected.capabilities.contextWindowTokens)
+  }
+
+  @Test
+  fun exactProviderIdentityPreventsCrossProviderOrFuzzyJoins() {
+    val models = listOf(
+      CloudModel(CloudProvider.GEMINI_DEVELOPER, "models/exact-id", "Gemini"),
+      CloudModel(CloudProvider.OPENROUTER, "models/exact-id", "Router"),
+      CloudModel(CloudProvider.GEMINI_DEVELOPER, "exact-id", "Different exact ID"),
+    )
+    val result = CloudRegistryPickerProjection.project(
+      snapshot(models = models),
+      listOf(record(provider = CloudProvider.OPENROUTER), record(id = "other-id")),
+    )
+
+    assertNull(result.models[0].registryMetadata)
+    assertNull(result.models[1].registryMetadata)
+    assertNull(result.models[2].registryMetadata)
+  }
+
+  @Test
+  fun staleLowConfidenceAndReviewRequiredRegistryValuesRemainProvenanceOnly() {
+    val live = snapshot().models.single()
+    val inputs = listOf(
+      record(observedAt = 99),
+      record(id = "low", confidence = "LOW"),
+      record(id = "review", reviewStatus = "REVIEW_REQUIRED"),
+    )
+    val result = CloudRegistryPickerProjection.project(snapshot(models = listOf(
+      live.copy(id = "models/exact-id"),
+      live.copy(id = "low"),
+      live.copy(id = "review"),
+    )), inputs)
+
+    result.models.forEach { model ->
+      assertNull(model.family)
+      assertEquals(CloudModelType.UNKNOWN, model.modelType)
+      assertEquals(emptySet<ModelModality>(), model.capabilities.inputModalities)
+      assertNotNull(model.registryMetadata)
+    }
+  }
+
+  @Test
+  fun duplicateExactRegistryIdentitiesAreIgnoredInsteadOfArbitrarilyOverwriting() {
+    val result = CloudRegistryPickerProjection.project(snapshot(), listOf(record(), record(family = "duplicate")))
+    assertNull(result.models.single().registryMetadata)
+    assertNull(result.models.single().family)
+  }
+
+  private fun record(family: String) = record().copy(family = family)
+}
