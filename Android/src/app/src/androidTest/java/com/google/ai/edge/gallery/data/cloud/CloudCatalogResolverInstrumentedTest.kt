@@ -14,6 +14,8 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.ai.edge.gallery.CloudModelRegistrySerializer
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.android.Android
 import com.google.ai.edge.gallery.proto.CloudModelRegistryData
 import java.io.File
 import java.util.ArrayDeque
@@ -32,6 +34,141 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CloudCatalogResolverInstrumentedTest {
+  @Test
+  fun fiveIdenticalLiveOpenRouterRefreshesStoreOneSnapshotAndKeepFiveRuns(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-live-storage-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    val http = HttpClient(Android)
+    val live = try {
+      OpenRouterCloudCatalogResolverSource(http).retrieve()
+    } finally {
+      http.close()
+    }
+    val geminiResult = geminiCatalog("storage-baseline-gemini", "Storage baseline Gemini")
+    val resolver = CloudCatalogResolverRepository(
+      dataStore, registry, RepeatSource(geminiResult), RepeatSource(live),
+    )
+    var firstRefreshState: CloudModelRegistryData? = null
+    val results = List(5) { index ->
+      resolver.runAll().also { if (index == 0) firstRefreshState = dataStore.data.first() }
+    }
+    val state = dataStore.data.first()
+    assertEquals(5, state.resolverRunsCount)
+    assertEquals(2, state.resolverSnapshotsCount)
+    assertEquals(live.observations.size + 1, state.resolverObservationVersionsCount)
+    assertEquals(5, results.map { it.runId }.toSet().size)
+    assertTrue(state.resolverSnapshotsList.all { it.observationsJson.isEmpty() })
+    println("RESOLVER_STORAGE_LIVE models=${live.observations.size},rawBytes=${live.rawResponsePages.sumOf { it.toByteArray(Charsets.UTF_8).size }},after1=${firstRefreshState?.let(::storageBreakdown)},after5=${storageBreakdown(state)}")
+    file.delete()
+  }
+
+  @Test
+  fun identicalCatalogRefreshesReuseSnapshotsAndVersionsButKeepIndependentRuns(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-storage-dedup-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    val geminiResult = geminiCatalog("storage-gemini", "Storage Gemini")
+    val routerResult = openRouterCatalog("Storage Router")
+    val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, MutableList(5) { Result.success(geminiResult) })
+    val router = FixtureSource(CloudProvider.OPENROUTER, MutableList(5) { Result.success(routerResult) })
+    val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router)
+    val reports = List(5) { resolver.runAll() }
+    val state = dataStore.data.first()
+
+    assertEquals(5, state.resolverRunsCount)
+    assertEquals(2, state.resolverSnapshotsCount)
+    assertEquals(2, state.resolverObservationVersionsCount)
+    assertEquals(5, reports.map { it.runId }.toSet().size)
+    assertEquals(5, state.resolverRunsList.count { run ->
+      run.providersList.all { it.status == CloudResolverStatus.COMPLETED.name }
+    })
+    assertTrue(state.resolverSnapshotsList.all { it.observationsJson.isEmpty() })
+    assertTrue(state.resolverSnapshotsList.all { it.contentFingerprint.isNotBlank() })
+    assertEquals(5, gemini.calls)
+    assertEquals(5, router.calls)
+    println("RESOLVER_STORAGE_AFTER " + storageBreakdown(state))
+
+    val before = state.serializedSize
+    val sixth = resolver.runAll()
+    val after = dataStore.data.first()
+    assertEquals(6, after.resolverRunsCount)
+    assertEquals(2, after.resolverSnapshotsCount)
+    assertEquals(2, after.resolverObservationVersionsCount)
+    assertTrue(after.serializedSize > before)
+    println("RESOLVER_STORAGE_AFTER_SIX " + storageBreakdown(after))
+    assertEquals(2, sixth.providers.size)
+    file.delete()
+  }
+  @Test
+  fun metadataReversionReusesHistoricalVersionWithoutMergingProviders(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-version-revert-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    val id = "same-exact-id"
+    val geminiA = geminiCatalog(id, "Gemini A")
+    val geminiB = geminiCatalog(id, "Gemini B")
+    val routerA = openRouterCatalog("Router A").copy(observations = listOf(
+      CloudCatalogObservation(
+        CloudProvider.OPENROUTER, id, "fixture://openrouter", """{"id":"$id"}""",
+        buildJsonObject { put("displayName", "Router A"); put("description", "Router A") },
+      ),
+    ), rawResponsePages = listOf("""{"data":[{"id":"$id","name":"Router A"}],"total_count":1,"links":{"next":null}}"""))
+    val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, mutableListOf(
+      Result.success(geminiA), Result.success(geminiB), Result.success(geminiA),
+    ))
+    val router = FixtureSource(CloudProvider.OPENROUTER, MutableList(3) { Result.success(routerA) })
+    val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router)
+    repeat(3) { resolver.runAll() }
+    val state = dataStore.data.first()
+    val geminiVersions = state.resolverObservationVersionsList.filter {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == id
+    }
+    val routerVersions = state.resolverObservationVersionsList.filter {
+      it.provider == CloudProvider.OPENROUTER.name && it.exactModelId == id
+    }
+    val providerPresence = state.resolverModelPresenceList.associateBy { it.provider to it.exactModelId }
+    assertEquals(CloudCatalogFingerprint.model(CloudProvider.GEMINI_DEVELOPER, geminiA.observations.single().fields),
+      providerPresence[CloudProvider.GEMINI_DEVELOPER.name to id]?.observationFingerprint)
+    assertEquals(CloudCatalogFingerprint.model(CloudProvider.OPENROUTER, routerA.observations.single().fields),
+      providerPresence[CloudProvider.OPENROUTER.name to id]?.observationFingerprint)
+    assertEquals(2, geminiVersions.size)
+    assertEquals(1, routerVersions.size)
+    assertEquals(3, state.resolverSnapshotsCount)
+    assertEquals(3, state.resolverRunsCount)
+    assertTrue(geminiVersions.map { it.observationFingerprint }.toSet().size == 2)
+    assertTrue(state.resolverChangesList.filter { it.exactModelId == id }.map { it.runId }.toSet().size >= 2)
+    val firstA = geminiVersions.single { it.fieldsJson.contains("Gemini A") }
+    val sourceSnapshot = state.resolverSnapshotsList.single { it.snapshotId == firstA.sourceSnapshotId }
+    assertTrue(sourceSnapshot.contentFingerprint.isNotBlank())
+    assertTrue(sourceSnapshot.rawSnapshotGzip.size() > 0)
+    file.delete()
+  }
+
   @Test
   fun providerCheckpointsResumeWithoutRefetchingSuccessAndPreserveReviewedRegistry(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -382,6 +519,23 @@ class CloudCatalogResolverInstrumentedTest {
     file.delete()
   }
 
+  private class RepeatSource(private val result: CloudCatalogFetchResult) : CloudCatalogResolverSource {
+    override val provider = result.provider
+    override val sourceUrl = result.sourceUrl
+    override suspend fun retrieve(): CloudCatalogFetchResult = result
+  }
+
+  private fun storageBreakdown(state: CloudModelRegistryData): String = listOf(
+    "total=${state.serializedSize}",
+    "snapshots=${state.resolverSnapshotsList.sumOf { it.serializedSize }}",
+    "legacyObservationJson=${state.resolverSnapshotsList.sumOf { it.observationsJson.toByteArray(Charsets.UTF_8).size }}",
+    "observationVersions=${state.resolverObservationVersionsList.sumOf { it.serializedSize }}",
+    "runs=${state.resolverRunsList.sumOf { it.serializedSize }}",
+    "events=${state.resolverChangesList.sumOf { it.serializedSize }}",
+    "discoveries=${state.resolverDiscoveriesList.sumOf { it.serializedSize }}",
+    "research=${state.resolverResearchTasksList.sumOf { it.serializedSize }}",
+  ).joinToString(",")
+
   private fun geminiCatalog(newId: String, newName: String): CloudCatalogFetchResult {
     return fetch(CloudProvider.GEMINI_DEVELOPER, listOf(
       CloudCatalogObservation(
@@ -414,7 +568,32 @@ class CloudCatalogResolverInstrumentedTest {
     provider,
     "fixture://${provider.name.lowercase()}",
     System.currentTimeMillis(),
-    listOf("fixture-response-${observations.size}"),
+    listOf(when (provider) {
+      CloudProvider.GEMINI_DEVELOPER -> kotlinx.serialization.json.buildJsonObject {
+        put("models", kotlinx.serialization.json.JsonArray(observations.map { observation ->
+          val raw = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(observation.rawModelJson) as JsonObject }
+            .getOrElse { JsonObject(emptyMap()) }
+          kotlinx.serialization.json.buildJsonObject {
+            raw.forEach { (key, value) -> put(key, value) }
+            if ("name" !in raw) put("name", "models/${observation.exactModelId}")
+            put("fixture_fields", observation.fields)
+          }
+        }))
+      }.toString()
+      CloudProvider.OPENROUTER -> kotlinx.serialization.json.buildJsonObject {
+        put("data", kotlinx.serialization.json.JsonArray(observations.map { observation ->
+          val raw = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(observation.rawModelJson) as JsonObject }
+            .getOrElse { JsonObject(emptyMap()) }
+          kotlinx.serialization.json.buildJsonObject {
+            raw.forEach { (key, value) -> put(key, value) }
+            if ("id" !in raw) put("id", observation.exactModelId)
+            put("fixture_fields", observation.fields)
+          }
+        }))
+        put("total_count", observations.size)
+        put("links", kotlinx.serialization.json.buildJsonObject { put("next", kotlinx.serialization.json.JsonNull) })
+      }.toString()
+    }),
     observations,
     isComplete = true,
   )

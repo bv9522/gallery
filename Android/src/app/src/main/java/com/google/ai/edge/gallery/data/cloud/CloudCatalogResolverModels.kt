@@ -84,6 +84,11 @@ internal object CloudCatalogFingerprint {
   fun model(provider: CloudProvider, fields: JsonObject): String =
     sha256("${provider.name}\u0000${canonical(fields)}")
 
+  fun snapshot(provider: CloudProvider, rawResponsePages: List<String>): String = sha256(buildString {
+    append(provider.name).append('\u0000')
+    rawResponsePages.forEach { page -> append(page.toByteArray(Charsets.UTF_8).size).append(':').append(page) }
+  })
+
   fun catalog(observations: List<CloudCatalogObservation>): String {
     val bytes = observations.sortedWith(compareBy<CloudCatalogObservation> { it.provider.name }.thenBy { it.exactModelId }).joinToString(separator = "", postfix = "") {
       "${it.provider.name}\u0000${it.exactModelId}\u0000${canonical(it.fields)}\n"

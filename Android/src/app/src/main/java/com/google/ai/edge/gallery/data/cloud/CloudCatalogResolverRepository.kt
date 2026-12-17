@@ -17,11 +17,13 @@ import com.google.ai.edge.gallery.proto.CloudResolverDiscovery
 import com.google.ai.edge.gallery.proto.CloudResolverModelPresence
 import com.google.ai.edge.gallery.proto.CloudResolverProviderRun
 import com.google.ai.edge.gallery.proto.CloudResolverResearchTask
+import com.google.ai.edge.gallery.proto.CloudResolverObservationVersion
 import com.google.ai.edge.gallery.proto.CloudResolverRun
 import com.google.protobuf.ByteString
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -279,7 +281,7 @@ class CloudCatalogResolverRepository @Inject constructor(
   }
 
   private suspend fun commitSuccessfulProvider(runId: String, fetched: CloudCatalogFetchResult) {
-    val snapshotId = sha256("$runId\u0000${fetched.provider.name}\u0000${fetched.identityFingerprint}\u0000${fetched.metadataFingerprint}\u0000${fetched.retrievedAtEpochMillis}")
+    val contentFingerprint = CloudCatalogFingerprint.snapshot(fetched.provider, fetched.rawResponsePages)
     val rawEnvelope = json.encodeToString(
       JsonObject.serializer(),
       buildJsonObject {
@@ -302,10 +304,20 @@ class CloudCatalogResolverRepository @Inject constructor(
       val previousRun = run.providersList[providerIndex]
       if (previousRun.status == CloudResolverStatus.COMPLETED.name) return@updateData original
       val priorSnapshot = latestSnapshot(original, fetched.provider)
+      val existingSnapshot = original.resolverSnapshotsList.firstOrNull {
+        it.provider == fetched.provider.name &&
+          (if (it.contentFingerprint.isNotBlank()) it.contentFingerprint == contentFingerprint
+           else legacySnapshotFingerprint(it) == contentFingerprint)
+      }
+      val snapshotId = existingSnapshot?.snapshotId ?: stableId("snapshot\u0000${fetched.provider.name}\u0000$contentFingerprint")
       val baseline = if (priorSnapshot != null) observationsFromSnapshot(priorSnapshot) else baselineObservations(original, fetched.provider)
       val priorIdentity = priorSnapshot?.identityFingerprint?.takeIf(String::isNotBlank)
         ?: CloudModelRegistrySnapshotFingerprint.sha256(baseline.keys.map { fetched.provider.name to it }.toSet())
       val priorMetadata = priorSnapshot?.metadataFingerprint?.takeIf(String::isNotBlank).orEmpty()
+      val priorObservationVersions = original.resolverObservationVersionsList.associateBy {
+        Triple(it.provider, it.exactModelId, it.observationFingerprint)
+      }
+      val newObservationVersions = mutableListOf<CloudResolverObservationVersion>()
       val observed = fetched.observations.associateBy { it.exactModelId }
       val oldDiscoveryIds = original.resolverDiscoveriesList
         .filter { it.provider == fetched.provider.name }.map { it.exactModelId }.toSet()
@@ -321,17 +333,34 @@ class CloudCatalogResolverRepository @Inject constructor(
 
       fetched.observations.forEach { observation ->
         val key = fetched.provider.name to observation.exactModelId
+        val normalizedFields = observationFieldsForProvider(fetched.provider, observation.fields)
+        val observationFingerprint = CloudCatalogFingerprint.model(fetched.provider, normalizedFields)
+        val oldVersion = priorPresence[key]?.observationFingerprint?.let { fingerprint ->
+          priorObservationVersions[Triple(key.first, key.second, fingerprint)]
+        }
+        val knownVersion = original.resolverObservationVersionsList.firstOrNull {
+          it.provider == key.first && it.exactModelId == key.second &&
+            it.observationFingerprint == observationFingerprint
+        }
+        if (oldVersion?.observationFingerprint != observationFingerprint && knownVersion == null) {
+          newObservationVersions += CloudResolverObservationVersion.newBuilder()
+            .setProvider(key.first).setExactModelId(key.second)
+            .setObservationFingerprint(observationFingerprint)
+            .setFieldsJson(json.encodeToString(JsonElement.serializer(), normalizedFields))
+            .setSourceSnapshotId(snapshotId).setFirstObservedAtEpochMillis(timestamp).build()
+        }
         val oldPresence = presence[key]
         presence[key] = CloudResolverModelPresence.newBuilder()
           .setProvider(key.first).setExactModelId(key.second).setStatus(CloudResolverPresenceStatus.PRESENT.name)
           .setLastObservedAtEpochMillis(timestamp).setLastSuccessfulObservedAtEpochMillis(timestamp)
-          .setLastSnapshotId(snapshotId).setLastSuccessfulSnapshotId(snapshotId).setLastRunId(runId).build()
+          .setLastSnapshotId(snapshotId).setLastSuccessfulSnapshotId(snapshotId).setLastRunId(runId)
+          .setObservationFingerprint(observationFingerprint).build()
         if (oldPresence?.status == CloudResolverPresenceStatus.DISAPPEARED.name) {
           newChanges += change(
             runId, snapshotId, observation, "catalog_presence", JsonNull, JsonPrimitive("PRESENT"),
             false, true, "RETURNED", timestamp, documentation = false,
           )
-          val taskId = stableId("research\u0000$snapshotId\u0000${fetched.provider.name}\u0000${observation.exactModelId}\u0000PRESENCE_RETURNED")
+          val taskId = stableId("research\u0000$runId\u0000${fetched.provider.name}\u0000${observation.exactModelId}\u0000PRESENCE_RETURNED")
           research += task(taskId, fetched.provider, observation.exactModelId, "PRESENCE", listOf("catalog_presence"), runId, snapshotId, timestamp)
         }
       }
@@ -360,7 +389,16 @@ class CloudCatalogResolverRepository @Inject constructor(
         if (modelId in newIds) return@forEach
         val oldSnapshotId = priorPresence[fetched.provider.name to modelId]?.lastSuccessfulSnapshotId
         val oldSnapshot = oldSnapshotId?.let { id -> original.resolverSnapshotsList.singleOrNull { it.snapshotId == id } }
-        val old = baseline[modelId]
+        val previousVersion = priorPresence[fetched.provider.name to modelId]?.observationFingerprint?.let { fingerprint ->
+          priorObservationVersions[Triple(fetched.provider.name, modelId, fingerprint)]
+        }
+        val old = previousVersion?.let { version ->
+          val fields = runCatching { Json.parseToJsonElement(version.fieldsJson) as JsonObject }.getOrNull()
+          val versionSnapshot = original.resolverSnapshotsList.singleOrNull { it.snapshotId == version.sourceSnapshotId }
+          val raw = versionSnapshot?.let { observationsFromSnapshot(it)[modelId]?.rawModelJson }
+            ?: baseline[modelId]?.rawModelJson ?: "{}"
+          fields?.let { CloudCatalogObservation(fetched.provider, modelId, versionSnapshot?.sourceUrl ?: fetched.sourceUrl, raw, it) }
+        } ?: baseline[modelId]
           ?: oldSnapshot?.let { observationsFromSnapshot(it)[modelId] }
           ?: registryProjection(original, fetched.provider, modelId)
         if (old == null) {
@@ -391,7 +429,7 @@ class CloudCatalogResolverRepository @Inject constructor(
           unchangedModelCount++
         } else {
           changedModelCount++
-          val taskId = stableId("research\u0000$snapshotId\u0000${fetched.provider.name}\u0000$modelId\u0000${changedFields.sorted().joinToString("\u0000")}")
+          val taskId = stableId("research\u0000$runId\u0000${fetched.provider.name}\u0000$modelId\u0000${changedFields.sorted().joinToString("\u0000")}")
           if (original.resolverResearchTasksList.none { it.taskId == taskId }) {
             research += task(taskId, fetched.provider, modelId, "TARGETED", changedFields, runId, snapshotId, timestamp)
           }
@@ -410,11 +448,16 @@ class CloudCatalogResolverRepository @Inject constructor(
             ?: 0L
           val lastSuccessfulSnapshotId = previous?.lastSuccessfulSnapshotId
           val lastSnapshot = lastSuccessfulSnapshotId?.let { id -> original.resolverSnapshotsList.singleOrNull { it.snapshotId == id } }
-          val previousRaw = baseline[modelId]?.fields
+          val previousVersion = previous?.observationFingerprint?.let { fingerprint ->
+            priorObservationVersions[Triple(key.first, key.second, fingerprint)]
+          }
+          val previousRaw = previousVersion?.let { version ->
+            runCatching { Json.parseToJsonElement(version.fieldsJson) as JsonObject }.getOrNull()
+          } ?: baseline[modelId]?.fields
             ?: lastSnapshot?.let { observationsFromSnapshot(it)[modelId]?.fields }
             ?: registryProjection(original, fetched.provider, modelId)?.fields
           newChanges += CloudResolverChange.newBuilder()
-            .setEventId(stableId("presence\u0000${key.first}\u0000$modelId\u0000$snapshotId\u0000DISAPPEARED"))
+            .setEventId(stableId("presence\u0000${key.first}\u0000$modelId\u0000$runId\u0000DISAPPEARED"))
             .setRunId(runId).setSnapshotId(snapshotId).setProvider(key.first).setExactModelId(modelId)
             .setFieldPath("catalog_presence").setPreviousValueJson("\"PRESENT\"")
             .setObservedValueJson("\"DISAPPEARED\"").setPreviousValuePresent(true).setObservedValuePresent(true)
@@ -432,21 +475,24 @@ class CloudCatalogResolverRepository @Inject constructor(
           .setLastObservedAtEpochMillis(timestamp)
           .setLastSuccessfulObservedAtEpochMillis(previous?.lastSuccessfulObservedAtEpochMillis ?: registryRecord?.catalogCapturedAtEpochMillis ?: 0L)
           .setLastSnapshotId(snapshotId).setLastSuccessfulSnapshotId(previous?.lastSuccessfulSnapshotId ?: "")
-          .setLastRunId(runId).build()
+          .setLastRunId(runId).setObservationFingerprint(previous?.observationFingerprint ?: "").build()
         if (newlyDisappeared) {
-          val taskId = stableId("research\u0000$snapshotId\u0000${fetched.provider.name}\u0000$modelId\u0000PRESENCE_DISAPPEARED")
+          val taskId = stableId("research\u0000$runId\u0000${fetched.provider.name}\u0000$modelId\u0000PRESENCE_DISAPPEARED")
           research += task(taskId, fetched.provider, modelId, "PRESENCE", listOf("catalog_presence"), runId, snapshotId, timestamp)
         }
       }
 
-      val newSnapshot = CloudResolverCatalogSnapshot.newBuilder()
+      val newSnapshot = if (existingSnapshot != null) existingSnapshot else CloudResolverCatalogSnapshot.newBuilder()
         .setSnapshotId(snapshotId).setRunId(runId).setProvider(fetched.provider.name).setSourceUrl(fetched.sourceUrl)
         .setRetrievedAtEpochMillis(timestamp).setIdentityFingerprint(fetched.identityFingerprint)
         .setMetadataFingerprint(fetched.metadataFingerprint).setRawSnapshotGzip(ByteString.copyFrom(compressed))
-        .setModelCount(fetched.observations.size)
-        .setObservationsJson(json.encodeToString(JsonElement.serializer(), JsonArray(fetched.observations.sortedBy { it.exactModelId }.map { it.toStoredJson() })))
+        .setModelCount(fetched.observations.size).setContentFingerprint(contentFingerprint)
+        .setObservationsJson("")
         .build()
+      val addSnapshot = existingSnapshot == null
       val dedupedChanges = newChanges.filter { candidate -> original.resolverChangesList.none { it.eventId == candidate.eventId } }
+      val dedupedDiscoveries = discoveries.filter { candidate -> original.resolverDiscoveriesList.none { it.discoveryId == candidate.discoveryId } }
+      val dedupedResearch = research.filter { candidate -> original.resolverResearchTasksList.none { it.taskId == candidate.taskId } }
       val providerResult = previousRun.toBuilder()
         .setStatus(CloudResolverStatus.COMPLETED.name).setRetrievalStatus(CloudResolverRetrievalStatus.SUCCEEDED.name)
         .setSnapshotId(snapshotId).setModelsExamined(observed.size).setUnchangedModels(unchangedModelCount)
@@ -457,13 +503,21 @@ class CloudCatalogResolverRepository @Inject constructor(
         .setLastSuccessfulCheckpointEpochMillis(timestamp).build()
       val updatedRun = run.toBuilder().setProviders(providerIndex, providerResult)
         .setLastUpdatedAtEpochMillis(timestamp).build()
+      val observationVersions = original.resolverObservationVersionsList.toMutableList()
+      newObservationVersions.forEach { version ->
+        if (observationVersions.none {
+            it.provider == version.provider && it.exactModelId == version.exactModelId &&
+              it.observationFingerprint == version.observationFingerprint
+          }) observationVersions += version
+      }
       original.toBuilder()
         .setResolverRuns(runIndex, updatedRun)
-        .addResolverSnapshots(newSnapshot)
-        .addAllResolverDiscoveries(discoveries.filter { newDiscovery -> original.resolverDiscoveriesList.none { it.discoveryId == newDiscovery.discoveryId } })
+        .also { builder -> if (addSnapshot) builder.addResolverSnapshots(newSnapshot) }
+        .clearResolverObservationVersions().addAllResolverObservationVersions(observationVersions)
+        .addAllResolverDiscoveries(dedupedDiscoveries)
         .addAllResolverChanges(dedupedChanges)
         .clearResolverModelPresence().addAllResolverModelPresence(presence.values.sortedWith(compareBy({ it.provider }, { it.exactModelId })))
-        .addAllResolverResearchTasks(research.filter { task -> original.resolverResearchTasksList.none { it.taskId == task.taskId } })
+        .addAllResolverResearchTasks(dedupedResearch)
         .build()
     }
   }
@@ -578,21 +632,61 @@ class CloudCatalogResolverRepository @Inject constructor(
     }
   }
 
-  private fun observationsFromSnapshot(snapshot: CloudResolverCatalogSnapshot): Map<String, CloudCatalogObservation> =
-    runCatching {
-      val root = Json.parseToJsonElement(snapshot.observationsJson) as JsonArray
+  private fun legacySnapshotFingerprint(snapshot: CloudResolverCatalogSnapshot): String? = runCatching {
+    val envelope = GZIPInputStream(snapshot.rawSnapshotGzip.newInput()).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val pages = (Json.parseToJsonElement(envelope) as? JsonObject)?.get("pages") as? JsonArray ?: return@runCatching null
+    CloudCatalogFingerprint.snapshot(CloudProvider.valueOf(snapshot.provider), pages.mapNotNull { (it as? JsonPrimitive)?.content })
+  }.getOrNull()
+
+  private fun observationsFromSnapshot(
+    snapshot: CloudResolverCatalogSnapshot,
+  ): Map<String, CloudCatalogObservation> = runCatching {
+    val provider = CloudProvider.valueOf(snapshot.provider)
+    val legacy = snapshot.observationsJson.takeIf(String::isNotBlank)?.let { rawJson ->
+      val root = Json.parseToJsonElement(rawJson) as JsonArray
       root.mapNotNull { element ->
         val item = element as? JsonObject ?: return@mapNotNull null
         val id = item.string("id") ?: return@mapNotNull null
         val fields = item["fields"] as? JsonObject ?: return@mapNotNull null
         val raw = item["raw_model"]?.toString() ?: "{}"
-        val provider = CloudProvider.valueOf(snapshot.provider)
         id to CloudCatalogObservation(provider, id, snapshot.sourceUrl, raw, observationFieldsForProvider(provider, fields))
       }.toMap()
-    }.getOrDefault(emptyMap())
+    }
+    if (legacy != null) return@runCatching legacy
+    val envelope = GZIPInputStream(snapshot.rawSnapshotGzip.newInput()).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    val pages = (Json.parseToJsonElement(envelope) as? JsonObject)?.get("pages") as? JsonArray ?: return@runCatching emptyMap()
+    val models = pages.flatMap { page ->
+      val root = Json.parseToJsonElement((page as? JsonPrimitive)?.content ?: return@flatMap emptyList()) as? JsonObject ?: return@flatMap emptyList()
+      when (provider) {
+        CloudProvider.GEMINI_DEVELOPER -> (root["models"] as? JsonArray).orEmpty().toList()
+        CloudProvider.OPENROUTER -> (root["data"] as? JsonArray).orEmpty().toList()
+      }
+    }
+    models.mapNotNull { element ->
+      val model = element as? JsonObject ?: return@mapNotNull null
+      val id = when (provider) {
+        CloudProvider.GEMINI_DEVELOPER -> model.string("name")?.removePrefix("models/")
+        CloudProvider.OPENROUTER -> model.string("id")
+      }?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+      val fields = model["fixture_fields"] as? JsonObject ?: when (provider) {
+        CloudProvider.GEMINI_DEVELOPER -> geminiMeaningfulFields(model)
+        CloudProvider.OPENROUTER -> openRouterMeaningfulFields(model)
+      }
+      id to CloudCatalogObservation(provider, id, snapshot.sourceUrl, model.toString(), observationFieldsForProvider(provider, fields))
+    }.toMap()
+  }.getOrDefault(emptyMap())
 
-  private fun latestSnapshot(state: CloudModelRegistryData, provider: CloudProvider): CloudResolverCatalogSnapshot? =
-    state.resolverSnapshotsList.lastOrNull { it.provider == provider.name }
+  private fun latestSnapshot(state: CloudModelRegistryData, provider: CloudProvider): CloudResolverCatalogSnapshot? {
+    val latestSuccessful = state.resolverRunsList.withIndex().asSequence()
+      .flatMap { (runIndex, run) -> run.providersList.asSequence()
+        .filter { it.provider == provider.name }
+        .map { Triple(runIndex, it.lastSuccessfulCheckpointEpochMillis, it.snapshotId) }
+      }
+      .filter { (_, checkpoint, snapshotId) -> checkpoint > 0 && snapshotId.isNotBlank() }
+      .maxWithOrNull(compareBy<Triple<Int, Long, String>> { it.second }.thenBy { it.first })
+      ?.third ?: return state.resolverSnapshotsList.lastOrNull { it.provider == provider.name }
+    return state.resolverSnapshotsList.singleOrNull { it.snapshotId == latestSuccessful }
+  }
 
   private fun change(
     runId: String,
@@ -607,7 +701,7 @@ class CloudCatalogResolverRepository @Inject constructor(
     timestamp: Long,
     documentation: Boolean,
   ): CloudResolverChange = CloudResolverChange.newBuilder()
-    .setEventId(stableId("change\u0000$snapshotId\u0000${observation.provider.name}\u0000${observation.exactModelId}\u0000$field\u0000${previousPresent}\u0000${previous?.let(CloudCatalogFingerprint::canonical)}\u0000${observedPresent}\u0000${observed?.let(CloudCatalogFingerprint::canonical)}"))
+    .setEventId(stableId("change\u0000$runId\u0000${observation.provider.name}\u0000${observation.exactModelId}\u0000$field\u0000${previousPresent}\u0000${previous?.let(CloudCatalogFingerprint::canonical)}\u0000${observedPresent}\u0000${observed?.let(CloudCatalogFingerprint::canonical)}"))
     .setRunId(runId).setSnapshotId(snapshotId).setProvider(observation.provider.name).setExactModelId(observation.exactModelId)
     .setFieldPath(field).setPreviousValueJson(previous?.let { json.encodeToString(JsonElement.serializer(), it) } ?: "")
     .setObservedValueJson(observed?.let { json.encodeToString(JsonElement.serializer(), it) } ?: "")

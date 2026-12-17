@@ -229,7 +229,7 @@ internal fun validateCompleteCatalog(provider: CloudProvider, observations: List
   }
 }
 
-private fun geminiMeaningfulFields(model: JsonObject): JsonObject = buildJsonObject {
+internal fun geminiMeaningfulFields(model: JsonObject): JsonObject = buildJsonObject {
   model["displayName"]?.let { put("displayName", it) }
   model["description"]?.let { put("description", it) }
   model["inputTokenLimit"]?.let { put("inputTokenLimit", it) }
@@ -238,7 +238,7 @@ private fun geminiMeaningfulFields(model: JsonObject): JsonObject = buildJsonObj
   put("generationMethodsReported", JsonPrimitive(model["supportedGenerationMethods"] is JsonArray))
 }
 
-private fun openRouterMeaningfulFields(model: JsonObject): JsonObject = buildJsonObject {
+internal fun openRouterMeaningfulFields(model: JsonObject): JsonObject = buildJsonObject {
   model["name"]?.let { put("displayName", it) }
   model["description"]?.let { put("description", it) }
   (model["architecture"] as? JsonObject)?.get("provider")?.let { put("providerAttribution", it) }

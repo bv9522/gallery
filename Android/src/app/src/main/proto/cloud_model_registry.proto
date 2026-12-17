@@ -41,6 +41,7 @@ message CloudModelRegistryData {
   repeated CloudResolverChange resolver_changes = 16;
   repeated CloudResolverModelPresence resolver_model_presence = 17;
   repeated CloudResolverResearchTask resolver_research_tasks = 18;
+  repeated CloudResolverObservationVersion resolver_observation_versions = 19;
 }
 
 message CloudRegistryProviderCatalog {
@@ -184,6 +185,18 @@ message CloudResolverCatalogSnapshot {
   bytes raw_snapshot_gzip = 8;
   string observations_json = 9;
   int32 model_count = 10;
+  string content_fingerprint = 11;
+}
+
+// Immutable provider-specific normalized model metadata version. Raw provider evidence remains
+// in the referenced immutable catalog snapshot and is decoded on demand.
+message CloudResolverObservationVersion {
+  string provider = 1;
+  string exact_model_id = 2;
+  string observation_fingerprint = 3;
+  string fields_json = 4;
+  string source_snapshot_id = 5;
+  int64 first_observed_at_epoch_millis = 6;
 }
 
 message CloudResolverDiscovery {
@@ -232,6 +245,7 @@ message CloudResolverModelPresence {
   string last_snapshot_id = 6;
   string last_successful_snapshot_id = 7;
   string last_run_id = 8;
+  string observation_fingerprint = 9;
 }
 
 message CloudResolverResearchTask {
