@@ -170,6 +170,72 @@ class CloudCatalogResolverInstrumentedTest {
   }
 
   @Test
+  fun disappearanceRetainsLastObservationVersionAndReappearanceReusesIt(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-presence-version-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    val modelId = "presence-version-model"
+    val present = geminiCatalog(modelId, "Presence Version Model")
+    val absent = fetch(CloudProvider.GEMINI_DEVELOPER, emptyList())
+    val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, mutableListOf(
+      Result.success(present), Result.success(absent), Result.success(present),
+    ))
+    val routerResult = openRouterCatalog("Presence fixture")
+    val router = FixtureSource(CloudProvider.OPENROUTER, MutableList(3) { Result.success(routerResult) })
+    val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router)
+
+    val first = resolver.runAll()
+    val firstState = dataStore.data.first()
+    val fingerprint = firstState.resolverModelPresenceList.single {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    }.observationFingerprint
+    assertTrue(fingerprint.isNotBlank())
+    assertEquals(1, firstState.resolverObservationVersionsList.count {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    })
+
+    val disappeared = resolver.runAll()
+    val disappearedState = dataStore.data.first()
+    val missingPresence = disappearedState.resolverModelPresenceList.single {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    }
+    assertEquals(CloudResolverPresenceStatus.DISAPPEARED.name, missingPresence.status)
+    assertEquals(fingerprint, missingPresence.observationFingerprint)
+    assertTrue(disappeared.disappeared.any {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    })
+    assertEquals(1, disappearedState.resolverObservationVersionsList.count {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    })
+
+    val returned = resolver.runAll()
+    val returnedState = dataStore.data.first()
+    val presentAgain = returnedState.resolverModelPresenceList.single {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    }
+    assertEquals(CloudResolverPresenceStatus.PRESENT.name, presentAgain.status)
+    assertEquals(fingerprint, presentAgain.observationFingerprint)
+    assertTrue(returned.changes.any {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId &&
+        it.observationKind == "RETURNED"
+    })
+    assertEquals(1, returnedState.resolverObservationVersionsList.count {
+      it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == modelId
+    })
+    assertEquals(3, returnedState.resolverRunsCount)
+    assertEquals(3, gemini.calls)
+    file.delete()
+  }
+
+  @Test
   fun providerCheckpointsResumeWithoutRefetchingSuccessAndPreserveReviewedRegistry(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-test-${UUID.randomUUID()}.pb")
