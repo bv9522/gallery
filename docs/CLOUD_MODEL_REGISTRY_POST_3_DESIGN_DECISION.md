@@ -1,6 +1,6 @@
-# Cloud Model Registry — Post 3 Integration and Change Notification Roadmap
+# Cloud Model Registry — Post 3 Integration and Change Notification
 
-**Status:** Approved for implementation — 2026-12-16  
+**Status:** Implementation and hardening integrated; validation incomplete — 2026-12-17
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
 **Scope:** Registry-to-picker integration, reliable refresh change manifests, and a lightweight change-summary popup.  
 **Supersedes:** The earlier decision that treated the popup as optional. The separate Registry dashboard/UI remains rejected.
@@ -13,17 +13,20 @@ The Cloud Model Registry must integrate with the existing Cloud Model Picker and
 
 The popup is included as part of Post 3, but it must be a small, nonblocking summary of meaningful resolver changes—not a second Registry UI.
 
-## Current baseline (verified 2026-12-16)
+## Implementation state (branch baseline verified 2026-12-17)
 
-The current implementation initializes/persists the Registry but does not yet feed it into the Picker:
+The Post 3 implementation is integrated on `phase-10j-authoritative-ui-and-model-baseline` at baseline commit `e7780ec4`:
 
 - `GalleryApplication` initializes `CloudModelRegistryRepository` at application startup.
-- `CloudModelCatalogRepository` refreshes provider catalogs and persists `CloudCatalogSnapshot` data independently.
-- `CloudModelCatalogViewModel` loads/refreshes those catalog snapshots and exposes them as Picker state.
-- `CloudModelPickerScreen` renders the snapshot models; `CloudModelPickerFilters` derives and applies filters over those models.
-- No Registry-backed projection or Registry change-manifest presentation is currently connected to this flow.
+- `CloudModelCatalogRepository` refreshes provider catalogs, projects Registry metadata for the existing Picker DTO, and restores/project cached provider catalogs when Registry inputs are available.
+- Registry-backed metadata participates in the existing `CloudModelPickerFilters` pipeline; no separate Registry browser or filter implementation was added.
+- `CloudModelCatalogViewModel` carries recent and active durable resolver manifests, with dismiss, acknowledge, and explicit reopen actions.
+- `CloudModelPickerScreen` renders the inline refresh-change summary and the existing Picker affordance to reopen an unacknowledged recent summary.
+- Resolver completeness, exact provider+model identity, evidence history, and Post 2.5 deduplicated Registry storage remain the authority for catalog changes.
 
-This is the starting point for Post 3; do not claim integration is already complete.
+The hardening changes in this revision keep provider-normalized snapshots—not Registry-enriched Picker projections—in the existing per-provider cache entry. Registry projection is recalculated in memory on reload, with field-level precedence unchanged: live provider values win and acceptable exact Registry facts fill only missing/unknown fields. A small cache schema marker distinguishes new raw snapshots from legacy enriched entries; for legacy entries with Registry metadata, ambiguous derived fields are conservatively cleared or reconstructed only from existing exact-ID provider rules, while catalog identity and safe provider facts are retained. This avoids a second persistent catalog copy and prevents old projected values from becoming provider facts. Manifest automatic-presentation eligibility is centralized so dismissed and acknowledged records are not autoactivated; explicit reopening remains available for dismissed, unacknowledged records.
+
+This status describes implementation only. Validation is tracked separately below and is not considered complete until commands actually finish successfully.
 
 ## Required architecture and behavior
 
@@ -88,6 +91,32 @@ The popup must:
 
 The popup is a summary surface, not a dashboard. No standalone Registry destination or duplicate model list is permitted.
 
+## Implementation and validation record
+
+### Hardening behavior
+
+- **Cache provenance:** Reuse the existing compact catalog cache slot for the raw normalized provider snapshot and `changeManifestId`; do not persist a second catalog or derived Registry projection. A compact schema marker separates raw snapshots from legacy enriched cache entries. Legacy entries with Registry metadata have ambiguous projected fields discarded, with only established exact-ID provider rules reconstructed, preserving model listing and other safe provider facts. New cache reloads recalculate projection from canonical Registry inputs; missing/stale/initializing Registry data falls back safely.
+- **Manifest lifecycle:** A manifest is eligible for automatic refresh/reconciliation presentation only if meaningful, unacknowledged, and not dismissed. Explicit Picker reopening can still select a dismissed, unacknowledged recent manifest. Acknowledgement remains distinct from dismissal, and neither operation removes historical records.
+- **Completeness/fallback:** The Registry resolver remains evidence-only; only successful complete retrieval can establish disappearance. Failed or incomplete refreshes do not replace the last-known-good provider catalog or create a false disappearance summary.
+
+### Validation status
+
+Implementation completion and validation completion are separate. Validation is **incomplete**: Gradle checks were attempted, but the local shell has neither `JAVA_HOME` nor a `java` executable. Every attempted Gradle command exited before task configuration/execution with `ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.` Therefore no test, compilation, or APK-assembly success is claimed, and validation remains open. `git diff --check` passed. Instrumentation execution must be reported separately from AndroidTest compilation.
+
+Exact attempted Android commands (run from `Android/src`):
+
+- `./gradlew :app:testShizukuDebugUnitTest --tests 'com.google.ai.edge.gallery.data.cloud.CloudModelCatalogCacheProjectionTest' --tests 'com.google.ai.edge.gallery.data.cloud.CloudPickerManifestLifecycleTest'` — not run; stopped for missing Java. The cache test was subsequently moved to AndroidTest because its serializer uses Android `JSONObject`.
+- `./gradlew :app:testShizukuDebugUnitTest --tests 'com.google.ai.edge.gallery.data.cloud.CloudPickerManifestLifecycleTest' --tests 'com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerProjectionTest'` — not run; stopped for missing Java.
+- `./gradlew :app:testShizukuDebugUnitTest :app:compileShizukuDebugAndroidTestKotlin :app:assembleShizukuDebug :app:assembleShizukuDebugAndroidTest` — not run; stopped for missing Java. This covers the requested full Shizuku debug unit suite, AndroidTest Kotlin compilation, debug APK assembly, and AndroidTest APK assembly, but none completed.
+
+Added focused coverage in this hardening change:
+
+- Unit test `CloudPickerManifestLifecycleTest`: new-manifest eligibility, dismissal and acknowledgement suppression across refresh/reconciliation/recreation selection, subsequent-manifest eligibility, explicit reopening, and refresh-scoped reconciliation.
+- AndroidTest `CloudModelCatalogCacheProjectionInstrumentedTest`: raw cache round-trip, Registry correction after cache reload, provider-field precedence, legacy-cache ambiguity handling, and safe fallback for missing/stale Registry data.
+- Extended resolver instrumentation test `CloudCatalogResolverInstrumentedTest`: dismissal and acknowledgement timestamps remain durable across repository recreation without removing manifest history.
+
+Existing resolver instrumentation coverage includes no-change refreshes and incomplete provider catalogs; existing Picker instrumentation coverage exercises change-summary UI behavior. No instrumentation execution result is implied unless run on a device/emulator.
+
 ## Implementation order
 
 1. Audit Registry repository APIs, resolver completion semantics, catalog repository, Hilt bindings, Picker ViewModel/screen/filter model, current persistence/state patterns, and existing tests.
@@ -125,7 +154,7 @@ The popup is a summary surface, not a dashboard. No standalone Registry destinat
 ### Scope and quality
 - No standalone Registry dashboard/screen/model list/filter interface.
 - No changes to provider execution, credential behavior, local Gemma, Native Commands authorization/dispatch, or unrelated Picker roadmap requirements.
-- Focused tests, full relevant unit tests, Android build/AndroidTest APK compilation, and `git diff --check` results are reported distinctly.
+- Focused tests, full relevant unit tests, Android build/AndroidTest APK compilation, and `git diff --check` results are reported distinctly. Validation is complete only for checks that actually finish; compilation is not instrumentation execution.
 - Do not claim instrumentation ran merely because its APK compiled.
 - Do not install on or perform device acceptance on the S21 without Brian's separate explicit approval and the normal package/version/signature checks.
 

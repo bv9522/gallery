@@ -467,8 +467,21 @@ class CloudCatalogResolverInstrumentedTest {
     assertEquals(acknowledgedAt, registry.recentPickerManifests().single { it.manifestId == manifestToAcknowledge.manifestId }.acknowledgedAtEpochMillis)
     val manifestToDismiss = registry.recentPickerManifests().first { it.manifestId != manifestToAcknowledge.manifestId }
     registry.dismissPickerManifest(manifestToDismiss.manifestId)
-    assertTrue(registry.recentPickerManifests().single { it.manifestId == manifestToDismiss.manifestId }.dismissedAtEpochMillis > 0)
-    assertEquals(0L, registry.recentPickerManifests().single { it.manifestId == manifestToDismiss.manifestId }.acknowledgedAtEpochMillis)
+    val dismissedRecord = registry.recentPickerManifests().single { it.manifestId == manifestToDismiss.manifestId }
+    assertTrue(dismissedRecord.dismissedAtEpochMillis > 0)
+    assertEquals(0L, dismissedRecord.acknowledgedAtEpochMillis)
+
+    // A new repository instance over the same durable DataStore restores both lifecycle markers;
+    // neither dismissal nor acknowledgement deletes the historical manifest.
+    val recreatedRegistry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    recreatedRegistry.initialize()
+    val restoredManifests = recreatedRegistry.recentPickerManifests()
+    assertEquals(acknowledgedAt, restoredManifests.single { it.manifestId == manifestToAcknowledge.manifestId }.acknowledgedAtEpochMillis)
+    assertEquals(dismissedRecord.dismissedAtEpochMillis, restoredManifests.single { it.manifestId == manifestToDismiss.manifestId }.dismissedAtEpochMillis)
+    assertEquals(0L, restoredManifests.single { it.manifestId == manifestToDismiss.manifestId }.acknowledgedAtEpochMillis)
     assertEquals(3, gemini.calls)
     assertEquals(3, openRouter.calls)
     file.delete()

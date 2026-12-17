@@ -248,52 +248,36 @@ class CloudModelCatalogRepository @Inject constructor(
     var refreshManifestId: String? = null
     val resolved = try {
       val report = resolver.runProvider(provider)
-      refreshManifestId = registry.recentPickerManifests()
-        .firstOrNull { it.runId == report.runId && it.provider == provider && it.isMeaningful && !it.isAcknowledged }
-        ?.manifestId
+      refreshManifestId = findRefreshManifestForAutomaticPresentation(
+        registry.recentPickerManifests(), report.runId, provider,
+      )?.manifestId
       registry.pickerProjectionInputs()
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
       throw cancelled
     } catch (_: Exception) {
       null
     }
-    val projected = (if (resolved == null) catalogSnapshot else {
-      CloudRegistryPickerProjection.project(catalogSnapshot, resolved)
-    }).copy(changeManifestId = refreshManifestId)
-    dataStoreRepository.saveCloudCatalogSnapshot(provider.name, projected.toCacheJson())
-    return projected
+    val providerSnapshot = catalogSnapshot.copy(changeManifestId = refreshManifestId)
+    // Persist only provider-derived catalog facts. Registry projection is recalculated from the
+    // canonical Registry on every read so Registry corrections cannot be mistaken for live facts.
+    dataStoreRepository.saveCloudCatalogSnapshot(provider.name, providerSnapshot.toCacheJson())
+    return if (resolved == null) providerSnapshot else {
+      CloudRegistryPickerProjection.project(providerSnapshot, resolved)
+    }
   }
 
   /** Returns the last successful snapshot as stale; cached data is never presented as live. */
   suspend fun readCached(provider: CloudProvider): CloudCatalogSnapshot? {
     val cached = dataStoreRepository.readCloudCatalogSnapshot(provider.name) ?: return null
     val snapshot = runCatching { cached.toCloudCatalogSnapshot(provider) }.getOrNull() ?: return null
-    val inputs = runCatching { registry.pickerProjectionInputs() }.getOrNull() ?: return snapshot
-    return CloudRegistryPickerProjection.project(snapshot, inputs)
+    val inputs = runCatching { registry.pickerProjectionInputs() }.getOrNull()
+    return projectCloudCatalogWithRegistryFallback(snapshot, inputs)
   }
 
   suspend fun clearCached(provider: CloudProvider) {
     dataStoreRepository.clearCloudCatalogSnapshot(provider.name)
   }
 }
-
-private fun CloudRegistryPickerMetadata.toCacheJson(): JSONObject = JSONObject()
-  .put("stableRecordId", stableRecordId)
-  .put("confidence", confidence)
-  .put("reviewStatus", reviewStatus)
-  .put("catalogListingState", catalogListingState)
-  .put("providerApiCapabilitiesJson", providerApiCapabilitiesJson)
-  .put("galleryAdapterSupport", galleryAdapterSupport)
-  .put("accountAccess", accountAccess)
-  .put("observedAtEpochMillis", observedAtEpochMillis)
-  .put("unresolvedFields", JSONArray(unresolvedFields.sorted()))
-  .put("fieldEvidence", JSONArray().apply {
-    fieldEvidence.toSortedMap().forEach { (field, evidence) ->
-      put(JSONObject().put("field", field).put("status", evidence.status)
-        .put("confidence", evidence.confidence).put("sources", JSONArray(evidence.sources))
-        .put("note", evidence.note))
-    }
-  })
 
 private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
   val evidence = linkedMapOf<String, CloudRegistryFieldEvidence>()
@@ -323,8 +307,9 @@ private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
   )
 }
 
-private fun CloudCatalogSnapshot.toCacheJson(): String {
-  val root = JSONObject().put("fetchedAtEpochMillis", fetchedAtEpochMillis)
+internal fun CloudCatalogSnapshot.toCacheJson(): String {
+  val root = JSONObject().put("cacheSchemaVersion", 2)
+    .put("fetchedAtEpochMillis", fetchedAtEpochMillis)
     .put("changeManifestId", changeManifestId ?: JSONObject.NULL)
   val modelsJson = JSONArray()
   models.forEach { model ->
@@ -360,14 +345,14 @@ private fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("family", model.family ?: JSONObject.NULL)
       .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
       .put("modelType", model.modelType.name)
-      .put("chatCompatibility", model.chatCompatibility.name)
-      .put("registryMetadata", model.registryMetadata?.toCacheJson() ?: JSONObject.NULL))
+      .put("chatCompatibility", model.chatCompatibility.name))
   }
   return root.put("models", modelsJson).toString()
 }
 
-private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalogSnapshot {
+internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalogSnapshot {
   val root = JSONObject(this)
+  val cacheSchemaVersion = root.optInt("cacheSchemaVersion", 0)
   val models = root.optJSONArray("models") ?: JSONArray()
   val decoded = buildList {
     for (index in 0 until models.length()) {
@@ -384,6 +369,7 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
         }
       }
       val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+      val hasLegacyProjection = cacheSchemaVersion < 2 && item.optJSONObject("registryMetadata") != null
       add(CloudModel(
         provider = provider,
         id = id,
@@ -439,7 +425,44 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
           CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
         }.getOrDefault(CloudChatCompatibility.UNKNOWN),
         registryMetadata = item.optJSONObject("registryMetadata")?.toRegistryPickerMetadata(),
-      ))
+      ).let { model ->
+        if (!hasLegacyProjection) model else model.copy(
+          // Older cache entries persisted an enriched projection but did not record which fields
+          // Registry filled. Remove only ambiguous fields; preserve catalog identity, pricing,
+          // listing/availability facts, and all unaffected provider metadata.
+          providerAttribution = when (provider) {
+            CloudProvider.GEMINI_DEVELOPER -> null
+            CloudProvider.OPENROUTER -> id.substringBefore('/').takeIf(String::isNotBlank)
+          },
+          capabilities = when (provider) {
+            CloudProvider.GEMINI_DEVELOPER -> model.capabilities.copy(
+              inputModalities = geminiInputModalities(id),
+              outputModalities = geminiOutputModalities(id),
+              streaming = geminiStreamingSupport(model.supportedGenerationMethods),
+              functionCalling = geminiFunctionCallingSupport(id),
+              structuredOutput = geminiStructuredOutputSupport(id),
+              contextWindowTokens = null,
+              maxOutputTokens = null,
+            )
+            CloudProvider.OPENROUTER -> model.capabilities.copy(
+              inputModalities = emptySet(),
+              outputModalities = emptySet(),
+              streaming = CapabilitySupport.UNKNOWN,
+              functionCalling = CapabilitySupport.UNKNOWN,
+              structuredOutput = CapabilitySupport.UNKNOWN,
+              contextWindowTokens = null,
+              maxOutputTokens = null,
+            )
+          },
+          family = if (provider == CloudProvider.GEMINI_DEVELOPER) geminiModelFamily(id) else null,
+          modelSeries = when (provider) {
+            CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
+            CloudProvider.OPENROUTER -> openRouterModelSeries(id, model.displayName)
+          },
+          modelType = if (provider == CloudProvider.GEMINI_DEVELOPER) geminiModelType(id) else CloudModelType.UNKNOWN,
+          registryMetadata = null,
+        )
+      })
     }
   }
   return CloudCatalogSnapshot(
@@ -450,6 +473,13 @@ private fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalog
     changeManifestId = root.optString("changeManifestId").takeIf(String::isNotBlank),
   )
 }
+
+internal fun projectCloudCatalogWithRegistryFallback(
+  snapshot: CloudCatalogSnapshot,
+  registryInputs: List<CloudRegistryRecordInput>?,
+): CloudCatalogSnapshot = registryInputs?.let {
+  CloudRegistryPickerProjection.project(snapshot, it)
+} ?: snapshot
 
 private fun JSONObject.optNullableString(key: String): String? =
   if (!has(key) || isNull(key)) null else optString(key).takeIf { it.isNotBlank() }

@@ -57,6 +57,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
   private val refreshJobs = mutableMapOf<CloudProvider, Job>()
   private val credentialVersions = mutableMapOf<CloudProvider, Long>()
+  private var explicitlyReopenedManifestId: String? = null
   private var openRouterUsageJob: Job? = null
 
   private fun advanceCredentialVersion(provider: CloudProvider) {
@@ -131,15 +132,22 @@ class CloudModelCatalogViewModel @Inject constructor(
         val manifest = snapshot.changeManifestId?.let { id ->
           runCatching { registry.recentPickerManifests().firstOrNull { it.manifestId == id } }.getOrNull()
         }
-        _uiState.update {
-          it.copy(
-            snapshots = it.snapshots + (provider to snapshot),
-            configuredProviders = it.configuredProviders + provider,
-            errors = it.errors - provider,
-            activeManifest = manifest?.takeIf { item -> item.isMeaningful && !item.isAcknowledged } ?: it.activeManifest,
-            recentManifests = if (manifest != null && it.recentManifests.none { current -> current.manifestId == manifest.manifestId }) {
-              (listOf(manifest) + it.recentManifests).take(10)
-            } else it.recentManifests,
+        _uiState.update { state ->
+          val recent = if (manifest != null && state.recentManifests.none { it.manifestId == manifest.manifestId }) {
+            (listOf(manifest) + state.recentManifests).take(10)
+          } else state.recentManifests
+          state.copy(
+            snapshots = state.snapshots + (provider to snapshot),
+            configuredProviders = state.configuredProviders + provider,
+            errors = state.errors - provider,
+            activeManifest = selectPickerManifestAfterRefresh(
+              manifests = recent,
+              refreshedManifest = manifest,
+              activeManifestId = state.activeManifest?.manifestId,
+              eligibleManifestIds = snapshot.changeManifestId?.let(::setOf).orEmpty(),
+              explicitlyReopenedManifestId = explicitlyReopenedManifestId,
+            ),
+            recentManifests = recent,
           )
         }
         refreshRegistryManifests()
@@ -236,6 +244,7 @@ class CloudModelCatalogViewModel @Inject constructor(
 
   fun dismissManifest(manifestId: String) {
     viewModelScope.launch {
+      if (explicitlyReopenedManifestId == manifestId) explicitlyReopenedManifestId = null
       runCatching { registry.dismissPickerManifest(manifestId) }
       val persisted = runCatching { registry.recentPickerManifests().firstOrNull { it.manifestId == manifestId } }.getOrNull()
       _uiState.update { state ->
@@ -246,7 +255,12 @@ class CloudModelCatalogViewModel @Inject constructor(
         }
         state.copy(
           recentManifests = dismissed,
-          activeManifest = dismissed.firstOrNull { it.manifestId != manifestId && !it.isAcknowledged && it.dismissedAtEpochMillis == 0L },
+          activeManifest = selectPickerManifestForLifecycle(
+            dismissed,
+            activeManifestId = null,
+            eligibleManifestIds = state.snapshots.values.mapNotNull { it.changeManifestId }
+              .filter { it != manifestId }.toSet(),
+          ),
         )
       }
       refreshRegistryManifests()
@@ -255,6 +269,7 @@ class CloudModelCatalogViewModel @Inject constructor(
 
   fun acknowledgeManifest(manifestId: String) {
     viewModelScope.launch {
+      if (explicitlyReopenedManifestId == manifestId) explicitlyReopenedManifestId = null
       runCatching { registry.acknowledgePickerManifest(manifestId) }
       val persisted = runCatching { registry.recentPickerManifests().firstOrNull { it.manifestId == manifestId } }.getOrNull()
       _uiState.update { state ->
@@ -265,7 +280,12 @@ class CloudModelCatalogViewModel @Inject constructor(
         }
         state.copy(
           recentManifests = acknowledged,
-          activeManifest = acknowledged.firstOrNull { it.manifestId != manifestId && !it.isAcknowledged && it.dismissedAtEpochMillis == 0L },
+          activeManifest = selectPickerManifestForLifecycle(
+            acknowledged,
+            activeManifestId = null,
+            eligibleManifestIds = state.snapshots.values.mapNotNull { it.changeManifestId }
+              .filter { it != manifestId }.toSet(),
+          ),
         )
       }
       refreshRegistryManifests()
@@ -274,7 +294,9 @@ class CloudModelCatalogViewModel @Inject constructor(
 
   fun reopenRecentManifest() {
     _uiState.update { state ->
-      state.copy(activeManifest = state.recentManifests.firstOrNull { !it.isAcknowledged })
+      val reopened = selectRecentPickerManifestForReopen(state.recentManifests)
+      explicitlyReopenedManifestId = reopened?.manifestId
+      state.copy(activeManifest = reopened)
     }
   }
 
@@ -283,8 +305,9 @@ class CloudModelCatalogViewModel @Inject constructor(
     _uiState.update { state ->
       val activeId = state.activeManifest?.manifestId
       val lastInPicker = state.snapshots.values.mapNotNull { it.changeManifestId }.toSet()
-      val active = manifests.firstOrNull { it.manifestId == activeId && !it.isAcknowledged }
-        ?: manifests.firstOrNull { it.manifestId in lastInPicker && !it.isAcknowledged && it.dismissedAtEpochMillis == 0L }
+      val active = selectPickerManifestForLifecycle(
+        manifests, activeId, lastInPicker, explicitlyReopenedManifestId,
+      )
       state.copy(recentManifests = manifests, activeManifest = active)
     }
   }

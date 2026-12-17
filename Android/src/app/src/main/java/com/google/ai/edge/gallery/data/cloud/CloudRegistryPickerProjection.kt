@@ -70,6 +70,7 @@ data class CloudPickerChangeManifest(
   val acknowledgedAtEpochMillis: Long,
 ) {
   val isAcknowledged: Boolean get() = acknowledgedAtEpochMillis > 0L
+  val isDismissed: Boolean get() = dismissedAtEpochMillis > 0L
   val isMeaningful: Boolean get() = entries.any { it.category in USER_VISIBLE_CATEGORIES }
   val addedCount: Int get() = entries.count { it.category == "ADDED" }
   val changedCount: Int get() = entries.count { it.category == "CHANGED" }
@@ -80,6 +81,52 @@ data class CloudPickerChangeManifest(
     val USER_VISIBLE_CATEGORIES = setOf("ADDED", "CHANGED", "DISAPPEARED", "REAPPEARED")
   }
 }
+
+/** Dismissal suppresses automatic presentation; explicit reopening is handled separately. */
+internal fun CloudPickerChangeManifest.isEligibleForAutomaticPresentation(): Boolean =
+  isMeaningful && !isAcknowledged && !isDismissed
+
+internal fun findRefreshManifestForAutomaticPresentation(
+  manifests: List<CloudPickerChangeManifest>,
+  runId: String,
+  provider: CloudProvider,
+): CloudPickerChangeManifest? = manifests.firstOrNull {
+  it.runId == runId && it.provider == provider && it.isEligibleForAutomaticPresentation()
+}
+
+/**
+ * Keep an already-open, unacknowledged summary (including one explicitly reopened after dismissal),
+ * otherwise discover only a fresh, undismissed manifest. A new ViewModel starts with no active ID.
+ */
+internal fun selectPickerManifestForLifecycle(
+  manifests: List<CloudPickerChangeManifest>,
+  activeManifestId: String?,
+  eligibleManifestIds: Set<String>,
+  explicitlyReopenedManifestId: String? = null,
+): CloudPickerChangeManifest? =
+  manifests.firstOrNull {
+    it.manifestId == activeManifestId && !it.isAcknowledged &&
+      (!it.isDismissed || it.manifestId == explicitlyReopenedManifestId)
+  } ?: manifests.firstOrNull {
+    it.manifestId in eligibleManifestIds && it.isEligibleForAutomaticPresentation()
+  }
+
+internal fun selectPickerManifestAfterRefresh(
+  manifests: List<CloudPickerChangeManifest>,
+  refreshedManifest: CloudPickerChangeManifest?,
+  activeManifestId: String?,
+  eligibleManifestIds: Set<String>,
+  explicitlyReopenedManifestId: String? = null,
+): CloudPickerChangeManifest? = refreshedManifest?.takeIf {
+  it.isEligibleForAutomaticPresentation()
+} ?: selectPickerManifestForLifecycle(
+  manifests, activeManifestId, eligibleManifestIds, explicitlyReopenedManifestId,
+)
+
+/** Explicit Picker affordance may reopen a dismissed summary, but never an acknowledged one. */
+internal fun selectRecentPickerManifestForReopen(
+  manifests: List<CloudPickerChangeManifest>,
+): CloudPickerChangeManifest? = manifests.firstOrNull { it.isMeaningful && !it.isAcknowledged }
 
 /**
  * Deterministic, provider-aware enrichment for the existing CloudModel catalog.
