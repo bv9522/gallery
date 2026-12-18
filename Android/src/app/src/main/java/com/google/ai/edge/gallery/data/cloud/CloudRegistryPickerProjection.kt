@@ -183,6 +183,9 @@ internal object CloudRegistryPickerProjection {
           ?: record.modelType.toCloudModelType(inputModalities, outputModalities)
             .takeIf { classification("model_type") }
           ?: CloudModelType.UNKNOWN,
+        pricing = live.pricing.takeUnless { it.classification == PricingClass.UNKNOWN }
+          ?: record.evidenceBackedPricing()
+          ?: live.pricing,
         capabilities = live.capabilities.copy(
           inputModalities = inputModalities,
           outputModalities = outputModalities,
@@ -220,6 +223,8 @@ internal data class CloudRegistryRecordInput(
   val streamingSupport: String,
   val functionCallingSupport: String,
   val structuredOutputSupport: String,
+  /** Exact-model pricing details retained by the Registry seed, including non-token units. */
+  val pricingJson: String = "{}",
   val confidence: String,
   val reviewStatus: String,
   val observedAtEpochMillis: Long,
@@ -285,6 +290,7 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
       streamingSupport = record.streamingSupport,
       functionCallingSupport = record.functionCallingSupport,
       structuredOutputSupport = record.structuredOutputSupport,
+      pricingJson = record.pricingJson,
       confidence = record.confidence,
       reviewStatus = record.reviewStatus,
       observedAtEpochMillis = observedAt,
@@ -301,6 +307,43 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
     )
   }
 }
+
+
+/**
+ * Only exact, high-confidence first-party Gemini price evidence may fill missing live pricing.
+ * Free-tier eligibility is preserved as a qualification; a published paid rate remains Paid.
+ */
+private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing? {
+  if (provider != CloudProvider.GEMINI_DEVELOPER || !evidenceAllows("pricing")) return null
+  val details = runCatching { Json.parseToJsonElement(pricingJson) as? JsonObject }.getOrNull()
+    ?: return null
+  val input = details.decimalOrNull("input_usd_per_1m_tokens")
+  val output = details.decimalOrNull("output_usd_per_1m_tokens")
+  val otherRates = details["other_rates"] as? JsonObject
+  val classification = (details["classification"] as? JsonPrimitive)?.content
+  if (classification.equals("UNKNOWN", ignoreCase = true) ||
+    (input == null && output == null && otherRates.isNullOrEmpty())) return null
+  val freeTier = (details["free_tier"] as? JsonPrimitive)?.content
+  val notes = buildList {
+    (details["notes"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)?.let(::add)
+    if (!otherRates.isNullOrEmpty()) add("Additional published rate units: ${otherRates}")
+    if (freeTier.equals("FREE_TIER_AVAILABLE", ignoreCase = true)) {
+      add("A free tier is documented, but account/project eligibility is not established; paid rates also apply.")
+    } else if (freeTier.equals("PAID_TIER_ONLY", ignoreCase = true)) {
+      add("The reviewed pricing evidence lists paid-tier pricing only.")
+    }
+  }.joinToString(" ").ifBlank { null }
+  return CloudModelPricing(
+    classification = PricingClass.PAID,
+    inputUsdPerMillionTokens = input,
+    outputUsdPerMillionTokens = output,
+    notes = notes,
+    sourceUrl = metadata.fieldEvidence.getValue("pricing").sources.firstOrNull(),
+  )
+}
+
+private fun JsonObject.decimalOrNull(name: String): Double? =
+  (this[name] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
 
 private fun CloudRegistryRecordInput.evidenceAllows(field: String): Boolean {
   val evidence = metadata.fieldEvidence[field] ?: return false

@@ -24,6 +24,7 @@ class CloudRegistryPickerProjectionTest {
       "developer" to CloudRegistryFieldEvidence("FIRST_PARTY_PROVIDER_CONTEXT", "HIGH", listOf("https://example.test/developer"), "verified"),
       "primary_task_and_experiences" to CloudRegistryFieldEvidence("MODEL_DOC_AND_PRICE", "HIGH", listOf("https://example.test/model"), "verified"),
       "modalities_context_api_methods" to CloudRegistryFieldEvidence("EXACT_MODEL_DOC", "HIGH", listOf("https://example.test/capabilities"), "verified"),
+      "pricing" to CloudRegistryFieldEvidence("FIRST_PARTY_PRICE_EXACT_ID", "HIGH", listOf("https://ai.google.dev/gemini-api/docs/pricing"), "exact model price"),
     ),
     unresolvedFields = emptySet(),
   )
@@ -34,6 +35,7 @@ class CloudRegistryPickerProjectionTest {
     confidence: String = "HIGH",
     reviewStatus: String = "NO_UNRESOLVED_REVIEW_NOTE",
     observedAt: Long = 200,
+    pricingJson: String = "{}",
   ) = CloudRegistryRecordInput(
     provider = provider,
     exactModelId = id,
@@ -48,6 +50,7 @@ class CloudRegistryPickerProjectionTest {
     streamingSupport = "SUPPORTED",
     functionCallingSupport = "SUPPORTED",
     structuredOutputSupport = "UNKNOWN",
+    pricingJson = pricingJson,
     confidence = confidence,
     reviewStatus = reviewStatus,
     observedAtEpochMillis = observedAt,
@@ -82,6 +85,39 @@ class CloudRegistryPickerProjectionTest {
     assertEquals("PRESENT", projected.registryMetadata?.catalogListingState)
     assertEquals("NOT_TESTED", projected.registryMetadata?.galleryAdapterSupport)
     assertEquals("NOT_TESTED_ACCOUNT_ACCESS", projected.registryMetadata?.accountAccess)
+  }
+
+
+  @Test
+  fun exactHighConfidenceGeminiPriceEvidenceFillsUnknownWithoutConfusingFreeTierWithFreePrice() {
+    val curated = record(pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{},"free_tier":"FREE_TIER_AVAILABLE","notes":"Input text / generated-audio output."}""")
+    val projected = CloudRegistryPickerProjection.project(snapshot(), listOf(curated)).models.single()
+
+    assertEquals(PricingClass.PAID, projected.pricing.classification)
+    assertEquals(0.5, projected.pricing.inputUsdPerMillionTokens!!, 0.0)
+    assertEquals(10.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
+    assertEquals("https://ai.google.dev/gemini-api/docs/pricing", projected.pricing.sourceUrl)
+    org.junit.Assert.assertTrue(projected.pricing.notes.orEmpty().contains("account/project eligibility is not established"))
+  }
+
+  @Test
+  fun unverifiedGeminiPricingStaysUnknownAndLiveProviderPricingWins() {
+    val unknown = record(pricingJson = """{"classification":"UNKNOWN","free_tier":"UNKNOWN"}""")
+      .copy(metadata = metadata().copy(fieldEvidence = metadata().fieldEvidence +
+        ("pricing" to CloudRegistryFieldEvidence("UNRESOLVED", "UNKNOWN", emptyList(), "not established"))))
+    val stillUnknown = CloudRegistryPickerProjection.project(snapshot(), listOf(unknown)).models.single()
+    assertEquals(PricingClass.UNKNOWN, stillUnknown.pricing.classification)
+
+    val livePriced = snapshot(models = listOf(CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/exact-id",
+      displayName = "Live priced",
+      pricing = CloudModelPricing(PricingClass.PAID, inputUsdPerMillionTokens = 2.0, outputUsdPerMillionTokens = 4.0),
+    )))
+    val curated = record(pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
+    val preserved = CloudRegistryPickerProjection.project(livePriced, listOf(curated)).models.single()
+    assertEquals(2.0, preserved.pricing.inputUsdPerMillionTokens!!, 0.0)
+    assertEquals(4.0, preserved.pricing.outputUsdPerMillionTokens!!, 0.0)
   }
 
   @Test
