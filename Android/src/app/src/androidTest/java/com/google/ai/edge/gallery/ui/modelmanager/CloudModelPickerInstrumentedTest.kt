@@ -9,6 +9,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,6 +41,25 @@ import org.junit.runner.RunWith
 class CloudModelPickerInstrumentedTest {
   @get:Rule
   val composeRule = createComposeRule()
+
+  private fun scrollPickerTo(tag: String) {
+    composeRule.onNodeWithTag("cloud_picker_list").performScrollToNode(hasTestTag(tag))
+  }
+
+  private fun scrollFilterOptions(category: String, optionTag: String) {
+    scrollPickerTo("filter_category_$category")
+    composeRule.onNodeWithTag("filter_category_$category").performClick()
+    val rowTag = if (category == "INPUT_OUTPUT") {
+      "filter_options_INPUT_OUTPUT_${optionTag.substringAfterLast('_')}"
+    } else {
+      "filter_options_$category"
+    }
+    composeRule.onNodeWithTag(rowTag).performScrollToNode(hasTestTag(optionTag))
+  }
+
+  private fun scrollActiveFilter(tag: String) {
+    composeRule.onNodeWithTag("active_filters").performScrollToNode(hasTestTag(tag))
+  }
 
   private fun model(
     id: String,
@@ -147,18 +169,20 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Chat Model").assertExists()
     assertTrue(composeRule.onAllNodesWithText("Embedding Model").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
-    composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
+    scrollFilterOptions("CHAT_AND_AVAILABILITY", "filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE")
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
     composeRule.onNodeWithText("Embedding Model").assertExists()
     composeRule.onNodeWithTag("model_details_embedding-model").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Specialized workflow").assertExists()
+    scrollActiveFilter("active_filter_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE")
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
-    composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
+    scrollFilterOptions("CHAT_AND_AVAILABILITY", "filter_option_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE")
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE").performClick()
     composeRule.onNodeWithTag("model_details_unknown-model").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Unknown").assertExists()
+    scrollActiveFilter("active_filter_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE")
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE").performClick()
-    composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
+    scrollFilterOptions("CHAT_AND_AVAILABILITY", "filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE")
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
     composeRule.onNodeWithText("Embedding Model").performClick()
     assertEquals(listOf(specialized to false), selections)
@@ -182,12 +206,19 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Delta Pro Image").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     listOf("CHAT_AND_AVAILABILITY", "MODEL_TYPE", "SERIES", "FUNCTION_CALLING", "INPUT_OUTPUT", "PRICING", "STRUCTURED_OUTPUT")
-      .forEach { category -> composeRule.onNodeWithTag("filter_category_$category").performClick() }
+      .forEach { category ->
+        scrollPickerTo("filter_category_$category")
+        composeRule.onNodeWithTag("filter_category_$category").performClick()
+      }
+    scrollPickerTo("filter_category_CHAT_AND_AVAILABILITY")
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
 
+    scrollFilterOptions("SERIES", "filter_option_SERIES_Flash")
     composeRule.onNodeWithTag("filter_option_SERIES_Flash").performClick()
+    scrollFilterOptions("FUNCTION_CALLING", "filter_option_FUNCTION_CALLING_function_SUPPORTED")
     composeRule.onNodeWithTag("filter_option_FUNCTION_CALLING_function_SUPPORTED").performClick()
+    scrollFilterOptions("INPUT_OUTPUT", "filter_option_INPUT_OUTPUT_IMAGE_input")
     composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_IMAGE_input").performClick()
     composeRule.onNodeWithTag("filter_category_SERIES").performClick()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
@@ -200,6 +231,7 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithText("Delta Pro Image").fetchSemanticsNodes().isEmpty())
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    scrollActiveFilter("active_filter_FUNCTION_CALLING_function_SUPPORTED")
     composeRule.onNodeWithTag("active_filter_FUNCTION_CALLING_function_SUPPORTED").performClick()
     composeRule.onNodeWithText("Charlie Flash Image").assertExists()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
@@ -229,6 +261,7 @@ class CloudModelPickerInstrumentedTest {
     }
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    scrollPickerTo("filter_category_INPUT_OUTPUT")
     composeRule.onNodeWithTag("filter_category_INPUT_OUTPUT").performClick()
     composeRule.onNodeWithText("Input").assertExists()
     composeRule.onNodeWithText("Output").assertExists()
@@ -239,11 +272,17 @@ class CloudModelPickerInstrumentedTest {
       composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_${modality}_input").assertExists()
       composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_${modality}_output").assertExists()
     }
+    composeRule.onNodeWithTag("filter_options_INPUT_OUTPUT_input")
+      .performScrollToNode(hasTestTag("filter_option_INPUT_OUTPUT_IMAGE_input"))
     composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_IMAGE_input").performClick()
+    composeRule.onNodeWithTag("filter_options_INPUT_OUTPUT_input")
+      .performScrollToNode(hasTestTag("filter_option_INPUT_OUTPUT_AUDIO_input"))
     composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_AUDIO_input").performClick()
     composeRule.onNodeWithText("Image Audio").assertExists()
     assertTrue(composeRule.onAllNodesWithText("Image Only").fetchSemanticsNodes().isEmpty())
+    scrollActiveFilter("active_filter_INPUT_OUTPUT_IMAGE_input")
     composeRule.onNodeWithTag("active_filter_INPUT_OUTPUT_IMAGE_input").assertExists()
+    scrollActiveFilter("active_filter_INPUT_OUTPUT_AUDIO_input")
     composeRule.onNodeWithTag("active_filter_INPUT_OUTPUT_AUDIO_input").assertExists()
   }
 
@@ -261,13 +300,15 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithText("Input modalities: Text").fetchSemanticsNodes().isEmpty())
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
-    composeRule.onNodeWithTag("filter_category_PRICING").performClick()
+    scrollFilterOptions("PRICING", "filter_option_PRICING_FREE")
     composeRule.onNodeWithTag("filter_option_PRICING_FREE").performClick()
     assertTrue(composeRule.onAllNodesWithText("Paid Model").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     assertTrue(composeRule.onAllNodesWithTag("cloud_picker_search").fetchSemanticsNodes().isEmpty())
+    scrollActiveFilter("active_filter_PRICING_FREE")
     composeRule.onNodeWithTag("active_filter_PRICING_FREE").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    scrollFilterOptions("PRICING", "filter_option_PRICING_FREE")
     composeRule.onNodeWithTag("filter_option_PRICING_FREE").assertExists()
     composeRule.onNodeWithTag("model_details_free-model").performClick()
     composeRule.onNodeWithText("Pricing classification: Free").assertExists()
@@ -275,7 +316,9 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithTag("cloud_picker_search").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("active_filter_PRICING_FREE").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    scrollActiveFilter("active_filter_PRICING_FREE")
     composeRule.onNodeWithTag("active_filter_PRICING_FREE").performClick()
+    scrollPickerTo("cloud_model_paid-model")
     composeRule.onNodeWithText("Paid Model").assertExists()
   }
 
@@ -318,6 +361,9 @@ class CloudModelPickerInstrumentedTest {
       MaterialTheme { CloudModelPickerModelList(listOf(first, second)) { _, _ -> } }
     }
 
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    composeRule.onNodeWithText("Clear all").performClick()
+    scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithText("First Model").assertExists()
     composeRule.onNodeWithText("first-model").assertExists()
     listOf(
@@ -354,8 +400,10 @@ class CloudModelPickerInstrumentedTest {
       "Capability documentation: https://example.test/capabilities",
     ).forEach { shown -> composeRule.onNodeWithText(shown, substring = true).assertExists() }
 
+    scrollPickerTo("model_details_second-model")
     composeRule.onNodeWithTag("model_details_second-model").performClick()
     composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_details_first-model").performClick()
     assertTrue(composeRule.onAllNodesWithTag("model_metadata_first-model").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
@@ -413,7 +461,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("cloud_change_summary_toggle").performClick()
     composeRule.onNodeWithText("models/exact-id").assertExists()
     composeRule.onNodeWithText("Old", substring = true).assertExists()
-    composeRule.onNodeWithText("https://example.test/source", substring = true).assertExists()
+    composeRule.onAllNodesWithText("https://example.test/source", substring = true).assertCountEquals(2)
     composeRule.onNodeWithTag("dismiss_cloud_change_summary").performClick()
     assertTrue(dismissed)
     composeRule.onNodeWithText("Free Model").assertExists()
@@ -436,6 +484,9 @@ class CloudModelPickerInstrumentedTest {
       }
     }
 
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    composeRule.onNodeWithText("Clear all").performClick()
+    scrollPickerTo("cloud_model_unavailable-model")
     composeRule.onNodeWithText("Unavailable Model").assertIsNotEnabled()
     assertTrue(selections.isEmpty())
   }
