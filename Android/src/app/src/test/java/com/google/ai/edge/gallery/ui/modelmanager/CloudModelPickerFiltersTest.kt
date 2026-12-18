@@ -419,4 +419,3 @@ class CloudModelPickerFiltersTest {
     assertEquals(listOf("offline"), filterAndSortCloudModels(models, selected(option)).map { it.id })
   }
 }
-}
