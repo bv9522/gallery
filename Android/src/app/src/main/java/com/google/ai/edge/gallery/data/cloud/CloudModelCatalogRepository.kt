@@ -273,76 +273,67 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String {
 }
 
 internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalogSnapshot {
-  val root = JSONObject(this)
-  val cacheSchemaVersion = root.optInt("cacheSchemaVersion", 0)
-  val models = root.optJSONArray("models") ?: JSONArray()
+  // Cached catalog decoding is pure data work and must also run in local JVM unit tests.
+  // kotlinx.serialization.json avoids Android's mockable org.json stubs in that environment.
+  val root = runCatching { Json.parseToJsonElement(this) as? JsonObject }.getOrNull()
+    ?: throw IllegalArgumentException("Cached cloud catalog must be a JSON object.")
+  val cacheSchemaVersion = root.int("cacheSchemaVersion") ?: 0
+  val models = root["models"] as? JsonArray ?: JsonArray(emptyList())
   val decoded = buildList {
-    for (index in 0 until models.length()) {
-      val item = models.optJSONObject(index) ?: continue
-      val pricing = item.optJSONObject("pricing") ?: JSONObject()
-      val capabilities = item.optJSONObject("capabilities") ?: JSONObject()
-      fun enumValue(value: String?, fallback: String): String = value ?: fallback
-      fun modalities(key: String): Set<ModelModality> {
-        val values = capabilities.optJSONArray(key) ?: JSONArray()
-        return buildSet {
-          for (i in 0 until values.length()) {
-            runCatching { ModelModality.valueOf(values.optString(i)) }.getOrNull()?.let(::add)
-          }
-        }
-      }
-      val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
-      val hasLegacyProjection = cacheSchemaVersion < 2 && item.optJSONObject("registryMetadata") != null
+    for (element in models) {
+      val item = element as? JsonObject ?: continue
+      val pricing = item["pricing"] as? JsonObject ?: JsonObject(emptyMap())
+      val capabilities = item["capabilities"] as? JsonObject ?: JsonObject(emptyMap())
+      fun modalities(key: String): Set<ModelModality> =
+        capabilities[key].stringSet().mapNotNull { value ->
+          runCatching { ModelModality.valueOf(value) }.getOrNull()
+        }.toSet()
+
+      val id = item.string("id")?.takeIf { it.isNotBlank() } ?: continue
+      val hasLegacyProjection = cacheSchemaVersion < 2 && item["registryMetadata"] is JsonObject
+      val supportedMethods = item["supportedGenerationMethods"].stringSet()
       add(CloudModel(
         provider = provider,
         id = id,
-        displayName = item.optString("displayName", id),
-        description = item.optNullableString("description"),
-        providerAttribution = item.optNullableString("providerAttribution"),
+        displayName = item.string("displayName") ?: id,
+        description = item.nullableString("description"),
+        providerAttribution = item.nullableString("providerAttribution"),
         pricing = CloudModelPricing(
-          classification = runCatching { PricingClass.valueOf(pricing.optString("classification")) }.getOrDefault(PricingClass.UNKNOWN),
-          inputUsdPerMillionTokens = pricing.optNullableDouble("inputUsdPerMillionTokens"),
-          outputUsdPerMillionTokens = pricing.optNullableDouble("outputUsdPerMillionTokens"),
-          notes = pricing.optNullableString("notes"),
-          sourceUrl = pricing.optNullableString("sourceUrl"),
-          requiresFundedAccount = pricing.optNullableBoolean("requiresFundedAccount"),
+          classification = item.enumValue(pricing, "classification", PricingClass.UNKNOWN),
+          inputUsdPerMillionTokens = pricing.double("inputUsdPerMillionTokens"),
+          outputUsdPerMillionTokens = pricing.double("outputUsdPerMillionTokens"),
+          notes = pricing.nullableString("notes"),
+          sourceUrl = pricing.nullableString("sourceUrl"),
+          requiresFundedAccount = pricing.boolean("requiresFundedAccount"),
         ),
         capabilities = CloudModelCapabilities(
           inputModalities = modalities("inputModalities"),
           outputModalities = modalities("outputModalities"),
-          streaming = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("streaming").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
-          functionCalling = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("functionCalling").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
-          structuredOutput = runCatching { CapabilitySupport.valueOf(enumValue(capabilities.optString("structuredOutput").takeIf { it.isNotBlank() }, "UNKNOWN")) }.getOrDefault(CapabilitySupport.UNKNOWN),
-          thinkingLevels = buildSet {
-            val values = capabilities.optJSONArray("thinkingLevels") ?: JSONArray()
-            for (index in 0 until values.length()) {
-              runCatching { CloudThinkingLevel.valueOf(values.optString(index)) }.getOrNull()?.let(::add)
-            }
-          },
-          contextWindowTokens = capabilities.optNullableLong("contextWindowTokens"),
-          maxOutputTokens = capabilities.optNullableLong("maxOutputTokens"),
+          streaming = capabilities.enumValue("streaming", CapabilitySupport.UNKNOWN),
+          functionCalling = capabilities.enumValue("functionCalling", CapabilitySupport.UNKNOWN),
+          structuredOutput = capabilities.enumValue("structuredOutput", CapabilitySupport.UNKNOWN),
+          thinkingLevels = capabilities["thinkingLevels"].stringSet().mapNotNull { value ->
+            runCatching { CloudThinkingLevel.valueOf(value) }.getOrNull()
+          }.toSet(),
+          contextWindowTokens = capabilities.long("contextWindowTokens"),
+          maxOutputTokens = capabilities.long("maxOutputTokens"),
         ),
-        availability = runCatching { CloudModelAvailability.valueOf(item.optString("availability")) }.getOrDefault(CloudModelAvailability.UNKNOWN),
-        supportedGenerationMethods = item.optJSONArray("supportedGenerationMethods")?.let { values ->
-          buildSet { for (index in 0 until values.length()) values.optString(index).takeIf { it.isNotBlank() }?.let(::add) }
-        }.orEmpty(),
-        generationMethodsReported = item.optBoolean(
-          "generationMethodsReported",
-          item.optJSONArray("supportedGenerationMethods")?.length()?.let { it > 0 } ?: false,
-        ),
-        capabilitySourceUrl = item.optNullableString("capabilitySourceUrl"),
-        availabilitySourceUrl = item.optNullableString("availabilitySourceUrl"),
-        availabilityNotes = item.optNullableString("availabilityNotes"),
-        family = item.optNullableString("family"),
-        modelSeries = item.optNullableString("modelSeries")
+        availability = item.enumValue("availability", CloudModelAvailability.UNKNOWN),
+        supportedGenerationMethods = supportedMethods,
+        generationMethodsReported = item.boolean("generationMethodsReported")
+          ?: supportedMethods.isNotEmpty(),
+        capabilitySourceUrl = item.nullableString("capabilitySourceUrl"),
+        availabilitySourceUrl = item.nullableString("availabilitySourceUrl"),
+        availabilityNotes = item.nullableString("availabilityNotes"),
+        family = item.nullableString("family"),
+        modelSeries = item.nullableString("modelSeries")
           .takeIf { cacheSchemaVersion >= 2 && isRecognizedCloudModelSeries(it) }
           ?: when (provider) {
             CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
-            CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.optString("displayName", id))
+            CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.string("displayName") ?: id)
           },
         modelType = if (cacheSchemaVersion >= 2) {
-          val cachedType = runCatching {
-            CloudModelType.valueOf(item.optString("modelType"))
-          }.getOrDefault(CloudModelType.UNKNOWN)
+          val cachedType = item.enumValue("modelType", CloudModelType.UNKNOWN)
           // Re-evaluate exact task-specific IDs added after this cache was written.
           if (provider == CloudProvider.OPENROUTER &&
             openRouterModelType(id, emptySet(), emptySet()) == CloudModelType.SPECIALIZED
@@ -351,10 +342,8 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           CloudProvider.GEMINI_DEVELOPER -> geminiModelType(id)
           CloudProvider.OPENROUTER -> openRouterModelType(id, modalities("inputModalities"), modalities("outputModalities"))
         },
-        chatCompatibility = runCatching {
-          CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
-        }.getOrDefault(CloudChatCompatibility.UNKNOWN),
-        registryMetadata = item.optJSONObject("registryMetadata")?.toRegistryPickerMetadata(),
+        chatCompatibility = item.enumValue("chatCompatibility", CloudChatCompatibility.UNKNOWN),
+        registryMetadata = (item["registryMetadata"] as? JsonObject)?.toRegistryPickerMetadata(),
       ).let { model ->
         if (!hasLegacyProjection) model else model.copy(
           // Older cache entries persisted an enriched projection but did not record which fields
@@ -398,11 +387,69 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
   return CloudCatalogSnapshot(
     provider = provider,
     models = decoded,
-    fetchedAtEpochMillis = root.optLong("fetchedAtEpochMillis"),
+    fetchedAtEpochMillis = root.long("fetchedAtEpochMillis") ?: 0L,
     isStale = true,
-    changeManifestId = root.optNullableString("changeManifestId"),
+    changeManifestId = root.nullableString("changeManifestId"),
   )
 }
+
+private fun JsonObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
+  val evidence = linkedMapOf<String, CloudRegistryFieldEvidence>()
+  val array = this["fieldEvidence"] as? JsonArray ?: JsonArray(emptyList())
+  for (element in array) {
+    val item = element as? JsonObject ?: continue
+    val field = item.string("field")?.takeIf(String::isNotBlank) ?: continue
+    val sources = item["sources"].stringSet()
+    evidence[field] = CloudRegistryFieldEvidence(
+      item.string("status").orEmpty(),
+      item.string("confidence").orEmpty(),
+      sources.filter(String::isNotBlank),
+      item.string("note").orEmpty(),
+    )
+  }
+  return CloudRegistryPickerMetadata(
+    stableRecordId = string("stableRecordId").orEmpty(),
+    confidence = string("confidence").orEmpty(),
+    reviewStatus = string("reviewStatus").orEmpty(),
+    catalogListingState = string("catalogListingState").orEmpty(),
+    providerApiCapabilitiesJson = string("providerApiCapabilitiesJson").orEmpty(),
+    galleryAdapterSupport = string("galleryAdapterSupport").orEmpty(),
+    accountAccess = string("accountAccess").orEmpty(),
+    observedAtEpochMillis = long("observedAtEpochMillis") ?: 0L,
+    fieldEvidence = evidence,
+    unresolvedFields = this["unresolvedFields"].stringSet().filter(String::isNotBlank).toSet(),
+  )
+}
+
+private fun JsonObject.string(key: String): String? =
+  (this[key] as? JsonPrimitive)?.contentOrNull
+
+private fun JsonObject.nullableString(key: String): String? =
+  string(key)?.takeIf(String::isNotBlank)
+
+private fun JsonObject.long(key: String): Long? =
+  (this[key] as? JsonPrimitive)?.content?.toLongOrNull()
+
+private fun JsonObject.int(key: String): Int? =
+  (this[key] as? JsonPrimitive)?.content?.toIntOrNull()
+
+private fun JsonObject.double(key: String): Double? =
+  (this[key] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf(Double::isFinite)
+
+private fun JsonObject.boolean(key: String): Boolean? =
+  (this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+
+private inline fun <reified T : Enum<T>> JsonObject.enumValue(key: String, fallback: T): T =
+  string(key)?.let { value -> runCatching { enumValueOf<T>(value) }.getOrNull() } ?: fallback
+
+private inline fun <reified T : Enum<T>> JsonObject.enumValue(
+  parent: JsonObject,
+  key: String,
+  fallback: T,
+): T = parent.enumValue(key, fallback)
+
+private fun JsonElement?.stringSet(): Set<String> =
+  (this as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet().orEmpty()
 
 internal fun projectCloudCatalogWithRegistryFallback(
   snapshot: CloudCatalogSnapshot,
