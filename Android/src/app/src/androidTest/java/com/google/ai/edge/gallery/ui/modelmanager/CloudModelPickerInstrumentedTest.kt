@@ -48,16 +48,19 @@ class CloudModelPickerInstrumentedTest {
 
   private fun scrollFilterOptions(category: String, optionTag: String) {
     scrollPickerTo("filter_category_$category")
-    composeRule.onNodeWithTag("filter_category_$category").performClick()
     val rowTag = if (category == "INPUT_OUTPUT") {
       "filter_options_INPUT_OUTPUT_${optionTag.substringAfterLast('_')}"
     } else {
       "filter_options_$category"
     }
+    if (composeRule.onAllNodesWithTag(rowTag).fetchSemanticsNodes().isEmpty()) {
+      composeRule.onNodeWithTag("filter_category_$category").performClick()
+    }
     composeRule.onNodeWithTag(rowTag).performScrollToNode(hasTestTag(optionTag))
   }
 
   private fun scrollActiveFilter(tag: String) {
+    scrollPickerTo("active_filters")
     composeRule.onNodeWithTag("active_filters").performScrollToNode(hasTestTag(tag))
   }
 
@@ -178,6 +181,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
     scrollFilterOptions("CHAT_AND_AVAILABILITY", "filter_option_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE")
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE").performClick()
+    scrollPickerTo("model_details_unknown-model")
     composeRule.onNodeWithTag("model_details_unknown-model").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Unknown").assertExists()
     scrollActiveFilter("active_filter_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE")
@@ -269,8 +273,14 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithText("Output: Image").fetchSemanticsNodes().isEmpty())
     assertTrue(composeRule.onAllNodesWithText("Not reported").fetchSemanticsNodes().isEmpty())
     listOf("TEXT", "IMAGE", "AUDIO", "VIDEO", "FILE", "EMBEDDING").forEach { modality ->
-      composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_${modality}_input").assertExists()
-      composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_${modality}_output").assertExists()
+      val inputTag = "filter_option_INPUT_OUTPUT_${modality}_input"
+      val outputTag = "filter_option_INPUT_OUTPUT_${modality}_output"
+      composeRule.onNodeWithTag("filter_options_INPUT_OUTPUT_input")
+        .performScrollToNode(hasTestTag(inputTag))
+      composeRule.onNodeWithTag(inputTag).assertExists()
+      composeRule.onNodeWithTag("filter_options_INPUT_OUTPUT_output")
+        .performScrollToNode(hasTestTag(outputTag))
+      composeRule.onNodeWithTag(outputTag).assertExists()
     }
     composeRule.onNodeWithTag("filter_options_INPUT_OUTPUT_input")
       .performScrollToNode(hasTestTag("filter_option_INPUT_OUTPUT_IMAGE_input"))
@@ -310,6 +320,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollFilterOptions("PRICING", "filter_option_PRICING_FREE")
     composeRule.onNodeWithTag("filter_option_PRICING_FREE").assertExists()
+    scrollPickerTo("model_details_free-model")
     composeRule.onNodeWithTag("model_details_free-model").performClick()
     composeRule.onNodeWithText("Pricing classification: Free").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
@@ -406,7 +417,9 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_details_first-model").performClick()
     assertTrue(composeRule.onAllNodesWithTag("model_metadata_first-model").fetchSemanticsNodes().isEmpty())
+    scrollPickerTo("model_metadata_second-model")
     composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_details_first-model").performClick()
     composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
 
@@ -415,7 +428,9 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("First Model").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithText("Clear all").performClick()
+    scrollPickerTo("model_metadata_first-model")
     composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+    scrollPickerTo("model_metadata_second-model")
     composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
   }
 
