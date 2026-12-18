@@ -40,11 +40,9 @@ jobs:
           profile: pixel_5
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: |
-            set -o pipefail
-            cd Android/src
-            ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info 2>&1 |
-              tee "$GITHUB_WORKSPACE/instrumentation-tests.log"
+          # Keep the pipeline on one shell command line; this action passes the
+          # script through sh -c, where a newline after "|" ends the command.
+          script: set -o pipefail && cd Android/src && ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info 2>&1 | tee "$GITHUB_WORKSPACE/instrumentation-tests.log"
       - name: Upload instrumentation test results and logs
         if: always()
         uses: actions/upload-artifact@v4
