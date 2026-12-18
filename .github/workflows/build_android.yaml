@@ -57,8 +57,8 @@ jobs:
           {
             echo "## Android instrumentation tests"
             echo ""
-            printf '%s\\n' "- Result: **${JOB_STATUS}**"
-            printf '%s\\n' "- Diagnostic artifact: android-instrumentation-tests-${GITHUB_RUN_ID}"
+            printf '%s\n' "- Result: **${JOB_STATUS}**"
+            printf '%s\n' "- Diagnostic artifact: android-instrumentation-tests-${GITHUB_RUN_ID}"
             echo "- The APK build job runs only when these tests succeed."
           } >> "$GITHUB_STEP_SUMMARY"
 
