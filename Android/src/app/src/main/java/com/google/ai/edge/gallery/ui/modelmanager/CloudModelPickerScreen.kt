@@ -301,7 +301,10 @@ internal fun CloudModelPickerModelList(
   val visibleModels = remember(models, filterState) { filterAndSortCloudModels(models, filterState) }
   val filtersActive = filterState.selected.isNotEmpty()
 
-  LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  LazyColumn(
+    modifier = Modifier.testTag("cloud_picker_list"),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
     item {
       TextButton(
         onClick = { filterSectionExpanded = !filterSectionExpanded },
@@ -365,7 +368,10 @@ internal fun CloudModelPickerModelList(
                   listOf("input" to "Input", "output" to "Output").forEach { (facet, heading) ->
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                       Text(heading, style = MaterialTheme.typography.labelLarge)
-                      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                      LazyRow(
+                        modifier = Modifier.testTag("filter_options_INPUT_OUTPUT_${facet}"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
                         items(options.filter { it.facet == facet }, key = { "${it.facet}:${it.value}" }) { option ->
                           val selected = option in filterState.selected
                           FilterChip(
@@ -386,7 +392,8 @@ internal fun CloudModelPickerModelList(
               } else {
                 LazyRow(
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
-                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
+                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp)
+                    .testTag("filter_options_${category.name}"),
                 ) {
                   items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
                     val selected = option in filterState.selected
@@ -414,7 +421,7 @@ internal fun CloudModelPickerModelList(
           if (filterState.selected.isNotEmpty()) {
             Text("Active:", style = MaterialTheme.typography.labelSmall)
             LazyRow(
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).testTag("active_filters"),
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               items(filterState.selected.toList(), key = { "${it.category}:${it.facet}:${it.value}" }) { active ->
