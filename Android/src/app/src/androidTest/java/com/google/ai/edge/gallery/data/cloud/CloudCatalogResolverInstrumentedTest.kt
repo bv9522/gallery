@@ -28,12 +28,19 @@ import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CloudCatalogResolverInstrumentedTest {
+  private val noCredentials = object : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? = null
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+
   @Test
   fun fiveIdenticalLiveOpenRouterRefreshesStoreOneSnapshotAndKeepFiveRuns(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -49,7 +56,7 @@ class CloudCatalogResolverInstrumentedTest {
     registry.initialize()
     val http = HttpClient(Android)
     val live = try {
-      OpenRouterCloudCatalogResolverSource(http).retrieve()
+      OpenRouterCloudCatalogResolverSource(http, noCredentials).retrieve()
     } finally {
       http.close()
     }
@@ -72,7 +79,7 @@ class CloudCatalogResolverInstrumentedTest {
   }
 
   @Test
-  fun identicalCatalogRefreshesReuseSnapshotsAndVersionsButKeepIndependentRuns(): Unit = runBlocking {
+  fun identicalCatalogRefreshesReuseEvidenceAndBoundRedundantRuns(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-storage-dedup-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
@@ -84,10 +91,11 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    println("REGISTRY_STORAGE_BASELINE " + storageBreakdown(dataStore.data.first()))
     val geminiResult = geminiCatalog("storage-gemini", "Storage Gemini")
     val routerResult = openRouterCatalog("Storage Router")
-    val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, MutableList(5) { Result.success(geminiResult) })
-    val router = FixtureSource(CloudProvider.OPENROUTER, MutableList(5) { Result.success(routerResult) })
+    val gemini = RepeatSource(geminiResult)
+    val router = RepeatSource(routerResult)
     val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router)
     val reports = List(5) { resolver.runAll() }
     val state = dataStore.data.first()
@@ -101,19 +109,22 @@ class CloudCatalogResolverInstrumentedTest {
     })
     assertTrue(state.resolverSnapshotsList.all { it.observationsJson.isEmpty() })
     assertTrue(state.resolverSnapshotsList.all { it.contentFingerprint.isNotBlank() })
-    assertEquals(5, gemini.calls)
-    assertEquals(5, router.calls)
-    println("RESOLVER_STORAGE_AFTER " + storageBreakdown(state))
-
-    val before = state.serializedSize
-    val sixth = resolver.runAll()
+    repeat(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER) { resolver.runAll() }
+    val before = dataStore.data.first()
+    repeat(5) { resolver.runAll() }
     val after = dataStore.data.first()
-    assertEquals(6, after.resolverRunsCount)
-    assertEquals(2, after.resolverSnapshotsCount)
-    assertEquals(2, after.resolverObservationVersionsCount)
-    assertTrue(after.serializedSize > before)
-    println("RESOLVER_STORAGE_AFTER_SIX " + storageBreakdown(after))
-    assertEquals(2, sixth.providers.size)
+    assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER + 1, after.resolverRunsCount)
+    assertEquals(before.resolverRunsCount, after.resolverRunsCount)
+    assertTrue(after.serializedSize <= before.serializedSize + 128)
+    assertEquals(state.resolverSnapshotsList, after.resolverSnapshotsList)
+    assertEquals(state.resolverObservationVersionsList, after.resolverObservationVersionsList)
+    assertEquals(state.resolverChangesList, after.resolverChangesList)
+    assertEquals(state.resolverResearchTasksList, after.resolverResearchTasksList)
+    assertEquals(state.resolverChangeManifestsList, after.resolverChangeManifestsList)
+    assertEquals(state.resolverDiscoveriesList, after.resolverDiscoveriesList)
+    assertTrue(after.resolverRunsList.any { it.runId == reports.first().runId })
+    assertTrue(after.resolverRunsList.none { it.runId == reports[1].runId })
+    println("RESOLVER_STORAGE_PLATEAU " + storageBreakdown(after))
     file.delete()
   }
   @Test
@@ -488,6 +499,43 @@ class CloudCatalogResolverInstrumentedTest {
   }
 
   @Test
+  fun rejectedManifestWriteDoesNotReturnSuccessAndRetryIsIdempotent(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "manifest-write-${UUID.randomUUID()}.pb")
+    val backing = DataStoreFactory.create(serializer = CloudModelRegistrySerializer, produceFile = { file })
+    var rejectWrites = false
+    val store = object : DataStore<CloudModelRegistryData> by backing {
+      override suspend fun updateData(transform: suspend (CloudModelRegistryData) -> CloudModelRegistryData): CloudModelRegistryData {
+        if (rejectWrites) throw java.io.IOException("Simulated DataStore write failure")
+        return backing.updateData(transform)
+      }
+    }
+    val registry = CloudModelRegistryRepository(store, CloudModelRegistrySeedSource {
+      context.assets.open("cloud_model_registry_seed.bin")
+    })
+    val resolver = CloudCatalogResolverRepository(store, registry,
+      RepeatSource(geminiCatalog("manifest-write-model", "Manifest test")),
+      RepeatSource(openRouterCatalog("Unused")),
+    )
+    resolver.runProvider(CloudProvider.GEMINI_DEVELOPER)
+    val original = registry.recentPickerManifests().single()
+    rejectWrites = true
+    assertTrue(runCatching { registry.dismissPickerManifest(original.manifestId) }.exceptionOrNull() is java.io.IOException)
+    assertTrue(runCatching { registry.acknowledgePickerManifest(original.manifestId) }.exceptionOrNull() is java.io.IOException)
+    assertEquals(original, registry.recentPickerManifests().single())
+    rejectWrites = false
+    val dismissed = registry.dismissPickerManifest(original.manifestId)
+    assertTrue(dismissed.isDismissed)
+    assertFalse(dismissed.isAcknowledged)
+    assertEquals(dismissed, registry.dismissPickerManifest(original.manifestId))
+    val acknowledged = registry.acknowledgePickerManifest(original.manifestId)
+    assertTrue(acknowledged.isAcknowledged)
+    assertEquals(acknowledged, registry.acknowledgePickerManifest(original.manifestId))
+    assertNull(selectRecentPickerManifestForReopen(registry.recentPickerManifests()))
+    file.delete()
+  }
+
+  @Test
   fun providerScopedRunDoesNotRetrieveOrCheckpointOtherProviders(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-provider-scope-${UUID.randomUUID()}.pb")
@@ -511,12 +559,70 @@ class CloudCatalogResolverInstrumentedTest {
     val report = resolver.runProvider(CloudProvider.GEMINI_DEVELOPER)
     val state = dataStore.data.first()
     assertEquals(CloudResolverStatus.COMPLETED, report.status)
-    assertEquals(setOf(CloudProvider.GEMINI_DEVELOPER.name), report.providers.map { it.provider }.toSet())
+    assertEquals(setOf(CloudProvider.GEMINI_DEVELOPER), report.providers.map { it.provider }.toSet())
     assertEquals(1, gemini.calls)
     assertEquals(0, router.calls)
     assertEquals(1, state.resolverSnapshotsCount)
     assertEquals(setOf(CloudProvider.GEMINI_DEVELOPER.name), state.resolverChangeManifestsList
       .filter { it.runId == report.runId }.map { it.provider }.toSet())
+    file.delete()
+  }
+
+  @Test
+  fun pickerRefreshCommitsOneSharedResultAndKeepsBothCachesOnIncompleteRetrieval(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-picker-${UUID.randomUUID()}.pb")
+    val store = DataStoreFactory.create(serializer = CloudModelRegistrySerializer, produceFile = { file })
+    val registry = CloudModelRegistryRepository(store, CloudModelRegistrySeedSource {
+      context.assets.open("cloud_model_registry_seed.bin")
+    })
+    val cache = mutableMapOf<String, String>()
+    val catalogStore = java.lang.reflect.Proxy.newProxyInstance(
+      javaClass.classLoader,
+      arrayOf(com.google.ai.edge.gallery.data.DataStoreRepository::class.java),
+    ) { _, method, args ->
+      when (method.name) {
+        "saveCloudCatalogSnapshot" -> { cache[args[0] as String] = args[1] as String; Unit }
+        "readCloudCatalogSnapshot" -> cache[args[0] as String]
+        else -> error("Unexpected cache operation: ${method.name}")
+      }
+    } as com.google.ai.edge.gallery.data.DataStoreRepository
+    val complete = openRouterCatalog("complete")
+    val router = FixtureSource(CloudProvider.OPENROUTER, mutableListOf(
+      Result.success(complete), Result.success(complete.copy(isComplete = false)),
+    ))
+    val gemini = FixtureSource(CloudProvider.GEMINI_DEVELOPER, mutableListOf(
+      Result.success(geminiCatalog("picker-gemini", "Picker Gemini")),
+    ))
+    val credentials = object : CloudCredentialStore by noCredentials {
+      override fun getApiKey(provider: CloudProvider) = "fixture-key"
+    }
+    val catalog = CloudModelCatalogRepository(credentials, catalogStore, registry,
+      CloudCatalogResolverRepository(store, registry, gemini, router))
+    catalog.refresh(CloudProvider.GEMINI_DEVELOPER)
+    val projected = catalog.refresh(CloudProvider.OPENROUTER)
+    val before = store.data.first()
+    val checkpoint = before.resolverSnapshotsList.single { it.provider == CloudProvider.OPENROUTER.name }
+    assertEquals(1, router.calls)
+    assertEquals(1, gemini.calls)
+    assertEquals(complete.observations.map { it.exactModelId }, projected.models.map { it.id })
+    assertEquals(complete.retrievedAtEpochMillis, projected.fetchedAtEpochMillis)
+    assertEquals(complete.identityFingerprint, checkpoint.identityFingerprint)
+    assertEquals(complete.metadataFingerprint, checkpoint.metadataFingerprint)
+    assertEquals(CloudCatalogFingerprint.snapshot(complete.provider, complete.rawResponsePages), checkpoint.contentFingerprint)
+    assertTrue(projected.changeManifestId != null)
+    val cachedBefore = cache.toMap()
+    val failure = runCatching { catalog.refresh(CloudProvider.OPENROUTER) }.exceptionOrNull()
+    assertTrue(failure is CloudProviderException)
+    val after = store.data.first()
+    assertEquals(2, router.calls)
+    assertEquals(1, gemini.calls)
+    assertEquals(before.resolverSnapshotsList, after.resolverSnapshotsList)
+    assertEquals(before.resolverObservationVersionsList, after.resolverObservationVersionsList)
+    assertEquals(before.resolverModelPresenceList, after.resolverModelPresenceList)
+    assertEquals(before.resolverChangesList, after.resolverChangesList)
+    assertEquals(before.resolverChangeManifestsList, after.resolverChangeManifestsList)
+    assertEquals(cachedBefore, cache)
     file.delete()
   }
 
@@ -593,6 +699,15 @@ class CloudCatalogResolverInstrumentedTest {
 
   private fun storageBreakdown(state: CloudModelRegistryData): String = listOf(
     "total=${state.serializedSize}",
+    "archive=${state.sourceArtifactsArchiveGzip.size()}",
+    "importedRecords=${state.recordsList.sumOf { it.serializedSize }}",
+    "baselineCatalogs=${state.providerCatalogsList.sumOf { it.serializedSize }}",
+    "experienceDecisionsWithinRecords=${state.recordsList.sumOf { record -> record.experienceDecisionsList.sumOf { it.serializedSize } }}",
+    "reviewCases=${state.reviewCasesList.sumOf { it.serializedSize }}",
+    "proposals=${state.proposedChangesList.sumOf { it.serializedSize }}",
+    "canonicalHistory=${state.historyList.sumOf { it.serializedSize }}",
+    "presence=${state.resolverModelPresenceList.sumOf { it.serializedSize }}",
+    "manifests=${state.resolverChangeManifestsList.sumOf { it.serializedSize }}",
     "snapshots=${state.resolverSnapshotsList.sumOf { it.serializedSize }}",
     "legacyObservationJson=${state.resolverSnapshotsList.sumOf { it.observationsJson.toByteArray(Charsets.UTF_8).size }}",
     "observationVersions=${state.resolverObservationVersionsList.sumOf { it.serializedSize }}",

@@ -152,6 +152,8 @@ message CloudResolverRun {
   string status = 5;
   repeated CloudResolverProviderRun providers = 6;
   string report_json = 7;
+  // A resumed Picker run must use the current configured credential, not a public catalog.
+  bool picker_authenticated = 8;
 }
 
 message CloudResolverProviderRun {

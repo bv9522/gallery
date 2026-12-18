@@ -88,7 +88,7 @@ class CloudCatalogResolverSourcesTest {
       respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
     })
     try {
-      val result = OpenRouterCloudCatalogResolverSource(client).retrieve()
+      val result = OpenRouterCloudCatalogResolverSource(client, TestCredentials(null)).retrieve()
       val model = result.observations.single()
       assertEquals("org/model-exact", model.exactModelId)
       assertEquals(body, result.rawResponsePages.single())
@@ -125,7 +125,7 @@ class CloudCatalogResolverSourcesTest {
       respond(pageBodies[requestedOffsets.size - 1], HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
     })
     try {
-      val result = OpenRouterCloudCatalogResolverSource(client).retrieve()
+      val result = OpenRouterCloudCatalogResolverSource(client, TestCredentials(null)).retrieve()
       assertEquals(listOf("0", "2"), requestedOffsets)
       assertEquals(listOf("first", "second", "third"), result.observations.map { it.exactModelId })
       assertEquals(pageBodies, result.rawResponsePages)
@@ -142,7 +142,7 @@ class CloudCatalogResolverSourcesTest {
       respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
     })
     try {
-      val failure = runCatching { OpenRouterCloudCatalogResolverSource(repeatedPage).retrieve() }.exceptionOrNull()
+      val failure = runCatching { OpenRouterCloudCatalogResolverSource(repeatedPage, TestCredentials(null)).retrieve() }.exceptionOrNull()
       assertTrue(failure is CloudCatalogFetchException)
       assertEquals("INCOMPLETE_PAGINATION", (failure as CloudCatalogFetchException).safeCode)
     } finally {
@@ -159,7 +159,7 @@ class CloudCatalogResolverSourcesTest {
       }
     })
     try {
-      val failure = runCatching { OpenRouterCloudCatalogResolverSource(interrupted).retrieve() }.exceptionOrNull()
+      val failure = runCatching { OpenRouterCloudCatalogResolverSource(interrupted, TestCredentials(null)).retrieve() }.exceptionOrNull()
       assertTrue(failure is CloudCatalogFetchException)
       assertEquals("HTTP_ERROR", (failure as CloudCatalogFetchException).safeCode)
       assertEquals(2, calls)
@@ -216,7 +216,7 @@ class CloudCatalogResolverSourcesTest {
       respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
     })
     try {
-      val failure = runCatching { OpenRouterCloudCatalogResolverSource(client).retrieve() }.exceptionOrNull()
+      val failure = runCatching { OpenRouterCloudCatalogResolverSource(client, TestCredentials(null)).retrieve() }.exceptionOrNull()
       assertTrue(failure is CloudCatalogFetchException)
       assertEquals(expectedCode, (failure as CloudCatalogFetchException).safeCode)
     } finally {

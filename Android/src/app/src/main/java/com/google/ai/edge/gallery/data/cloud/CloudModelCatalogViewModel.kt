@@ -38,6 +38,8 @@ data class CloudCatalogUiState(
   val openRouterUsageError: String? = null,
   val recentManifests: List<CloudPickerChangeManifest> = emptyList(),
   val activeManifest: CloudPickerChangeManifest? = null,
+  val savingManifestAction: Boolean = false,
+  val manifestActionError: String? = null,
 )
 
 @HiltViewModel
@@ -133,8 +135,8 @@ class CloudModelCatalogViewModel @Inject constructor(
           runCatching { registry.recentPickerManifests().firstOrNull { it.manifestId == id } }.getOrNull()
         }
         _uiState.update { state ->
-          val recent = if (manifest != null && state.recentManifests.none { it.manifestId == manifest.manifestId }) {
-            (listOf(manifest) + state.recentManifests).take(10)
+          val recent = if (manifest != null) {
+            (listOf(manifest) + state.recentManifests.filterNot { it.manifestId == manifest.manifestId }).take(10)
           } else state.recentManifests
           state.copy(
             snapshots = state.snapshots + (provider to snapshot),
@@ -242,53 +244,39 @@ class CloudModelCatalogViewModel @Inject constructor(
     refreshOpenRouterUsage()
   }
 
-  fun dismissManifest(manifestId: String) {
-    viewModelScope.launch {
-      if (explicitlyReopenedManifestId == manifestId) explicitlyReopenedManifestId = null
-      runCatching { registry.dismissPickerManifest(manifestId) }
-      val persisted = runCatching { registry.recentPickerManifests().firstOrNull { it.manifestId == manifestId } }.getOrNull()
-      _uiState.update { state ->
-        val dismissed = state.recentManifests.map {
-          if (it.manifestId == manifestId) {
-            if (persisted != null) persisted else it.copy(dismissedAtEpochMillis = System.currentTimeMillis())
-          } else it
-        }
-        state.copy(
-          recentManifests = dismissed,
-          activeManifest = selectPickerManifestForLifecycle(
-            dismissed,
-            activeManifestId = null,
-            eligibleManifestIds = state.snapshots.values.mapNotNull { it.changeManifestId }
-              .filter { it != manifestId }.toSet(),
-          ),
-        )
-      }
-      refreshRegistryManifests()
-    }
-  }
+  fun dismissManifest(manifestId: String) = persistManifestAction(manifestId, acknowledge = false)
 
-  fun acknowledgeManifest(manifestId: String) {
+  fun acknowledgeManifest(manifestId: String) = persistManifestAction(manifestId, acknowledge = true)
+
+  private fun persistManifestAction(manifestId: String, acknowledge: Boolean) {
+    if (_uiState.value.savingManifestAction) return
+    _uiState.update { it.copy(savingManifestAction = true, manifestActionError = null) }
     viewModelScope.launch {
-      if (explicitlyReopenedManifestId == manifestId) explicitlyReopenedManifestId = null
-      runCatching { registry.acknowledgePickerManifest(manifestId) }
-      val persisted = runCatching { registry.recentPickerManifests().firstOrNull { it.manifestId == manifestId } }.getOrNull()
-      _uiState.update { state ->
-        val acknowledged = state.recentManifests.map {
-          if (it.manifestId == manifestId) {
-            if (persisted != null) persisted else it.copy(acknowledgedAtEpochMillis = System.currentTimeMillis())
-          } else it
+      try {
+        val committed = if (acknowledge) registry.acknowledgePickerManifest(manifestId)
+          else registry.dismissPickerManifest(manifestId)
+        if (explicitlyReopenedManifestId == manifestId) explicitlyReopenedManifestId = null
+        _uiState.update { state ->
+          val recent = state.recentManifests.map { if (it.manifestId == manifestId) committed else it }
+          state.copy(
+            recentManifests = recent,
+            activeManifest = selectPickerManifestForLifecycle(
+              recent,
+              activeManifestId = state.activeManifest?.manifestId?.takeUnless { it == manifestId },
+              eligibleManifestIds = state.snapshots.values.mapNotNull { it.changeManifestId }
+                .filter { it != manifestId }.toSet(),
+              explicitlyReopenedManifestId = explicitlyReopenedManifestId,
+            ),
+          )
         }
-        state.copy(
-          recentManifests = acknowledged,
-          activeManifest = selectPickerManifestForLifecycle(
-            acknowledged,
-            activeManifestId = null,
-            eligibleManifestIds = state.snapshots.values.mapNotNull { it.changeManifestId }
-              .filter { it != manifestId }.toSet(),
-          ),
-        )
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (_: Exception) {
+        val action = if (acknowledge) "acknowledgement" else "dismissal"
+        _uiState.update { it.copy(manifestActionError = "Could not save the change summary $action. Try again.") }
+      } finally {
+        _uiState.update { it.copy(savingManifestAction = false) }
       }
-      refreshRegistryManifests()
     }
   }
 

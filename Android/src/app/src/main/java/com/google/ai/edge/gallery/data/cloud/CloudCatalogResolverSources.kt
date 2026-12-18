@@ -35,6 +35,8 @@ interface CloudCatalogResolverSource {
   val provider: CloudProvider
   val sourceUrl: String
   suspend fun retrieve(): CloudCatalogFetchResult
+  /** A null key on resume means use the current credential, never the public catalog. */
+  suspend fun retrieveForPicker(apiKey: String?): CloudCatalogFetchResult = retrieve()
 }
 
 class GeminiCloudCatalogResolverSource @Inject constructor(
@@ -47,6 +49,11 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
   override suspend fun retrieve(): CloudCatalogFetchResult {
     val key = credentials.getApiKey(provider)
       ?: throw CloudCatalogFetchException(provider, null, "CREDENTIAL_UNAVAILABLE", "Gemini catalog retrieval requires a configured Gemini API key.")
+    return retrieveForPicker(key)
+  }
+
+  override suspend fun retrieveForPicker(apiKey: String?): CloudCatalogFetchResult {
+    if (apiKey == null) return retrieve()
     val pages = mutableListOf<String>()
     val items = mutableListOf<JsonObject>()
     var pageToken: String? = null
@@ -55,7 +62,7 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
       currentCoroutineContext().ensureActive()
       val response = try {
         httpClient.get(sourceUrl) {
-          header("x-goog-api-key", key)
+          header("x-goog-api-key", apiKey)
           parameter("pageSize", 100)
           pageToken?.let { parameter("pageToken", it) }
         }
@@ -103,7 +110,7 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
       }
     } while (pageToken != null)
 
-    ensureCredentialStillCurrent(key)
+    ensureCredentialStillCurrent(apiKey)
     val observations = items.map { model ->
       val id = model.string("name")!!.removePrefix("models/")
       val fields = geminiMeaningfulFields(model)
@@ -122,11 +129,24 @@ class GeminiCloudCatalogResolverSource @Inject constructor(
 
 class OpenRouterCloudCatalogResolverSource @Inject constructor(
   private val httpClient: HttpClient,
+  private val credentials: CloudCredentialStore,
 ) : CloudCatalogResolverSource {
   override val provider = CloudProvider.OPENROUTER
   override val sourceUrl = "https://openrouter.ai/api/v1/models"
 
-  override suspend fun retrieve(): CloudCatalogFetchResult {
+  override suspend fun retrieve(): CloudCatalogFetchResult = retrieveCatalog(apiKey = null)
+
+  override suspend fun retrieveForPicker(apiKey: String?): CloudCatalogFetchResult {
+    val key = apiKey ?: credentials.getApiKey(provider)
+      ?: throw CloudCatalogFetchException(provider, null, "CREDENTIAL_UNAVAILABLE", "OpenRouter catalog retrieval requires a configured API key.")
+    val result = retrieveCatalog(key)
+    if (!isCloudCatalogCredentialCurrent(key, credentials.getApiKey(provider))) {
+      throw CloudCatalogFetchException(provider, null, "CREDENTIAL_CHANGED", "OpenRouter API key changed during catalog retrieval; result discarded.")
+    }
+    return result
+  }
+
+  private suspend fun retrieveCatalog(apiKey: String?): CloudCatalogFetchResult {
     currentCoroutineContext().ensureActive()
     val pages = mutableListOf<String>()
     val observations = mutableListOf<CloudCatalogObservation>()
@@ -137,6 +157,7 @@ class OpenRouterCloudCatalogResolverSource @Inject constructor(
       currentCoroutineContext().ensureActive()
       val response = try {
         httpClient.get(sourceUrl) {
+          apiKey?.let { header(HttpHeaders.Authorization, "Bearer $it") }
           header("HTTP-Referer", "https://github.com/bv9522/gallery")
           header("X-Title", "Google AI Edge Gallery")
           parameter("output_modalities", "all")

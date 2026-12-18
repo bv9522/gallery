@@ -1,6 +1,6 @@
 # Cloud Model Registry — Post 3 Integration and Change Notification
 
-**Status:** Implementation and hardening integrated; validation incomplete — 2026-12-17
+**Status:** Implementation and audit hardening integrated; focused validation passed, full-suite validation remains incomplete — 2026-12-17
 **Branch:** `phase-10j-authoritative-ui-and-model-baseline`  
 **Scope:** Registry-to-picker integration, reliable refresh change manifests, and a lightweight change-summary popup.  
 **Supersedes:** The earlier decision that treated the popup as optional. The separate Registry dashboard/UI remains rejected.
@@ -24,9 +24,13 @@ The Post 3 implementation is integrated on `phase-10j-authoritative-ui-and-model
 - `CloudModelPickerScreen` renders the inline refresh-change summary and the existing Picker affordance to reopen an unacknowledged recent summary.
 - Resolver completeness, exact provider+model identity, evidence history, and Post 2.5 deduplicated Registry storage remain the authority for catalog changes.
 
-The hardening changes in this revision keep provider-normalized snapshots—not Registry-enriched Picker projections—in the existing per-provider cache entry. Registry projection is recalculated in memory on reload, with field-level precedence unchanged: live provider values win and acceptable exact Registry facts fill only missing/unknown fields. A small cache schema marker distinguishes new raw snapshots from legacy enriched entries; for legacy entries with Registry metadata, ambiguous derived fields are conservatively cleared or reconstructed only from existing exact-ID provider rules, while catalog identity and safe provider facts are retained. This avoids a second persistent catalog copy and prevents old projected values from becoming provider facts. Manifest automatic-presentation eligibility is centralized so dismissed and acknowledged records are not autoactivated; explicit reopening remains available for dismissed, unacknowledged records.
+The cache hardening keeps provider-normalized snapshots—not Registry-enriched Picker projections—in the existing per-provider cache entry. Registry projection is recalculated in memory on reload; live provider values win, curated classification remains useful across catalog refreshes, and time-sensitive capability evidence is projected only when current or backed by an accepted exact-field correction with sources. A cache schema marker distinguishes raw snapshots from legacy enriched entries; ambiguous Registry-derived legacy fields are conservatively cleared. This avoids a duplicate persistent catalog.
 
-This status describes implementation only. Validation is tracked separately below and is not considered complete until commands actually finish successfully.
+Picker refresh now derives its DTOs from the same validated resolver observations used for the durable checkpoint, eliminating duplicate provider retrieval. Picker requests retain credentials, Gemini pagination, and OpenRouter's `output_modalities=all` pagination. Complete successful retrieval is validated and normalized before resolver commit; incomplete retrieval does not replace the Picker cache. Manifest dismissal and acknowledgement return the committed DataStore state, and UI actions surface persistence failures rather than optimistically recording success.
+
+Redundant resolver runs and snapshots are retained with a deterministic 32-checkpoint-per-provider policy. Incomplete/interrupted runs remain resumable, recent failed Picker attempts are bounded, and snapshots referenced by immutable changes, observation versions, presence state, discoveries, research, or manifests remain pinned so canonical evidence is not deleted. This is bounded redundant operational history, not a cap on referenced audit evidence. Manifest automatic-presentation eligibility excludes dismissed and acknowledged records; explicit reopening remains available for dismissed, unacknowledged records.
+
+Implementation and validation are tracked separately below. Focused compilation, unit tests, and emulator instrumentation have passed; the full application test suite was not run.
 
 ## Required architecture and behavior
 
@@ -101,13 +105,14 @@ The popup is a summary surface, not a dashboard. No standalone Registry destinat
 
 ### Validation status
 
-Implementation completion and validation completion are separate. Validation is **incomplete**: Gradle checks were attempted, but the local shell has neither `JAVA_HOME` nor a `java` executable. Every attempted Gradle command exited before task configuration/execution with `ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.` Therefore no test, compilation, or APK-assembly success is claimed, and validation remains open. `git diff --check` passed. Instrumentation execution must be reported separately from AndroidTest compilation.
+Implementation completion and validation completion are separate. Validation is **partially complete**. A JDK was available at `D:/Android Studio/jbr`; the initial concurrent Gradle attempts stalled during Kotlin/KSP compilation and one daemon disappeared under memory pressure while the emulator was running. After stopping duplicate builds and shutting down the emulator for compilation, the following checks completed:
 
-Exact attempted Android commands (run from `Android/src`):
+- `:app:compileShizukuDebugKotlin` — passed (`BUILD SUCCESSFUL`).
+- `:app:testShizukuDebugUnitTest --tests 'com.google.ai.edge.gallery.data.cloud.*'` — passed on the final rerun (95 tests, 0 failures). The earlier run exposed a mistaken assertion in the new manifest-selection test; it was corrected before the passing rerun. The final rerun also includes the new completed-run and partial-resume retention tests.
+- `:app:connectedShizukuDebugAndroidTest` with the instrumentation runner class filter for `CloudCatalogResolverInstrumentedTest` and `CloudModelCatalogCacheProjectionInstrumentedTest` — passed on the emulator (15 tests, 0 failures). This task also compiled and packaged the debug and AndroidTest APKs. The first invocation incorrectly used unsupported Gradle `--tests`; a subsequent connected-device run included the attached S21 and exposed a test assertion comparing provider enums with strings. That assertion was corrected; the final successful run was emulator-only after disconnecting the S21 from ADB. No separate S21 acceptance test was performed.
+- `git diff --check` — passed.
 
-- `./gradlew :app:testShizukuDebugUnitTest --tests 'com.google.ai.edge.gallery.data.cloud.CloudModelCatalogCacheProjectionTest' --tests 'com.google.ai.edge.gallery.data.cloud.CloudPickerManifestLifecycleTest'` — not run; stopped for missing Java. The cache test was subsequently moved to AndroidTest because its serializer uses Android `JSONObject`.
-- `./gradlew :app:testShizukuDebugUnitTest --tests 'com.google.ai.edge.gallery.data.cloud.CloudPickerManifestLifecycleTest' --tests 'com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerProjectionTest'` — not run; stopped for missing Java.
-- `./gradlew :app:testShizukuDebugUnitTest :app:compileShizukuDebugAndroidTestKotlin :app:assembleShizukuDebug :app:assembleShizukuDebugAndroidTest` — not run; stopped for missing Java. This covers the requested full Shizuku debug unit suite, AndroidTest Kotlin compilation, debug APK assembly, and AndroidTest APK assembly, but none completed.
+The complete application-wide unit suite and other unrelated instrumentation suites were not run. Do not interpret the initial failed invocations as passing checks or the focused results as a full-suite validation.
 
 Added focused coverage in this hardening change:
 

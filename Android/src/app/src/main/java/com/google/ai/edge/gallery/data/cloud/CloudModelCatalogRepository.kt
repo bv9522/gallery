@@ -16,13 +16,6 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
-import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.HttpHeaders
-import io.ktor.http.isSuccess
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
@@ -31,61 +24,30 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import org.json.JSONArray
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Provider adapter contract for retrieving a normalized model catalog. */
-interface CloudModelCatalogSource {
-  suspend fun fetchCatalog(apiKey: String): List<CloudModel>
+/** Derive the Picker DTOs from the same exact identities and raw objects used by the resolver. */
+internal fun CloudCatalogFetchResult.toPickerCatalog(): CloudCatalogSnapshot {
+  require(isComplete)
+  return CloudCatalogSnapshot(provider, observations.map { observation ->
+    val item = Json.parseToJsonElement(observation.rawModelJson) as JsonObject
+    when (provider) {
+      CloudProvider.GEMINI_DEVELOPER -> normalizeGeminiPickerModel(observation.exactModelId, item)
+      CloudProvider.OPENROUTER -> normalizeOpenRouterPickerModel(observation.exactModelId, item)
+    }
+  }, retrievedAtEpochMillis)
 }
 
-class GeminiDeveloperCatalogSource @Inject constructor(
-  private val httpClient: HttpClient,
-) : CloudModelCatalogSource {
-  override suspend fun fetchCatalog(apiKey: String): List<CloudModel> {
-    val discovered = mutableListOf<JsonElement>()
-    var pageToken: String? = null
-    var pageCount = 0
-    do {
-      val response = httpClient.get("https://generativelanguage.googleapis.com/v1beta/models") {
-        header("x-goog-api-key", apiKey)
-        parameter("pageSize", 100)
-        pageToken?.let { parameter("pageToken", it) }
-      }
-      if (!response.status.isSuccess()) {
-        throw CloudProviderException(
-          CloudProvider.GEMINI_DEVELOPER,
-          response.status.value,
-          "Gemini model catalog request failed (HTTP ${response.status.value}).",
-        )
-      }
-      val root = Json.parseToJsonElement(response.bodyAsText()) as JsonObject
-      discovered += root["models"]?.jsonArray.orEmpty()
-      pageToken = root.string("nextPageToken")
-      pageCount++
-    } while (!pageToken.isNullOrBlank() && pageCount < 10)
-    if (!pageToken.isNullOrBlank()) {
-      throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER,
-        null,
-        "Gemini model catalog exceeded the safe pagination limit; refresh again later.",
-      )
-    }
-
-    return discovered.mapNotNull { element ->
-      val item = element.jsonObject
-      val rawName = item.string("name") ?: return@mapNotNull null
-      val id = rawName.removePrefix("models/")
+private fun normalizeGeminiPickerModel(id: String, item: JsonObject): CloudModel {
       val methodsElement = item["supportedGenerationMethods"]
       val methods = methodsElement.stringSet()
       val generationMethodsReported = methodsElement is JsonArray
       val inputLimit = item.long("inputTokenLimit")
       val outputLimit = item.long("outputTokenLimit")
-      CloudModel(
+      return CloudModel(
         provider = CloudProvider.GEMINI_DEVELOPER,
         id = id,
         displayName = item.string("displayName") ?: id,
@@ -119,31 +81,9 @@ class GeminiDeveloperCatalogSource @Inject constructor(
         modelType = geminiModelType(id),
         chatCompatibility = geminiChatCompatibility(id, methods),
       )
-    }.distinctBy { it.id }
-  }
 }
 
-@Singleton
-class OpenRouterCatalogSource @Inject constructor(
-  private val httpClient: HttpClient,
-) : CloudModelCatalogSource {
-  override suspend fun fetchCatalog(apiKey: String): List<CloudModel> {
-    val response = httpClient.get("https://openrouter.ai/api/v1/models") {
-      header(HttpHeaders.Authorization, "Bearer $apiKey")
-      header("HTTP-Referer", "https://github.com/bv9522/gallery")
-      header("X-Title", "Google AI Edge Gallery")
-    }
-    if (!response.status.isSuccess()) {
-      throw CloudProviderException(
-        CloudProvider.OPENROUTER,
-        response.status.value,
-        "OpenRouter model catalog request failed (HTTP ${response.status.value}).",
-      )
-    }
-    val root = Json.parseToJsonElement(response.bodyAsText()) as JsonObject
-    return root["data"]?.jsonArray.orEmpty().mapNotNull { element ->
-      val item = element.jsonObject
-      val id = item.string("id") ?: return@mapNotNull null
+private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudModel {
       val pricingObject = item["pricing"] as? JsonObject
       val promptPrice = pricingObject?.decimal("prompt")
       val completionPrice = pricingObject?.decimal("completion")
@@ -159,7 +99,7 @@ class OpenRouterCatalogSource @Inject constructor(
       val supportedParameters = reportedSupportedParameters.stringSet()
       val contextLength = item.long("context_length")
       val topProvider = item["top_provider"] as? JsonObject
-      CloudModel(
+      return CloudModel(
         provider = CloudProvider.OPENROUTER,
         id = id,
         displayName = item.string("name") ?: id,
@@ -209,15 +149,11 @@ class OpenRouterCatalogSource @Inject constructor(
         modelType = openRouterModelType(inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
       )
-    }
-  }
 }
 
 @Singleton
 class CloudModelCatalogRepository @Inject constructor(
   private val credentials: CloudCredentialStore,
-  private val gemini: GeminiDeveloperCatalogSource,
-  private val openRouter: OpenRouterCatalogSource,
   private val dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository,
   private val registry: CloudModelRegistryRepository,
   private val resolver: CloudCatalogResolverRepository,
@@ -225,45 +161,31 @@ class CloudModelCatalogRepository @Inject constructor(
   suspend fun refresh(provider: CloudProvider): CloudCatalogSnapshot {
     val key = credentials.getApiKey(provider)
       ?: throw CloudProviderException(provider, null, "No API key is configured for this provider.")
-    val models = when (provider) {
-      CloudProvider.GEMINI_DEVELOPER -> gemini.fetchCatalog(key)
-      CloudProvider.OPENROUTER -> openRouter.fetchCatalog(key)
+    fun requireCurrentCredential() {
+      if (!isCloudCatalogCredentialCurrent(key, credentials.getApiKey(provider))) {
+        throw CloudCatalogFetchException(provider, null, "CREDENTIAL_CHANGED", "API key changed during catalog refresh; response discarded.")
+      }
     }
-    // A key may be removed or rotated while the network request is in flight. Never allow
-    // a response authenticated with an obsolete key to repopulate the persisted catalog.
-    if (!isCloudCatalogCredentialCurrent(key, credentials.getApiKey(provider))) {
-      throw CloudProviderException(provider, null, "API key changed during catalog refresh; response discarded.")
+    var catalogSnapshot: CloudCatalogSnapshot? = null
+    val report = resolver.runProviderForPicker(provider, key) { fetched ->
+      requireCurrentCredential()
+      catalogSnapshot = fetched.toPickerCatalog()
     }
-    // The ViewModel cancels refresh jobs when credentials change. Check cancellation at the
-    // persistence boundary too, so a completed network response cannot repopulate a cleared cache.
+    val outcome = report.providers.single()
+    if (outcome.retrievalStatus != CloudResolverRetrievalStatus.SUCCEEDED) {
+      throw CloudProviderException(provider, null, outcome.errorMessage ?: "Catalog retrieval failed.")
+    }
+    val refreshManifestId = findRefreshManifestForAutomaticPresentation(
+      registry.recentPickerManifests(), report.runId, provider,
+    )?.manifestId
+    val resolved = registry.pickerProjectionInputs()
+    requireCurrentCredential()
     currentCoroutineContext().ensureActive()
-    val refreshedAt = System.currentTimeMillis()
-    val catalogSnapshot = CloudCatalogSnapshot(
-      provider = provider,
-      models = models,
-      fetchedAtEpochMillis = refreshedAt,
-    )
-    // Keep the last-known-good raw provider catalog intact if Registry initialization/resolution
-    // fails. The resolver is evidence-only and applies the same strict complete-pagination gate.
-    var refreshManifestId: String? = null
-    val resolved = try {
-      val report = resolver.runProvider(provider)
-      refreshManifestId = findRefreshManifestForAutomaticPresentation(
-        registry.recentPickerManifests(), report.runId, provider,
-      )?.manifestId
-      registry.pickerProjectionInputs()
-    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-      throw cancelled
-    } catch (_: Exception) {
-      null
-    }
-    val providerSnapshot = catalogSnapshot.copy(changeManifestId = refreshManifestId)
+    val providerSnapshot = checkNotNull(catalogSnapshot).copy(changeManifestId = refreshManifestId)
     // Persist only provider-derived catalog facts. Registry projection is recalculated from the
     // canonical Registry on every read so Registry corrections cannot be mistaken for live facts.
     dataStoreRepository.saveCloudCatalogSnapshot(provider.name, providerSnapshot.toCacheJson())
-    return if (resolved == null) providerSnapshot else {
-      CloudRegistryPickerProjection.project(providerSnapshot, resolved)
-    }
+    return CloudRegistryPickerProjection.project(providerSnapshot, resolved)
   }
 
   /** Returns the last successful snapshot as stale; cached data is never presented as live. */
@@ -411,15 +333,16 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
         availabilitySourceUrl = item.optNullableString("availabilitySourceUrl"),
         availabilityNotes = item.optNullableString("availabilityNotes"),
         family = item.optNullableString("family"),
-        modelSeries = when (provider) {
-          CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
-          CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.optString("displayName", id))
-        },
-        modelType = when (provider) {
+        modelSeries = item.optNullableString("modelSeries").takeIf { cacheSchemaVersion >= 2 }
+          ?: when (provider) {
+            CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
+            CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.optString("displayName", id))
+          }.takeIf { cacheSchemaVersion < 2 },
+        modelType = if (cacheSchemaVersion >= 2) {
+          runCatching { CloudModelType.valueOf(item.optString("modelType")) }.getOrDefault(CloudModelType.UNKNOWN)
+        } else when (provider) {
           CloudProvider.GEMINI_DEVELOPER -> geminiModelType(id)
-          CloudProvider.OPENROUTER -> openRouterModelType(
-            modalities("inputModalities"), modalities("outputModalities"),
-          )
+          CloudProvider.OPENROUTER -> openRouterModelType(modalities("inputModalities"), modalities("outputModalities"))
         },
         chatCompatibility = runCatching {
           CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
@@ -470,7 +393,7 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
     models = decoded,
     fetchedAtEpochMillis = root.optLong("fetchedAtEpochMillis"),
     isStale = true,
-    changeManifestId = root.optString("changeManifestId").takeIf(String::isNotBlank),
+    changeManifestId = root.optNullableString("changeManifestId"),
   )
 }
 

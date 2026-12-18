@@ -139,7 +139,7 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
   }
 
   @Test
-  fun cachedCatalogRemainsUsableWhenRegistryIsMissingOrStale() {
+  fun cachedCatalogKeepsCuratedClassificationButNotStaleCapabilities() {
     val snapshot = rawSnapshot(model = CloudModel(
       provider = CloudProvider.GEMINI_DEVELOPER,
       id = "models/cache-test",
@@ -155,7 +155,8 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
     assertEquals("models/cache-test", unavailable.models.single().id)
     assertEquals("Provider model", unavailable.models.single().displayName)
     assertEquals(CloudModelAvailability.AVAILABLE, unavailable.models.single().availability)
-    assertEquals(CloudModelType.UNKNOWN, stale.models.single().modelType)
-    assertNull(stale.models.single().modelSeries)
+    assertEquals(CloudModelType.TEXT, stale.models.single().modelType)
+    assertEquals("Stale", stale.models.single().modelSeries)
+    assertNull(stale.models.single().capabilities.contextWindowTokens)
   }
 }

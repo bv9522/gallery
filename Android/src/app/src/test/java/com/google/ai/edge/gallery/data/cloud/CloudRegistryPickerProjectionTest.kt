@@ -117,7 +117,7 @@ class CloudRegistryPickerProjectionTest {
   }
 
   @Test
-  fun staleLowConfidenceAndReviewRequiredRegistryValuesRemainProvenanceOnly() {
+  fun newerCatalogDoesNotInvalidateCuratedClassificationButBlocksOldCapabilityEvidence() {
     val live = snapshot().models.single()
     val inputs = listOf(
       record(observedAt = 99),
@@ -130,12 +130,44 @@ class CloudRegistryPickerProjectionTest {
       live.copy(id = "review"),
     )), inputs)
 
-    result.models.forEach { model ->
+    assertEquals("Curated family", result.models.first().family)
+    assertEquals(emptySet<ModelModality>(), result.models.first().capabilities.inputModalities)
+    result.models.drop(1).forEach { model ->
       assertNull(model.family)
       assertEquals(CloudModelType.UNKNOWN, model.modelType)
       assertEquals(emptySet<ModelModality>(), model.capabilities.inputModalities)
       assertNotNull(model.registryMetadata)
     }
+  }
+
+  @Test
+  fun acceptedExactFieldCorrectionSurvivesRefreshAndDoesNotOverrideProvider() {
+    val input = record(observedAt = 99, reviewStatus = "REVIEW_REQUIRED").let {
+      it.copy(metadata = it.metadata.copy(fieldEvidence = it.metadata.fieldEvidence +
+        ("context_window_tokens" to CloudRegistryFieldEvidence(
+          "ACCEPTED_CORRECTION", "HIGH", listOf("https://example.test/correction"), "Reviewed correction",
+        ))))
+    }
+    val missing = snapshot().models.single().copy(capabilities = CloudModelCapabilities())
+    val projected = CloudRegistryPickerProjection.project(snapshot(models = listOf(missing)), listOf(input)).models.single()
+    assertEquals(32_000L, projected.capabilities.contextWindowTokens)
+    assertNull(projected.capabilities.maxOutputTokens)
+    val provider = CloudRegistryPickerProjection.project(snapshot(), listOf(input)).models.single()
+    assertEquals(8_000L, provider.capabilities.contextWindowTokens)
+  }
+
+  @Test
+  fun unresolvedExactFieldAndSupersededCuratedEvidenceAreNotProjected() {
+    val input = record().let {
+      it.copy(metadata = it.metadata.copy(fieldEvidence = it.metadata.fieldEvidence + mapOf(
+        "family" to CloudRegistryFieldEvidence("SUPERSEDED", "HIGH", emptyList(), "old"),
+        "input_modalities" to CloudRegistryFieldEvidence("UNRESOLVED", "HIGH", emptyList(), "unknown"),
+      )))
+    }
+    val model = CloudRegistryPickerProjection.project(snapshot(), listOf(input)).models.single()
+    assertNull(model.family)
+    assertEquals("Curated series", model.modelSeries)
+    assertEquals(emptySet<ModelModality>(), model.capabilities.inputModalities)
   }
 
   @Test

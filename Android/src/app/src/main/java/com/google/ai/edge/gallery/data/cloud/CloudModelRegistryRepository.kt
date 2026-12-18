@@ -282,22 +282,22 @@ class CloudModelRegistryRepository @Inject constructor(
       .toList()
   }
 
-  suspend fun dismissPickerManifest(manifestId: String) {
+  suspend fun dismissPickerManifest(manifestId: String): CloudPickerChangeManifest =
     updatePickerManifest(manifestId, acknowledge = false)
-  }
 
-  suspend fun acknowledgePickerManifest(manifestId: String) {
+  suspend fun acknowledgePickerManifest(manifestId: String): CloudPickerChangeManifest =
     updatePickerManifest(manifestId, acknowledge = true)
-  }
 
-  private suspend fun updatePickerManifest(manifestId: String, acknowledge: Boolean) {
+  private suspend fun updatePickerManifest(manifestId: String, acknowledge: Boolean): CloudPickerChangeManifest {
     require(manifestId.isNotBlank())
-    dataStore.updateData { state ->
+    val committed = dataStore.updateData { state ->
       requireInitialized(state)
       val index = state.resolverChangeManifestsList.indexOfFirst { it.manifestId == manifestId }
       if (index < 0) throw NoSuchElementException("No resolver change manifest $manifestId")
       val old = state.resolverChangeManifestsList[index]
-      if (acknowledge && old.acknowledgedAtEpochMillis > 0L) return@updateData state
+      if (old.acknowledgedAtEpochMillis > 0L || (!acknowledge && old.dismissedAtEpochMillis > 0L)) {
+        return@updateData state
+      }
       val now = System.currentTimeMillis()
       val updated = old.toBuilder()
         .setDismissedAtEpochMillis(if (!acknowledge && old.dismissedAtEpochMillis == 0L) now else old.dismissedAtEpochMillis)
@@ -305,6 +305,8 @@ class CloudModelRegistryRepository @Inject constructor(
         .build()
       state.toBuilder().setResolverChangeManifests(index, updated).build()
     }
+    return committed.resolverChangeManifestsList.single { it.manifestId == manifestId }
+      .toPickerManifest(committed.resolverChangesList.associateBy { it.eventId })
   }
 
   /**

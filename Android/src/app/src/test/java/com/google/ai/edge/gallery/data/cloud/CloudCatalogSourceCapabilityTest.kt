@@ -17,6 +17,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudCatalogSourceCapabilityTest {
+  private val credentials = object : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String = "synthetic-key"
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+
   @Test
   fun geminiCatalogUsesDocumentedCapabilityProfileAndKeepsPricingUnknown() = runBlocking {
     val client = HttpClient(MockEngine {
@@ -27,7 +33,8 @@ class CloudCatalogSourceCapabilityTest {
       )
     })
     try {
-      val model = GeminiDeveloperCatalogSource(client).fetchCatalog("synthetic-key").single()
+      val model = GeminiCloudCatalogResolverSource(client, credentials)
+        .retrieveForPicker("synthetic-key").toPickerCatalog().models.single()
       assertEquals("gemini-3.1-pro-preview", model.id)
       assertEquals(
         setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
@@ -62,7 +69,8 @@ class CloudCatalogSourceCapabilityTest {
       )
     })
     try {
-      val models = GeminiDeveloperCatalogSource(client).fetchCatalog("synthetic-key").associateBy { it.id }
+      val models = GeminiCloudCatalogResolverSource(client, credentials)
+        .retrieveForPicker("synthetic-key").toPickerCatalog().models.associateBy { it.id }
       assertEquals(5, models.size)
       assertEquals(CloudChatCompatibility.SPECIALIZED, models.getValue("gemini-embedding-001").chatCompatibility)
       assertEquals("Gemini Embedding", models.getValue("gemini-embedding-001").family)
@@ -89,15 +97,21 @@ class CloudCatalogSourceCapabilityTest {
 
   @Test
   fun openRouterCatalogNormalizesFileAndRequiresExplicitToolsParameter() = runBlocking {
-    val client = HttpClient(MockEngine {
+    val client = HttpClient(MockEngine { request ->
+      assertEquals("Bearer synthetic-key", request.headers[HttpHeaders.Authorization])
+      assertEquals("all", request.url.parameters["output_modalities"])
       respond(
-        """{"data":[{"id":"provider/document-model","name":"Document model","architecture":{"input_modalities":["text","file"],"output_modalities":["text"]},"supported_parameters":["tool_choice","structured_outputs"],"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"provider/tool-model","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0","completion":"0"}},{"id":"provider/unknown-capabilities","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000001"}},{"id":"provider/vector","architecture":{"input_modalities":["text"],"output_modalities":["embedding"]},"pricing":{"prompt":"0","completion":"0"}}]}""",
+        """{"data":[{"id":"provider/document-model","name":"Document model","architecture":{"input_modalities":["text","file"],"output_modalities":["text"]},"supported_parameters":["tool_choice","structured_outputs"],"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002"}},{"id":"provider/tool-model","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"],"pricing":{"prompt":"0","completion":"0"}},{"id":"provider/unknown-capabilities","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"pricing":{"prompt":"0.000001","completion":"0.000001"}},{"id":"provider/vector","architecture":{"input_modalities":["text"],"output_modalities":["embedding"]},"pricing":{"prompt":"0","completion":"0"}}],"total_count":4,"links":{"next":null}}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
     })
     try {
-      val models = OpenRouterCatalogSource(client).fetchCatalog("synthetic-key")
+      val fetched = OpenRouterCloudCatalogResolverSource(client, credentials).retrieveForPicker("synthetic-key")
+      val catalog = fetched.toPickerCatalog()
+      val models = catalog.models
+      assertEquals(fetched.observations.map { it.exactModelId }, models.map { it.id })
+      assertEquals(fetched.retrievedAtEpochMillis, catalog.fetchedAtEpochMillis)
       val documentModel = models.first()
       assertEquals(setOf(ModelModality.TEXT, ModelModality.FILE), documentModel.capabilities.inputModalities)
       assertEquals(CapabilitySupport.UNSUPPORTED, documentModel.capabilities.functionCalling)

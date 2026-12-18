@@ -135,8 +135,9 @@ internal fun selectRecentPickerManifestForReopen(
  * - Provider+exact ID, live listing, directly reported name/description/pricing/capability/limits:
  *   live catalog is authoritative and is never replaced.
  * - Curated Registry classification/attribution/series/modalities/capabilities: may fill only
- *   absent/UNKNOWN live fields, only when the Registry evidence is not older than this catalog
- *   snapshot. No ID/display-name fuzzy joins are performed.
+ *   absent/UNKNOWN live fields. Curated attribution/classification does not expire with a catalog
+ *   refresh. Time-sensitive capabilities require current evidence or an accepted exact-field
+ *   correction with sources. No ID/display-name fuzzy joins are performed.
  * - Listing presence, provider API access, Gallery adapter support, and account access are retained
  *   as separate provenance fields; none is inferred from another.
  * - Unresolved or low-confidence Registry values remain provenance, not Picker claims.
@@ -156,35 +157,42 @@ internal object CloudRegistryPickerProjection {
       val freshEnough = record.observedAtEpochMillis >= snapshot.fetchedAtEpochMillis
       val accepted = record.confidence.equals("HIGH", ignoreCase = true) &&
         record.reviewStatus != "REVIEW_REQUIRED" && freshEnough
-      val canProjectDeveloper = accepted && record.evidenceAllows("developer")
-      val canProjectClassification = accepted && record.evidenceAllows("primary_task_and_experiences")
-      val canProjectCapabilities = accepted && record.evidenceAllows("modalities_context_api_methods")
+      val curated = record.confidence.equals("HIGH", ignoreCase = true) &&
+        record.reviewStatus != "REVIEW_REQUIRED"
+      fun allows(field: String, group: String, groupAllowed: Boolean): Boolean {
+        val exact = record.metadata.fieldEvidence[field]
+        if (exact?.status == "ACCEPTED_CORRECTION") return record.evidenceAllows(field)
+        return groupAllowed && record.evidenceAllows(if (exact == null) group else field) &&
+          field !in record.metadata.unresolvedFields && group !in record.metadata.unresolvedFields
+      }
+      fun classification(field: String) = allows(field, "primary_task_and_experiences", curated)
+      fun capability(field: String) = allows(field, "modalities_context_api_methods", accepted)
       val enriched = live.copy(
         providerAttribution = live.providerAttribution ?: record.developerAttribution.takeIf {
-          canProjectDeveloper && it.isNotBlank()
+          allows("developer_attribution", "developer", curated) && it.isNotBlank()
         },
-        family = live.family ?: record.family.takeIf { canProjectClassification && it.isNotBlank() },
-        modelSeries = live.modelSeries ?: record.modelSeries.takeIf { canProjectClassification && it.isNotBlank() },
+        family = live.family ?: record.family.takeIf { classification("family") && it.isNotBlank() },
+        modelSeries = live.modelSeries ?: record.modelSeries.takeIf { classification("model_series") && it.isNotBlank() },
         modelType = live.modelType.takeUnless { it == CloudModelType.UNKNOWN }
-          ?: record.modelType.toCloudModelType().takeIf { canProjectClassification }
+          ?: record.modelType.toCloudModelType().takeIf { classification("model_type") }
           ?: CloudModelType.UNKNOWN,
         capabilities = live.capabilities.copy(
           inputModalities = live.capabilities.inputModalities.ifEmpty {
-            if (canProjectCapabilities) record.inputModalities.toModelModalities() else emptySet()
+            if (capability("input_modalities")) record.inputModalities.toModelModalities() else emptySet()
           },
           outputModalities = live.capabilities.outputModalities.ifEmpty {
-            if (canProjectCapabilities) record.outputModalities.toModelModalities() else emptySet()
+            if (capability("output_modalities")) record.outputModalities.toModelModalities() else emptySet()
           },
-          contextWindowTokens = live.capabilities.contextWindowTokens ?: record.contextWindowTokens.takeIf { canProjectCapabilities },
-          maxOutputTokens = live.capabilities.maxOutputTokens ?: record.maximumOutputTokens.takeIf { canProjectCapabilities },
+          contextWindowTokens = live.capabilities.contextWindowTokens ?: record.contextWindowTokens.takeIf { capability("context_window_tokens") },
+          maxOutputTokens = live.capabilities.maxOutputTokens ?: record.maximumOutputTokens.takeIf { capability("maximum_output_tokens") },
           streaming = live.capabilities.streaming.takeUnless { it == CapabilitySupport.UNKNOWN }
-            ?: record.streamingSupport.toCapabilitySupport().takeIf { canProjectCapabilities }
+            ?: record.streamingSupport.toCapabilitySupport().takeIf { capability("streaming_support") }
             ?: CapabilitySupport.UNKNOWN,
           functionCalling = live.capabilities.functionCalling.takeUnless { it == CapabilitySupport.UNKNOWN }
-            ?: record.functionCallingSupport.toCapabilitySupport().takeIf { canProjectCapabilities }
+            ?: record.functionCallingSupport.toCapabilitySupport().takeIf { capability("function_calling_support") }
             ?: CapabilitySupport.UNKNOWN,
           structuredOutput = live.capabilities.structuredOutput.takeUnless { it == CapabilitySupport.UNKNOWN }
-            ?: record.structuredOutputSupport.toCapabilitySupport().takeIf { canProjectCapabilities }
+            ?: record.structuredOutputSupport.toCapabilitySupport().takeIf { capability("structured_output_support") }
             ?: CapabilitySupport.UNKNOWN,
         ),
         registryMetadata = record.metadata,
@@ -217,6 +225,7 @@ internal data class CloudRegistryRecordInput(
 
 internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<CloudRegistryRecordInput> {
   val presence = state.resolverModelPresenceList.associateBy { it.provider to it.exactModelId }
+  val history = state.historyList.groupBy { Triple(it.provider, it.exactModelId, it.stableRecordId) }
   return state.recordsList.map { record ->
     val key = record.provider to record.exactModelId
     val currentPresence = presence[key]
@@ -230,6 +239,18 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
           it.status.contains("NOT_TESTED", true) || it.confidence.equals("LOW", true)
       }.keys.forEach(::add)
     }
+    val corrections = history[Triple(record.provider, record.exactModelId, record.stableRecordId)]
+      .orEmpty().associateBy { it.fieldPath }.mapValues { (_, event) ->
+        val sources = runCatching { Json.parseToJsonElement(event.sourceReferencesJson) as JsonArray }
+          .getOrNull()?.mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+          .orEmpty().filter(String::isNotBlank)
+        CloudRegistryFieldEvidence(
+          if (sources.isNotEmpty()) "ACCEPTED_CORRECTION" else "UNRESOLVED_CORRECTION",
+          if (sources.isNotEmpty()) "HIGH" else "UNKNOWN",
+          sources,
+          event.reason,
+        )
+      }
     val references = record.researchEvidenceUrlsJson
     val metadata = CloudRegistryPickerMetadata(
       stableRecordId = record.stableRecordId,
@@ -266,7 +287,7 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
       observedAtEpochMillis = observedAt,
       metadata = metadata.copy(
         // Keep all exact evidence references, including unresolved/low-confidence evidence.
-        fieldEvidence = fieldEvidence + ("__registry_sources" to CloudRegistryFieldEvidence(
+        fieldEvidence = fieldEvidence + corrections + ("__registry_sources" to CloudRegistryFieldEvidence(
           status = "PRESERVED",
           confidence = record.confidence,
           sources = runCatching { Json.parseToJsonElement(references) as JsonArray }
@@ -282,7 +303,7 @@ private fun CloudRegistryRecordInput.evidenceAllows(field: String): Boolean {
   val evidence = metadata.fieldEvidence[field] ?: return false
   return evidence.confidence.equals("HIGH", ignoreCase = true) &&
     evidence.status.isNotBlank() &&
-    listOf("UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "NOT_REFRESHED", "SNAPSHOT_LISTED_ONLY", "EXISTING_AUDIT_BASELINE")
+    listOf("UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "NOT_REFRESHED", "SNAPSHOT_LISTED_ONLY", "EXISTING_AUDIT_BASELINE", "STALE", "SUPERSEDED")
       .none { evidence.status.contains(it, ignoreCase = true) }
 }
 

@@ -109,14 +109,25 @@ class CloudCatalogResolverRepository @Inject constructor(
 
   suspend fun runAll(): CloudCatalogResolverRunReport = startRun(sources)
 
-  /** Refresh only the provider whose successful catalog snapshot triggered the Picker update. */
-  suspend fun runProvider(provider: CloudProvider): CloudCatalogResolverRunReport {
-    val source = sources.singleOrNull { it.provider == provider }
-      ?: throw IllegalArgumentException("Unsupported resolver provider $provider.")
-    return startRun(listOf(source))
-  }
+  suspend fun runProvider(provider: CloudProvider): CloudCatalogResolverRunReport =
+    startRun(listOf(sourceFor(provider)))
 
-  private suspend fun startRun(runSources: List<CloudCatalogResolverSource>): CloudCatalogResolverRunReport = runMutex.withLock {
+  /** Run the same durable checkpoint path but authenticate as the Picker. The consumer prepares
+   * its catalog from the validated evidence before the Registry is allowed to commit it. */
+  internal suspend fun runProviderForPicker(
+    provider: CloudProvider,
+    apiKey: String,
+    prepareCatalog: (CloudCatalogFetchResult) -> Unit,
+  ): CloudCatalogResolverRunReport = startRun(listOf(sourceFor(provider)), apiKey, prepareCatalog)
+
+  private fun sourceFor(provider: CloudProvider): CloudCatalogResolverSource =
+    sources.single { it.provider == provider }
+
+  private suspend fun startRun(
+    runSources: List<CloudCatalogResolverSource>,
+    pickerApiKey: String? = null,
+    prepareCatalog: (CloudCatalogFetchResult) -> Unit = {},
+  ): CloudCatalogResolverRunReport = runMutex.withLock {
     registry.initialize()
     val id = UUID.randomUUID().toString()
     val now = System.currentTimeMillis()
@@ -125,6 +136,7 @@ class CloudCatalogResolverRepository @Inject constructor(
       .setStartedAtEpochMillis(now)
       .setLastUpdatedAtEpochMillis(now)
       .setStatus(CloudResolverStatus.RUNNING.name)
+      .setPickerAuthenticated(pickerApiKey != null)
       .addAllProviders(runSources.map { source ->
         CloudResolverProviderRun.newBuilder()
           .setProvider(source.provider.name)
@@ -139,7 +151,7 @@ class CloudCatalogResolverRepository @Inject constructor(
       requireInitialized(state)
       state.toBuilder().addResolverRuns(run).build()
     }
-    executeRun(id)
+    executeRun(id, pickerApiKey, prepareCatalog)
   }
 
   /** Resume an existing run. Providers already checkpointed as complete are never fetched again. */
@@ -219,7 +231,11 @@ class CloudCatalogResolverRepository @Inject constructor(
     }
   }
 
-  private suspend fun executeRun(runId: String): CloudCatalogResolverRunReport {
+  private suspend fun executeRun(
+    runId: String,
+    pickerApiKey: String? = null,
+    prepareCatalog: (CloudCatalogFetchResult) -> Unit = {},
+  ): CloudCatalogResolverRunReport {
     var state = dataStore.data.first()
     requireInitialized(state)
     var run = state.resolverRunsList.singleOrNull { it.runId == runId }
@@ -242,7 +258,7 @@ class CloudCatalogResolverRepository @Inject constructor(
           .setRetrievalStatus(CloudResolverRetrievalStatus.RUNNING.name)
           .setLastUpdatedAtEpochMillis(System.currentTimeMillis()).build()
         }
-        val fetched = source.retrieve()
+        val fetched = if (run.pickerAuthenticated) source.retrieveForPicker(pickerApiKey) else source.retrieve()
         if (fetched.provider != source.provider) {
           throw CloudCatalogFetchException(source.provider, null, "INVALID_PROVIDER", "Catalog source returned a snapshot for a different provider.")
         }
@@ -250,11 +266,15 @@ class CloudCatalogResolverRepository @Inject constructor(
           throw CloudCatalogFetchException(source.provider, null, "INCOMPLETE_CATALOG", "Catalog source did not prove that the retrieved snapshot is complete.")
         }
         validateCompleteCatalog(source.provider, fetched.observations)
+        if (run.pickerAuthenticated && pickerApiKey == null) fetched.toPickerCatalog()
+        prepareCatalog(fetched)
         commitSuccessfulProvider(runId, fetched)
       } catch (cancelled: CancellationException) {
         withContext(NonCancellable) {
-          updateProvider(runId, source.provider) { it.toBuilder()
-            .setStatus(CloudResolverStatus.INTERRUPTED.name)
+          updateProvider(runId, source.provider) {
+            // Cancellation can arrive after the atomic checkpoint, before updateData returns.
+            if (it.status == CloudResolverStatus.COMPLETED.name) return@updateProvider it
+            it.toBuilder().setStatus(CloudResolverStatus.INTERRUPTED.name)
             .setRetrievalStatus(CloudResolverRetrievalStatus.PENDING.name)
             .setErrorCode("INTERRUPTED")
             .setErrorMessage("Catalog retrieval was interrupted; resume this provider to retry safely.")
@@ -321,7 +341,13 @@ class CloudCatalogResolverRepository @Inject constructor(
            else legacySnapshotFingerprint(it) == contentFingerprint)
       }
       val snapshotId = existingSnapshot?.snapshotId ?: stableId("snapshot\u0000${fetched.provider.name}\u0000$contentFingerprint")
-      val baseline = if (priorSnapshot != null) observationsFromSnapshot(priorSnapshot) else baselineObservations(original, fetched.provider)
+      val snapshotsById = original.resolverSnapshotsList.associateBy { it.snapshotId }
+      val decodedSnapshots = mutableMapOf<String, Map<String, CloudCatalogObservation>>()
+      fun observationsFrom(id: String): Map<String, CloudCatalogObservation> = decodedSnapshots.getOrPut(id) {
+        snapshotsById[id]?.let(::observationsFromSnapshot).orEmpty()
+      }
+      val baseline = if (priorSnapshot != null) observationsFrom(priorSnapshot.snapshotId)
+        else baselineObservations(original, fetched.provider)
       val priorIdentity = priorSnapshot?.identityFingerprint?.takeIf(String::isNotBlank)
         ?: CloudModelRegistrySnapshotFingerprint.sha256(baseline.keys.map { fetched.provider.name to it }.toSet())
       val priorMetadata = priorSnapshot?.metadataFingerprint?.takeIf(String::isNotBlank).orEmpty()
@@ -349,10 +375,7 @@ class CloudCatalogResolverRepository @Inject constructor(
         val oldVersion = priorPresence[key]?.observationFingerprint?.let { fingerprint ->
           priorObservationVersions[Triple(key.first, key.second, fingerprint)]
         }
-        val knownVersion = original.resolverObservationVersionsList.firstOrNull {
-          it.provider == key.first && it.exactModelId == key.second &&
-            it.observationFingerprint == observationFingerprint
-        }
+        val knownVersion = priorObservationVersions[Triple(key.first, key.second, observationFingerprint)]
         if (oldVersion?.observationFingerprint != observationFingerprint && knownVersion == null) {
           newObservationVersions += CloudResolverObservationVersion.newBuilder()
             .setProvider(key.first).setExactModelId(key.second)
@@ -399,18 +422,17 @@ class CloudCatalogResolverRepository @Inject constructor(
       observed.toSortedMap().forEach { (modelId, current) ->
         if (modelId in newIds) return@forEach
         val oldSnapshotId = priorPresence[fetched.provider.name to modelId]?.lastSuccessfulSnapshotId
-        val oldSnapshot = oldSnapshotId?.let { id -> original.resolverSnapshotsList.singleOrNull { it.snapshotId == id } }
         val previousVersion = priorPresence[fetched.provider.name to modelId]?.observationFingerprint?.let { fingerprint ->
           priorObservationVersions[Triple(fetched.provider.name, modelId, fingerprint)]
         }
         val old = previousVersion?.let { version ->
           val fields = runCatching { Json.parseToJsonElement(version.fieldsJson) as JsonObject }.getOrNull()
-          val versionSnapshot = original.resolverSnapshotsList.singleOrNull { it.snapshotId == version.sourceSnapshotId }
-          val raw = versionSnapshot?.let { observationsFromSnapshot(it)[modelId]?.rawModelJson }
+          val versionSnapshot = snapshotsById[version.sourceSnapshotId]
+          val raw = observationsFrom(version.sourceSnapshotId)[modelId]?.rawModelJson
             ?: baseline[modelId]?.rawModelJson ?: "{}"
           fields?.let { CloudCatalogObservation(fetched.provider, modelId, versionSnapshot?.sourceUrl ?: fetched.sourceUrl, raw, it) }
         } ?: baseline[modelId]
-          ?: oldSnapshot?.let { observationsFromSnapshot(it)[modelId] }
+          ?: oldSnapshotId?.let { observationsFrom(it)[modelId] }
           ?: registryProjection(original, fetched.provider, modelId)
         if (old == null) {
           unchangedModelCount++
@@ -458,14 +480,13 @@ class CloudCatalogResolverRepository @Inject constructor(
             ?: original.recordsList.firstOrNull { it.provider == key.first && it.exactModelId == modelId }?.catalogCapturedAtEpochMillis
             ?: 0L
           val lastSuccessfulSnapshotId = previous?.lastSuccessfulSnapshotId
-          val lastSnapshot = lastSuccessfulSnapshotId?.let { id -> original.resolverSnapshotsList.singleOrNull { it.snapshotId == id } }
           val previousVersion = previous?.observationFingerprint?.let { fingerprint ->
             priorObservationVersions[Triple(key.first, key.second, fingerprint)]
           }
           val previousRaw = previousVersion?.let { version ->
             runCatching { Json.parseToJsonElement(version.fieldsJson) as JsonObject }.getOrNull()
           } ?: baseline[modelId]?.fields
-            ?: lastSnapshot?.let { observationsFromSnapshot(it)[modelId]?.fields }
+            ?: lastSuccessfulSnapshotId?.let { observationsFrom(it)[modelId]?.fields }
             ?: registryProjection(original, fetched.provider, modelId)?.fields
           newChanges += CloudResolverChange.newBuilder()
             .setEventId(stableId("presence\u0000${key.first}\u0000$modelId\u0000$runId\u0000DISAPPEARED"))
@@ -853,7 +874,15 @@ class CloudCatalogResolverRepository @Inject constructor(
       val updated = reportRun.toBuilder().setLastUpdatedAtEpochMillis(now)
         .setReportJson(reportJson(state, reportRun))
         .build()
-      state.toBuilder().setResolverRuns(index, updated).build()
+      val finalized = state.toBuilder().setResolverRuns(index, updated).build()
+      if (status in setOf(
+          CloudResolverStatus.COMPLETED,
+          CloudResolverStatus.FAILED,
+          CloudResolverStatus.PROVIDER_UNAVAILABLE,
+        )
+      ) {
+        retainResolverHistory(finalized, runId)
+      } else finalized
     }
   }
 

@@ -156,10 +156,10 @@ class CloudPickerManifestLifecycleTest {
     val unrelated = manifest("unrelated")
     val justRefreshed = manifest("refreshed", runId = "run-refreshed")
     assertNull(selectPickerManifestForLifecycle(
-      listOf(unrelated, justRefreshed), null, eligibleManifestIds = setOf("refreshed"),
+      listOf(unrelated, justRefreshed), null, eligibleManifestIds = emptySet(),
     ))
     assertEquals(justRefreshed, selectPickerManifestForLifecycle(
-      listOf(unrelated, justRefreshed), null, eligibleManifestIds = setOf("refreshed", "unrelated"),
+      listOf(unrelated, justRefreshed), null, eligibleManifestIds = setOf("refreshed"),
     ))
   }
 }

@@ -133,11 +133,13 @@ fun CloudModelPickerScreen(
     state.errors[provider]?.let {
       Text("Catalog error: $it", color = MaterialTheme.colorScheme.error)
     }
+    state.manifestActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     state.activeManifest?.let { manifest ->
       CloudPickerChangeSummary(
         manifest = manifest,
         onDismiss = { viewModel.dismissManifest(manifest.manifestId) },
         onAcknowledge = { viewModel.acknowledgeManifest(manifest.manifestId) },
+        actionsEnabled = !state.savingManifestAction,
       )
     } ?: state.recentManifests.firstOrNull { !it.isAcknowledged }?.let { manifest ->
       TextButton(
@@ -209,6 +211,7 @@ internal fun CloudPickerChangeSummary(
   manifest: CloudPickerChangeManifest,
   onDismiss: () -> Unit,
   onAcknowledge: () -> Unit,
+  actionsEnabled: Boolean = true,
 ) {
   var expanded by remember(manifest.manifestId) { mutableStateOf(false) }
   Card(modifier = Modifier.fillMaxWidth().testTag("cloud_change_summary")) {
@@ -241,10 +244,12 @@ internal fun CloudPickerChangeSummary(
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(
           onClick = onDismiss,
+          enabled = actionsEnabled,
           modifier = Modifier.testTag("dismiss_cloud_change_summary"),
         ) { Text("Dismiss") }
         TextButton(
           onClick = onAcknowledge,
+          enabled = actionsEnabled,
           modifier = Modifier.testTag("acknowledge_cloud_change_summary"),
         ) { Text("Mark reviewed") }
       }
