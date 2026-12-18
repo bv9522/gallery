@@ -1,6 +1,6 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
-**Status:** Approved by Brian on 2026-12-09 — Chunk 0 baseline audit is complete; implementation may proceed one chunk at a time, beginning with Chunk 1.  
+**Status:** Approved by Brian on 2026-12-09 — Chunk 0 baseline audit is complete; Chunks 1–3 have implementation commits, with validation intentionally deferred until the three-chunk batch is ready.  
 **Scope:** Cloud model catalog classification, model-picker filters and state, and shared Agent Chat UX.  
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
@@ -118,6 +118,8 @@ Rules:
 ---
 
 ## Chunk 3 — Pricing evidence and selection semantics
+
+**Implementation note (2026-12-18):** The Picker Pricing facet is separated from Chat Compatibility, exposes Free/Paid/Unknown, uses inclusion-union matching, and prevents the mutually exclusive Free+Paid pair through the UI selection helper. Pricing remains independent from the other filter categories. OpenRouter classification continues to use exact provider model/variant records and both prompt/completion rates; malformed, missing, negative, or non-finite values remain Unknown. Gemini catalog listing does not establish account/project free-tier entitlement, so unverified Gemini models intentionally remain Unknown rather than receiving family-wide pricing assumptions. No exact-ID Gemini pricing entries were added without validated model-specific evidence. Tests and CI validation remain pending with the Chunk 1–3 batch.
 
 **Purpose:** Improve pricing coverage while preserving an honest Unknown state.
 

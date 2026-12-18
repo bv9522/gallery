@@ -371,9 +371,7 @@ internal fun CloudModelPickerModelList(
                           FilterChip(
                             selected = selected,
                             onClick = {
-                              filterState = filterState.copy(
-                                selected = if (selected) filterState.selected - option else filterState.selected + option,
-                              )
+                              filterState = toggleCloudPickerFilter(filterState, option)
                             },
                             label = { Text(option.label) },
                             modifier = Modifier.testTag(
@@ -395,9 +393,7 @@ internal fun CloudModelPickerModelList(
                     FilterChip(
                       selected = selected,
                       onClick = {
-                        filterState = filterState.copy(
-                          selected = if (selected) filterState.selected - option else filterState.selected + option,
-                        )
+                        filterState = toggleCloudPickerFilter(filterState, option)
                       },
                       label = { Text(option.label) },
                       modifier = Modifier.testTag(

@@ -31,6 +31,7 @@ internal enum class CloudPickerFilterCategory {
   SERIES,
   FUNCTION_CALLING,
   INPUT_OUTPUT,
+  PRICING,
   STRUCTURED_OUTPUT,
 }
 
@@ -72,14 +73,6 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
           ))
         }
       }
-      PricingClass.entries.forEach { pricing ->
-        add(CloudPickerFilter(
-          category = CloudPickerFilterCategory.CHAT_AND_AVAILABILITY,
-          value = pricing.name,
-          label = "Price: ${pricing.label()}",
-          facet = "pricing",
-        ))
-      }
     },
     CloudPickerFilterCategory.MODEL_TYPE to CloudModelType.entries
       .filter { it != CloudModelType.UNKNOWN }
@@ -107,6 +100,9 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
         ))
       }
     },
+    CloudPickerFilterCategory.PRICING to PricingClass.entries.map { pricing ->
+      filter(CloudPickerFilterCategory.PRICING, pricing.name, pricing.label())
+    },
     CloudPickerFilterCategory.STRUCTURED_OUTPUT to capabilityOptions(CloudPickerFilterCategory.STRUCTURED_OUTPUT, "structured", "Structured output"),
   )
 
@@ -116,7 +112,9 @@ internal fun filterAndSortCloudModels(models: List<CloudModel>, state: CloudPick
   val filtered = models.filter { model ->
     (query.isEmpty() || model.displayName.contains(query, ignoreCase = true) || model.id.contains(query, ignoreCase = true)) &&
       selectedByCategory.all { (category, selected) ->
-        selected.groupBy { it.facet }.values.all { sameFacet ->
+        val pricingConflict = category == CloudPickerFilterCategory.PRICING &&
+          selected.map { it.value }.containsAll(listOf(PricingClass.FREE.name, PricingClass.PAID.name))
+        !pricingConflict && selected.groupBy { it.facet }.values.all { sameFacet ->
           if (category == CloudPickerFilterCategory.INPUT_OUTPUT) {
             sameFacet.all { matches(model, category, it) }
           } else {
@@ -141,6 +139,7 @@ private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filt
   }
   CloudPickerFilterCategory.MODEL_TYPE -> model.modelType.name == filter.value
   CloudPickerFilterCategory.SERIES -> model.modelSeries == filter.value
+  CloudPickerFilterCategory.PRICING -> model.pricing.classification.name == filter.value
   CloudPickerFilterCategory.FUNCTION_CALLING -> model.capabilities.functionCalling.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.STRUCTURED_OUTPUT -> model.capabilities.structuredOutput.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.INPUT_OUTPUT -> {
@@ -200,6 +199,7 @@ internal fun CloudPickerFilterCategory.label() = when (this) {
   CloudPickerFilterCategory.SERIES -> "Series"
   CloudPickerFilterCategory.FUNCTION_CALLING -> "Function calling"
   CloudPickerFilterCategory.INPUT_OUTPUT -> "Input / Output"
+  CloudPickerFilterCategory.PRICING -> "Pricing"
   CloudPickerFilterCategory.STRUCTURED_OUTPUT -> "Structured output"
 }
 
@@ -210,4 +210,19 @@ private fun ModelModality.label() = when (this) {
   ModelModality.VIDEO -> "Video"
   ModelModality.FILE -> "File"
   ModelModality.EMBEDDING -> "Embedding"
+}
+
+
+/** Pricing is an inclusion union; Free and Paid are mutually exclusive selections. */
+internal fun toggleCloudPickerFilter(state: CloudPickerFilterState, option: CloudPickerFilter): CloudPickerFilterState {
+  if (option in state.selected) return state.copy(selected = state.selected - option)
+  if (option.category == CloudPickerFilterCategory.PRICING) {
+    val disallowed = when (option.value) {
+      PricingClass.FREE.name -> PricingClass.PAID.name
+      PricingClass.PAID.name -> PricingClass.FREE.name
+      else -> null
+    }
+    if (disallowed != null && state.selected.any { it.category == CloudPickerFilterCategory.PRICING && it.value == disallowed }) return state
+  }
+  return state.copy(selected = state.selected + option)
 }

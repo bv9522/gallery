@@ -401,3 +401,48 @@ class CloudModelPickerFiltersTest {
     assertEquals(listOf("offline"), filterAndSortCloudModels(models, selected(option)).map { it.id })
   }
 }
+
+
+  @Test
+  fun pricingIsAnIndependentFacetWithUnionSemanticsAndMutuallyExclusiveFreePaid() {
+    val free = model("provider/model:free", pricingClass = PricingClass.FREE)
+    val paid = model("provider/model", pricingClass = PricingClass.PAID)
+    val unknown = model("provider/new-variant", pricingClass = PricingClass.UNKNOWN)
+    val catalog = listOf(free, paid, unknown)
+    val pricing = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.PRICING)
+    assertEquals(setOf("FREE", "PAID", "UNKNOWN"), pricing.map { it.value }.toSet())
+    assertEquals(setOf("provider/model:free"), filterAndSortCloudModels(catalog, selected(pricing.single { it.value == "FREE" })).map { it.id }.toSet())
+    assertEquals(setOf("provider/model"), filterAndSortCloudModels(catalog, selected(pricing.single { it.value == "PAID" })).map { it.id }.toSet())
+    assertEquals(setOf("provider/new-variant"), filterAndSortCloudModels(catalog, selected(pricing.single { it.value == "UNKNOWN" })).map { it.id }.toSet())
+    assertEquals(setOf("provider/model:free", "provider/new-variant"), filterAndSortCloudModels(catalog, selected(pricing.single { it.value == "FREE" }, pricing.single { it.value == "UNKNOWN" })).map { it.id }.toSet())
+    assertEquals(setOf("provider/model", "provider/new-variant"), filterAndSortCloudModels(catalog, selected(pricing.single { it.value == "PAID" }, pricing.single { it.value == "UNKNOWN" })).map { it.id }.toSet())
+    assertTrue(filterAndSortCloudModels(catalog, selected(pricing.single { it.value == "FREE" }, pricing.single { it.value == "PAID" })).isEmpty())
+  }
+
+  @Test
+  fun pricingSelectionHelperPreventsFreeAndPaidButAllowsUnknownUnion() {
+    val options = cloudPickerFilterOptions(listOf(model("free", pricingClass = PricingClass.FREE), model("paid", pricingClass = PricingClass.PAID), model("unknown", pricingClass = PricingClass.UNKNOWN))).getValue(CloudPickerFilterCategory.PRICING)
+    val free = options.single { it.value == "FREE" }
+    val paid = options.single { it.value == "PAID" }
+    val unknown = options.single { it.value == "UNKNOWN" }
+    val freeSelected = toggleCloudPickerFilter(CloudPickerFilterState(), free)
+    assertEquals(setOf(free), freeSelected.selected)
+    assertEquals(freeSelected, toggleCloudPickerFilter(freeSelected, paid))
+    assertEquals(setOf(free, unknown), toggleCloudPickerFilter(freeSelected, unknown).selected)
+    val paidSelected = toggleCloudPickerFilter(CloudPickerFilterState(), paid)
+    assertEquals(paidSelected, toggleCloudPickerFilter(paidSelected, free))
+    assertEquals(CloudPickerFilterState(), toggleCloudPickerFilter(freeSelected, free))
+  }
+
+  @Test
+  fun pricingUnionCombinesWithOtherFacetsUsingAndAndVariantIdsRemainExact() {
+    val freeVariant = model("vendor/model:free", series = "Flash", pricingClass = PricingClass.FREE)
+    val paidVariant = model("vendor/model", series = "Flash", pricingClass = PricingClass.PAID)
+    val unknownVariant = model("vendor/model:preview", series = "Pro", pricingClass = PricingClass.UNKNOWN)
+    val catalog = listOf(freeVariant, paidVariant, unknownVariant)
+    val options = cloudPickerFilterOptions(catalog)
+    val free = options.getValue(CloudPickerFilterCategory.PRICING).single { it.value == "FREE" }
+    val unknown = options.getValue(CloudPickerFilterCategory.PRICING).single { it.value == "UNKNOWN" }
+    val flash = options.getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Flash" }
+    assertEquals(setOf("vendor/model:free"), filterAndSortCloudModels(catalog, selected(free, unknown, flash)).map { it.id }.toSet())
+  }
