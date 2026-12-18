@@ -85,6 +85,50 @@ class CloudRegistryPickerProjectionTest {
   }
 
   @Test
+  fun registryModelTypeAliasesNormalizeAudioMusicAndGeneralConversationFromModalities() {
+    assertEquals(CloudModelType.AUDIO, "AUDIO/MUSIC".toCloudModelType())
+    assertEquals(CloudModelType.AUDIO, "audio_music".toCloudModelType())
+    assertEquals(CloudModelType.SPECIALIZED, "OTHER_SPECIALIZED".toCloudModelType())
+    assertEquals(CloudModelType.SPECIALIZED, "TASK_ORIENTED".toCloudModelType())
+    assertEquals(
+      CloudModelType.TEXT,
+      "CONVERSATIONAL_GENERAL".toCloudModelType(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelType.MULTIMODAL,
+      "CONVERSATIONAL_GENERAL".toCloudModelType(
+        setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT),
+      ),
+    )
+    assertEquals(CloudModelType.UNKNOWN, "CONVERSATIONAL_GENERAL".toCloudModelType())
+    assertEquals(CloudModelType.UNKNOWN, "UNRECOGNIZED".toCloudModelType())
+  }
+
+  @Test
+  fun generalConversationRegistryClassificationUsesEvidenceBackedModalities() {
+    val textOnly = record(id = "text-only").copy(
+      modelType = "CONVERSATIONAL_GENERAL",
+      inputModalities = listOf("TEXT"),
+      outputModalities = listOf("TEXT"),
+    )
+    val multimodal = record(id = "multimodal").copy(
+      modelType = "CONVERSATIONAL_GENERAL",
+      inputModalities = listOf("TEXT", "IMAGE"),
+      outputModalities = listOf("TEXT"),
+    )
+    val projected = CloudRegistryPickerProjection.project(
+      snapshot(models = listOf(
+        CloudModel(CloudProvider.GEMINI_DEVELOPER, "text-only", "Text only"),
+        CloudModel(CloudProvider.GEMINI_DEVELOPER, "multimodal", "Multimodal"),
+      )),
+      listOf(textOnly, multimodal),
+    ).models.associateBy { it.id }
+
+    assertEquals(CloudModelType.TEXT, projected.getValue("text-only").modelType)
+    assertEquals(CloudModelType.MULTIMODAL, projected.getValue("multimodal").modelType)
+  }
+
+  @Test
   fun perFieldEvidenceMustBeHighAndCurrentBeforeProjection() {
     val input = record().copy(metadata = metadata().copy(fieldEvidence = mapOf(
       "developer" to CloudRegistryFieldEvidence("FIRST_PARTY_PROVIDER_CONTEXT", "HIGH", emptyList(), "verified"),

@@ -146,7 +146,7 @@ private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudM
         availabilityNotes = "Listed in OpenRouter's catalog; account access can still vary by provider and account.",
         availabilitySourceUrl = "https://openrouter.ai/models",
         modelSeries = openRouterModelSeries(id, item.string("name") ?: id),
-        modelType = openRouterModelType(inputModalities, outputModalities),
+        modelType = openRouterModelType(id, inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
       )
 }
@@ -333,16 +333,23 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
         availabilitySourceUrl = item.optNullableString("availabilitySourceUrl"),
         availabilityNotes = item.optNullableString("availabilityNotes"),
         family = item.optNullableString("family"),
-        modelSeries = item.optNullableString("modelSeries").takeIf { cacheSchemaVersion >= 2 }
+        modelSeries = item.optNullableString("modelSeries")
+          .takeIf { cacheSchemaVersion >= 2 && isRecognizedCloudModelSeries(it) }
           ?: when (provider) {
             CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
             CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.optString("displayName", id))
-          }.takeIf { cacheSchemaVersion < 2 },
+          },
         modelType = if (cacheSchemaVersion >= 2) {
-          runCatching { CloudModelType.valueOf(item.optString("modelType")) }.getOrDefault(CloudModelType.UNKNOWN)
+          val cachedType = runCatching {
+            CloudModelType.valueOf(item.optString("modelType"))
+          }.getOrDefault(CloudModelType.UNKNOWN)
+          // Re-evaluate exact task-specific IDs added after this cache was written.
+          if (provider == CloudProvider.OPENROUTER &&
+            openRouterModelType(id, emptySet(), emptySet()) == CloudModelType.SPECIALIZED
+          ) CloudModelType.SPECIALIZED else cachedType
         } else when (provider) {
           CloudProvider.GEMINI_DEVELOPER -> geminiModelType(id)
-          CloudProvider.OPENROUTER -> openRouterModelType(modalities("inputModalities"), modalities("outputModalities"))
+          CloudProvider.OPENROUTER -> openRouterModelType(id, modalities("inputModalities"), modalities("outputModalities"))
         },
         chatCompatibility = runCatching {
           CloudChatCompatibility.valueOf(item.optString("chatCompatibility"))
@@ -591,7 +598,6 @@ internal fun geminiModelType(modelId: String): CloudModelType {
     id in geminiImageGenerationModelIds -> CloudModelType.IMAGE
     id in geminiVideoModelIds -> CloudModelType.VIDEO
     id in geminiAudioModelIds -> CloudModelType.AUDIO
-    id in geminiGeneralMultimodalModelIds -> CloudModelType.MULTIMODAL
     id in geminiSpecializedModelIds -> CloudModelType.SPECIALIZED
     else -> CloudModelType.UNKNOWN
   }
@@ -625,7 +631,32 @@ internal fun openRouterModelType(
   output: Set<ModelModality>,
 ): CloudModelType = cloudModelTypeFromModalities(input, output)
 
-private fun cloudModelTypeFromModalities(
+/** Exact task-specific model IDs override transport modalities when the product is not general chat. */
+internal fun openRouterModelType(
+  modelId: String,
+  input: Set<ModelModality>,
+  output: Set<ModelModality>,
+): CloudModelType = if (modelId.trim().lowercase().removeSuffix(":free").removeSuffix(":nitro") in openRouterTaskSpecificModelIds) {
+  CloudModelType.SPECIALIZED
+} else {
+  openRouterModelType(input, output)
+}
+
+private val openRouterTaskSpecificModelIds = setOf(
+  // Exact coding-model ID; other Qwen Coder variants remain classified from their own evidence.
+  "qwen/qwen3-coder",
+  "qwen/qwen2.5-coder-32b-instruct",
+  "qwen/qwen2.5-coder-7b-instruct",
+  "qwen/qwen2.5-coder-3b-instruct",
+  // Exact purpose-built models and router/aggregator endpoints from the audited Registry.
+  "scaledown/toolcall", "scaledown/summarize", "scaledown/extract",
+  "tencent/hy-mt2-1.8b", "tencent/hy-mt2-30b-a3b", "tencent/hy-mt2-7b",
+  "relace/relace-search", "perplexity/sonar-pro-search", "perplexity/sonar-deep-research",
+  "openrouter/auto", "openrouter/auto-code", "openrouter/auto-beta", "openrouter/fusion",
+  "openrouter/pareto-code", "openrouter/free", "typesafe/jev-router", "nvidia/switchyard",
+)
+
+internal fun cloudModelTypeFromModalities(
   input: Set<ModelModality>,
   output: Set<ModelModality>,
 ): CloudModelType {
@@ -680,13 +711,10 @@ private val geminiAudioModelIds = setOf(
   "gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts",
 )
 
-private val geminiGeneralMultimodalModelIds = setOf(
-  "gemini-3.1-flash-live-preview", "gemini-3.8-live", "gemini-3.8-live-extended-thinking",
-  "gemini-4-live",
-)
-
 private val geminiSpecializedModelIds = setOf(
-  "gemini-3.5-live-translate-preview", "gemini-4-live-translate",
+  "aqa",
+  "gemini-3.1-flash-live-preview", "gemini-3.5-live-translate-preview",
+  "gemini-3.8-live", "gemini-3.8-live-extended-thinking", "gemini-4-live", "gemini-4-live-translate",
 )
 
 internal fun isCloudCatalogCredentialCurrent(requestedKey: String, currentKey: String?): Boolean =

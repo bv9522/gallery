@@ -167,6 +167,12 @@ internal object CloudRegistryPickerProjection {
       }
       fun classification(field: String) = allows(field, "primary_task_and_experiences", curated)
       fun capability(field: String) = allows(field, "modalities_context_api_methods", accepted)
+      val inputModalities = live.capabilities.inputModalities.ifEmpty {
+        if (capability("input_modalities")) record.inputModalities.toModelModalities() else emptySet()
+      }
+      val outputModalities = live.capabilities.outputModalities.ifEmpty {
+        if (capability("output_modalities")) record.outputModalities.toModelModalities() else emptySet()
+      }
       val enriched = live.copy(
         providerAttribution = live.providerAttribution ?: record.developerAttribution.takeIf {
           allows("developer_attribution", "developer", curated) && it.isNotBlank()
@@ -174,15 +180,12 @@ internal object CloudRegistryPickerProjection {
         family = live.family ?: record.family.takeIf { classification("family") && it.isNotBlank() },
         modelSeries = live.modelSeries ?: record.modelSeries.takeIf { classification("model_series") && it.isNotBlank() },
         modelType = live.modelType.takeUnless { it == CloudModelType.UNKNOWN }
-          ?: record.modelType.toCloudModelType().takeIf { classification("model_type") }
+          ?: record.modelType.toCloudModelType(inputModalities, outputModalities)
+            .takeIf { classification("model_type") }
           ?: CloudModelType.UNKNOWN,
         capabilities = live.capabilities.copy(
-          inputModalities = live.capabilities.inputModalities.ifEmpty {
-            if (capability("input_modalities")) record.inputModalities.toModelModalities() else emptySet()
-          },
-          outputModalities = live.capabilities.outputModalities.ifEmpty {
-            if (capability("output_modalities")) record.outputModalities.toModelModalities() else emptySet()
-          },
+          inputModalities = inputModalities,
+          outputModalities = outputModalities,
           contextWindowTokens = live.capabilities.contextWindowTokens ?: record.contextWindowTokens.takeIf { capability("context_window_tokens") },
           maxOutputTokens = live.capabilities.maxOutputTokens ?: record.maximumOutputTokens.takeIf { capability("maximum_output_tokens") },
           streaming = live.capabilities.streaming.takeUnless { it == CapabilitySupport.UNKNOWN }
@@ -322,14 +325,18 @@ private fun parseFieldEvidence(raw: String): Map<String, CloudRegistryFieldEvide
   }.toMap()
 }.getOrDefault(emptyMap())
 
-private fun String.toCloudModelType() = when (uppercase()) {
-  "TEXT", "CONVERSATIONAL_GENERAL" -> CloudModelType.TEXT
+internal fun String.toCloudModelType(
+  input: Set<ModelModality> = emptySet(),
+  output: Set<ModelModality> = emptySet(),
+) = when (uppercase().trim()) {
+  "TEXT", "TEXT_ONLY" -> CloudModelType.TEXT
+  "CONVERSATIONAL_GENERAL" -> cloudModelTypeFromModalities(input, output)
   "MULTIMODAL", "CONVERSATIONAL_MULTIMODAL" -> CloudModelType.MULTIMODAL
-  "IMAGE" -> CloudModelType.IMAGE
-  "AUDIO" -> CloudModelType.AUDIO
-  "VIDEO" -> CloudModelType.VIDEO
-  "EMBEDDING" -> CloudModelType.EMBEDDING
-  "SPECIALIZED" -> CloudModelType.SPECIALIZED
+  "IMAGE", "IMAGE_GENERATION", "IMAGE_PROCESSING" -> CloudModelType.IMAGE
+  "AUDIO", "AUDIO/MUSIC", "AUDIO_MUSIC", "AUDIO_GENERATION", "MUSIC_GENERATION" -> CloudModelType.AUDIO
+  "VIDEO", "VIDEO_GENERATION" -> CloudModelType.VIDEO
+  "EMBEDDING", "EMBEDDINGS" -> CloudModelType.EMBEDDING
+  "SPECIALIZED", "OTHER_SPECIALIZED", "TASK_SPECIFIC", "TASK_ORIENTED" -> CloudModelType.SPECIALIZED
   else -> CloudModelType.UNKNOWN
 }
 

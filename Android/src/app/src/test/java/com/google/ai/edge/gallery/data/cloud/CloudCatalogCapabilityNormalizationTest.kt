@@ -324,6 +324,85 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
+  fun modelTypeSeparatesTextChatMultimodalAndTaskSpecificGeneration() {
+    assertEquals(CloudModelType.MULTIMODAL, geminiModelType("gemini-2.5-flash"))
+    assertEquals(CloudModelType.IMAGE, geminiModelType("imagen-4.0-generate-001"))
+    assertEquals(CloudModelType.VIDEO, geminiModelType("veo-3.1-generate-preview"))
+    assertEquals(CloudModelType.AUDIO, geminiModelType("gemini-3.1-flash-tts-preview"))
+    assertEquals(CloudModelType.EMBEDDING, geminiModelType("gemini-embedding-001"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("gemini-4-live-translate"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("aqa"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("gemini-3.1-flash-live-preview"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("gemini-3.8-live"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("gemini-3.8-live-extended-thinking"))
+    assertEquals(CloudModelType.SPECIALIZED, geminiModelType("gemini-4-live"))
+    assertEquals(CloudModelType.UNKNOWN, geminiModelType("gemini-unregistered-model"))
+
+    assertEquals(
+      CloudModelType.TEXT,
+      openRouterModelType("openai/gpt-4.1-mini", setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelType.MULTIMODAL,
+      openRouterModelType("openai/gpt-4.1", setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelType.SPECIALIZED,
+      openRouterModelType("qwen/qwen3-coder", setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelType.SPECIALIZED,
+      openRouterModelType("qwen/qwen3-coder:free", setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
+    )
+    assertEquals(
+      CloudModelType.UNKNOWN,
+      openRouterModelType("unknown/vendor-model", emptySet(), emptySet()),
+    )
+    listOf(
+      "scaledown/toolcall:free", "scaledown/summarize", "scaledown/extract",
+      "tencent/hy-mt2-1.8b", "tencent/hy-mt2-30b-a3b", "tencent/hy-mt2-7b",
+      "relace/relace-search", "perplexity/sonar-pro-search", "perplexity/sonar-deep-research",
+      "openrouter/auto", "openrouter/auto-code", "openrouter/auto-beta", "openrouter/fusion",
+      "openrouter/pareto-code", "openrouter/free", "typesafe/jev-router", "nvidia/switchyard",
+    ).forEach { id ->
+      assertEquals(id, CloudModelType.SPECIALIZED,
+        openRouterModelType(id, setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)))
+    }
+  }
+
+  @Test
+  fun cachedCatalogReappliesExactSeriesAliasesAndTaskSpecificModelTypes() {
+    val cached = """
+      {
+        "cacheSchemaVersion": 2,
+        "models": [
+          {
+            "id": "qwen/qwen3-coder",
+            "displayName": "Qwen3 Coder",
+            "modelType": "TEXT",
+            "modelSeries": null,
+            "capabilities": {
+              "inputModalities": ["TEXT"],
+              "outputModalities": ["TEXT"]
+            }
+          },
+          {
+            "id": "nvidia/recorded-model",
+            "displayName": "Nemotron 3.5 Super VL",
+            "modelType": "SPECIALIZED",
+            "modelSeries": null
+          }
+        ]
+      }
+    """.trimIndent()
+
+    val models = cached.toCloudCatalogSnapshot(CloudProvider.OPENROUTER).models
+    assertEquals(CloudModelType.SPECIALIZED, models.single { it.id == "qwen/qwen3-coder" }.modelType)
+    assertEquals("Coder", models.single { it.id == "qwen/qwen3-coder" }.modelSeries)
+    assertEquals("Super", models.single { it.id == "nvidia/recorded-model" }.modelSeries)
+  }
+
+  @Test
   fun refreshGenerationRejectsOldKeysAndAcceptsOnlyTheCurrentCredential() {
     assertTrue(isCloudCatalogRefreshCurrent(3L, 3L, "current", "current"))
     assertFalse(isCloudCatalogRefreshCurrent(2L, 3L, "old", "current"))

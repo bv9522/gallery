@@ -24,12 +24,12 @@ private val geminiSeriesByExactModelId = buildMap {
   putAll(
     listOf(
       "gemini-2.0-flash-lite", "gemini-2.0-flash-lite-001", "gemini-2.5-flash-lite",
-      "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash-lite-tts",
+      "gemini-3.1-flash-lite", "gemini-3.1-flash-lite-image", "gemini-3.5-flash-lite", "gemini-3.8-flash-lite-tts",
     ).associateWith { "Lite" },
   )
   putAll(
     listOf(
-      "gemini-2.5-pro", "gemini-3-pro-preview", "gemini-3.1-pro-preview",
+      "gemini-2.5-pro", "gemini-3-pro-preview", "gemini-3-pro-image", "gemini-3.1-pro-preview",
       "gemini-2.5-pro-preview-tts",
     ).associateWith { "Pro" },
   )
@@ -64,17 +64,16 @@ internal fun openRouterModelSeries(modelId: String, displayName: String): String
   }
   geminiId?.let { geminiModelSeries(it) }?.let { return it }
 
-  // Nemotron 3.5 Super VL is an exact, named NVIDIA product tier in OpenRouter's catalog.
-  if (
-    id == "nvidia/nemotron-3.5-super-vl" ||
-    (id.startsWith("nvidia/") && openRouterBaseName(displayName).matches(
-      Regex("(?i)^nemotron 3\\.5 super vl$"),
-    ))
-  ) return "Super"
+  // Exact catalog-name aliases are vendor-scoped; generic descriptions and architecture labels
+  // never establish a product Series.
+  val catalogName = openRouterBaseName(displayName).lowercase()
+  if (id == "nvidia/nemotron-3.5-super-vl" ||
+    (id.startsWith("nvidia/") && catalogName == "nemotron 3.5 super vl")) return "Super"
 
-  // Coder is a product series for Qwen's explicitly named Coder line, not a generic keyword
-  // applied to arbitrary model IDs or prose.
-  if (id in openRouterCoderModelIds) return "Coder"
+  // Coder is a named Qwen product line. Exact IDs are preferred; exact vendor-qualified catalog
+  // names are accepted as a bounded alias for provider ID variants.
+  if (id in openRouterCoderModelIds ||
+    (id.startsWith("qwen/") && catalogName in openRouterCoderCatalogNames)) return "Coder"
 
   // Lyria is a named Google audio-model line when its exact catalog model ID identifies it.
   if (id in openRouterLyriaModelIds) return "Lyria"
@@ -93,6 +92,13 @@ private val openRouterLyriaModelIds = setOf(
   "google/lyria-3.5",
   "google/lyria-3-clip-preview",
   "google/lyria-3-pro-preview",
+)
+
+private val openRouterCoderCatalogNames = setOf(
+  "qwen3 coder",
+  "qwen2.5 coder 32b instruct",
+  "qwen2.5 coder 7b instruct",
+  "qwen2.5 coder 3b instruct",
 )
 
 /** Shared UI guard: unknown or stale cache values never become selectable Series options. */
