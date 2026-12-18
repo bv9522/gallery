@@ -312,6 +312,57 @@ class CloudCatalogResolverInstrumentedTest {
   }
 
   @Test
+  fun partialRunFinalizationBoundsResumableAttemptsAndPreservesReferencedEvidence(): Unit = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val file = File(context.cacheDir, "resolver-partial-retention-${UUID.randomUUID()}.pb")
+    val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
+    val registry = CloudModelRegistryRepository(
+      dataStore,
+      CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
+    )
+    registry.initialize()
+    val attemptCount = RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER + 2
+    val stableGemini = geminiCatalog("retention-stable-gemini", "Retention stable Gemini")
+    val gemini = FixtureSource(
+      CloudProvider.GEMINI_DEVELOPER,
+      MutableList(attemptCount + 1) { Result.success(stableGemini) },
+    )
+    val unavailable = CloudCatalogFetchException(
+      CloudProvider.OPENROUTER, 503, "HTTP_ERROR", "fixture failure",
+    )
+    val openRouter = FixtureSource(
+      CloudProvider.OPENROUTER,
+      MutableList(attemptCount) { Result.failure(unavailable) },
+    )
+    val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, openRouter)
+
+    val baseline = resolver.runProvider(CloudProvider.GEMINI_DEVELOPER)
+    assertEquals(CloudResolverStatus.COMPLETED, baseline.status)
+    val partialRuns = List(attemptCount) { resolver.runAll().also {
+      assertEquals(CloudResolverStatus.PARTIALLY_COMPLETED, it.status)
+    } }
+
+    val retained = dataStore.data.first()
+    val retainedPartialIds = retained.resolverRunsList
+      .filter { it.status == CloudResolverStatus.PARTIALLY_COMPLETED.name }
+      .map { it.runId }.toSet()
+    assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER + 1, retained.resolverRunsCount)
+    assertEquals(setOf(baseline.runId) + partialRuns.takeLast(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER)
+      .map { it.runId }.toSet(), retained.resolverRunsList.map { it.runId }.toSet())
+    assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER, retainedPartialIds.size)
+    assertTrue(retained.resolverSnapshotsList.isNotEmpty())
+    assertTrue(retained.resolverObservationVersionsList.all { version ->
+      retained.resolverSnapshotsList.any { it.snapshotId == version.sourceSnapshotId }
+    })
+    assertEquals(attemptCount + 1, gemini.calls)
+    assertEquals(attemptCount, openRouter.calls)
+    file.delete()
+  }
+
+  @Test
   fun resumingAllCompletedProvidersFinalizesInterruptedOverallRunIdempotently(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-resume-${UUID.randomUUID()}.pb")

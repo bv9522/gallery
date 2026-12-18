@@ -70,4 +70,34 @@ class CloudResolverRetentionTest {
     assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER, retained.resolverSnapshotsCount)
     assertEquals((8..39).map { "partial-$it" }.toSet(), retained.resolverRunsList.map { it.runId }.toSet())
   }
+
+  @Test
+  fun interruptedResumeAttemptsAreBoundedWithoutDroppingRecentCheckpointEvidence() {
+    val state = CloudModelRegistryData.newBuilder().also { data ->
+      repeat(40) { index ->
+        val snapshotId = "interrupted-snapshot-$index"
+        data.addResolverRuns(CloudResolverRun.newBuilder()
+          .setRunId("interrupted-$index")
+          .setStatus(CloudResolverStatus.INTERRUPTED.name)
+          .setLastUpdatedAtEpochMillis(index.toLong())
+          .addProviders(CloudResolverProviderRun.newBuilder()
+            .setProvider(CloudProvider.GEMINI_DEVELOPER.name)
+            .setStatus(CloudResolverStatus.COMPLETED.name)
+            .setSnapshotId(snapshotId)
+            .setLastSuccessfulCheckpointEpochMillis(index.toLong() + 1))
+          .addProviders(CloudResolverProviderRun.newBuilder()
+            .setProvider(CloudProvider.OPENROUTER.name)
+            .setStatus(CloudResolverStatus.INTERRUPTED.name)))
+        data.addResolverSnapshots(CloudResolverCatalogSnapshot.newBuilder()
+          .setSnapshotId(snapshotId).setRunId("interrupted-$index")
+          .setProvider(CloudProvider.GEMINI_DEVELOPER.name))
+      }
+    }.build()
+
+    val retained = retainResolverHistory(state, "interrupted-39")
+
+    assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER, retained.resolverRunsCount)
+    assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER, retained.resolverSnapshotsCount)
+    assertEquals((8..39).map { "interrupted-$it" }.toSet(), retained.resolverRunsList.map { it.runId }.toSet())
+  }
 }

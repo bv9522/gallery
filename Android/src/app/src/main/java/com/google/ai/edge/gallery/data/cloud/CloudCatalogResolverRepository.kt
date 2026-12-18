@@ -877,6 +877,8 @@ class CloudCatalogResolverRepository @Inject constructor(
       val finalized = state.toBuilder().setResolverRuns(index, updated).build()
       if (status in setOf(
           CloudResolverStatus.COMPLETED,
+          CloudResolverStatus.PARTIALLY_COMPLETED,
+          CloudResolverStatus.INTERRUPTED,
           CloudResolverStatus.FAILED,
           CloudResolverStatus.PROVIDER_UNAVAILABLE,
         )
