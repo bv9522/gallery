@@ -181,14 +181,14 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
     composeRule.onNodeWithText("Delta Pro Image").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
-    listOf("CHAT_AND_AVAILABILITY", "MODEL_TYPE", "SERIES", "FUNCTION_CALLING", "MODALITIES", "STRUCTURED_OUTPUT")
+    listOf("CHAT_AND_AVAILABILITY", "MODEL_TYPE", "SERIES", "FUNCTION_CALLING", "INPUT_OUTPUT", "STRUCTURED_OUTPUT")
       .forEach { category -> composeRule.onNodeWithTag("filter_category_$category").performClick() }
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
 
     composeRule.onNodeWithTag("filter_option_SERIES_Flash").performClick()
     composeRule.onNodeWithTag("filter_option_FUNCTION_CALLING_function_SUPPORTED").performClick()
-    composeRule.onNodeWithTag("filter_option_MODALITIES_input_IMAGE").performClick()
+    composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_IMAGE_input").performClick()
     composeRule.onNodeWithTag("filter_category_SERIES").performClick()
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
     composeRule.onNodeWithText("Bravo Flash Image").assertExists()
@@ -213,6 +213,38 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
     composeRule.onNodeWithText("Delta Pro Image").assertExists()
     composeRule.onNodeWithTag("cloud_picker_search").assertExists()
+  }
+
+  @Test
+  fun inputOutputCategoryShowsTwoUnprefixedRowsAndRequiresAllSelections() {
+    val imageAudio = model("image-audio", "Image Audio", PricingClass.FREE).copy(
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
+        outputModalities = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+      ),
+    )
+    val imageOnly = model("image-only", "Image Only", PricingClass.FREE, imageInput = true)
+    composeRule.setContent {
+      MaterialTheme { CloudModelPickerModelList(listOf(imageAudio, imageOnly)) { _, _ -> } }
+    }
+
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    composeRule.onNodeWithTag("filter_category_INPUT_OUTPUT").performClick()
+    composeRule.onNodeWithText("Input").assertExists()
+    composeRule.onNodeWithText("Output").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Input: Image").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Output: Image").fetchSemanticsNodes().isEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Not reported").fetchSemanticsNodes().isEmpty())
+    listOf("TEXT", "IMAGE", "AUDIO", "VIDEO", "FILE", "EMBEDDING").forEach { modality ->
+      composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_${modality}_input").assertExists()
+      composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_${modality}_output").assertExists()
+    }
+    composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_IMAGE_input").performClick()
+    composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_AUDIO_input").performClick()
+    composeRule.onNodeWithText("Image Audio").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Image Only").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("active_filter_INPUT_OUTPUT_IMAGE_input").assertExists()
+    composeRule.onNodeWithTag("active_filter_INPUT_OUTPUT_AUDIO_input").assertExists()
   }
 
   @Test

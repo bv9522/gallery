@@ -16,6 +16,7 @@ import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -150,7 +151,7 @@ class CloudModelPickerFiltersTest {
     val options = cloudPickerFilterOptions(models)
     val flash = options.getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Flash" }
     val tools = options.getValue(CloudPickerFilterCategory.FUNCTION_CALLING).single { it.value == "function:SUPPORTED" }
-    val image = options.getValue(CloudPickerFilterCategory.MODALITIES).single { it.value == "input:IMAGE" }
+    val image = options.getValue(CloudPickerFilterCategory.INPUT_OUTPUT).single { it.value == "IMAGE" && it.facet == "input" }
     val state = selected(flash, tools, image)
 
     assertEquals(listOf("a", "b"), filterAndSortCloudModels(models, state).map { it.id })
@@ -206,11 +207,133 @@ class CloudModelPickerFiltersTest {
     val options = cloudPickerFilterOptions(models)
     val functionUnknown = options.getValue(CloudPickerFilterCategory.FUNCTION_CALLING).single { it.value == "function:UNKNOWN" }
     val structuredSupported = options.getValue(CloudPickerFilterCategory.STRUCTURED_OUTPUT).single { it.value == "structured:SUPPORTED" }
-    val image = options.getValue(CloudPickerFilterCategory.MODALITIES).single { it.value == "input:IMAGE" }
+    val image = options.getValue(CloudPickerFilterCategory.INPUT_OUTPUT).single { it.value == "IMAGE" && it.facet == "input" }
     assertEquals(listOf("unknown"), filterAndSortCloudModels(models, selected(functionUnknown)).map { it.id })
     assertEquals(listOf("no"), filterAndSortCloudModels(models, selected(structuredSupported)).map { it.id })
     assertEquals(listOf("yes"), filterAndSortCloudModels(models, selected(image)).map { it.id })
-    assertTrue(options.getValue(CloudPickerFilterCategory.MODALITIES).any { it.value == "output:UNKNOWN" })
+    assertEquals(12, options.getValue(CloudPickerFilterCategory.INPUT_OUTPUT).size)
+    assertTrue(options.getValue(CloudPickerFilterCategory.INPUT_OUTPUT).none { it.value == "UNKNOWN" })
+    assertTrue(options.getValue(CloudPickerFilterCategory.INPUT_OUTPUT).all { it.label !in setOf("Input: Image", "Output: Image", "Not reported") })
+  }
+
+  @Test
+  fun inputAndOutputSelectionsRequireEverySelectedModalityIndependently() {
+    val imageAudioInput = model(
+      "image-audio-input",
+      input = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
+      output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+    )
+    val imageOnlyInput = model(
+      "image-only-input",
+      input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+    )
+    val audioOnlyOutput = model(
+      "audio-only-output",
+      input = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
+      output = setOf(ModelModality.AUDIO),
+    )
+    val unknownInput = model("unknown-input", input = emptySet(), output = setOf(ModelModality.TEXT))
+    val unknownOutput = model("unknown-output", input = setOf(ModelModality.TEXT), output = emptySet())
+    val catalog = listOf(imageAudioInput, imageOnlyInput, audioOnlyOutput, unknownInput, unknownOutput)
+    val options = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.INPUT_OUTPUT)
+    fun option(direction: String, modality: ModelModality) =
+      options.single { it.facet == direction && it.value == modality.name }
+
+    assertEquals(
+      setOf("image-audio-input", "image-only-input", "audio-only-output"),
+      filterAndSortCloudModels(catalog, selected(option("input", ModelModality.IMAGE))).map { it.id }.toSet(),
+    )
+    assertEquals(
+      setOf("image-audio-input", "audio-only-output"),
+      filterAndSortCloudModels(catalog, selected(
+        option("input", ModelModality.IMAGE), option("input", ModelModality.AUDIO),
+      )).map { it.id }.toSet(),
+    )
+    assertEquals(
+      setOf("image-audio-input", "image-only-input", "unknown-input"),
+      filterAndSortCloudModels(catalog, selected(option("output", ModelModality.TEXT))).map { it.id }.toSet(),
+    )
+    // Missing input metadata is not treated as implicit Text support.
+    assertFalse(
+      filterAndSortCloudModels(catalog, selected(option("input", ModelModality.TEXT)))
+        .any { it.id == "unknown-input" },
+    )
+    assertEquals(
+      setOf("image-audio-input", "image-only-input", "audio-only-output"),
+      filterAndSortCloudModels(catalog, selected(option("output", ModelModality.AUDIO))).map { it.id }.toSet(),
+    )
+    assertEquals(
+      setOf("image-audio-input", "image-only-input"),
+      filterAndSortCloudModels(catalog, selected(option("output", ModelModality.TEXT), option("output", ModelModality.AUDIO)))
+        .map { it.id }.toSet(),
+    )
+    assertEquals(
+      listOf("image-audio-input"),
+      filterAndSortCloudModels(catalog, selected(
+        option("input", ModelModality.IMAGE), option("input", ModelModality.AUDIO),
+        option("output", ModelModality.TEXT), option("output", ModelModality.AUDIO),
+      )).map { it.id },
+    )
+  }
+
+  @Test
+  fun everyReportedModalityCanBeSelectedIndividuallyForInputAndOutput() {
+    ModelModality.entries.forEach { modality ->
+      val inputModel = model("input-${modality.name}", input = setOf(modality), output = emptySet())
+      val outputModel = model("output-${modality.name}", input = emptySet(), output = setOf(modality))
+      val catalog = listOf(inputModel, outputModel)
+      val options = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.INPUT_OUTPUT)
+      val inputOption = options.single { it.facet == "input" && it.value == modality.name }
+      val outputOption = options.single { it.facet == "output" && it.value == modality.name }
+
+      assertEquals(listOf(inputModel.id),
+        filterAndSortCloudModels(catalog, selected(inputOption)).map { it.id })
+      assertEquals(listOf(outputModel.id),
+        filterAndSortCloudModels(catalog, selected(outputOption)).map { it.id })
+    }
+  }
+
+  @Test
+  fun inputOutputRequirementsAndModelTypeAndSeriesCombineWithAnd() {
+    val target = model(
+      "target",
+      series = "Flash",
+      type = CloudModelType.MULTIMODAL,
+      input = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
+      output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+    )
+    val missingAudio = model(
+      "missing-audio",
+      series = "Flash",
+      type = CloudModelType.MULTIMODAL,
+      input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+    )
+    val otherSeries = model(
+      "other-series",
+      series = "Pro",
+      type = CloudModelType.MULTIMODAL,
+      input = target.capabilities.inputModalities,
+      output = target.capabilities.outputModalities,
+    )
+    val catalog = listOf(target, missingAudio, otherSeries)
+    val options = cloudPickerFilterOptions(catalog)
+    val modalities = options.getValue(CloudPickerFilterCategory.INPUT_OUTPUT)
+    val image = modalities.single { it.facet == "input" && it.value == "IMAGE" }
+    val audio = modalities.single { it.facet == "input" && it.value == "AUDIO" }
+    val textOutput = modalities.single { it.facet == "output" && it.value == "TEXT" }
+    val audioOutput = modalities.single { it.facet == "output" && it.value == "AUDIO" }
+    val multimodal = options.getValue(CloudPickerFilterCategory.MODEL_TYPE)
+      .single { it.value == "MULTIMODAL" }
+    val flash = options.getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Flash" }
+
+    assertEquals(
+      listOf("target"),
+      filterAndSortCloudModels(catalog, selected(
+        image, audio, textOutput, audioOutput, multimodal, flash,
+      )).map { it.id },
+    )
   }
 
   @Test

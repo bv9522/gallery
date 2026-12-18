@@ -30,7 +30,7 @@ internal enum class CloudPickerFilterCategory {
   MODEL_TYPE,
   SERIES,
   FUNCTION_CALLING,
-  MODALITIES,
+  INPUT_OUTPUT,
   STRUCTURED_OUTPUT,
 }
 
@@ -40,7 +40,7 @@ internal data class CloudPickerFilter(
   val category: CloudPickerFilterCategory,
   val value: String,
   val label: String,
-  /** Independent sub-facets combine with AND; choices within each facet combine with OR. */
+  /** Independent facets combine with AND; Model Type/Series use OR, Input/Output use AND. */
   val facet: String = "default",
 )
 
@@ -89,11 +89,23 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
       .distinct().sorted()
       .map { series -> filter(CloudPickerFilterCategory.SERIES, series, series) },
     CloudPickerFilterCategory.FUNCTION_CALLING to capabilityOptions(CloudPickerFilterCategory.FUNCTION_CALLING, "function", "Function calling"),
-    CloudPickerFilterCategory.MODALITIES to buildList {
-      ModelModality.entries.forEach { add(filter(CloudPickerFilterCategory.MODALITIES, "input:${it.name}", "Input: ${it.label()}")) }
-      add(filter(CloudPickerFilterCategory.MODALITIES, "input:UNKNOWN", "Input: Not reported"))
-      ModelModality.entries.forEach { add(filter(CloudPickerFilterCategory.MODALITIES, "output:${it.name}", "Output: ${it.label()}")) }
-      add(filter(CloudPickerFilterCategory.MODALITIES, "output:UNKNOWN", "Output: Not reported"))
+    CloudPickerFilterCategory.INPUT_OUTPUT to buildList {
+      ModelModality.entries.forEach {
+        add(CloudPickerFilter(
+          category = CloudPickerFilterCategory.INPUT_OUTPUT,
+          value = it.name,
+          label = it.label(),
+          facet = "input",
+        ))
+      }
+      ModelModality.entries.forEach {
+        add(CloudPickerFilter(
+          category = CloudPickerFilterCategory.INPUT_OUTPUT,
+          value = it.name,
+          label = it.label(),
+          facet = "output",
+        ))
+      }
     },
     CloudPickerFilterCategory.STRUCTURED_OUTPUT to capabilityOptions(CloudPickerFilterCategory.STRUCTURED_OUTPUT, "structured", "Structured output"),
   )
@@ -104,7 +116,13 @@ internal fun filterAndSortCloudModels(models: List<CloudModel>, state: CloudPick
   val filtered = models.filter { model ->
     (query.isEmpty() || model.displayName.contains(query, ignoreCase = true) || model.id.contains(query, ignoreCase = true)) &&
       selectedByCategory.all { (category, selected) ->
-        selected.groupBy { it.facet }.values.all { sameFacet -> sameFacet.any { matches(model, category, it) } }
+        selected.groupBy { it.facet }.values.all { sameFacet ->
+          if (category == CloudPickerFilterCategory.INPUT_OUTPUT) {
+            sameFacet.all { matches(model, category, it) }
+          } else {
+            sameFacet.any { matches(model, category, it) }
+          }
+        }
       }
   }
   val comparator = compareBy<CloudModel>({ it.displayName.lowercase() }, { it.id.lowercase() })
@@ -125,11 +143,13 @@ private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filt
   CloudPickerFilterCategory.SERIES -> model.modelSeries == filter.value
   CloudPickerFilterCategory.FUNCTION_CALLING -> model.capabilities.functionCalling.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.STRUCTURED_OUTPUT -> model.capabilities.structuredOutput.name == filter.value.substringAfter(':')
-  CloudPickerFilterCategory.MODALITIES -> {
-    val prefix = filter.value.substringBefore(':')
-    val modalityName = filter.value.substringAfter(':')
-    val modalities = if (prefix == "input") model.capabilities.inputModalities else model.capabilities.outputModalities
-    if (modalityName == "UNKNOWN") modalities.isEmpty() else modalities.any { it.name == modalityName }
+  CloudPickerFilterCategory.INPUT_OUTPUT -> {
+    val modalities = if (filter.facet == "input") {
+      model.capabilities.inputModalities
+    } else {
+      model.capabilities.outputModalities
+    }
+    modalities.any { it.name == filter.value }
   }
 }
 
@@ -179,7 +199,7 @@ internal fun CloudPickerFilterCategory.label() = when (this) {
   CloudPickerFilterCategory.MODEL_TYPE -> "Model Type"
   CloudPickerFilterCategory.SERIES -> "Series"
   CloudPickerFilterCategory.FUNCTION_CALLING -> "Function calling"
-  CloudPickerFilterCategory.MODALITIES -> "Input / Output modalities"
+  CloudPickerFilterCategory.INPUT_OUTPUT -> "Input / Output"
   CloudPickerFilterCategory.STRUCTURED_OUTPUT -> "Structured output"
 }
 

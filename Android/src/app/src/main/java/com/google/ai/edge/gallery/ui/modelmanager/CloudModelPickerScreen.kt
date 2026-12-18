@@ -357,24 +357,54 @@ internal fun CloudModelPickerModelList(
               )
             }
             if (category in expandedCategories) {
-              LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
-              ) {
-                items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
-                  val selected = option in filterState.selected
-                  FilterChip(
-                    selected = selected,
-                    onClick = {
-                      filterState = filterState.copy(
-                        selected = if (selected) filterState.selected - option else filterState.selected + option,
-                      )
-                    },
-                    label = { Text(option.label) },
-                    modifier = Modifier.testTag(
-                      "filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}${if (option.facet == "default") "" else "_${option.facet}"}"
-                    ),
-                  )
+              if (category == CloudPickerFilterCategory.INPUT_OUTPUT) {
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  listOf("input" to "Input", "output" to "Output").forEach { (facet, heading) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                      Text(heading, style = MaterialTheme.typography.labelLarge)
+                      LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(options.filter { it.facet == facet }, key = { "${it.facet}:${it.value}" }) { option ->
+                          val selected = option in filterState.selected
+                          FilterChip(
+                            selected = selected,
+                            onClick = {
+                              filterState = filterState.copy(
+                                selected = if (selected) filterState.selected - option else filterState.selected + option,
+                              )
+                            },
+                            label = { Text(option.label) },
+                            modifier = Modifier.testTag(
+                              "filter_option_${category.name}_${option.value}_${option.facet}"
+                            ),
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              } else {
+                LazyRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
+                ) {
+                  items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
+                    val selected = option in filterState.selected
+                    FilterChip(
+                      selected = selected,
+                      onClick = {
+                        filterState = filterState.copy(
+                          selected = if (selected) filterState.selected - option else filterState.selected + option,
+                        )
+                      },
+                      label = { Text(option.label) },
+                      modifier = Modifier.testTag(
+                        "filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}${if (option.facet == "default") "" else "_${option.facet}"}"
+                      ),
+                    )
+                  }
                 }
               }
             }
