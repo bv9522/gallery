@@ -470,19 +470,8 @@ private fun JSONObject.optNullableLong(key: String): Long? =
 private fun JSONObject.optNullableBoolean(key: String): Boolean? =
   if (!has(key) || isNull(key)) null else optBoolean(key)
 
-private fun JsonObject.string(name: String): String? =
-  (this[name] as? JsonPrimitive)?.contentOrNull
-
-private fun JsonObject.long(name: String): Long? =
-  (this[name] as? JsonPrimitive)?.content?.toLongOrNull()
-
 private fun JsonObject.decimal(name: String): Double? =
   (this[name] as? JsonPrimitive)?.content?.toDoubleOrNull()
-
-private fun JsonElement?.stringSet(): Set<String> =
-  (this as? JsonArray)?.mapNotNull {
-    (it as? JsonPrimitive)?.contentOrNull
-  }?.toSet().orEmpty()
 
 /** Provider modality metadata is explicit; absent or unknown values remain unreported. */
 internal fun parseCloudModelModalities(values: Set<String>): Set<ModelModality> =
