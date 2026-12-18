@@ -131,9 +131,7 @@ internal fun filterAndSortCloudModels(models: List<CloudModel>, state: CloudPick
 }
 
 private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filter: CloudPickerFilter): Boolean = when (category) {
-  CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> if (filter.facet == "pricing") {
-    model.pricing.classification.name == filter.value
-  } else {
+  CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> {
     val (chatValue, availabilityValue) = filter.value.split('|', limit = 2)
     model.chatCompatibility.name == chatValue && model.availability.name == availabilityValue
   }
