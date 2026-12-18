@@ -326,9 +326,14 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
         availabilitySourceUrl = item.nullableString("availabilitySourceUrl"),
         availabilityNotes = item.nullableString("availabilityNotes"),
         family = item.nullableString("family"),
-        modelSeries = item.nullableString("modelSeries")
-          .takeIf { cacheSchemaVersion >= 2 && isRecognizedCloudModelSeries(it) }
-          ?: when (provider) {
+        modelSeries = if (cacheSchemaVersion >= 2) {
+          // Schema 2 stores the provider snapshot before Registry projection. Preserve every
+          // nonblank provider-supplied value; recognition is not a provenance test.
+          item.nullableString("modelSeries") ?: when (provider) {
+            CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
+            CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.string("displayName") ?: id)
+          }
+        } else when (provider) {
             CloudProvider.GEMINI_DEVELOPER -> geminiModelSeries(id)
             CloudProvider.OPENROUTER -> openRouterModelSeries(id, item.string("displayName") ?: id)
           },
