@@ -52,6 +52,9 @@ jobs:
 
   build_apk:
     name: Test and build Android APKs
+    needs: instrumentation_tests
+    # Keep building and collecting diagnostics even when emulator tests fail.
+    if: always()
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -166,6 +169,22 @@ jobs:
         shell: bash
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ci/enrich_diagnostics.py" "$GITHUB_WORKSPACE/Android/src" "$GITHUB_WORKSPACE/ci-diagnostics"
+      - name: Write run metadata before failure summary
+        if: always()
+        working-directory: ${{ github.workspace }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
+          {
+            echo "Repository: $GITHUB_REPOSITORY"
+            echo "Branch/ref: $GITHUB_REF"
+            echo "Commit SHA: $GITHUB_SHA"
+            echo "Workflow: $GITHUB_WORKFLOW"
+            echo "Run ID: $GITHUB_RUN_ID"
+            echo "Run attempt: $GITHUB_RUN_ATTEMPT"
+            echo "Job status: $JOB_STATUS"
+          } > "$GITHUB_WORKSPACE/ci-diagnostics/run-info.txt"
       - name: Generate proven CI failure summary
         if: always()
         working-directory: ${{ github.workspace }}
@@ -414,22 +433,6 @@ jobs:
 
           (root / "failure-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
           PYSUMMARY
-      - name: Finalize run diagnostics
-        if: always()
-        working-directory: ${{ github.workspace }}
-        env:
-          JOB_STATUS: ${{ job.status }}
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
-          {
-            echo "Repository: $GITHUB_REPOSITORY"
-            echo "Branch/ref: $GITHUB_REF"
-            echo "Commit SHA: $GITHUB_SHA"
-            echo "Workflow: $GITHUB_WORKFLOW"
-            echo "Run ID: $GITHUB_RUN_ID"
-            echo "Run attempt: $GITHUB_RUN_ATTEMPT"
-            echo "Job status: $JOB_STATUS"
-          } > "$GITHUB_WORKSPACE/ci-diagnostics/run-info.txt"
       - name: Package sanitized troubleshooting diagnostics
         if: always()
         working-directory: ${{ github.workspace }}
@@ -481,7 +484,9 @@ jobs:
           zip -qr "$GITHUB_WORKSPACE/android-ci-diagnostics.zip" ci-diagnostics
           test -s "$GITHUB_WORKSPACE/android-ci-diagnostics.zip"
       - name: Publish Android build and diagnostics to GitHub Release
-        if: always()
+        # Never publish installable APKs unless emulator instrumentation tests passed.
+        # The diagnostics artifact is still uploaded independently on every outcome.
+        if: always() && needs.instrumentation_tests.result == 'success'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: android-ci-${{ github.run_number }}-${{ github.run_attempt }}
