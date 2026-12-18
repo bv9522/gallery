@@ -268,7 +268,7 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithTag("cloud_picker_search").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("active_filter_PRICING_FREE").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
-    composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_FREE_pricing").assertExists()
+    composeRule.onNodeWithTag("filter_option_PRICING_FREE").assertExists()
     composeRule.onNodeWithTag("model_details_free-model").performClick()
     composeRule.onNodeWithText("Pricing classification: Free").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
