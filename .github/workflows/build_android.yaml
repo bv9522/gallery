@@ -49,12 +49,22 @@ jobs:
             Android/src/app/build/outputs/androidTest-results/connected/
           if-no-files-found: warn
           retention-days: 14
+      - name: Summarize instrumentation test outcome
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Android instrumentation tests"
+            echo ""
+            printf '%s\\n' "- Result: **${JOB_STATUS}**"
+            printf '%s\\n' "- Diagnostic artifact: android-instrumentation-tests-${GITHUB_RUN_ID}"
+            echo "- The APK build job runs only when these tests succeed."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build_apk:
     name: Test and build Android APKs
     needs: instrumentation_tests
-    # Keep building and collecting diagnostics even when emulator tests fail.
-    if: always()
     runs-on: ubuntu-latest
     defaults:
       run:
