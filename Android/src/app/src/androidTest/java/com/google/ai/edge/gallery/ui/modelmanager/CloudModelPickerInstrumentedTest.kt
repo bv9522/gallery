@@ -19,7 +19,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
@@ -542,18 +545,26 @@ class CloudModelPickerInstrumentedTest {
       model("alpha-flash", "Alpha Flash", PricingClass.FREE, series = "Flash"),
       model("beta-pro", "Beta Pro", PricingClass.FREE, series = "Pro"),
     )
-    val stateHolder = CloudModelPickerUiStateHolder()
-    val showingPicker = mutableStateOf(true)
     composeRule.setContent {
       MaterialTheme {
-        androidx.compose.foundation.layout.Column {
-          Button(onClick = { showingPicker.value = !showingPicker.value }) {
-            androidx.compose.material3.Text(if (showingPicker.value) "Open chat" else "Return to picker")
+        val navController = rememberNavController()
+        val stateHolder = remember { CloudModelPickerUiStateHolder() }
+        NavHost(navController = navController, startDestination = "picker") {
+          composable("picker") {
+            androidx.compose.foundation.layout.Column {
+              CloudModelPickerModelList(models, onModelSelected = { _, _ -> }, stateHolder = stateHolder)
+              Button(onClick = { navController.navigate("chat") }) {
+                androidx.compose.material3.Text("Open chat")
+              }
+            }
           }
-          if (showingPicker.value) {
-            CloudModelPickerModelList(models, onModelSelected = { _, _ -> }, stateHolder = stateHolder)
-          } else {
-            androidx.compose.material3.Text("Cloud chat")
+          composable("chat") {
+            androidx.compose.foundation.layout.Column {
+              androidx.compose.material3.Text("Cloud chat")
+              Button(onClick = { navController.popBackStack() }) {
+                androidx.compose.material3.Text("Return to picker")
+              }
+            }
           }
         }
       }
