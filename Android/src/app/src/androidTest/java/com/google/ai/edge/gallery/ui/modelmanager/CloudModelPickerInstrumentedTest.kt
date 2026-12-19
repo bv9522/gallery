@@ -227,6 +227,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("filter_option_FUNCTION_CALLING_function_SUPPORTED").performClick()
     scrollFilterOptions("INPUT_OUTPUT", "filter_option_INPUT_OUTPUT_IMAGE_input")
     composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_IMAGE_input").performClick()
+    scrollPickerTo("filter_category_SERIES")
     composeRule.onNodeWithTag("filter_category_SERIES").performClick()
     scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
@@ -241,6 +242,7 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("2 matching models").assertExists()
 
+    scrollPickerTo("filter_section_toggle")
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollActiveFilter("active_filter_FUNCTION_CALLING_function_SUPPORTED")
     composeRule.onNodeWithTag("active_filter_FUNCTION_CALLING_function_SUPPORTED").performClick()
@@ -251,7 +253,9 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
 
+    scrollPickerTo("filter_section_toggle")
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    scrollPickerTo("cloud_picker_search")
     composeRule.onNodeWithTag("cloud_picker_search").performTextInput("Bravo")
     scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("1 matching models").assertExists()
