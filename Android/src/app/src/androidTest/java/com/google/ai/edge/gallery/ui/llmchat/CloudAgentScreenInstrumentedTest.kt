@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.ui.llmchat
 
 import android.content.Context
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
