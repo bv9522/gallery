@@ -48,7 +48,7 @@ android {
 
     buildConfigField("String", "FEEDBACK_API_KEY", "\"\"")
 
-    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    testInstrumentationRunner = "com.google.ai.edge.gallery.testing.GalleryAndroidJUnitRunner"
   }
 
   flavorDimensions += "distribution"

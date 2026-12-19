@@ -163,6 +163,7 @@ class CloudModelPickerInstrumentedTest {
     )
     val unknown = model(
       "unknown", "Unknown Model", PricingClass.FREE,
+      availability = CloudModelAvailability.UNAVAILABLE,
       compatibility = CloudChatCompatibility.UNKNOWN,
     )
     val selections = mutableListOf<Pair<CloudModel, Boolean>>()
@@ -187,7 +188,8 @@ class CloudModelPickerInstrumentedTest {
 
     scrollPickerTo("cloud_model_available")
     composeRule.onNodeWithText("Available Model").assertExists()
-    assertTrue(composeRule.onAllNodesWithText("Specialized Model").fetchSemanticsNodes().isEmpty())
+    // Availability is independent of chat compatibility: the available specialized model stays visible.
+    composeRule.onNodeWithText("Specialized Model").assertExists()
     assertTrue(composeRule.onAllNodesWithText("Unknown Model").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("model_details_available").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Chat-compatible").assertExists()
@@ -363,6 +365,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.setContent {
       MaterialTheme { CloudModelPickerModelList(listOf(first, second)) { _, _ -> } }
     }
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
 
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithText("First Model").assertExists()
