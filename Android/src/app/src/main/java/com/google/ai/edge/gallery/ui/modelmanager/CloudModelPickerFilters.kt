@@ -106,27 +106,68 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
     CloudPickerFilterCategory.STRUCTURED_OUTPUT to capabilityOptions(CloudPickerFilterCategory.STRUCTURED_OUTPUT, "structured", "Structured output"),
   )
 
+/**
+ * Evaluates every selected criterion against each model in the original catalog.
+ *
+ * Categories combine with AND. Model Type and Series are OR facets; Input and Output
+ * each require every selected modality; Pricing is an inclusion union, except that
+ * the mutually exclusive Free + Paid pair is deliberately an empty match.
+ */
 internal fun filterAndSortCloudModels(models: List<CloudModel>, state: CloudPickerFilterState): List<CloudModel> {
   val query = state.query.trim()
   val selectedByCategory = state.selected.groupBy { it.category }
+
   val filtered = models.filter { model ->
-    (query.isEmpty() || model.displayName.contains(query, ignoreCase = true) || model.id.contains(query, ignoreCase = true)) &&
-      selectedByCategory.all { (category, selected) ->
-        val pricingConflict = category == CloudPickerFilterCategory.PRICING &&
-          selected.map { it.value }.containsAll(listOf(PricingClass.FREE.name, PricingClass.PAID.name))
-        !pricingConflict && selected.groupBy { it.facet }.values.all { sameFacet ->
-          if (category == CloudPickerFilterCategory.INPUT_OUTPUT) {
-            sameFacet.all { matches(model, category, it) }
-          } else {
-            sameFacet.any { matches(model, category, it) }
-          }
-        }
+    matchesSearch(model, query) &&
+      selectedByCategory.all { (category, selections) ->
+        matchesCategory(model, category, selections)
       }
   }
+
   val comparator = compareBy<CloudModel>({ it.displayName.lowercase() }, { it.id.lowercase() })
   return when (state.sortOrder) {
     CloudPickerSortOrder.A_TO_Z -> filtered.sortedWith(comparator)
     CloudPickerSortOrder.Z_TO_A -> filtered.sortedWith(comparator.reversed())
+  }
+}
+
+private fun matchesSearch(model: CloudModel, query: String): Boolean =
+  query.isEmpty() ||
+    model.displayName.contains(query, ignoreCase = true) ||
+    model.id.contains(query, ignoreCase = true)
+
+private fun matchesCategory(
+  model: CloudModel,
+  category: CloudPickerFilterCategory,
+  selections: List<CloudPickerFilter>,
+): Boolean {
+  if (selections.isEmpty()) return true
+
+  return when (category) {
+    // These are alternative values within one facet.
+    CloudPickerFilterCategory.MODEL_TYPE,
+    CloudPickerFilterCategory.SERIES -> selections.any { matches(model, category, it) }
+
+    // Input and Output are independent facets. Every selected modality in each
+    // direction is required; satisfying one direction cannot satisfy the other.
+    CloudPickerFilterCategory.INPUT_OUTPUT ->
+      selections.groupBy { it.facet }.values.all { directionSelections ->
+        directionSelections.all { matches(model, category, it) }
+      }
+
+    // Pricing is a union of selected classes, not an intersection. Free and Paid
+    // are mutually exclusive classifications and therefore an invalid empty match.
+    CloudPickerFilterCategory.PRICING -> {
+      val values = selections.map { it.value }.toSet()
+      val mutuallyExclusivePair = PricingClass.FREE.name in values && PricingClass.PAID.name in values
+      !mutuallyExclusivePair && selections.any { matches(model, category, it) }
+    }
+
+    // Independent boolean/metadata criteria combine with AND across categories.
+    CloudPickerFilterCategory.CHAT_AND_AVAILABILITY,
+    CloudPickerFilterCategory.FUNCTION_CALLING,
+    CloudPickerFilterCategory.STRUCTURED_OUTPUT ->
+      selections.any { matches(model, category, it) }
   }
 }
 
