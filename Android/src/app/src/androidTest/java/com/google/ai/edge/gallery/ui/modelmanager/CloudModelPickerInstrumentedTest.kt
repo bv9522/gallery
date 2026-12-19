@@ -253,7 +253,9 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
 
-    // The filter section is still expanded from the initial setup above.
+    // The filter section was collapsed before removing the active filter.
+    scrollPickerTo("filter_section_toggle")
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollPickerTo("cloud_picker_search")
     composeRule.onNodeWithTag("cloud_picker_search").performTextInput("Bravo")
     scrollPickerTo("cloud_picker_result_count")
