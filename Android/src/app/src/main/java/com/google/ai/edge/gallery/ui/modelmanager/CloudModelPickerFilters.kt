@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.ui.modelmanager
 
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
-import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelType
@@ -26,13 +25,11 @@ import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 
 internal enum class CloudPickerFilterCategory {
-  CHAT_AND_AVAILABILITY,
+  CHAT_COMPATIBILITY,
   MODEL_TYPE,
   SERIES,
-  FUNCTION_CALLING,
   INPUT_OUTPUT,
   PRICING,
-  STRUCTURED_OUTPUT,
 }
 
 internal enum class CloudPickerSortOrder { A_TO_Z, Z_TO_A }
@@ -51,29 +48,15 @@ internal data class CloudPickerFilterState(
   val sortOrder: CloudPickerSortOrder = CloudPickerSortOrder.A_TO_Z,
 )
 
-internal fun defaultCloudPickerFilterState() = CloudPickerFilterState(
-  selected = setOf(
-    filter(
-      CloudPickerFilterCategory.CHAT_AND_AVAILABILITY,
-      "${CloudChatCompatibility.CHAT_COMPATIBLE}|${CloudModelAvailability.AVAILABLE}",
-      "Chat-compatible · Available",
-    ),
-  ),
-)
+internal fun defaultCloudPickerFilterState() = CloudPickerFilterState()
 
 internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPickerFilterCategory, List<CloudPickerFilter>> =
   linkedMapOf(
-    CloudPickerFilterCategory.CHAT_AND_AVAILABILITY to buildList {
-      CloudChatCompatibility.entries.forEach { compatibility ->
-        CloudModelAvailability.entries.forEach { availability ->
-          add(filter(
-            CloudPickerFilterCategory.CHAT_AND_AVAILABILITY,
-            "${compatibility.name}|${availability.name}",
-            "${compatibility.label()} · ${availability.label()}",
-          ))
-        }
-      }
-    },
+    CloudPickerFilterCategory.CHAT_COMPATIBILITY to listOf(
+      filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "availability:AVAILABLE", "Available"),
+      filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "function:SUPPORTED", "Function calling: Supported"),
+      filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "structured:SUPPORTED", "Structured output: Supported"),
+    ),
     CloudPickerFilterCategory.MODEL_TYPE to CloudModelType.entries
       .filter { it != CloudModelType.UNKNOWN }
       .map { type -> filter(CloudPickerFilterCategory.MODEL_TYPE, type.name, type.label()) },
@@ -81,7 +64,6 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
       .filter(::isRecognizedCloudModelSeries)
       .distinct().sorted()
       .map { series -> filter(CloudPickerFilterCategory.SERIES, series, series) },
-    CloudPickerFilterCategory.FUNCTION_CALLING to capabilityOptions(CloudPickerFilterCategory.FUNCTION_CALLING, "function", "Function calling"),
     CloudPickerFilterCategory.INPUT_OUTPUT to buildList {
       ModelModality.entries.forEach {
         add(CloudPickerFilter(
@@ -103,7 +85,6 @@ internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPicker
     CloudPickerFilterCategory.PRICING to PricingClass.entries.map { pricing ->
       filter(CloudPickerFilterCategory.PRICING, pricing.name, pricing.label())
     },
-    CloudPickerFilterCategory.STRUCTURED_OUTPUT to capabilityOptions(CloudPickerFilterCategory.STRUCTURED_OUTPUT, "structured", "Structured output"),
   )
 
 /**
@@ -163,24 +144,21 @@ private fun matchesCategory(
       !mutuallyExclusivePair && selections.any { matches(model, category, it) }
     }
 
-    // Independent boolean/metadata criteria combine with AND across categories.
-    CloudPickerFilterCategory.CHAT_AND_AVAILABILITY,
-    CloudPickerFilterCategory.FUNCTION_CALLING,
-    CloudPickerFilterCategory.STRUCTURED_OUTPUT ->
-      selections.any { matches(model, category, it) }
+    // The category contains independent positive criteria that combine cumulatively.
+    CloudPickerFilterCategory.CHAT_COMPATIBILITY -> selections.all { matches(model, category, it) }
   }
 }
 
 private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filter: CloudPickerFilter): Boolean = when (category) {
-  CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> {
-    val (chatValue, availabilityValue) = filter.value.split('|', limit = 2)
-    model.chatCompatibility.name == chatValue && model.availability.name == availabilityValue
+  CloudPickerFilterCategory.CHAT_COMPATIBILITY -> when (filter.value) {
+    "availability:AVAILABLE" -> model.availability == CloudModelAvailability.AVAILABLE
+    "function:SUPPORTED" -> model.capabilities.functionCalling == CapabilitySupport.SUPPORTED
+    "structured:SUPPORTED" -> model.capabilities.structuredOutput == CapabilitySupport.SUPPORTED
+    else -> false
   }
   CloudPickerFilterCategory.MODEL_TYPE -> model.modelType.name == filter.value
   CloudPickerFilterCategory.SERIES -> model.modelSeries == filter.value
   CloudPickerFilterCategory.PRICING -> model.pricing.classification.name == filter.value
-  CloudPickerFilterCategory.FUNCTION_CALLING -> model.capabilities.functionCalling.name == filter.value.substringAfter(':')
-  CloudPickerFilterCategory.STRUCTURED_OUTPUT -> model.capabilities.structuredOutput.name == filter.value.substringAfter(':')
   CloudPickerFilterCategory.INPUT_OUTPUT -> {
     val modalities = if (filter.facet == "input") {
       model.capabilities.inputModalities
@@ -200,26 +178,6 @@ private fun PricingClass.label() = when (this) {
   PricingClass.UNKNOWN -> "Unknown"
 }
 
-private fun capabilityOptions(category: CloudPickerFilterCategory, facet: String, label: String) =
-  CapabilitySupport.entries.map { filter(category, "$facet:${it.name}", "$label: ${it.label()}") }
-
-private fun CapabilitySupport.label() = when (this) {
-  CapabilitySupport.SUPPORTED -> "Supported"
-  CapabilitySupport.UNSUPPORTED -> "Unsupported"
-  CapabilitySupport.UNKNOWN -> "Unknown"
-}
-
-private fun CloudChatCompatibility.label() = when (this) {
-  CloudChatCompatibility.CHAT_COMPATIBLE -> "Chat-compatible"
-  CloudChatCompatibility.SPECIALIZED -> "Specialized"
-  CloudChatCompatibility.UNKNOWN -> "Chat compatibility unknown"
-}
-
-private fun CloudModelAvailability.label() = when (this) {
-  CloudModelAvailability.AVAILABLE -> "Available"
-  CloudModelAvailability.UNAVAILABLE -> "Unavailable"
-  CloudModelAvailability.UNKNOWN -> "Unknown"
-}
 
 private fun CloudModelType.label() = when (this) {
   CloudModelType.TEXT -> "Text"
@@ -233,13 +191,11 @@ private fun CloudModelType.label() = when (this) {
 }
 
 internal fun CloudPickerFilterCategory.label() = when (this) {
-  CloudPickerFilterCategory.CHAT_AND_AVAILABILITY -> "Chat compatibility & availability"
+  CloudPickerFilterCategory.CHAT_COMPATIBILITY -> "Chat Compatibility"
   CloudPickerFilterCategory.MODEL_TYPE -> "Model Type"
   CloudPickerFilterCategory.SERIES -> "Series"
-  CloudPickerFilterCategory.FUNCTION_CALLING -> "Function calling"
   CloudPickerFilterCategory.INPUT_OUTPUT -> "Input / Output"
   CloudPickerFilterCategory.PRICING -> "Pricing"
-  CloudPickerFilterCategory.STRUCTURED_OUTPUT -> "Structured output"
 }
 
 private fun ModelModality.label() = when (this) {
