@@ -14,14 +14,22 @@ mkdir -p "$(dirname "$log_file")"
 
 max_attempts=3
 for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+  attempt_log="$(mktemp)"
   echo "=== Gradle attempt $attempt/$max_attempts ===" | tee -a "$log_file"
-  if "$@" 2>&1 | tee -a "$log_file"; then
+  if "$@" 2>&1 | tee -a "$log_file" "$attempt_log"; then
+    rm -f "$attempt_log"
     exit 0
   else
     status=${PIPESTATUS[0]}
   fi
 
-  if (( attempt == max_attempts )) || ! grep -Eiq 'HTTP (429|5[0-9][0-9])|Too Many Requests|HTTP/[0-9.]+ 5[0-9][0-9]' "$log_file"; then
+  transient_failure=false
+  if grep -Eiq 'HTTP (429|5[0-9][0-9])|Too Many Requests|HTTP/[0-9.]+ 5[0-9][0-9]' "$attempt_log"; then
+    transient_failure=true
+  fi
+  rm -f "$attempt_log"
+
+  if (( attempt == max_attempts )) || [[ "$transient_failure" != true ]]; then
     echo "Gradle failed with exit code $status; failure was not eligible for a transient-repository retry." | tee -a "$log_file"
     exit "$status"
   fi
