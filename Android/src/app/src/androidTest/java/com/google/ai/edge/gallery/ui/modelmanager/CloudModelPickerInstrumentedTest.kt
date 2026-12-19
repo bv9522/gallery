@@ -552,10 +552,10 @@ class CloudModelPickerInstrumentedTest {
         NavHost(navController = navController, startDestination = "picker") {
           composable("picker") {
             androidx.compose.foundation.layout.Column {
-              CloudModelPickerModelList(models, onModelSelected = { _, _ -> }, stateHolder = stateHolder)
               Button(onClick = { navController.navigate("chat") }) {
                 androidx.compose.material3.Text("Open chat")
               }
+              CloudModelPickerModelList(models, onModelSelected = { _, _ -> }, stateHolder = stateHolder)
             }
           }
           composable("chat") {
