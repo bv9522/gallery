@@ -469,7 +469,10 @@ class CloudModelPickerFiltersTest {
     }
     assertEquals(setOf("target"), previous)
 
-    val impossible = state.copy(selected = state.selected + option(CloudPickerFilterCategory.SERIES, "Pro"))
+    val specializedOnly = option(
+      CloudPickerFilterCategory.CHAT_AND_AVAILABILITY, "SPECIALIZED|AVAILABLE",
+    )
+    val impossible = state.copy(selected = state.selected + specializedOnly)
     assertTrue(filterAndSortCloudModels(catalog, impossible).isEmpty())
     val stillImpossible = impossible.copy(selected = impossible.selected +
       option(CloudPickerFilterCategory.STRUCTURED_OUTPUT, "structured:SUPPORTED"))
