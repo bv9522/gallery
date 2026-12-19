@@ -21,7 +21,7 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     status=${PIPESTATUS[0]}
   fi
 
-  if (( attempt == max_attempts )) || ! grep -Eiq 'HTTP (429|5[0-9][0-9])|Too Many Requests|HTTP/1\\.[01] 5[0-9][0-9]' "$log_file"; then
+  if (( attempt == max_attempts )) || ! grep -Eiq 'HTTP (429|5[0-9][0-9])|Too Many Requests|HTTP/[0-9.]+ 5[0-9][0-9]' "$log_file"; then
     echo "Gradle failed with exit code $status; failure was not eligible for a transient-repository retry." | tee -a "$log_file"
     exit "$status"
   fi
