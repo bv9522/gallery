@@ -295,8 +295,8 @@ private fun ChangeManifestEntryDetails(entry: CloudPickerManifestEntry) {
 @Composable
 internal fun CloudModelPickerModelList(
   models: List<CloudModel>,
-  onModelSelected: (CloudModel, Boolean) -> Unit,
   stateHolder: CloudModelPickerUiStateHolder = remember { CloudModelPickerUiStateHolder() },
+  onModelSelected: (CloudModel, Boolean) -> Unit,
 ) {
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
   var expandedMetadata by remember { mutableStateOf(emptySet<String>()) }
