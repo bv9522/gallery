@@ -238,8 +238,8 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Z–A").assertIsSelected()
     composeRule.onNodeWithText("A–Z").performClick()
     composeRule.onNodeWithText("A–Z").assertIsSelected()
-    composeRule.onNodeWithTag("cloud_picker_result_count").assertExists()
     scrollPickerTo("cloud_picker_result_count")
+    composeRule.onNodeWithTag("cloud_picker_result_count").assertExists()
     composeRule.onNodeWithText("2 matching models").assertExists()
 
     scrollPickerTo("filter_section_toggle")
