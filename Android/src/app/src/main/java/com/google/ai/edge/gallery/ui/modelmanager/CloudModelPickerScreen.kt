@@ -72,6 +72,7 @@ fun CloudModelPickerScreen(
   onModelSelected: (CloudModel, Boolean) -> Unit,
   modifier: Modifier = Modifier,
   viewModel: CloudModelCatalogViewModel = hiltViewModel(),
+  pickerStateViewModel: CloudModelPickerUiStateViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsState()
   var provider by remember { mutableStateOf(CloudProvider.GEMINI_DEVELOPER) }
@@ -157,7 +158,11 @@ fun CloudModelPickerScreen(
         )
       }
       Text("${it.models.size} models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
-      CloudModelPickerModelList(models = it.models, onModelSelected = onModelSelected)
+      CloudModelPickerModelList(
+        models = it.models,
+        onModelSelected = onModelSelected,
+        stateHolder = pickerStateViewModel.stateHolder,
+      )
     } ?: if (loading) {
       CircularProgressIndicator()
     } else if (configured) {
@@ -291,15 +296,14 @@ private fun ChangeManifestEntryDetails(entry: CloudPickerManifestEntry) {
 internal fun CloudModelPickerModelList(
   models: List<CloudModel>,
   onModelSelected: (CloudModel, Boolean) -> Unit,
+  stateHolder: CloudModelPickerUiStateHolder = remember { CloudModelPickerUiStateHolder() },
 ) {
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
-  var filterState by remember { mutableStateOf(defaultCloudPickerFilterState()) }
-  var filterSectionExpanded by remember { mutableStateOf(false) }
-  var expandedCategories by remember { mutableStateOf(emptySet<CloudPickerFilterCategory>()) }
   var expandedMetadata by remember { mutableStateOf(emptySet<String>()) }
+  val pickerState = stateHolder.state
   val filterOptions = remember(models) { cloudPickerFilterOptions(models) }
-  val visibleModels = remember(models, filterState) { filterAndSortCloudModels(models, filterState) }
-  val filtersActive = filterState.selected.isNotEmpty()
+  val visibleModels = remember(models, pickerState.filterState) { filterAndSortCloudModels(models, pickerState.filterState) }
+  val filtersActive = pickerState.filterState.selected.isNotEmpty()
 
   LazyColumn(
     modifier = Modifier.testTag("cloud_picker_list"),
@@ -307,21 +311,21 @@ internal fun CloudModelPickerModelList(
   ) {
     item {
       TextButton(
-        onClick = { filterSectionExpanded = !filterSectionExpanded },
+        onClick = { stateHolder.update { it.copy(filterSectionExpanded = !it.filterSectionExpanded) } },
         modifier = Modifier.fillMaxWidth().testTag("filter_section_toggle"),
       ) {
         Text(
-          "Filter & Search  ${if (filterSectionExpanded) "▾" else "▸"}",
+          "Filter & Search  ${if (pickerState.filterSectionExpanded) "▾" else "▸"}",
           style = MaterialTheme.typography.titleMedium,
           modifier = Modifier.fillMaxWidth(),
         )
       }
     }
-    if (filterSectionExpanded) {
+    if (pickerState.filterSectionExpanded) {
       item {
         OutlinedTextField(
-          value = filterState.query,
-          onValueChange = { filterState = filterState.copy(query = it) },
+          value = pickerState.filterState.query,
+          onValueChange = { stateHolder.update { state -> state.copy(filterState = state.filterState.copy(query = it)) } },
           label = { Text("Search name or model ID") },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("cloud_picker_search"),
@@ -331,13 +335,13 @@ internal fun CloudModelPickerModelList(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Sort", style = MaterialTheme.typography.labelLarge)
           FilterChip(
-            selected = filterState.sortOrder == CloudPickerSortOrder.A_TO_Z,
-            onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.A_TO_Z) },
+            selected = pickerState.filterState.sortOrder == CloudPickerSortOrder.A_TO_Z,
+            onClick = { stateHolder.update { state -> state.copy(filterState = state.filterState.copy(sortOrder = CloudPickerSortOrder.A_TO_Z)) } },
             label = { Text("A–Z") },
           )
           FilterChip(
-            selected = filterState.sortOrder == CloudPickerSortOrder.Z_TO_A,
-            onClick = { filterState = filterState.copy(sortOrder = CloudPickerSortOrder.Z_TO_A) },
+            selected = pickerState.filterState.sortOrder == CloudPickerSortOrder.Z_TO_A,
+            onClick = { stateHolder.update { state -> state.copy(filterState = state.filterState.copy(sortOrder = CloudPickerSortOrder.Z_TO_A)) } },
             label = { Text("Z–A") },
           )
         }
@@ -348,18 +352,20 @@ internal fun CloudModelPickerModelList(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             TextButton(
               onClick = {
-                expandedCategories = if (category in expandedCategories) expandedCategories - category
-                else expandedCategories + category
+                stateHolder.update { state ->
+                  val expanded = state.expandedCategories
+                  state.copy(expandedCategories = if (category in expanded) expanded - category else expanded + category)
+                }
               },
               modifier = Modifier.fillMaxWidth().height(40.dp).testTag("filter_category_${category.name}"),
             ) {
               Text(
-                "${category.label()}  ${if (category in expandedCategories) "▾" else "▸"}",
+                "${category.label()}  ${if (category in pickerState.expandedCategories) "▾" else "▸"}",
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.fillMaxWidth(),
               )
             }
-            if (category in expandedCategories) {
+            if (category in pickerState.expandedCategories) {
               if (category == CloudPickerFilterCategory.INPUT_OUTPUT) {
                 Column(
                   modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
@@ -373,11 +379,11 @@ internal fun CloudModelPickerModelList(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                       ) {
                         items(options.filter { it.facet == facet }, key = { "${it.facet}:${it.value}" }) { option ->
-                          val selected = option in filterState.selected
+                          val selected = option in pickerState.filterState.selected
                           FilterChip(
                             selected = selected,
                             onClick = {
-                              filterState = toggleCloudPickerFilter(filterState, option)
+                              stateHolder.update { state -> state.copy(filterState = toggleCloudPickerFilter(state.filterState, option)) }
                             },
                             label = { Text(option.label) },
                             modifier = Modifier.testTag(
@@ -396,11 +402,11 @@ internal fun CloudModelPickerModelList(
                     .testTag("filter_options_${category.name}"),
                 ) {
                   items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
-                    val selected = option in filterState.selected
+                    val selected = option in pickerState.filterState.selected
                     FilterChip(
                       selected = selected,
                       onClick = {
-                        filterState = toggleCloudPickerFilter(filterState, option)
+                        stateHolder.update { state -> state.copy(filterState = toggleCloudPickerFilter(state.filterState, option)) }
                       },
                       label = { Text(option.label) },
                       modifier = Modifier.testTag(
@@ -415,19 +421,19 @@ internal fun CloudModelPickerModelList(
         }
       }
     }
-    if (filterState.selected.isNotEmpty() || filterState.query.isNotBlank()) {
+    if (pickerState.filterState.selected.isNotEmpty() || pickerState.filterState.query.isNotBlank()) {
       item {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          if (filterState.selected.isNotEmpty()) {
+          if (pickerState.filterState.selected.isNotEmpty()) {
             Text("Active:", style = MaterialTheme.typography.labelSmall)
             LazyRow(
               modifier = Modifier.weight(1f).testTag("active_filters"),
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              items(filterState.selected.toList(), key = { "${it.category}:${it.facet}:${it.value}" }) { active ->
+              items(pickerState.filterState.selected.toList(), key = { "${it.category}:${it.facet}:${it.value}" }) { active ->
                 FilterChip(
                   selected = true,
-                  onClick = { filterState = filterState.copy(selected = filterState.selected - active) },
+                  onClick = { stateHolder.update { state -> state.copy(filterState = state.filterState.copy(selected = state.filterState.selected - active)) } },
                   label = { Text("${active.label} ×") },
                   modifier = Modifier.testTag(
                     "active_filter_${active.category.name}_${active.value.replace(':', '_').replace('|', '_')}${if (active.facet == "default") "" else "_${active.facet}"}"
@@ -438,13 +444,13 @@ internal fun CloudModelPickerModelList(
           } else {
             Text("Search active", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
           }
-          TextButton(onClick = { filterState = CloudPickerFilterState() }) { Text("Clear all") }
+          TextButton(onClick = { stateHolder.update { it.copy(filterState = CloudPickerFilterState()) } }) { Text("Clear all") }
         }
       }
     }
     item {
       Text(
-        if (filtersActive || filterState.query.isNotBlank()) "${visibleModels.size} matching models"
+        if (filtersActive || pickerState.filterState.query.isNotBlank()) "${visibleModels.size} matching models"
         else "${visibleModels.size} catalog models",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -519,7 +525,6 @@ private fun ModelMetadataDetails(model: CloudModel) {
     MetadataGroup("Provider & identity") {
       MetadataLine("Provider", model.provider.displayLabel())
       MetadataLine("Provider attribution", model.providerAttribution ?: "Not reported")
-      MetadataLine("Display name", model.displayName)
       MetadataLine("Exact model ID", model.id)
       MetadataLine("Description", model.description ?: "Not reported")
     }

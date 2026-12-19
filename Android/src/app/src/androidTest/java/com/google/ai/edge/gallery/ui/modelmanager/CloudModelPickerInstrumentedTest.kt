@@ -5,6 +5,7 @@
  */
 package com.google.ai.edge.gallery.ui.modelmanager
 
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.mutableStateOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModel
@@ -419,7 +421,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
     listOf(
       "Provider & identity", "Provider: Google Gemini API", "Provider attribution: Google",
-      "Display name: First Model", "Exact model ID: first-model", "Description: First model description",
+      "Exact model ID: first-model", "Description: First model description",
       "Family: Gemini", "Series: Flash", "Model type: Multimodal",
       "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
       "Input modalities: Text, Image", "Output modalities: Text", "Streaming support: supported",
@@ -433,6 +435,7 @@ class CloudModelPickerInstrumentedTest {
       "Availability source: https://example.test/availability",
       "Capability documentation: https://example.test/capabilities",
     ).forEach { shown -> composeRule.onNodeWithText(shown, substring = true).assertExists() }
+    composeRule.onAllNodesWithText("First Model", substring = true).assertCountEquals(1)
 
     scrollPickerTo("model_details_second-model")
     composeRule.onNodeWithTag("model_details_second-model").performClick()
@@ -531,5 +534,51 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("cloud_model_unavailable-model")
     composeRule.onNodeWithText("Unavailable Model").assertIsNotEnabled()
     assertTrue(selections.isEmpty())
+  }
+
+  @Test
+  fun pickerNavigationRetainsSearchSortFiltersAndDisclosureState() {
+    val models = listOf(
+      model("alpha-flash", "Alpha Flash", PricingClass.FREE, series = "Flash"),
+      model("beta-pro", "Beta Pro", PricingClass.FREE, series = "Pro"),
+    )
+    val stateHolder = CloudModelPickerUiStateHolder()
+    val showingPicker = mutableStateOf(true)
+    composeRule.setContent {
+      MaterialTheme {
+        androidx.compose.foundation.layout.Column {
+          Button(onClick = { showingPicker.value = !showingPicker.value }) {
+            androidx.compose.material3.Text(if (showingPicker.value) "Open chat" else "Return to picker")
+          }
+          if (showingPicker.value) {
+            CloudModelPickerModelList(models, onModelSelected = { _, _ -> }, stateHolder = stateHolder)
+          } else {
+            androidx.compose.material3.Text("Cloud chat")
+          }
+        }
+      }
+    }
+
+    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    scrollPickerTo("filter_category_SERIES")
+    composeRule.onNodeWithTag("filter_category_SERIES").performClick()
+    scrollFilterOptions("SERIES", "filter_option_SERIES_Flash")
+    composeRule.onNodeWithTag("filter_option_SERIES_Flash").performClick()
+    scrollPickerTo("cloud_picker_search")
+    composeRule.onNodeWithTag("cloud_picker_search").performTextInput("Alpha")
+    composeRule.onNodeWithText("Z–A").performClick()
+
+    composeRule.onNodeWithText("Open chat").performClick()
+    composeRule.onNodeWithText("Cloud chat").assertExists()
+    composeRule.onNodeWithText("Return to picker").performClick()
+
+    composeRule.onNodeWithTag("cloud_picker_search").assertExists()
+    composeRule.onNodeWithText("Alpha").assertExists()
+    composeRule.onNodeWithText("Z–A").assertIsSelected()
+    composeRule.onNodeWithTag("active_filter_SERIES_Flash").assertExists()
+    composeRule.onNodeWithTag("filter_category_SERIES").assertExists()
+    composeRule.onNodeWithTag("filter_options_SERIES").assertExists()
+    composeRule.onNodeWithText("Alpha Flash").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Beta Pro").fetchSemanticsNodes().isEmpty())
   }
 }

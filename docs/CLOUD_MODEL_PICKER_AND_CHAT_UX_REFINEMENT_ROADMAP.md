@@ -1,6 +1,6 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
-**Status:** Approved by Brian on 2026-12-09 — Chunks 1–5 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
+**Status:** Approved by Brian on 2026-12-09 — Chunks 1–6 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
 **Scope:** Cloud model catalog classification, model-picker filters and state, and shared Agent Chat UX.  
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
@@ -250,6 +250,8 @@ Rules:
 ---
 
 ## Chunk 6 — Picker metadata disclosure and navigation state
+
+**Implementation note (2026-12-18):** Removed the expanded Details display-name duplicate while retaining the exact provider model ID and remaining metadata. Search, sort, selected filters, filter-category disclosure, and the overall Filter & Search disclosure now live in a dedicated Hilt ViewModel scoped to the picker navigation entry. The entry remains on the back stack under Cloud Chat, so returning restores the picker state without introducing DataStore or another persistence layer. Added a Compose regression test that removes and recreates the picker content while retaining the navigation-scoped state holder and verifies the full state set. Validation remains deferred to the combined post-Chunk 6 workflow; these tests have not yet run.
 
 **Purpose:** Remove duplication and stop the picker from forgetting the user's work.
 
