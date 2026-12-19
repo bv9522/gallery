@@ -14,8 +14,6 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.ai.edge.gallery.CloudModelRegistrySerializer
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.android.Android
 import com.google.ai.edge.gallery.proto.CloudModelRegistryData
 import java.io.File
 import java.util.ArrayDeque
@@ -42,7 +40,7 @@ class CloudCatalogResolverInstrumentedTest {
   }
 
   @Test
-  fun fiveIdenticalLiveOpenRouterRefreshesStoreOneSnapshotAndKeepFiveRuns(): Unit = runBlocking {
+  fun fiveIdenticalOpenRouterFixtureRefreshesStoreOneSnapshotAndKeepFiveRuns(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-live-storage-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
@@ -54,15 +52,12 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
-    val http = HttpClient(Android)
-    val live = try {
-      OpenRouterCloudCatalogResolverSource(http, noCredentials).retrieve()
-    } finally {
-      http.close()
-    }
+    // Keep storage-retention coverage deterministic and offline. Live provider
+    // retrieval is covered separately; this test verifies repeated identical snapshots.
+    val openRouterResult = openRouterCatalog("Storage baseline OpenRouter")
     val geminiResult = geminiCatalog("storage-baseline-gemini", "Storage baseline Gemini")
     val resolver = CloudCatalogResolverRepository(
-      dataStore, registry, RepeatSource(geminiResult), RepeatSource(live),
+      dataStore, registry, RepeatSource(geminiResult), RepeatSource(openRouterResult),
     )
     var firstRefreshState: CloudModelRegistryData? = null
     val results = List(5) { index ->
@@ -71,10 +66,10 @@ class CloudCatalogResolverInstrumentedTest {
     val state = dataStore.data.first()
     assertEquals(5, state.resolverRunsCount)
     assertEquals(2, state.resolverSnapshotsCount)
-    assertEquals(live.observations.size + 1, state.resolverObservationVersionsCount)
+    assertEquals(openRouterResult.observations.size + 1, state.resolverObservationVersionsCount)
     assertEquals(5, results.map { it.runId }.toSet().size)
     assertTrue(state.resolverSnapshotsList.all { it.observationsJson.isEmpty() })
-    println("RESOLVER_STORAGE_LIVE models=${live.observations.size},rawBytes=${live.rawResponsePages.sumOf { it.toByteArray(Charsets.UTF_8).size }},after1=${firstRefreshState?.let(::storageBreakdown)},after5=${storageBreakdown(state)}")
+    println("RESOLVER_STORAGE_FIXTURE models=${openRouterResult.observations.size},rawBytes=${openRouterResult.rawResponsePages.sumOf { it.toByteArray(Charsets.UTF_8).size }},after1=${firstRefreshState?.let(::storageBreakdown)},after5=${storageBreakdown(state)}")
     file.delete()
   }
 
