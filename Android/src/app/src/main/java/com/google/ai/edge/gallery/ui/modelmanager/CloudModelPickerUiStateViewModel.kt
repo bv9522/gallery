@@ -25,14 +25,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 /** Picker presentation state retained by the picker navigation back-stack entry. */
-data class CloudModelPickerUiState(
+internal data class CloudModelPickerUiState(
   val filterState: CloudPickerFilterState = defaultCloudPickerFilterState(),
   val filterSectionExpanded: Boolean = false,
   val expandedCategories: Set<CloudPickerFilterCategory> = emptySet(),
 )
 
 @Stable
-class CloudModelPickerUiStateHolder(
+internal class CloudModelPickerUiStateHolder(
   initialState: CloudModelPickerUiState = CloudModelPickerUiState(),
 ) {
   var state by mutableStateOf(initialState)
@@ -49,5 +49,5 @@ class CloudModelPickerUiStateHolder(
  */
 @HiltViewModel
 class CloudModelPickerUiStateViewModel @Inject constructor() : ViewModel() {
-  val stateHolder = CloudModelPickerUiStateHolder()
+  internal val stateHolder = CloudModelPickerUiStateHolder()
 }
