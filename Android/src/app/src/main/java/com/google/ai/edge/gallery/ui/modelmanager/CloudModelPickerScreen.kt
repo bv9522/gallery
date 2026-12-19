@@ -531,9 +531,9 @@ private fun ModelMetadataDetails(model: CloudModel) {
       MetadataLine("Provider catalog availability", model.availability.displayLabel())
     }
     MetadataGroup("Capabilities") {
-      MetadataLine("Input modalities", capabilities.inputModalities.sortedBy { it.name }
+      MetadataLine("Input modalities", capabilities.inputModalities.sortedBy { it.ordinal }
         .joinToString { it.displayLabel() }.ifEmpty { "Not reported" })
-      MetadataLine("Output modalities", capabilities.outputModalities.sortedBy { it.name }
+      MetadataLine("Output modalities", capabilities.outputModalities.sortedBy { it.ordinal }
         .joinToString { it.displayLabel() }.ifEmpty { "Not reported" })
       MetadataLine("Streaming support", capabilities.streaming.label())
       MetadataLine("Function calling support", capabilities.functionCalling.label())
