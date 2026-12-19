@@ -572,13 +572,18 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Cloud chat").assertExists()
     composeRule.onNodeWithText("Return to picker").performClick()
 
+    scrollPickerTo("cloud_picker_search")
     composeRule.onNodeWithTag("cloud_picker_search").assertExists()
     composeRule.onNodeWithText("Alpha").assertExists()
     composeRule.onNodeWithText("Z–A").assertIsSelected()
+    scrollActiveFilter("active_filter_SERIES_Flash")
     composeRule.onNodeWithTag("active_filter_SERIES_Flash").assertExists()
+    scrollPickerTo("filter_category_SERIES")
     composeRule.onNodeWithTag("filter_category_SERIES").assertExists()
     composeRule.onNodeWithTag("filter_options_SERIES").assertExists()
+    scrollPickerTo("cloud_picker_result_count")
+    composeRule.onNodeWithText("1 matching models").assertExists()
+    scrollPickerTo("cloud_model_alpha-flash")
     composeRule.onNodeWithText("Alpha Flash").assertExists()
-    assertTrue(composeRule.onAllNodesWithText("Beta Pro").fetchSemanticsNodes().isEmpty())
   }
 }
