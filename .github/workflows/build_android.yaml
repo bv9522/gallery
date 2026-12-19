@@ -42,7 +42,7 @@ jobs:
           disable-animations: true
           # Keep the pipeline on one shell command line; this action passes the
           # script through sh -c, where a newline after "|" ends the command.
-          script: set -o pipefail && cd Android/src && ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info 2>&1 | tee "$GITHUB_WORKSPACE/instrumentation-tests.log"
+          script: cd Android/src && bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/instrumentation-tests.log" ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info
       - name: Upload instrumentation test results and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -98,14 +98,10 @@ jobs:
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       - name: Run Shizuku debug unit tests
         run: |
-          set -o pipefail
-          ./gradlew :app:testShizukuDebugUnitTest --stacktrace --info 2>&1 |
-            tee "$GITHUB_WORKSPACE/ci-diagnostics/unit-tests.log"
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/unit-tests.log" ./gradlew :app:testShizukuDebugUnitTest --stacktrace --info
       - name: Compile Shizuku debug instrumentation tests
         run: |
-          set -o pipefail
-          ./gradlew :app:assembleShizukuDebugAndroidTest --stacktrace --info 2>&1 |
-            tee "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-compile.log"
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-compile.log" ./gradlew :app:assembleShizukuDebugAndroidTest --stacktrace --info
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
@@ -132,9 +128,7 @@ jobs:
           ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
           ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
         run: |
-          set -o pipefail
-          ./gradlew :app:assembleShizukuDebug --stacktrace --info 2>&1 |
-            tee "$GITHUB_WORKSPACE/ci-diagnostics/shizuku-debug-build.log"
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/shizuku-debug-build.log" ./gradlew :app:assembleShizukuDebug --stacktrace --info
       - name: Build release APK
         env:
           ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
@@ -142,9 +136,7 @@ jobs:
           ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
           ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
         run: |
-          set -o pipefail
-          ./gradlew :app:assembleRelease --stacktrace --info 2>&1 |
-            tee "$GITHUB_WORKSPACE/ci-diagnostics/release-build.log"
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/release-build.log" ./gradlew :app:assembleRelease --stacktrace --info
       # Verify both APKs before staging either one for public release.
       - name: Verify APK certificates and generate SHA-256 manifests
         run: |
