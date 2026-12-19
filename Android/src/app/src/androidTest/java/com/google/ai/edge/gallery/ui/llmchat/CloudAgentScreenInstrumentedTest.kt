@@ -44,6 +44,7 @@ import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Rule
@@ -82,7 +83,7 @@ class CloudAgentScreenInstrumentedTest {
     val viewModel = LlmChatViewModelBaseForTest(runtime, sessionManager, dataStore)
 
     compose.setContent {
-      MaterialTheme {
+      GalleryTheme {
         CloudChatScreen(
           task = task,
           selection = ChatModelSelection.Cloud(model),
