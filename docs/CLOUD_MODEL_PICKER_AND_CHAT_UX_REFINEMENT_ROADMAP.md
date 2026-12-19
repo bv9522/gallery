@@ -176,6 +176,9 @@ Within Pricing, selecting more than one allowed class includes the union of thos
 
 ## Chunk 4 — Filter predicate and result semantics
 
+**Implementation note (2026-12-18):** The shared picker predicate now evaluates every selected category against each model in the original catalog, with explicit category semantics: AND across categories, OR within Model Type and Series, AND across selected modalities within each Input/Output direction, and a Pricing inclusion union with the Free+Paid pair treated as invalid. Search is applied before the final sort and cannot restore excluded models. Added regression coverage for restrictive-category monotonicity, zero-result stability, the Pricing-union exception, and restoration from the original catalog after removing filters. Validation is intentionally deferred to the post-Chunk 6 workflow; this commit does not claim the new tests have run.
+
+
 **Purpose:** Fix the current additive/re-expanding behavior.
 
 Use one consistent predicate over the original complete catalog. Do not progressively filter a previously filtered collection in a way that can reintroduce excluded models.
