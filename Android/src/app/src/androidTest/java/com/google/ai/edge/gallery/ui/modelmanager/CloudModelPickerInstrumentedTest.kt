@@ -453,7 +453,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("First Model").assertExists()
     scrollPickerTo("filter_section_toggle")
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
-    scrollPickerTo("active_filters")
+    scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("Clear all").performClick()
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
