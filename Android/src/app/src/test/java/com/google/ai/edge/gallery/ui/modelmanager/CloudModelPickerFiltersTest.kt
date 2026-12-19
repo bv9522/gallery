@@ -480,7 +480,7 @@ class CloudModelPickerFiltersTest {
   }
 
   @Test
-  fun pricingUnionIsTheOnlySelectionFacetThatCanBroadenWithinItsCategory() {
+  fun pricingUnionCanBroadenItsFacetButStillCombinesWithOtherCategories() {
     val catalog = listOf(
       model("free", pricingClass = PricingClass.FREE),
       model("paid", pricingClass = PricingClass.PAID),
