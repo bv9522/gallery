@@ -444,8 +444,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("model_details_first-model").performClick()
     composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
 
-    scrollPickerTo("filter_section_toggle")
-    composeRule.onNodeWithTag("filter_section_toggle").performClick()
+    // The filter section remains expanded from the initial setup above.
     scrollPickerTo("cloud_picker_search")
     composeRule.onNodeWithTag("cloud_picker_search").performTextInput("First")
     scrollPickerTo("model_details_first-model")
