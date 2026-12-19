@@ -174,6 +174,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollFilterOptions("CHAT_AND_AVAILABILITY", "filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE")
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
+    scrollPickerTo("model_details_embedding-model")
     composeRule.onNodeWithText("Embedding Model").assertExists()
     composeRule.onNodeWithTag("model_details_embedding-model").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Specialized workflow").assertExists()
@@ -188,6 +189,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("active_filter_CHAT_AND_AVAILABILITY_UNKNOWN_AVAILABLE").performClick()
     scrollFilterOptions("CHAT_AND_AVAILABILITY", "filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE")
     composeRule.onNodeWithTag("filter_option_CHAT_AND_AVAILABILITY_SPECIALIZED_AVAILABLE").performClick()
+    scrollPickerTo("model_details_embedding-model")
     composeRule.onNodeWithText("Embedding Model").performClick()
     assertEquals(listOf(specialized to false), selections)
   }
@@ -216,6 +218,7 @@ class CloudModelPickerInstrumentedTest {
       }
     scrollPickerTo("filter_category_CHAT_AND_AVAILABILITY")
     composeRule.onNodeWithTag("filter_category_CHAT_AND_AVAILABILITY").performClick()
+    scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
 
     scrollFilterOptions("SERIES", "filter_option_SERIES_Flash")
@@ -225,28 +228,37 @@ class CloudModelPickerInstrumentedTest {
     scrollFilterOptions("INPUT_OUTPUT", "filter_option_INPUT_OUTPUT_IMAGE_input")
     composeRule.onNodeWithTag("filter_option_INPUT_OUTPUT_IMAGE_input").performClick()
     composeRule.onNodeWithTag("filter_category_SERIES").performClick()
+    scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
+    scrollPickerTo("cloud_model_b")
     composeRule.onNodeWithText("Bravo Flash Image").assertExists()
+    scrollPickerTo("cloud_picker_search")
     composeRule.onNodeWithText("Z–A").performClick()
     composeRule.onNodeWithText("Z–A").assertIsSelected()
     composeRule.onNodeWithText("A–Z").performClick()
     composeRule.onNodeWithText("A–Z").assertIsSelected()
-    assertTrue(composeRule.onAllNodesWithText("Charlie Flash Image").fetchSemanticsNodes().isEmpty())
-    assertTrue(composeRule.onAllNodesWithText("Delta Pro Image").fetchSemanticsNodes().isEmpty())
+    composeRule.onNodeWithTag("cloud_picker_result_count").assertExists()
+    composeRule.onNodeWithText("2 matching models").assertExists()
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollActiveFilter("active_filter_FUNCTION_CALLING_function_SUPPORTED")
     composeRule.onNodeWithTag("active_filter_FUNCTION_CALLING_function_SUPPORTED").performClick()
+    composeRule.onNodeWithText("3 matching models").assertExists()
+    scrollPickerTo("cloud_model_c")
     composeRule.onNodeWithText("Charlie Flash Image").assertExists()
+    scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
-    assertTrue(composeRule.onAllNodesWithText("Delta Pro Image").fetchSemanticsNodes().isEmpty())
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithTag("cloud_picker_search").performTextInput("Bravo")
+    composeRule.onNodeWithText("1 matching models").assertExists()
+    scrollPickerTo("cloud_model_b")
     composeRule.onNodeWithText("Bravo Flash Image").assertExists()
-    assertTrue(composeRule.onAllNodesWithText("Alpha Flash Image").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithText("Clear all").performClick()
+    composeRule.onNodeWithText("4 catalog models").assertExists()
+    scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
+    scrollPickerTo("cloud_model_d")
     composeRule.onNodeWithText("Delta Pro Image").assertExists()
     composeRule.onNodeWithTag("cloud_picker_search").assertExists()
   }
@@ -393,7 +405,7 @@ class CloudModelPickerInstrumentedTest {
     }
 
     composeRule.onNodeWithTag("model_details_first-model").performClick()
-    composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+    composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
     listOf(
       "Provider & identity", "Provider: Google Gemini API", "Provider attribution: Google",
       "Display name: First Model", "Exact model ID: first-model", "Description: First model description",
@@ -413,25 +425,25 @@ class CloudModelPickerInstrumentedTest {
 
     scrollPickerTo("model_details_second-model")
     composeRule.onNodeWithTag("model_details_second-model").performClick()
-    composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    composeRule.onNodeWithTag("model_metadata_second-model", useUnmergedTree = true).assertExists()
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_details_first-model").performClick()
-    assertTrue(composeRule.onAllNodesWithTag("model_metadata_first-model").fetchSemanticsNodes().isEmpty())
-    scrollPickerTo("model_metadata_second-model")
-    composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    assertTrue(composeRule.onAllNodesWithTag("model_metadata_first-model", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    scrollPickerTo("model_details_second-model")
+    composeRule.onNodeWithTag("model_metadata_second-model", useUnmergedTree = true).assertExists()
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_details_first-model").performClick()
-    composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+    composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithTag("cloud_picker_search").performTextInput("First")
     composeRule.onNodeWithText("First Model").assertExists()
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithText("Clear all").performClick()
-    scrollPickerTo("model_metadata_first-model")
-    composeRule.onNodeWithTag("model_metadata_first-model").assertExists()
+    scrollPickerTo("model_details_first-model")
+    composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
     scrollPickerTo("model_metadata_second-model")
-    composeRule.onNodeWithTag("model_metadata_second-model").assertExists()
+    composeRule.onNodeWithTag("model_metadata_second-model", useUnmergedTree = true).assertExists()
   }
 
   @Test
