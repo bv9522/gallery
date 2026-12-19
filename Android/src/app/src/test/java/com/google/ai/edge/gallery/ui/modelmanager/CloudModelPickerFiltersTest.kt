@@ -418,4 +418,116 @@ class CloudModelPickerFiltersTest {
       .single { it.value == "CHAT_COMPATIBLE|UNAVAILABLE" }
     assertEquals(listOf("offline"), filterAndSortCloudModels(models, selected(option)).map { it.id })
   }
+
+  @Test
+  fun addingRestrictiveCategoriesNeverBroadensResultsAndZeroRemainsZero() {
+    val catalog = listOf(
+      model("target", series = "Flash", type = CloudModelType.MULTIMODAL,
+        input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+        functionCalling = CapabilitySupport.SUPPORTED),
+      model("wrong-series", series = "Pro", type = CloudModelType.MULTIMODAL,
+        input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+        functionCalling = CapabilitySupport.SUPPORTED),
+      model("wrong-type", series = "Flash", type = CloudModelType.TEXT,
+        input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+        functionCalling = CapabilitySupport.SUPPORTED),
+      model("wrong-input", series = "Flash", type = CloudModelType.MULTIMODAL,
+        input = setOf(ModelModality.TEXT),
+        output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+        functionCalling = CapabilitySupport.SUPPORTED),
+      model("wrong-tools", series = "Flash", type = CloudModelType.MULTIMODAL,
+        input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        output = setOf(ModelModality.TEXT, ModelModality.AUDIO),
+        functionCalling = CapabilitySupport.UNSUPPORTED),
+      model("wrong-output", series = "Flash", type = CloudModelType.MULTIMODAL,
+        input = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        output = setOf(ModelModality.TEXT),
+        functionCalling = CapabilitySupport.SUPPORTED),
+    )
+    val options = cloudPickerFilterOptions(catalog)
+    fun option(category: CloudPickerFilterCategory, value: String, facet: String = "default") =
+      options.getValue(category).single { it.value == value && it.facet == facet }
+
+    var state = CloudPickerFilterState()
+    var previous = filterAndSortCloudModels(catalog, state).map { it.id }.toSet()
+    val restrictiveSelections = listOf(
+      option(CloudPickerFilterCategory.MODEL_TYPE, "MULTIMODAL"),
+      option(CloudPickerFilterCategory.SERIES, "Flash"),
+      option(CloudPickerFilterCategory.FUNCTION_CALLING, "function:SUPPORTED"),
+      option(CloudPickerFilterCategory.INPUT_OUTPUT, "IMAGE", "input"),
+      option(CloudPickerFilterCategory.INPUT_OUTPUT, "AUDIO", "output"),
+    )
+
+    restrictiveSelections.forEach { criterion ->
+      state = state.copy(selected = state.selected + criterion)
+      val current = filterAndSortCloudModels(catalog, state).map { it.id }.toSet()
+      assertTrue("Adding ${criterion.category}/${criterion.value} broadened results", previous.containsAll(current))
+      previous = current
+    }
+    assertEquals(setOf("target"), previous)
+
+    val impossible = state.copy(selected = state.selected + option(CloudPickerFilterCategory.SERIES, "Pro"))
+    assertTrue(filterAndSortCloudModels(catalog, impossible).isEmpty())
+    val stillImpossible = impossible.copy(selected = impossible.selected +
+      option(CloudPickerFilterCategory.STRUCTURED_OUTPUT, "structured:SUPPORTED"))
+    assertTrue(filterAndSortCloudModels(catalog, stillImpossible).isEmpty())
+  }
+
+  @Test
+  fun pricingUnionIsTheOnlySelectionFacetThatCanBroadenWithinItsCategory() {
+    val catalog = listOf(
+      model("free", pricingClass = PricingClass.FREE),
+      model("paid", pricingClass = PricingClass.PAID),
+      model("unknown", pricingClass = PricingClass.UNKNOWN),
+    )
+    val pricing = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.PRICING)
+    val free = pricing.single { it.value == "FREE" }
+    val paid = pricing.single { it.value == "PAID" }
+    val unknown = pricing.single { it.value == "UNKNOWN" }
+
+    val freeResults = filterAndSortCloudModels(catalog, selected(free)).map { it.id }.toSet()
+    val freeAndUnknownResults = filterAndSortCloudModels(catalog, selected(free, unknown)).map { it.id }.toSet()
+    assertEquals(setOf("free"), freeResults)
+    assertEquals(setOf("free", "unknown"), freeAndUnknownResults)
+    assertTrue(freeAndUnknownResults.containsAll(freeResults))
+
+    // Free + Paid remains invalid even when Unknown is also selected.
+    assertTrue(filterAndSortCloudModels(catalog, selected(free, paid, unknown)).isEmpty())
+  }
+
+  @Test
+  fun searchAndSortOnlyTransformTheFilteredResultsAndRemovingFiltersRestoresCatalog() {
+    val catalog = listOf(
+      model("id-alpha", name = "Alpha", series = "Flash"),
+      model("id-beta", name = "Beta", series = "Pro"),
+      model("id-gamma", name = "Gamma", series = "Flash"),
+      model("id-offline", name = "Offline", series = "Flash",
+        availability = CloudModelAvailability.UNAVAILABLE,
+        compatibility = CloudChatCompatibility.UNKNOWN),
+    )
+    val flash = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.SERIES)
+      .single { it.value == "Flash" }
+    val filteredState = selected(flash)
+    val filteredIds = filterAndSortCloudModels(catalog, filteredState).map { it.id }.toSet()
+    assertEquals(setOf("id-alpha", "id-gamma", "id-offline"), filteredIds)
+
+    val searched = filterAndSortCloudModels(catalog, filteredState.copy(query = "beta"))
+    assertTrue(searched.isEmpty())
+    val reverseSorted = filterAndSortCloudModels(
+      catalog, filteredState.copy(sortOrder = CloudPickerSortOrder.Z_TO_A),
+    )
+    assertEquals(listOf("id-offline", "id-gamma", "id-alpha"), reverseSorted.map { it.id })
+    assertTrue(reverseSorted.all { it.id in filteredIds })
+
+    // Removing the Series criterion re-evaluates the original catalog, including
+    // models excluded by that criterion; no previously filtered list is reused.
+    assertEquals(
+      setOf("id-alpha", "id-beta", "id-gamma", "id-offline"),
+      filterAndSortCloudModels(catalog, CloudPickerFilterState()).map { it.id }.toSet(),
+    )
+  }
+
 }
