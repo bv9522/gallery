@@ -1,6 +1,6 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
-**Status:** Approved by Brian on 2026-12-09 — Chunk 0 baseline audit is complete; Chunks 1–3 have implementation commits, with validation intentionally deferred until the three-chunk batch is ready.  
+**Status:** Approved by Brian on 2026-12-09 — Chunks 1–5 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
 **Scope:** Cloud model catalog classification, model-picker filters and state, and shared Agent Chat UX.  
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
@@ -203,6 +203,8 @@ Use one consistent predicate over the original complete catalog. Do not progress
 ---
 
 ## Chunk 5 — Chat Compatibility facet and picker presentation
+
+**Implementation note (2026-12-18):** Replaced the combined Chat-compatible/availability matrix and separate capability categories with one ordered **Chat Compatibility** category containing only three optional positive criteria: Available, Function calling: Supported, and Structured output: Supported. All three are unselected by default and combine cumulatively when selected. Gallery chat compatibility remains a separate model field and does not affect provider availability filtering. Unsupported/Unknown capability options and Chat-compatible/Specialized options are not exposed. Added regression tests for exact category order/options, unfiltered default catalog visibility, positive-evidence matching, independent compatibility metadata, and cumulative capability criteria. Validation remains deferred until after Chunk 6; the new tests have not yet run.
 
 **Purpose:** Simplify the first filter category without losing independent metadata.
 
