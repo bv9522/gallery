@@ -238,11 +238,13 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("A–Z").performClick()
     composeRule.onNodeWithText("A–Z").assertIsSelected()
     composeRule.onNodeWithTag("cloud_picker_result_count").assertExists()
+    scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("2 matching models").assertExists()
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollActiveFilter("active_filter_FUNCTION_CALLING_function_SUPPORTED")
     composeRule.onNodeWithTag("active_filter_FUNCTION_CALLING_function_SUPPORTED").performClick()
+    scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("3 matching models").assertExists()
     scrollPickerTo("cloud_model_c")
     composeRule.onNodeWithText("Charlie Flash Image").assertExists()
@@ -251,15 +253,19 @@ class CloudModelPickerInstrumentedTest {
 
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     composeRule.onNodeWithTag("cloud_picker_search").performTextInput("Bravo")
+    scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("1 matching models").assertExists()
     scrollPickerTo("cloud_model_b")
     composeRule.onNodeWithText("Bravo Flash Image").assertExists()
+    scrollPickerTo("active_filters")
     composeRule.onNodeWithText("Clear all").performClick()
+    scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithText("4 catalog models").assertExists()
     scrollPickerTo("cloud_model_a")
     composeRule.onNodeWithText("Alpha Flash Image").assertExists()
     scrollPickerTo("cloud_model_d")
     composeRule.onNodeWithText("Delta Pro Image").assertExists()
+    scrollPickerTo("cloud_picker_search")
     composeRule.onNodeWithTag("cloud_picker_search").assertExists()
   }
 
@@ -442,7 +448,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithText("Clear all").performClick()
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithTag("model_metadata_first-model", useUnmergedTree = true).assertExists()
-    scrollPickerTo("model_metadata_second-model")
+    scrollPickerTo("model_details_second-model")
     composeRule.onNodeWithTag("model_metadata_second-model", useUnmergedTree = true).assertExists()
   }
 
