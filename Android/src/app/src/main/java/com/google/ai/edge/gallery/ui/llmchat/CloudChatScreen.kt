@@ -103,6 +103,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
@@ -927,6 +928,7 @@ fun CloudChatScreen(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
           .padding(padding)
           .padding(horizontal = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) 0.dp else 16.dp, vertical = 8.dp)
+          .consumeWindowInsets(padding)
           .imePadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
