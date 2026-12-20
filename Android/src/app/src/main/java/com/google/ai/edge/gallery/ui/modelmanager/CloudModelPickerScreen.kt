@@ -127,6 +127,7 @@ fun CloudModelPickerScreen(
         Button(
           onClick = { viewModel.refresh(provider) },
           enabled = !loading && !state.rebuildingRegistry,
+          modifier = Modifier.testTag("refresh_cloud_catalog"),
         ) {
           Text(if (loading) "Refreshing…" else "Refresh")
         }
@@ -242,8 +243,9 @@ fun CloudModelPickerScreen(
         Text(
           "This restores the validated bundled Registry baseline, then refreshes every configured " +
             "provider using its saved API key. API credentials and cached catalogs are preserved. " +
-            "Historical Registry field history, resolver snapshots, discoveries, changes, research, " +
-            "and change manifests are retained. Current Registry records, review cases, and proposals " +
+            "Historical Registry field history, resolver runs, compressed snapshots, discoveries, changes, " +
+            "model-presence state, research tasks, observation versions, and change manifests are retained. " +
+            "Current Registry records, review cases, and proposals " +
             "are reset to the bundled baseline.",
         )
       },
