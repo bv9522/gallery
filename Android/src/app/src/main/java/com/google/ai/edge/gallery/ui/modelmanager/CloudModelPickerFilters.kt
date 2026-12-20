@@ -152,6 +152,8 @@ private fun matchesCategory(
 
 private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filter: CloudPickerFilter): Boolean = when (category) {
   CloudPickerFilterCategory.CHAT_COMPATIBILITY -> when (filter.value) {
+    // "Available" here means positively listed/available at the provider AND explicitly
+    // classified as standard Gallery chat-compatible. Catalog presence alone is insufficient.
     "chat:AVAILABLE" ->
       model.availability == CloudModelAvailability.AVAILABLE &&
         model.chatCompatibility == CloudChatCompatibility.CHAT_COMPATIBLE
