@@ -147,7 +147,7 @@ private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudM
         availabilitySourceUrl = "https://openrouter.ai/models",
         modelSeries = openRouterModelSeries(id, item.string("name") ?: id),
         modelType = openRouterModelType(id, inputModalities, outputModalities),
-        chatCompatibility = openRouterChatCompatibility(inputModalities, outputModalities),
+        chatCompatibility = openRouterChatCompatibility(id, inputModalities, outputModalities),
       )
 }
 
@@ -703,6 +703,9 @@ private val openRouterTaskSpecificModelIds = setOf(
   "qwen/qwen2.5-coder-32b-instruct",
   "qwen/qwen2.5-coder-7b-instruct",
   "qwen/qwen2.5-coder-3b-instruct",
+  // Schema-constrained endpoints require response_format, which Gallery's ordinary chat
+  // request does not currently provide.
+  "inference-net/schematron-v2-small", "inference-net/schematron-v2-turbo",
   // Exact purpose-built models and router/aggregator endpoints from the audited Registry.
   "scaledown/toolcall", "scaledown/summarize", "scaledown/extract",
   "tencent/hy-mt2-1.8b", "tencent/hy-mt2-30b-a3b", "tencent/hy-mt2-7b",
@@ -964,9 +967,15 @@ internal fun geminiAvailabilitySourceUrl(modelId: String, generationMethodsRepor
 
 /** Gallery chat accepts its supported input modalities and currently renders text output. */
 internal fun openRouterChatCompatibility(
+  modelId: String,
   inputModalities: Set<ModelModality>,
   outputModalities: Set<ModelModality>,
-): CloudChatCompatibility = when {
+): CloudChatCompatibility {
+  // Exact task-specific classifications take precedence over generic transport modalities.
+  if (openRouterModelType(modelId, inputModalities, outputModalities) == CloudModelType.SPECIALIZED) {
+    return CloudChatCompatibility.SPECIALIZED
+  }
+  return when {
   // Gallery always sends a text prompt and can attach image/audio/video/PDF inputs.
   // Response adapters currently expose text/tool calls, not generated image/audio/video
   // payloads, so both text input and a textual output path are required.
