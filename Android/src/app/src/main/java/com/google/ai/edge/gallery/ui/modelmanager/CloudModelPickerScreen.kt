@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,8 +76,7 @@ fun CloudModelPickerScreen(
   val state by viewModel.uiState.collectAsState()
   var provider by remember { mutableStateOf(CloudProvider.GEMINI_DEVELOPER) }
   var apiKey by remember(provider) { mutableStateOf("") }
-
-  LaunchedEffect(Unit) { viewModel.refreshAll() }
+  var showRebuildConfirmation by remember { mutableStateOf(false) }
 
   val snapshot = state.snapshots[provider]
   val configured = provider in state.configuredProviders
@@ -125,11 +123,36 @@ fun CloudModelPickerScreen(
       ) { Text("Save key and load catalog") }
     } else {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { viewModel.refresh(provider) }, enabled = !loading) {
-          Text(if (loading) "Refreshing…" else "Refresh catalog")
+        Button(
+          onClick = { viewModel.refresh(provider) },
+          enabled = !loading && !state.rebuildingRegistry,
+        ) {
+          Text(if (loading) "Refreshing…" else "Refresh")
         }
-        TextButton(onClick = { viewModel.clearApiKey(provider) }) { Text("Remove key") }
+        Button(
+          onClick = { showRebuildConfirmation = true },
+          enabled = !state.rebuildingRegistry && state.configuredProviders.isNotEmpty(),
+          modifier = Modifier.testTag("rebuild_cloud_registry"),
+        ) {
+          Text(if (state.rebuildingRegistry) "Rebuilding…" else "Rebuild")
+        }
+        TextButton(
+          onClick = { viewModel.clearApiKey(provider) },
+          enabled = !state.rebuildingRegistry,
+        ) { Text("Remove key") }
       }
+    }
+    if (state.rebuildingRegistry) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CircularProgressIndicator()
+        Text("Rebuilding the Registry and refreshing configured providers…")
+      }
+    }
+    state.registryRebuildMessage?.let {
+      Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+    }
+    state.registryRebuildError?.let {
+      Text("Registry rebuild failed: $it", color = MaterialTheme.colorScheme.error)
     }
     state.errors[provider]?.let {
       Text("Catalog error: $it", color = MaterialTheme.colorScheme.error)
@@ -207,7 +230,35 @@ fun CloudModelPickerScreen(
         Text("Usage information unavailable: $it", color = MaterialTheme.colorScheme.error)
       }
     }
-    TextButton(onClick = onBack) { Text("Back") }
+    TextButton(onClick = onBack, enabled = !state.rebuildingRegistry) { Text("Back") }
+  }
+
+  if (showRebuildConfirmation) {
+    AlertDialog(
+      onDismissRequest = { showRebuildConfirmation = false },
+      title = { Text("Rebuild Cloud Model Registry?") },
+      text = {
+        Text(
+          "This restores the validated bundled Registry baseline, then refreshes every configured " +
+            "provider using its saved API key. API credentials and cached catalogs are preserved. " +
+            "Historical Registry field history, resolver snapshots, discoveries, changes, research, " +
+            "and change manifests are retained. Current Registry records, review cases, and proposals " +
+            "are reset to the bundled baseline.",
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showRebuildConfirmation = false
+            viewModel.rebuildRegistry()
+          },
+          enabled = !state.rebuildingRegistry,
+        ) { Text("Rebuild") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showRebuildConfirmation = false }) { Text("Cancel") }
+      },
+    )
   }
 }
 
