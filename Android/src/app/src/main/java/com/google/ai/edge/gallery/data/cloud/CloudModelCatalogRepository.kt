@@ -708,6 +708,8 @@ private val openRouterTaskSpecificModelIds = setOf(
   "qwen/qwen2.5-coder-32b-instruct",
   "qwen/qwen2.5-coder-7b-instruct",
   "qwen/qwen2.5-coder-3b-instruct",
+  // Safety classifiers are task-specific moderation models, not general-purpose chat endpoints.
+  "openai/gpt-oss-safeguard-20b", "meta-llama/llama-guard-4-12b",
   // Schema-constrained endpoints require response_format, which Gallery's ordinary chat
   // request does not currently provide.
   "inference-net/schematron-v2-small", "inference-net/schematron-v2-turbo",
@@ -981,12 +983,13 @@ internal fun openRouterChatCompatibility(
     return CloudChatCompatibility.SPECIALIZED
   }
   return when {
-  // Gallery always sends a text prompt and can attach image/audio/video/PDF inputs.
-  // Response adapters currently expose text/tool calls, not generated image/audio/video
-  // payloads, so both text input and a textual output path are required.
-  ModelModality.TEXT in inputModalities &&
-    inputModalities.all { it in galleryCloudChatInputModalities } &&
-    ModelModality.TEXT in outputModalities -> CloudChatCompatibility.CHAT_COMPATIBLE
-  inputModalities.isNotEmpty() || outputModalities.isNotEmpty() -> CloudChatCompatibility.SPECIALIZED
-  else -> CloudChatCompatibility.UNKNOWN
+    // Gallery always sends a text prompt and can attach image/audio/video/PDF inputs.
+    // Response adapters currently expose text/tool calls, not generated image/audio/video
+    // payloads, so both text input and a textual output path are required.
+    ModelModality.TEXT in inputModalities &&
+      inputModalities.all { it in galleryCloudChatInputModalities } &&
+      ModelModality.TEXT in outputModalities -> CloudChatCompatibility.CHAT_COMPATIBLE
+    inputModalities.isNotEmpty() || outputModalities.isNotEmpty() -> CloudChatCompatibility.SPECIALIZED
+    else -> CloudChatCompatibility.UNKNOWN
+  }
 }
