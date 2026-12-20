@@ -776,9 +776,9 @@ fun CloudChatScreen(
               CloudAttachmentSubmissionState.FAILED,
             ).forEachIndexed { index, attachment -> pendingCloudAttachments[index] = attachment }
             cloudAttachmentError = if (selectedAttachments.isEmpty()) {
-              "The request failed before submission. You can send it again."
+              "The request failed definitively. Review the provider error above before trying again."
             } else {
-              "The attachment was preserved. The request failed before submission; sending again is safe."
+              "The attachment was preserved. Review the provider error above before trying again."
             }
           }
           CloudTurnOutcome.UNCERTAIN -> {

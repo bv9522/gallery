@@ -203,7 +203,6 @@ internal fun classifyAgentFailureOutcome(
  * AICore remains on the established fallback executor. The optional model never owns authorization,
  * provider selection, execution, or authoritative result capture.
  */
-
 class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools?,
   private val fallbackExecutor: AgentRuntimeExecutor,
@@ -301,10 +300,10 @@ class NativeAgentRuntimeExecutor(
             is IntentResolution.Resolved -> {
               executionStage = "deterministic operation dispatch"
               requestSubmitted = true
-              toolExecutionStarted = true
               emit(AgentEvent.RequestSubmitted)
               AgentExecutionDiagnostics.recordRuntimeStage("Deterministic operation resolved", resolution.request.operationId)
               val toolSet = ensureAgentToolSet(currentConfig)
+              toolExecutionStarted = true
               val dispatch = DeterministicOperationDispatcher(
                 resolver = DeterministicIntentResolver(),
                 executor = AgentToolExecutor(toolSet.completeTools),

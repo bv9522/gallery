@@ -36,8 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
-private const val COLLAPSED_OUTPUT_CHARS = 1_200
-
 /** Renders coordinator-retained evidence without involving model-authored commentary. */
 @Composable
 fun MessageBodyToolResult(
@@ -48,8 +46,6 @@ fun MessageBodyToolResult(
   val result = message.result
   val raw = result.rawContent
   val factRows = AuthoritativeToolResultFactFormatter.rows(result.structuredValue)
-  val visible = raw
-
   Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -116,7 +112,7 @@ fun MessageBodyToolResult(
         Text("STDOUT", style = MaterialTheme.typography.labelMedium)
         SelectionContainer {
           Text(
-            text = if (shell.stdout.isEmpty()) "(empty)" else if (!expanded && shell.stdout.length > COLLAPSED_OUTPUT_CHARS) shell.stdout.take(COLLAPSED_OUTPUT_CHARS) + "\n…" else shell.stdout,
+            text = if (shell.stdout.isEmpty()) "(empty)" else shell.stdout,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             modifier = Modifier.fillMaxWidth().testTag("tool_result_stdout"),
             softWrap = true,
@@ -125,7 +121,7 @@ fun MessageBodyToolResult(
         Text("STDERR", style = MaterialTheme.typography.labelMedium)
         SelectionContainer {
           Text(
-            text = if (shell.stderr.isEmpty()) "(empty)" else if (!expanded && shell.stderr.length > COLLAPSED_OUTPUT_CHARS) shell.stderr.take(COLLAPSED_OUTPUT_CHARS) + "\n…" else shell.stderr,
+            text = if (shell.stderr.isEmpty()) "(empty)" else shell.stderr,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             modifier = Modifier.fillMaxWidth().testTag("tool_result_stderr"),
             softWrap = true,
@@ -135,7 +131,7 @@ fun MessageBodyToolResult(
           Text("Bounded tool output", style = MaterialTheme.typography.labelMedium)
           SelectionContainer {
             Text(
-              text = visible,
+              text = raw,
               style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
               modifier = Modifier.fillMaxWidth().testTag("tool_result_raw_output"),
               softWrap = true,
