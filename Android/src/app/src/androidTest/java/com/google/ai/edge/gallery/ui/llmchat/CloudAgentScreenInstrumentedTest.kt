@@ -414,13 +414,14 @@ class CloudAgentScreenInstrumentedTest {
       detailsBounds.top >= toggleBounds.bottom &&
         detailsBounds.bottom <= composerBounds.top
     }
+    val usageToggleBoundsAfterExpansion = usageToggle.fetchSemanticsNode().boundsInRoot
     val expandedMetricsBounds = expandedMetrics.fetchSemanticsNode().boundsInRoot
     val composerBoundsWithMetrics = composer.fetchSemanticsNode().boundsInRoot
     assertTrue(
       "Expanded cloud usage details must appear below their toggle and above the composer. " +
-        "Toggle bounds=$usageToggleBounds, details bounds=$expandedMetricsBounds, " +
+        "Toggle bounds=$usageToggleBoundsAfterExpansion, details bounds=$expandedMetricsBounds, " +
         "composer bounds=$composerBoundsWithMetrics",
-      expandedMetricsBounds.top >= usageToggleBounds.bottom &&
+      expandedMetricsBounds.top >= usageToggleBoundsAfterExpansion.bottom &&
         expandedMetricsBounds.bottom <= composerBoundsWithMetrics.top,
     )
     // The expanded details intentionally occupy space between the prompt row and composer.
