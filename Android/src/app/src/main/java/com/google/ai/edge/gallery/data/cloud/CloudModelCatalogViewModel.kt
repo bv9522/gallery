@@ -120,8 +120,8 @@ class CloudModelCatalogViewModel @Inject constructor(
     }
   }
 
-  fun refresh(provider: CloudProvider) {
-    if (refreshJobs[provider]?.isActive == true) return
+  fun refresh(provider: CloudProvider): Job? {
+    refreshJobs[provider]?.takeIf { it.isActive }?.let { return it }
     val requestedCredentialVersion = credentialVersions[provider] ?: 0L
     val requestedApiKey = credentialStore.getApiKey(provider)
     val job = viewModelScope.launch {
@@ -195,6 +195,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     job.invokeOnCompletion {
       if (refreshJobs[provider] === job) refreshJobs.remove(provider)
     }
+    return job
   }
 
 
@@ -272,8 +273,7 @@ class CloudModelCatalogViewModel @Inject constructor(
         providers.forEach { provider ->
           // Credentials may have been removed by an external lifecycle event while rebuilding.
           if (credentialStore.getApiKey(provider) != null) {
-            refresh(provider)
-            refreshJobs[provider]?.join()
+            refresh(provider)?.join()
           }
         }
         refreshRegistryManifests()
