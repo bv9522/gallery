@@ -328,21 +328,21 @@ class CloudAgentScreenInstrumentedTest {
     val actionBounds = compose.onNodeWithContentDescription("Native Commands").fetchSemanticsNode().boundsInRoot
     val inputBounds = compose.onNodeWithContentDescription("Prompt input").fetchSemanticsNode().boundsInRoot
     assertTrue(
-      "Native Commands should be in the prompt toolbar, below the text field. " +
+      "Native Commands must be outside and immediately above the composer. " +
         "Action bounds=$actionBounds, input bounds=$inputBounds",
-      actionBounds.center.y > inputBounds.center.y,
+      actionBounds.center.y < inputBounds.center.y,
     )
     val addContentBounds = compose.onNodeWithContentDescription("Add content").fetchSemanticsNode().boundsInRoot
     assertTrue(
-      "The attachment control should precede Native Commands in the toolbar. " +
-        "Add-content bounds=$addContentBounds, native bounds=$actionBounds",
-      addContentBounds.right < actionBounds.left,
+      "Native Commands must remain above the attachment control inside the composer. " +
+        "Native bounds=$actionBounds, add-content bounds=$addContentBounds",
+      actionBounds.bottom <= addContentBounds.top,
     )
     val skillsBounds = compose.onNodeWithText("Skills").fetchSemanticsNode().boundsInRoot
     assertTrue(
-      "Native Commands should lead the prompt-specific controls before Skills. " +
+      "Skills must remain inside the composer below Native Commands. " +
         "Native bounds=$actionBounds, Skills bounds=$skillsBounds",
-      actionBounds.right < skillsBounds.left,
+      actionBounds.bottom <= skillsBounds.top,
     )
     val composer = compose.onNodeWithTag("cloud_agent_composer")
     val composerBoundsBeforeIme = composer.fetchSemanticsNode().boundsInRoot
@@ -385,6 +385,11 @@ class CloudAgentScreenInstrumentedTest {
     compose.waitUntil(timeoutMillis = 10_000) {
       compose.onAllNodesWithText("Done from fake cloud runtime").fetchSemanticsNodes().size == 2
     }
+    compose.onNodeWithContentDescription("Native Commands").assertIsDisplayed()
+    val actionBoundsAfterMessages =
+      compose.onNodeWithContentDescription("Native Commands").fetchSemanticsNode().boundsInRoot
+    assertEquals(actionBounds.top, actionBoundsAfterMessages.top, 0.5f)
+    assertEquals(actionBounds.left, actionBoundsAfterMessages.left, 0.5f)
     compose.onNodeWithText("Native Commands").performClick()
     compose.onNodeWithText("Choose a native command. These are routed deterministically without model interpretation.")
       .assertIsDisplayed()
