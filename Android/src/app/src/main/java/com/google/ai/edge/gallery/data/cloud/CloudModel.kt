@@ -146,7 +146,7 @@ data class CloudModel(
   val modelSeries: String? = null,
   /** Gallery workflow classification; provider capability alone does not imply Gallery support. */
   val modelType: CloudModelType = CloudModelType.UNKNOWN,
-  /** Requires explicit evidence for text input/output and a Gallery-invokable workflow. */
+  /** Requires explicit evidence for Gallery-supported inputs and a response modality Gallery can render. */
   val chatCompatibility: CloudChatCompatibility = CloudChatCompatibility.UNKNOWN,
   /** Registry provenance only; does not imply runtime support or account entitlement. */
   val registryMetadata: CloudRegistryPickerMetadata? = null,
