@@ -567,7 +567,8 @@ internal fun geminiChatCompatibility(
   if (methods.isEmpty()) return CloudChatCompatibility.UNKNOWN
   if ("generateContent" !in methods) return CloudChatCompatibility.UNKNOWN
   val hasGalleryChatWorkflow =
-    geminiInputModalities(modelId).any { it in galleryCloudChatInputModalities } &&
+    ModelModality.TEXT in geminiInputModalities(modelId) &&
+      geminiInputModalities(modelId).all { it in galleryCloudChatInputModalities } &&
       ModelModality.TEXT in geminiOutputModalities(modelId)
   return if (hasGalleryChatWorkflow) CloudChatCompatibility.CHAT_COMPATIBLE else CloudChatCompatibility.UNKNOWN
 }
@@ -966,10 +967,11 @@ internal fun openRouterChatCompatibility(
   inputModalities: Set<ModelModality>,
   outputModalities: Set<ModelModality>,
 ): CloudChatCompatibility = when {
-  // Text, image, audio, video, and PDF inputs are handled by the current chat request
-  // serializers. The response adapters currently expose text/tool calls, not generated
-  // image/audio/video payloads, so a textual output path is required.
-  inputModalities.any { it in galleryCloudChatInputModalities } &&
+  // Gallery always sends a text prompt and can attach image/audio/video/PDF inputs.
+  // Response adapters currently expose text/tool calls, not generated image/audio/video
+  // payloads, so both text input and a textual output path are required.
+  ModelModality.TEXT in inputModalities &&
+    inputModalities.all { it in galleryCloudChatInputModalities } &&
     ModelModality.TEXT in outputModalities -> CloudChatCompatibility.CHAT_COMPATIBLE
   inputModalities.isNotEmpty() || outputModalities.isNotEmpty() -> CloudChatCompatibility.SPECIALIZED
   else -> CloudChatCompatibility.UNKNOWN
