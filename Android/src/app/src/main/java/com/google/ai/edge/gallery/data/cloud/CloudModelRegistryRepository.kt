@@ -266,20 +266,7 @@ class CloudModelRegistryRepository @Inject constructor(
       val committed = dataStore.updateData { current ->
         requireInitialized(current)
         validateRegistryProto(current)
-        val rebuilt = current.toBuilder()
-          .setSchemaVersion(seed.schemaVersion)
-          .setMigrationId(seed.migrationId)
-          .setBaselineCommit(seed.baselineCommit)
-          .setInstalledAtEpochMillis(System.currentTimeMillis())
-          .setMigrationComplete(true)
-          .clearProviderCatalogs().addAllProviderCatalogs(seed.providerCatalogsList)
-          .clearRecords().addAllRecords(seed.recordsList)
-          .clearReviewCases().addAllReviewCases(seed.reviewCasesList)
-          .clearProposedChanges().addAllProposedChanges(seed.proposedChangesList)
-          .setSourceArtifactsArchiveGzip(seed.sourceArtifactsArchiveGzip)
-          .setSourceArtifactsManifestJson(seed.sourceArtifactsManifestJson)
-          // Deliberately preserve history and every resolver evidence collection.
-          .build()
+        val rebuilt = rebuildCloudRegistryState(current, seed, System.currentTimeMillis())
         validateRegistryProto(rebuilt)
         result = CloudRegistryRebuildResult(
           previousRecords = current.recordsCount,
@@ -1002,6 +989,26 @@ class CloudModelRegistryRepository @Inject constructor(
     )
   }
 }
+
+internal fun rebuildCloudRegistryState(
+  current: CloudModelRegistryData,
+  seed: CloudModelRegistryData,
+  installedAtEpochMillis: Long,
+): CloudModelRegistryData =
+  current.toBuilder()
+    .setSchemaVersion(seed.schemaVersion)
+    .setMigrationId(seed.migrationId)
+    .setBaselineCommit(seed.baselineCommit)
+    .setInstalledAtEpochMillis(installedAtEpochMillis)
+    .setMigrationComplete(true)
+    .clearProviderCatalogs().addAllProviderCatalogs(seed.providerCatalogsList)
+    .clearRecords().addAllRecords(seed.recordsList)
+    .clearReviewCases().addAllReviewCases(seed.reviewCasesList)
+    .clearProposedChanges().addAllProposedChanges(seed.proposedChangesList)
+    .setSourceArtifactsArchiveGzip(seed.sourceArtifactsArchiveGzip)
+    .setSourceArtifactsManifestJson(seed.sourceArtifactsManifestJson)
+    // Preserve append-only history and all resolver evidence/retention state.
+    .build()
 
 private fun org.json.JSONArray.toJsonRows(): List<Map<String, Any?>> = buildList {
   for (index in 0 until length()) {
