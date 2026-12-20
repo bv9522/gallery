@@ -41,7 +41,10 @@ interface CloudInferenceMetricsProvider {
 
 /** One-turn attachment handoff from the native runtime; the adapter never reads Android URIs. */
 interface CloudAttachmentAwareAgentModel {
-  fun setPendingAttachments(attachments: List<CloudChatAttachment>)
+  fun setPendingAttachments(
+    attachments: List<CloudChatAttachment>,
+    onRequestSubmitted: suspend () -> Unit = {},
+  )
 }
 
 /**
@@ -72,9 +75,16 @@ class CloudAgentModelAdapter(
   @Volatile private var turnMetrics: CloudInferenceMetrics? = null
   @Volatile private var pendingAttachments: List<CloudChatAttachment> = emptyList()
   @Volatile private var activeTurnAttachments: List<CloudChatAttachment> = emptyList()
+  @Volatile private var requestSubmissionCallback: (suspend () -> Unit)? = null
+  @Volatile private var requestSubmissionNotified = false
 
-  override fun setPendingAttachments(attachments: List<CloudChatAttachment>) {
+  override fun setPendingAttachments(
+    attachments: List<CloudChatAttachment>,
+    onRequestSubmitted: suspend () -> Unit,
+  ) {
     pendingAttachments = attachments.toList()
+    requestSubmissionCallback = onRequestSubmitted
+    requestSubmissionNotified = false
   }
 
   override fun currentTurnMetrics(): CloudInferenceMetrics? = turnMetrics
@@ -129,6 +139,8 @@ class CloudAgentModelAdapter(
     // Drop per-session media buffers promptly; application-scoped transport and credentials survive.
     pendingAttachments = emptyList()
     activeTurnAttachments = emptyList()
+    requestSubmissionCallback = null
+    requestSubmissionNotified = false
     latestConversationHistory = emptyList()
     latestInputTokenCount = null
     turnMetrics = null
@@ -156,6 +168,7 @@ class CloudAgentModelAdapter(
         turnStartedAtNanos = System.nanoTime()
         activeTurnAttachments = pendingAttachments
         pendingAttachments = emptyList()
+        requestSubmissionNotified = false
       }
       val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
       val cloudMessages = buildList {
@@ -196,8 +209,12 @@ class CloudAgentModelAdapter(
         paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
           model.pricing.classification == PricingClass.FREE,
       )
+      if (!requestSubmissionNotified) {
+        requestSubmissionNotified = true
+        requestSubmissionCallback?.invoke()
+      }
       if (model.capabilities.streaming == CapabilitySupport.SUPPORTED) {
-        inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
+        inferenceSource.stream(inferenceRequest).collect { event ->
           require(completed == null) {
             "Cloud provider emitted an event after its terminal completion event."
           }
@@ -218,7 +235,7 @@ class CloudAgentModelAdapter(
       } else {
         // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
         // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
-        val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
+        val result = inferenceSource.generate(inferenceRequest.copy(stream = false))
         retryCount = result.retryCount
         if (result.text.isNotEmpty()) {
           // The complete response becomes visible at this point; record that client-observed time.

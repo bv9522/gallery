@@ -291,6 +291,8 @@ fun AgentChatScreen(
     skillCount = skillCount,
     mcpCount = mcpCount,
     mcpToolsCount = mcpToolsCount,
+    showNativeCommandsPicker = true,
+    onNativeCommandsClicked = { showNativeCommandsSheet = true },
     onFirstToken = { model ->
       scope.launch(Dispatchers.Main) {
         updateProgressPanel(viewModel = viewModel, model = model, agentTools = agentTools)
@@ -753,15 +755,6 @@ fun AgentChatScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          FilledTonalButton(
-            enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
-            onClick = { showNativeCommandsSheet = true },
-            contentPadding = PaddingValues(horizontal = 12.dp),
-          ) {
-            Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("Native Commands")
-          }
           for (promptChip in getTryOutChips(LocalContext.current)) {
             if (
               promptChip.skillName == "learn-something-new" &&

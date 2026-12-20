@@ -76,6 +76,7 @@ import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.InsertChart
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlipCameraAndroid
@@ -88,6 +89,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -206,6 +208,8 @@ fun MessageInputText(
   onAmplitudeChanged: (Int) -> Unit,
   onSkillsClicked: () -> Unit = {},
   onMcpClicked: () -> Unit = {},
+  showNativeCommandsPicker: Boolean = false,
+  onNativeCommandsClicked: () -> Unit = {},
   onPickedImagesChanged: (List<Bitmap>) -> Unit = {},
   onPickedAudioClipsChanged: (List<AudioClip>) -> Unit = {},
   showPromptTemplatesInMenu: Boolean = false,
@@ -896,6 +900,19 @@ fun MessageInputText(
                           showTextInputHistorySheet = true
                         },
                       )
+                    }
+                  }
+
+                  if (showNativeCommandsPicker) {
+                    FilledTonalButton(
+                      onClick = onNativeCommandsClicked,
+                      enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      modifier = Modifier.semantics { contentDescription = "Native Commands" },
+                      contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                      Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text("Native Commands")
                     }
                   }
 

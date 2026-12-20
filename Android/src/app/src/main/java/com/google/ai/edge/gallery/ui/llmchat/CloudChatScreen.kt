@@ -16,8 +16,12 @@
 
 package com.google.ai.edge.gallery.ui.llmchat
 
+import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.documentfile.provider.DocumentFile
 import android.util.Log
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +31,15 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Photo
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
@@ -56,16 +69,26 @@ import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,6 +98,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.DrawerValue
@@ -96,19 +120,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import com.google.ai.edge.gallery.R
@@ -135,19 +162,24 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTimeline
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatScreenShell
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTopBar
-import com.google.ai.edge.gallery.ui.common.chat.SharedChatEmptyState
 import com.google.ai.edge.gallery.ui.common.chat.CloudChatEmptyConversationState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
-import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
 import com.google.ai.edge.gallery.data.cloud.attachmentMimeTypes
+import com.google.ai.edge.gallery.common.AudioClip
+import com.google.ai.edge.gallery.common.decodeSampledBitmapFromUri
+import com.google.ai.edge.gallery.ui.common.PermissionAccessKind
+import com.google.ai.edge.gallery.ui.common.PermissionAccessTracker
+import com.google.ai.edge.gallery.ui.common.PermissionDeniedDialog
+import com.google.ai.edge.gallery.ui.common.chat.AudioRecorderPanel
+import com.google.ai.edge.gallery.ui.common.chat.TextInputHistorySheet
+import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
-import com.google.ai.edge.gallery.ui.common.chat.LatencyText
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import com.google.ai.edge.gallery.ui.common.asr.ChatAsrDictationPanel
@@ -155,6 +187,8 @@ import com.google.ai.edge.gallery.ui.common.asr.rememberChatAsrDictationActions
 import com.google.ai.edge.gallery.ui.common.asr.rememberChatAsrDictationViewModel
 import com.google.ai.edge.gallery.ui.common.getTaskIconColor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -164,11 +198,104 @@ internal fun isCloudNativeCommandsEnabled(
   isResettingSession: Boolean,
 ): Boolean = initialized && !inProgress && !isResettingSession
 
+internal fun cloudAttachmentMimeTypeIsSupported(
+  mimeType: String,
+  supportedModalities: Set<com.google.ai.edge.gallery.data.cloud.ModelModality>,
+): Boolean =
+  com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
+    ?.let(supportedModalities::contains) == true
+
+internal enum class CloudAttachmentSubmissionState {
+  SELECTED,
+  PREPARING,
+  SUBMITTED,
+  COMPLETED,
+  FAILED,
+  UNCERTAIN,
+}
+
+internal data class CloudPendingAttachment(
+  val attachment: Attachment,
+  val displayName: String,
+  val mimeType: String,
+  val imagePreview: Bitmap? = null,
+  val audioClip: AudioClip? = null,
+  val submissionState: CloudAttachmentSubmissionState = CloudAttachmentSubmissionState.SELECTED,
+  val id: String = java.util.UUID.randomUUID().toString(),
+)
+
+internal fun cloudAttachmentStatusLabel(state: CloudAttachmentSubmissionState): String = when (state) {
+  CloudAttachmentSubmissionState.SELECTED -> "Selected · not submitted"
+  CloudAttachmentSubmissionState.PREPARING -> "Preparing…"
+  CloudAttachmentSubmissionState.SUBMITTED -> "Submitted · waiting for response"
+  CloudAttachmentSubmissionState.COMPLETED -> "Completed"
+  CloudAttachmentSubmissionState.FAILED -> "Failed before submission · safe to retry"
+  CloudAttachmentSubmissionState.UNCERTAIN -> "Outcome uncertain · not resent"
+}
+
+internal fun isCloudTurnRetry(
+  transcribedSubmissions: Set<Pair<String, List<String>>>,
+  submissionKey: Pair<String, List<String>>,
+): Boolean = submissionKey in transcribedSubmissions
+
+internal fun shouldAppendCloudUserMessage(
+  prompt: String,
+  alreadyInTranscript: Boolean,
+): Boolean = prompt.isNotBlank() && !alreadyInTranscript
+
+internal fun updateCloudAttachmentStates(
+  attachments: List<CloudPendingAttachment>,
+  attachmentIds: Set<String>,
+  state: CloudAttachmentSubmissionState,
+): List<CloudPendingAttachment> = attachments.map { attachment ->
+  if (attachment.id in attachmentIds) attachment.copy(submissionState = state) else attachment
+}
+
 /**
  * Cloud sessions use the same message-body renderers and history drawer as local Gemma sessions.
  * Runtime/model ownership remains provider-native: this screen never creates a local Model or
  * invokes LiteRT. Unsupported local-only controls are not represented as working cloud features.
  */
+@Composable
+internal fun CloudAttachmentPreview(
+  selected: CloudPendingAttachment,
+  onRemove: () -> Unit,
+) {
+  Row(
+    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    if (selected.imagePreview != null) {
+      Image(
+        bitmap = selected.imagePreview.asImageBitmap(),
+        contentDescription = "Preview of ${selected.displayName}",
+        modifier = Modifier.size(52.dp).aspectRatio(1f).clip(RoundedCornerShape(8.dp)),
+      )
+    } else {
+      Icon(
+        imageVector = if (selected.mimeType.startsWith("audio/")) Icons.Rounded.AudioFile else Icons.AutoMirrored.Rounded.Article,
+        contentDescription = "${selected.mimeType} attachment",
+        modifier = Modifier.size(32.dp),
+      )
+    }
+    Column(modifier = Modifier.widthIn(max = 180.dp)) {
+      Text(selected.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+      Text(
+        "${cloudAttachmentStatusLabel(selected.submissionState)} · ${selected.mimeType}",
+        style = MaterialTheme.typography.labelSmall,
+        color = if (selected.submissionState == CloudAttachmentSubmissionState.FAILED) {
+          MaterialTheme.colorScheme.error
+        } else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+      )
+    }
+    IconButton(onClick = onRemove) {
+      Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
+    }
+  }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun CloudChatScreen(
@@ -271,31 +398,102 @@ fun CloudChatScreen(
   val asrDictationViewModel =
     if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) rememberChatAsrDictationViewModel(context) else null
   val asrDictationUiState = asrDictationViewModel?.uiState?.collectAsState()?.value
-  val pendingCloudAttachments = remember(selection) { mutableStateListOf<Attachment.File>() }
+  val softwareKeyboardController = LocalSoftwareKeyboardController.current
+  val pendingCloudAttachments = remember(selection) { mutableStateListOf<CloudPendingAttachment>() }
+  val transcriptedCloudSubmissions = remember(selection) {
+    mutableSetOf<Pair<String, List<String>>>()
+  }
+  var cloudSubmissionInProgress by remember(selection) { mutableStateOf(false) }
+  var cloudTurnUncertain by remember(selection) { mutableStateOf(false) }
+  val transcriptedAttachmentIds = remember(selection) { mutableSetOf<String>() }
   var cloudAttachmentError by remember(selection) { mutableStateOf<String?>(null) }
   var cloudVoiceInputError by remember(selection) { mutableStateOf<String?>(null) }
-  val cloudAttachmentPicker = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.OpenDocument(),
-  ) { uri ->
-    if (uri != null) {
-      val mimeType = context.contentResolver.getType(uri).orEmpty()
-      val modality = when {
-        mimeType.startsWith("image/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE
-        mimeType.startsWith("audio/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
-        mimeType.startsWith("video/") -> com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO
-        mimeType.equals("application/pdf", ignoreCase = true) -> com.google.ai.edge.gallery.data.cloud.ModelModality.FILE
-        else -> null
-      }
-      cloudAttachmentError = when {
-        modality == null -> "That file type is not supported. Choose an image, audio, video, or PDF file."
-        modality !in selection.model.capabilities.inputModalities ->
-          "${selection.model.displayName} does not report support for ${modality.name.lowercase()} input."
-        else -> null
-      }
-      if (cloudAttachmentError == null) {
-        pendingCloudAttachments.add(Attachment.File(uri.toString(), mimeType))
+  var cloudShowMetrics by remember(identity.storageKey) { mutableStateOf(false) }
+  var cloudShowAudioRecorder by remember { mutableStateOf(false) }
+  var cloudShowTextInputHistory by remember { mutableStateOf(false) }
+  var cloudShowCameraCapture by remember { mutableStateOf(false) }
+  val cloudDocumentTreePath = remember { mutableStateListOf<DocumentFile>() }
+  var cloudShowDocumentTree by remember { mutableStateOf(false) }
+  var cloudDeniedPermission by remember { mutableStateOf<PermissionAccessKind?>(null) }
+  val cloudInputHistory = modelManagerViewModel?.uiState?.collectAsState()?.value?.textInputHistory.orEmpty()
+
+  fun addCloudAttachment(uri: Uri) {
+    scope.launch {
+      cloudAttachmentError = null
+      try {
+        runCatching {
+          context.contentResolver.takePersistableUriPermission(
+            uri,
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+          )
+        }
+        val mimeType = context.contentResolver.getType(uri).orEmpty()
+        if (!cloudAttachmentMimeTypeIsSupported(mimeType, selection.model.capabilities.inputModalities)) {
+          val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
+          cloudAttachmentError = if (modality == null) {
+            "That file type is not supported. Choose a supported image, audio, video, or PDF file."
+          } else {
+            "${selection.model.displayName} does not report support for ${modality.name.lowercase()} input."
+          }
+          return@launch
+        }
+        val displayName = withContext(Dispatchers.IO) {
+          context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Attached media"
+        val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
+        val preview = if (modality == com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE) {
+          withContext(Dispatchers.IO) { decodeSampledBitmapFromUri(context, uri, 512, 512) }
+        } else null
+        val attachment = when (modality) {
+          com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE ->
+            Attachment.ImageUri(uri.toString(), displayName, mimeType)
+          com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO ->
+            Attachment.AudioUri(uri.toString(), displayName, mimeType)
+          else -> Attachment.File(uri.toString(), mimeType, displayName)
+        }
+        pendingCloudAttachments.add(CloudPendingAttachment(attachment, displayName, mimeType, preview))
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        cloudAttachmentError = "The selected file could not be opened. Choose it again or try another file."
       }
     }
+  }
+
+  val cloudDocumentTreePicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocumentTree(),
+  ) { uri ->
+    if (uri != null) {
+      DocumentFile.fromTreeUri(context, uri)?.let { root ->
+        runCatching {
+          context.contentResolver.takePersistableUriPermission(
+            uri,
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+          )
+        }
+        cloudDocumentTreePath.clear()
+        cloudDocumentTreePath.add(root)
+        cloudShowDocumentTree = true
+      } ?: run { cloudAttachmentError = "The selected folder could not be opened." }
+    }
+  }
+  val cloudAlbumPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickMultipleVisualMedia(),
+  ) { uris -> uris.forEach(::addCloudAttachment) }
+  val cloudCameraPermission = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) { granted ->
+    PermissionAccessTracker.onPermissionResult(context, Manifest.permission.CAMERA, granted)
+    if (granted) cloudShowCameraCapture = true
+    else cloudDeniedPermission = PermissionAccessKind.CAMERA
+  }
+  val cloudAudioPermission = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission(),
+  ) { granted ->
+    PermissionAccessTracker.onPermissionResult(context, Manifest.permission.RECORD_AUDIO, granted)
+    if (granted) cloudShowAudioRecorder = true
+    else cloudDeniedPermission = PermissionAccessKind.MICROPHONE
   }
 
   DisposableEffect(agentTools, skillManagerViewModel, mcpManagerViewModel, modelManagerViewModel, task.id) {
@@ -315,12 +513,18 @@ fun CloudChatScreen(
     onDispose {
       ttsController?.stop()
       pendingCloudAttachments.clear()
+      transcriptedCloudSubmissions.clear()
+      transcriptedAttachmentIds.clear()
       // Cloud sessions own no LiteRT model instance; this releases the optional agent session.
       viewModel.runtimeExecutor.cleanUp(onDone = {})
     }
   }
 
   fun initialize(session: ChatSessionProto? = null, useCurrentCapabilities: Boolean = false) {
+    cloudSubmissionInProgress = false
+    cloudTurnUncertain = false
+    transcriptedCloudSubmissions.clear()
+    transcriptedAttachmentIds.clear()
     viewModel.clearCloudInferenceMetrics()
     input = ""
     initialized = false
@@ -425,33 +629,173 @@ fun CloudChatScreen(
     }
   }
 
-  val sendCloudPrompt: (String) -> Unit = remember(selection, identity, viewModel) { { rawPrompt: String ->
+  val sendCloudPrompt: (String, Boolean, Boolean) -> Unit =
+    remember(selection, identity, viewModel) { send@{ rawPrompt, forceNewTurn, includePendingAttachments ->
     val prompt = rawPrompt.trim()
-    val attachments = pendingCloudAttachments.toList()
-    input = ""
-    pendingCloudAttachments.clear()
+    val selectedAttachments = if (includePendingAttachments) {
+      pendingCloudAttachments
+        .filter { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }
+        .toList()
+    } else emptyList()
+    val attachmentIds = selectedAttachments.map { it.id }
+    val submissionKey = prompt to attachmentIds
+    val isRetry = !forceNewTurn && isCloudTurnRetry(transcriptedCloudSubmissions, submissionKey)
+    if (cloudTurnUncertain) {
+      cloudAttachmentError = "This turn's outcome is uncertain. It was not resent; start a new chat before sending another request."
+      return@send
+    }
+    if (cloudSubmissionInProgress || uiState.inProgress) return@send
+    val attachments = selectedAttachments.map { selected ->
+      selected.audioClip?.let { clip ->
+        Attachment.AudioBytes(
+          com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
+            audioData = clip.audioData,
+            sampleRate = clip.sampleRate,
+            side = ChatSide.USER,
+          ).genByteArrayForWav(),
+          displayName = selected.displayName,
+          mimeType = selected.mimeType,
+        )
+      } ?: selected.attachment
+    }
     cloudAttachmentError = null
+    if (prompt.isNotBlank()) modelManagerViewModel?.addTextInputHistory(prompt)
     val effectivePrompt = prompt.ifBlank { "Please analyze the attached media." }
-    if (prompt.isNotBlank()) {
+    if (shouldAppendCloudUserMessage(prompt, alreadyInTranscript = isRetry)) {
       viewModel.addMessage(identity, ChatMessageText(content = prompt, side = ChatSide.USER))
     }
-    attachments.forEach { attachment ->
-      val uri = Uri.parse(attachment.path)
-      val displayName = uri.lastPathSegment ?: "Attached media"
-      viewModel.addMessage(
-        identity,
-        ChatMessageFile(
-          name = displayName,
-          content = "[Attached media: $displayName]",
-          uri = uri,
-        ),
-      )
+    if (!forceNewTurn) transcriptedCloudSubmissions += submissionKey
+    selectedAttachments.filter { it.id !in transcriptedAttachmentIds }.forEach { selected ->
+      if (selected.audioClip != null) {
+        viewModel.addMessage(
+          identity,
+          com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
+            audioData = selected.audioClip.audioData,
+            sampleRate = selected.audioClip.sampleRate,
+            side = ChatSide.USER,
+          ),
+        )
+      } else when (val attachment = selected.attachment) {
+        is Attachment.ImageUri -> {
+          val preview = selected.imagePreview
+          if (preview != null) {
+            viewModel.addMessage(
+              identity,
+              ChatMessageImage(
+                bitmaps = listOf(preview),
+                imageBitMaps = listOf(preview.asImageBitmap()),
+                side = ChatSide.USER,
+                maxSize = (screenWidthDp * 0.8).toInt(),
+              ),
+            )
+          } else {
+            viewModel.addMessage(
+              identity,
+              ChatMessageFile(
+                name = selected.displayName,
+                content = "[Attached media: ${selected.displayName}]",
+                uri = Uri.parse(attachment.uri),
+              ),
+            )
+          }
+        }
+        is Attachment.AudioUri,
+        is Attachment.File -> {
+          val uriString = when (attachment) {
+            is Attachment.AudioUri -> attachment.uri
+            is Attachment.File -> attachment.path
+          }
+          viewModel.addMessage(
+            identity,
+            ChatMessageFile(
+              name = selected.displayName,
+              content = "[Attached media: ${selected.displayName}]",
+              uri = Uri.parse(uriString),
+            ),
+          )
+        }
+        is Attachment.AudioBytes -> viewModel.addMessage(
+          identity,
+          com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
+            audioData = attachment.audioBytes,
+            sampleRate = com.google.ai.edge.gallery.data.SAMPLE_RATE,
+            side = ChatSide.USER,
+          ),
+        )
+        is Attachment.ImageBitmap -> {
+          val preview = selected.imagePreview ?: attachment.bitmap
+          viewModel.addMessage(
+            identity,
+            ChatMessageImage(
+              bitmaps = listOf(preview),
+              imageBitMaps = listOf(preview.asImageBitmap()),
+              side = ChatSide.USER,
+              maxSize = (screenWidthDp * 0.8).toInt(),
+            ),
+          )
+        }
+      }
+      transcriptedAttachmentIds += selected.id
     }
+    cloudSubmissionInProgress = true
+    val activeAttachmentIds = selectedAttachments.mapTo(mutableSetOf()) { it.id }
+    updateCloudAttachmentStates(
+      pendingCloudAttachments,
+      activeAttachmentIds,
+      CloudAttachmentSubmissionState.PREPARING,
+    ).forEachIndexed { index, attachment -> pendingCloudAttachments[index] = attachment }
     viewModel.generateCloudResponse(
       selection = selection,
       input = effectivePrompt,
       attachments = attachments,
-      onError = { error -> Log.e("CloudChatScreen", error) },
+      onSubmitted = {
+        updateCloudAttachmentStates(
+          pendingCloudAttachments,
+          activeAttachmentIds,
+          CloudAttachmentSubmissionState.SUBMITTED,
+        ).forEachIndexed { index, attachment -> pendingCloudAttachments[index] = attachment }
+      },
+      onDone = {
+        input = ""
+      },
+      onError = { error ->
+        Log.e("CloudChatScreen", error)
+      },
+      onTerminal = { outcome ->
+        cloudSubmissionInProgress = false
+        when (outcome) {
+          CloudTurnOutcome.COMPLETED -> {
+            updateCloudAttachmentStates(
+              pendingCloudAttachments,
+              activeAttachmentIds,
+              CloudAttachmentSubmissionState.COMPLETED,
+            ).forEachIndexed { index, attachment -> pendingCloudAttachments[index] = attachment }
+            transcriptedCloudSubmissions.remove(submissionKey)
+            cloudTurnUncertain = false
+          }
+          CloudTurnOutcome.FAILED -> {
+            updateCloudAttachmentStates(
+              pendingCloudAttachments,
+              activeAttachmentIds,
+              CloudAttachmentSubmissionState.FAILED,
+            ).forEachIndexed { index, attachment -> pendingCloudAttachments[index] = attachment }
+            cloudAttachmentError = if (selectedAttachments.isEmpty()) {
+              "The request failed before submission. You can send it again."
+            } else {
+              "The attachment was preserved. The request failed before submission; sending again is safe."
+            }
+          }
+          CloudTurnOutcome.UNCERTAIN -> {
+            cloudTurnUncertain = true
+            cloudAttachmentError = "The request may have reached the provider. It was not resent; start a new chat to avoid duplicate effects."
+            updateCloudAttachmentStates(
+              pendingCloudAttachments,
+              activeAttachmentIds,
+              CloudAttachmentSubmissionState.UNCERTAIN,
+            ).forEachIndexed { index, attachment -> pendingCloudAttachments[index] = attachment }
+          }
+        }
+      },
     )
   } }
   val startAsrDictation: (((String, Boolean) -> Unit) -> Unit)? = remember(asrDictationViewModel) {
@@ -473,7 +817,7 @@ fun CloudChatScreen(
     asrDictationUiState = asrDictationUiState,
     curMessage = input,
     onValueChanged = { input = it },
-    onSendTranscriptMessage = sendCloudPrompt,
+    onSendTranscriptMessage = { transcript -> sendCloudPrompt(transcript, false, true) },
     onStartAsrDictation = startAsrDictation,
     onFinishAsrDictation = finishAsrDictation,
     onCancelAsrDictation = cancelAsrDictation,
@@ -609,36 +953,13 @@ fun CloudChatScreen(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  if (agentTools != null) {
-                    FilledTonalButton(
-                      enabled = isCloudNativeCommandsEnabled(
-                        initialized = initialized,
-                        inProgress = uiState.inProgress,
-                        isResettingSession = uiState.isResettingSession,
-                      ),
-                      onClick = { showNativeCommandsSheet = true },
-                      contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                    ) {
-                      Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
-                      Spacer(modifier = Modifier.width(4.dp))
-                      Text("Native Commands")
-                    }
-                  }
                   for (promptChip in getTryOutChips(context)) {
                     if (promptChip.skillName == "learn-something-new") continue
                     FilledTonalButton(
                       enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
                       onClick = {
                         if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
-                          viewModel.addMessage(
-                            identity,
-                            ChatMessageText(content = promptChip.prompt, side = ChatSide.USER),
-                          )
-                          viewModel.generateCloudResponse(
-                            selection = selection,
-                            input = promptChip.prompt,
-                            onError = { error -> Log.e("CloudChatScreen", error) },
-                          )
+                          sendCloudPrompt(promptChip.prompt, false, true)
                         } else {
                           disabledSkillName = promptChip.skillName
                           showAlertForDisabledSkill = true
@@ -774,13 +1095,7 @@ fun CloudChatScreen(
                 com.google.ai.edge.gallery.ui.common.chat.SharedChatUserMessageFooter(
                   visible = true,
                   enabled = !uiState.inProgress && initialized,
-                  onRunAgain = {
-                    viewModel.generateCloudResponse(
-                      selection = selection,
-                      input = message.content,
-                      onError = { error -> Log.e("CloudChatScreen", error) },
-                    )
-                  },
+                  onRunAgain = { sendCloudPrompt(message.content, true, false) },
                 )
               }
             }
@@ -795,6 +1110,22 @@ fun CloudChatScreen(
           )
         }
         cloudInferenceMetrics?.let { metrics ->
+          OutlinedButton(
+            onClick = { cloudShowMetrics = !cloudShowMetrics },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          ) {
+            Text("Cloud usage & context", modifier = Modifier.weight(1f))
+            Icon(
+              imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+              contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
+            )
+          }
+          AnimatedVisibility(
+            visible = cloudShowMetrics,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+          ) {
           val estimatedTokenCostUsd =
             if (
               metrics.inputTokens != null &&
@@ -883,6 +1214,7 @@ fun CloudChatScreen(
               )
             }
           }
+          }
         }
         Box(
           modifier = Modifier.fillMaxWidth().heightIn(
@@ -901,10 +1233,33 @@ fun CloudChatScreen(
                 onStop = asrDictationActions.onStopDictation,
                 onSend = asrDictationActions.onSendDictation,
               )
+            } else if (cloudShowAudioRecorder) {
+              AudioRecorderPanel(
+                task = task,
+                onAmplitudeChanged = {},
+                onSendAudioClip = { audioData ->
+                  val clip = AudioClip(audioData = audioData, sampleRate = SAMPLE_RATE)
+                  val message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
+                    audioData = clip.audioData,
+                    sampleRate = clip.sampleRate,
+                    side = ChatSide.USER,
+                  )
+                  pendingCloudAttachments.add(
+                    CloudPendingAttachment(
+                      attachment = Attachment.AudioBytes(message.genByteArrayForWav()),
+                      displayName = "Recorded audio clip.wav",
+                      mimeType = "audio/wav",
+                      audioClip = clip,
+                    )
+                  )
+                  cloudShowAudioRecorder = false
+                },
+                onClose = { cloudShowAudioRecorder = false },
+              )
             } else {
               SharedChatComposerSurface(
                 modifier = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-                  Modifier.padding(horizontal = 12.dp).padding(vertical = 8.dp)
+                  Modifier.padding(horizontal = 12.dp).padding(vertical = 8.dp).testTag("cloud_agent_composer")
                 } else {
                   Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(vertical = 8.dp)
                 },
@@ -917,6 +1272,10 @@ fun CloudChatScreen(
                     value = input,
                     onValueChange = { input = it },
                     enabled = initialized && !uiState.isResettingSession,
+                    onImeSend = {
+                      softwareKeyboardController?.hide()
+                      sendCloudPrompt(input, false, true)
+                    },
                     placeholder = stringResource(task.textInputPlaceHolderRes),
                     modifier = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
                       Modifier.weight(1f)
@@ -938,7 +1297,7 @@ fun CloudChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                   ) {
-                    if (attachmentMimeTypes.isNotEmpty()) {
+                    if (attachmentMimeTypes.isNotEmpty() || (task.id == BuiltInTaskId.LLM_AGENT_CHAT && modelManagerViewModel != null)) {
                       Box {
                         OutlinedIconButton(
                           enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
@@ -954,17 +1313,80 @@ fun CloudChatScreen(
                           expanded = showCloudAttachmentMenu,
                           onDismissRequest = { showCloudAttachmentMenu = false },
                         ) {
+                          if (com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE in selection.model.capabilities.inputModalities) {
+                            DropdownMenuItem(
+                              text = { Text("Take a Picture") },
+                              leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) },
+                              onClick = {
+                                showCloudAttachmentMenu = false
+                                when {
+                                  PermissionAccessTracker.isPermissionGranted(context, PermissionAccessKind.CAMERA) ->
+                                    cloudShowCameraCapture = true
+                                  PermissionAccessTracker.isPermissionDenied(context, PermissionAccessKind.CAMERA) ->
+                                    cloudDeniedPermission = PermissionAccessKind.CAMERA
+                                  else -> cloudCameraPermission.launch(Manifest.permission.CAMERA)
+                                }
+                              },
+                            )
+                            DropdownMenuItem(
+                              text = { Text("Pick from Album") },
+                              leadingIcon = { Icon(Icons.Rounded.Photo, contentDescription = null) },
+                              onClick = {
+                                showCloudAttachmentMenu = false
+                                cloudAlbumPicker.launch(
+                                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                              },
+                            )
+                          }
+                          if (com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO in selection.model.capabilities.inputModalities) {
+                            DropdownMenuItem(
+                              text = { Text("Record Audio Clip") },
+                              leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                              onClick = {
+                                showCloudAttachmentMenu = false
+                                when {
+                                  PermissionAccessTracker.isPermissionGranted(context, PermissionAccessKind.MICROPHONE) ->
+                                    cloudShowAudioRecorder = true
+                                  PermissionAccessTracker.isPermissionDenied(context, PermissionAccessKind.MICROPHONE) ->
+                                    cloudDeniedPermission = PermissionAccessKind.MICROPHONE
+                                  else -> cloudAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                              },
+                            )
+                          }
                           DropdownMenuItem(
-                            text = { Text("Attach supported media") },
+                            text = { Text("Input history") },
+                            leadingIcon = { Icon(Icons.Rounded.History, contentDescription = null) },
                             onClick = {
                               showCloudAttachmentMenu = false
-                              cloudAttachmentPicker.launch(attachmentMimeTypes.toTypedArray())
+                              cloudShowTextInputHistory = true
                             },
                           )
+                          if (attachmentMimeTypes.isNotEmpty()) {
+                            DropdownMenuItem(
+                              text = { Text("SAF file-tree picker") },
+                              leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Article, contentDescription = null) },
+                              onClick = {
+                                showCloudAttachmentMenu = false
+                                cloudDocumentTreePicker.launch(null)
+                              },
+                            )
+                          }
                         }
                       }
                     }
-                    if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && agentTools != null) {
+                    if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+                      androidx.compose.material3.FilledTonalButton(
+                        onClick = { showNativeCommandsSheet = true },
+                        enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                        modifier = Modifier.semantics { contentDescription = "Native Commands" },
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                      ) {
+                        Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Native Commands")
+                      }
                       OutlinedButton(
                         onClick = { showSkillManagerSheet = true },
                         enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudAgentToolsSupported,
@@ -1031,14 +1453,14 @@ fun CloudChatScreen(
                     inProgress = uiState.inProgress,
                     showStopButtonWhenInProgress = true,
                     stopEnabled = initialized,
-                    sendEnabled = initialized && (input.isNotBlank() || pendingCloudAttachments.isNotEmpty()) && !uiState.isResettingSession,
+                    sendEnabled = initialized && (input.isNotBlank() || pendingCloudAttachments.any { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }) && !uiState.inProgress && !uiState.isResettingSession && !cloudTurnUncertain && !cloudSubmissionInProgress,
                     containerColor = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
                       getTaskIconColor(task)
                     } else {
                       MaterialTheme.colorScheme.primary
                     },
                     onStop = { viewModel.stopCloudResponse(selection) },
-                    onSend = { sendCloudPrompt(input) },
+                    onSend = { sendCloudPrompt(input, false, true) },
                   )
                 }
               }
@@ -1063,28 +1485,109 @@ fun CloudChatScreen(
         }
         if (pendingCloudAttachments.isNotEmpty()) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text(
-              text = "Attached: " + pendingCloudAttachments.joinToString { Uri.parse(it.path).lastPathSegment ?: it.mimeType },
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { pendingCloudAttachments.clear() }) { Text("Clear") }
+            pendingCloudAttachments.forEach { selected ->
+              CloudAttachmentPreview(
+                selected = selected,
+                onRemove = { pendingCloudAttachments.remove(selected) },
+              )
+            }
           }
-        }
-        if (agentTools != null && !cloudAgentToolsSupported) {
-          Text(
-            text = "Function calling is not reported for this model. Deterministic Native Commands remain available; model-directed Skills and MCP are unavailable.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
         }
       }
   }
+  }
+
+  if (cloudShowDocumentTree && cloudDocumentTreePath.isNotEmpty()) {
+    val directory = cloudDocumentTreePath.last()
+    val children = remember(directory) { directory.listFiles().sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { it.name.orEmpty().lowercase() })) }
+    AlertDialog(
+      onDismissRequest = { cloudShowDocumentTree = false },
+      title = { Text(directory.name ?: "Choose an attachment") },
+      text = {
+        Column(modifier = Modifier.sizeIn(maxHeight = 420.dp)) {
+          if (cloudDocumentTreePath.size > 1) {
+            TextButton(onClick = { cloudDocumentTreePath.removeAt(cloudDocumentTreePath.lastIndex) }) {
+              Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+              Text(" Parent folder")
+            }
+          }
+          LazyColumn {
+            items(children, key = { it.uri.toString() }) { entry ->
+              val mimeType = entry.type.orEmpty()
+              val isSupportedFile = entry.isFile && cloudAttachmentMimeTypeIsSupported(
+                mimeType,
+                selection.model.capabilities.inputModalities,
+              )
+              if (entry.isDirectory || isSupportedFile) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().clickable {
+                    if (entry.isDirectory) cloudDocumentTreePath.add(entry)
+                    else {
+                      cloudShowDocumentTree = false
+                      addCloudAttachment(entry.uri)
+                    }
+                  }.padding(vertical = 10.dp, horizontal = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                  Icon(
+                    imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.Article,
+                    contentDescription = null,
+                  )
+                  Text(entry.name ?: if (entry.isDirectory) "Folder" else "File", maxLines = 1)
+                }
+              }
+            }
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(onClick = { cloudShowDocumentTree = false }) { Text(stringResource(R.string.cancel)) }
+      },
+    )
+  }
+
+  if (cloudShowCameraCapture) {
+    CloudCameraCaptureSheet(
+      onCaptured = { bitmap ->
+        pendingCloudAttachments.add(
+          CloudPendingAttachment(
+            attachment = Attachment.ImageBitmap(bitmap),
+            displayName = "Captured image.png",
+            mimeType = "image/png",
+            imagePreview = bitmap,
+          )
+        )
+        cloudShowCameraCapture = false
+      },
+      onDismiss = { cloudShowCameraCapture = false },
+      onCaptureError = { cloudAttachmentError = "Camera capture failed. Try again." },
+    )
+  }
+
+  cloudDeniedPermission?.let { deniedKind ->
+    PermissionDeniedDialog(
+      kind = deniedKind,
+      onDismiss = { cloudDeniedPermission = null },
+    )
+  }
+
+  if (cloudShowTextInputHistory) {
+    TextInputHistorySheet(
+      history = cloudInputHistory,
+      onHistoryItemClicked = { item ->
+        modelManagerViewModel?.promoteTextInputHistoryItem(item)
+        cloudShowTextInputHistory = false
+        sendCloudPrompt(item, false, true)
+      },
+      onHistoryItemDeleted = { modelManagerViewModel?.deleteTextInputHistory(it) },
+      onHistoryItemsDeleteAll = { modelManagerViewModel?.clearTextInputHistory() },
+      onDismissed = { cloudShowTextInputHistory = false },
+    )
   }
 
   if (showCloudSettingsDialog) {
@@ -1181,6 +1684,18 @@ fun CloudChatScreen(
     )
   }
 
+  if (showNativeCommandsSheet) {
+    ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
+      NativeCommandSuggestions(
+        enabled = initialized && !uiState.isResettingSession && !cloudSubmissionInProgress,
+        onCommandSelected = { prompt ->
+          sendCloudPrompt(prompt, true, false)
+          showNativeCommandsSheet = false
+        },
+      )
+    }
+  }
+
   if (agentTools != null && mcpManagerViewModel != null && skillManagerViewModel != null) {
     CloudAgentApprovalHost(
       actionChannel = agentTools.receiveActionChannel,
@@ -1215,22 +1730,6 @@ fun CloudChatScreen(
         }
       },
     )
-    if (showNativeCommandsSheet) {
-      ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
-        NativeCommandSuggestions(
-          enabled = initialized && !uiState.isResettingSession,
-          onCommandSelected = { prompt ->
-            viewModel.addMessage(identity, ChatMessageText(content = prompt, side = ChatSide.USER))
-            viewModel.generateCloudResponse(
-              selection = selection,
-              input = prompt,
-              onError = { error -> Log.e("CloudChatScreen", error) },
-            )
-            showNativeCommandsSheet = false
-          },
-        )
-      }
-    }
     if (showSkillManagerSheet) {
       SkillManagerBottomSheet(
         agentTools = agentTools,

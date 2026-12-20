@@ -17,11 +17,19 @@
 package com.google.ai.edge.gallery.ui.llmchat
 
 import android.content.Context
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import com.google.ai.edge.gallery.agent.AgentEvent
 import com.google.ai.edge.gallery.agent.AgentExecutionContext
 import com.google.ai.edge.gallery.agent.AgentRequest
@@ -35,17 +43,22 @@ import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
+import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.ui.theme.GalleryTheme
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
+import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -53,7 +66,89 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Exercises the real Cloud Agent Compose screen while replacing inference and persistence. */
 class CloudAgentScreenInstrumentedTest {
-  @get:Rule val compose = createComposeRule()
+  @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+  @Test
+  fun failedSendCanBeRetriedWithoutDuplicatingUserTranscriptEntry() {
+    val task = Task(
+      id = BuiltInTaskId.LLM_AGENT_CHAT,
+      label = "Agent Chat",
+      category = Category.LLM,
+      description = "Synthetic Agent Chat task",
+      models = mutableListOf(),
+      textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
+    )
+    val model = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "synthetic-agent-model",
+      displayName = "Synthetic Agent Model",
+      pricing = CloudModelPricing(PricingClass.FREE),
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        functionCalling = CapabilitySupport.SUPPORTED,
+        maxOutputTokens = 128,
+      ),
+    )
+    val selection = ChatModelSelection.Cloud(model)
+    val runtime = ReadyFakeRuntimeExecutor { call ->
+      if (call == 1) {
+        listOf(
+          AgentEvent.Error("Temporary pre-submission failure."),
+          AgentEvent.StreamToken(token = "Late completion must be ignored", done = true),
+          AgentEvent.LoopTerminated(finalResponse = "Late completion must be ignored"),
+        )
+      } else {
+        listOf(
+          AgentEvent.RequestSubmitted,
+          AgentEvent.StreamToken(token = "Recovered response", done = true),
+          AgentEvent.LoopTerminated(finalResponse = "Recovered response"),
+        )
+      }
+    }
+    val viewModel = LlmChatViewModelBaseForTest(runtime, fakeSessionManager(), fakeDataStoreRepository())
+
+    compose.setContent {
+      GalleryTheme {
+        CloudChatScreen(
+          task = task,
+          selection = ChatModelSelection.Cloud(model),
+          viewModel = viewModel,
+          paidOrUnknownCostAcknowledged = true,
+          onBack = {},
+        )
+      }
+    }
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    compose.onNodeWithContentDescription("Prompt input").performTextInput("Recover this turn")
+    compose.onNodeWithContentDescription("Send prompt").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("Temporary pre-submission failure.").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.waitUntil(timeoutMillis = 10_000) { !viewModel.uiState.value.inProgress }
+    assertEquals(1, runtime.requestCount)
+    val transcriptMatchesBeforeRetry = viewModel.getMessages(selection.identity)
+      .filterIsInstance<ChatMessageText>()
+      .count { it.side == ChatSide.USER && it.content == "Recover this turn" }
+    assertEquals(1, transcriptMatchesBeforeRetry)
+    assertEquals(0, compose.onAllNodesWithText("Late completion must be ignored").fetchSemanticsNodes().size)
+
+    compose.onNodeWithContentDescription("Send prompt").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) { runtime.requestCount == 2 }
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("Recovered response", substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.waitUntil(timeoutMillis = 10_000) { !viewModel.uiState.value.inProgress }
+    assertEquals(2, runtime.requestCount)
+    assertEquals(
+      transcriptMatchesBeforeRetry,
+      viewModel.getMessages(selection.identity)
+        .filterIsInstance<ChatMessageText>()
+        .count { it.side == ChatSide.USER && it.content == "Recover this turn" },
+    )
+  }
 
   @Test
   fun cloudAgentInitializesIntoVisibleEmptyChatWithUsableComposer() {
@@ -71,7 +166,7 @@ class CloudAgentScreenInstrumentedTest {
       displayName = "Synthetic Agent Model",
       pricing = CloudModelPricing(PricingClass.FREE),
       capabilities = CloudModelCapabilities(
-        inputModalities = setOf(ModelModality.TEXT),
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
         functionCalling = CapabilitySupport.SUPPORTED,
         maxOutputTokens = 128,
       ),
@@ -102,6 +197,72 @@ class CloudAgentScreenInstrumentedTest {
       .assertIsDisplayed()
     compose.onNodeWithText("Type message…").assertIsDisplayed()
     compose.onNodeWithContentDescription("Send prompt").assertIsDisplayed()
+    compose.onNodeWithText("Native Commands").assertIsDisplayed()
+    compose.onNodeWithContentDescription("Native Commands").assertIsDisplayed()
+    val actionBounds = compose.onNodeWithContentDescription("Native Commands").fetchSemanticsNode().boundsInRoot
+    val inputBounds = compose.onNodeWithContentDescription("Prompt input").fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Native Commands should be in the prompt toolbar, below the text field. " +
+        "Action bounds=$actionBounds, input bounds=$inputBounds",
+      actionBounds.center.y > inputBounds.center.y,
+    )
+    val addContentBounds = compose.onNodeWithContentDescription("Add content").fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "The attachment control should precede Native Commands in the toolbar. " +
+        "Add-content bounds=$addContentBounds, native bounds=$actionBounds",
+      addContentBounds.right < actionBounds.left,
+    )
+    val skillsBounds = compose.onNodeWithText("Skills").fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Native Commands should lead the prompt-specific controls before Skills. " +
+        "Native bounds=$actionBounds, Skills bounds=$skillsBounds",
+      actionBounds.right < skillsBounds.left,
+    )
+    val composer = compose.onNodeWithTag("cloud_agent_composer")
+    val composerBoundsBeforeIme = composer.fetchSemanticsNode().boundsInRoot
+    compose.onNodeWithContentDescription("Prompt input").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.activity.window.decorView.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+    }
+    val composerBoundsWithIme = composer.fetchSemanticsNode().boundsInRoot
+    assertEquals(composerBoundsBeforeIme.width, composerBoundsWithIme.width, 0.5f)
+    assertEquals(composerBoundsBeforeIme.height, composerBoundsWithIme.height, 0.5f)
+    val rootBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+    assertTrue(composerBoundsWithIme.bottom <= rootBottom)
+    compose.activity.runOnUiThread {
+      compose.activity.currentFocus?.clearFocus()
+      (compose.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+        .hideSoftInputFromWindow(compose.activity.window.decorView.windowToken, 0)
+    }
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.activity.window.decorView.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) != true
+    }
+    assertEquals(
+      composerBoundsBeforeIme.height,
+      composer.fetchSemanticsNode().boundsInRoot.height,
+      0.5f,
+    )
+    compose.onNodeWithContentDescription("Prompt input").performTextInput("Hello cloud")
+    compose.onNodeWithContentDescription("Send prompt").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) {
+      runtime.requestCount == 1 &&
+        compose.onAllNodesWithText("Done from fake cloud runtime").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.waitUntil(timeoutMillis = 10_000) { !viewModel.uiState.value.inProgress }
+    compose.onNodeWithText("Done from fake cloud runtime").assertExists()
+    assertEquals(0, compose.onAllNodesWithText("Cloud inference · 1 provider request").fetchSemanticsNodes().size)
+    compose.onNodeWithText("Cloud usage & context").performClick()
+    compose.onNodeWithText("Cloud inference · 1 provider request").assertExists()
+
+    compose.onNodeWithContentDescription("Prompt input").performTextInput("One more question")
+    compose.onNodeWithContentDescription("Send prompt").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("Done from fake cloud runtime").fetchSemanticsNodes().size == 2
+    }
+    compose.onNodeWithText("Native Commands").performClick()
+    compose.onNodeWithText("Choose a native command. These are routed deterministically without model interpretation.")
+      .assertIsDisplayed()
+    compose.onNodeWithText("Launch app by package").assertExists()
   }
 }
 
@@ -115,15 +276,36 @@ private class LlmChatViewModelBaseForTest(
   dataStoreRepository = dataStore,
 )
 
-private class ReadyFakeRuntimeExecutor : AgentRuntimeExecutor {
+private class ReadyFakeRuntimeExecutor(
+  private val eventsForRequest: ((Int) -> List<AgentEvent>)? = null,
+) : AgentRuntimeExecutor {
+  @Volatile var requestCount: Int = 0
+    private set
   override suspend fun initialize(
     context: Context,
     config: AgentRuntimeConfig,
     onDone: (errorMsg: String) -> Unit,
   ) = onDone("")
 
-  override fun executeStream(context: AgentExecutionContext, request: AgentRequest): Flow<AgentEvent> =
-    emptyFlow()
+  override fun executeStream(context: AgentExecutionContext, request: AgentRequest): Flow<AgentEvent> {
+    requestCount++
+    val events = eventsForRequest?.invoke(requestCount) ?: listOf(
+      AgentEvent.RequestSubmitted,
+      AgentEvent.CloudMetrics(
+        CloudInferenceMetrics(
+          requestCount = 1,
+          inputTokens = 12,
+          outputTokens = 7,
+          totalTokens = 19,
+          latestPromptTokens = 12,
+          elapsedMillis = 42,
+        )
+      ),
+      AgentEvent.StreamToken(token = "Done from fake cloud runtime", done = true),
+      AgentEvent.LoopTerminated(finalResponse = "Done from fake cloud runtime"),
+    )
+    return flowOf(*events.toTypedArray())
+  }
 
   override suspend fun execute(context: AgentExecutionContext, request: AgentRequest) =
     AgentResponse(output = "")

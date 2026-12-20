@@ -51,6 +51,9 @@ fun SharedChatMessageBody(
       )
     is ChatMessageToolResult ->
       MessageBodyToolResult(message = message, onCopyClicked = onCopyClicked)
+    is ChatMessageImage -> MessageBodyImage(message = message, onImageClicked = { _, _ -> })
+    is ChatMessageFile -> MessageBodyFile(message = message)
+    is ChatMessageAudioClip -> MessageBodyAudioClip(message = message)
     is ChatMessageError -> MessageBodyError(message = message)
     is ChatMessageLoading -> MessageBodyLoading(message = message)
     else -> Unit

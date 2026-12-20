@@ -254,6 +254,7 @@ class NativeAgentRuntimeExecutor(
       AgentExecutionDiagnostics.recordRuntimeStage("Runtime request started")
       emit(AgentEvent.LoopInitiated(request))
       var coordinatorStarted = false
+      var requestSubmitted = false
       var executionStage = "conversation creation/prefill"
       try {
         val currentConfig = checkNotNull(config) { "Agent Chat has not been initialized." }
@@ -267,6 +268,8 @@ class NativeAgentRuntimeExecutor(
           when (val resolution = DeterministicIntentResolver().resolve(request.query, sessionId, userTurnId)) {
             is IntentResolution.Resolved -> {
               executionStage = "deterministic operation dispatch"
+              requestSubmitted = true
+              emit(AgentEvent.RequestSubmitted)
               AgentExecutionDiagnostics.recordRuntimeStage("Deterministic operation resolved", resolution.request.operationId)
               val toolSet = ensureAgentToolSet(currentConfig)
               val dispatch = DeterministicOperationDispatcher(
@@ -314,7 +317,12 @@ class NativeAgentRuntimeExecutor(
           val cloudAttachments = withContext(Dispatchers.IO) {
             buildCloudAttachments(currentContext, request.attachments)
           }
-          activeModel.setPendingAttachments(cloudAttachments)
+          activeModel.setPendingAttachments(cloudAttachments) {
+            if (!requestSubmitted) {
+              requestSubmitted = true
+              emit(AgentEvent.RequestSubmitted)
+            }
+          }
         } else {
           require(request.attachments.isEmpty() || currentConfig.cloudModel == null) {
             "The selected cloud runtime cannot accept attachments."
@@ -382,7 +390,13 @@ class NativeAgentRuntimeExecutor(
         } else {
           AgentExecutionDiagnostics.finish("failed")
           discardAgentConversation()
-          emit(AgentEvent.Error(result.finalText))
+          emit(
+            AgentEvent.Error(
+              result.finalText,
+              if (requestSubmitted) AgentEvent.FailureOutcome.UNCERTAIN
+              else AgentEvent.FailureOutcome.FAILED,
+            ),
+          )
         }
       } catch (cancelled: CancellationException) {
         AgentExecutionDiagnostics.recordRuntimeFailure(executionStage, cancelled)
@@ -394,7 +408,13 @@ class NativeAgentRuntimeExecutor(
         AgentExecutionDiagnostics.finish("failed")
         Log.e(TAG, "Agent execution failed during $executionStage (${error.javaClass.simpleName}).")
         if (coordinatorStarted) discardAgentConversation()
-        emit(AgentEvent.Error(error.message ?: error.javaClass.simpleName))
+        emit(
+          AgentEvent.Error(
+            error.message ?: error.javaClass.simpleName,
+            if (requestSubmitted) AgentEvent.FailureOutcome.UNCERTAIN
+            else AgentEvent.FailureOutcome.FAILED,
+          ),
+        )
       } finally {
         activeJob.compareAndSet(job, null)
       }
@@ -752,28 +772,28 @@ class NativeAgentRuntimeExecutor(
     val result = attachments.mapIndexed { index, attachment ->
       val (displayName, mimeType, bytes) = when (attachment) {
         is Attachment.ImageBitmap ->
-          Triple("image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
+          Triple(attachment.displayName ?: "image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
         is Attachment.ImageUri -> {
           val uri = Uri.parse(attachment.uri)
           Triple(
-            uri.lastPathSegment ?: "image-${index + 1}",
-            context.contentResolver.getType(uri) ?: "image/jpeg",
+            attachment.displayName ?: uri.lastPathSegment ?: "image-${index + 1}",
+            attachment.mimeType ?: context.contentResolver.getType(uri) ?: "image/jpeg",
             readUri(context, attachment.uri),
           )
         }
         is Attachment.AudioBytes ->
-          Triple("audio-${index + 1}.wav", "audio/wav", attachment.audioBytes)
+          Triple(attachment.displayName ?: "audio-${index + 1}.wav", attachment.mimeType ?: "audio/wav", attachment.audioBytes)
         is Attachment.AudioUri -> {
           val uri = Uri.parse(attachment.uri)
           Triple(
-            uri.lastPathSegment ?: "audio-${index + 1}",
-            context.contentResolver.getType(uri) ?: "audio/wav",
+            attachment.displayName ?: uri.lastPathSegment ?: "audio-${index + 1}",
+            attachment.mimeType ?: context.contentResolver.getType(uri) ?: "audio/wav",
             readUri(context, attachment.uri),
           )
         }
         is Attachment.File -> {
           val uri = Uri.parse(attachment.path)
-          val name = uri.lastPathSegment ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
+          val name = attachment.displayName ?: uri.lastPathSegment ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
           val bytes = if (uri.scheme == "content" || uri.scheme == "file") {
             readUri(context, attachment.path)
           } else {

@@ -26,6 +26,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
 
@@ -37,6 +43,7 @@ fun SharedChatComposerTextField(
   enabled: Boolean,
   placeholder: String,
   modifier: Modifier = Modifier,
+  onImeSend: (() -> Unit)? = null,
 ) {
   val contentDescription = stringResource(R.string.cd_prompt_input_text_field)
   TextField(
@@ -55,7 +62,20 @@ fun SharedChatComposerTextField(
         disabledContainerColor = Color.Transparent,
       ),
     textStyle = bodyLargeNarrow,
-    modifier = modifier.semantics { this.contentDescription = contentDescription },
+    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (onImeSend != null) ImeAction.Send else ImeAction.Default),
+    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { onImeSend?.invoke() }),
+    modifier = modifier
+      .semantics { this.contentDescription = contentDescription }
+      .then(
+        if (onImeSend != null) {
+          Modifier.onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Enter) {
+              onImeSend()
+              true
+            } else false
+          }
+        } else Modifier
+      ),
     placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
   )
 }

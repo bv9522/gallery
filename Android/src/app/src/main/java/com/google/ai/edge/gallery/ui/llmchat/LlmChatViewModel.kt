@@ -105,6 +105,20 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "AGLlmChatViewModel"
 
+enum class CloudTurnOutcome { COMPLETED, FAILED, UNCERTAIN }
+
+internal class CloudTurnTerminalGate {
+  @Volatile private var outcome: CloudTurnOutcome? = null
+
+  val isTerminal: Boolean get() = outcome != null
+
+  fun complete(next: CloudTurnOutcome): Boolean = synchronized(this) {
+    if (outcome != null) return@synchronized false
+    outcome = next
+    true
+  }
+}
+
 @OptIn(ExperimentalApi::class)
 open class LlmChatViewModelBase(
   private val systemPromptRepository: SystemPromptRepository? = null,
@@ -374,8 +388,10 @@ open class LlmChatViewModelBase(
     input: String,
     attachments: List<Attachment> = emptyList(),
     onFirstToken: () -> Unit = {},
+    onSubmitted: () -> Unit = {},
     onDone: () -> Unit = {},
     onError: (String) -> Unit,
+    onTerminal: (CloudTurnOutcome) -> Unit = {},
   ) {
     val identity = selection.identity
     val accelerator = "cloud"
@@ -385,6 +401,8 @@ open class LlmChatViewModelBase(
       setPreparing(true)
       addMessage(identity, ChatMessageLoading(accelerator = accelerator))
       var firstRun = true
+      var requestSubmitted = false
+      val terminalGate = CloudTurnTerminalGate()
       val startTime = System.currentTimeMillis()
       try {
         val request =
@@ -394,8 +412,15 @@ open class LlmChatViewModelBase(
             metadata = mapOf(AgentRequest.SESSION_ID to currentSessionId),
           )
         runtimeExecutor.executeStream(AgentExecutionContext(), request).collect { event ->
+          if (terminalGate.isTerminal) return@collect
           when (event) {
             is AgentEvent.LoopInitiated -> Unit
+            AgentEvent.RequestSubmitted -> {
+              if (!requestSubmitted) {
+                requestSubmitted = true
+                onSubmitted()
+              }
+            }
             is AgentEvent.CloudMetrics -> {
               _cloudInferenceMetrics.value = event.metrics
             }
@@ -468,6 +493,8 @@ open class LlmChatViewModelBase(
               }
             }
             is AgentEvent.LoopTerminated -> {
+              if (!terminalGate.complete(CloudTurnOutcome.COMPLETED)) return@collect
+              onTerminal(CloudTurnOutcome.COMPLETED)
               if (firstRun) {
                 firstRun = false
                 setPreparing(false)
@@ -500,6 +527,11 @@ open class LlmChatViewModelBase(
               onDone()
             }
             is AgentEvent.Error -> {
+              val outcome = if (event.outcome == AgentEvent.FailureOutcome.UNCERTAIN) {
+                CloudTurnOutcome.UNCERTAIN
+              } else CloudTurnOutcome.FAILED
+              if (!terminalGate.complete(outcome)) return@collect
+              onTerminal(outcome)
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
               }
@@ -510,30 +542,84 @@ open class LlmChatViewModelBase(
               onError(event.errorMessage)
             }
             is AgentEvent.LoopCancelled -> {
+              val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+              if (!terminalGate.complete(outcome)) return@collect
+              onTerminal(outcome)
+              if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+                removeLastMessage(identity)
+              }
               setInProgress(false)
               setPreparing(false)
+              val message = if (requestSubmitted) {
+                "The request may have reached the provider before it was stopped."
+              } else {
+                "The request was stopped before submission."
+              }
+              addMessage(identity, ChatMessageError(message))
               withContext(NonCancellable) {
                 persistCurrentSession(identity, currentTaskId)
               }
+              onError(message)
             }
           }
         }
+        if (!terminalGate.isTerminal) {
+          val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+          if (terminalGate.complete(outcome)) {
+            onTerminal(outcome)
+            setInProgress(false)
+            setPreparing(false)
+            if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+              removeLastMessage(identity)
+            }
+            val message = if (requestSubmitted) {
+              "The request may have reached the provider, but no final result was received."
+            } else {
+              "The request ended before it was submitted."
+            }
+            addMessage(identity, ChatMessageError(message))
+            persistCurrentSession(identity, currentTaskId)
+            onError(message)
+          }
+        }
       } catch (cancelled: CancellationException) {
-        setInProgress(false)
-        setPreparing(false)
-        withContext(NonCancellable) {
-          persistCurrentSession(identity, currentTaskId)
+        val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+        if (terminalGate.complete(outcome)) {
+          withContext(NonCancellable) {
+            onTerminal(outcome)
+            if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+              removeLastMessage(identity)
+            }
+            setInProgress(false)
+            setPreparing(false)
+            val message = if (requestSubmitted) {
+              "The request may have reached the provider before it was stopped."
+            } else {
+              "The request was stopped before submission."
+            }
+            addMessage(identity, ChatMessageError(message))
+            persistCurrentSession(identity, currentTaskId)
+            onError(message)
+          }
         }
         throw cancelled
       } catch (error: Exception) {
-        setInProgress(false)
-        setPreparing(false)
-        if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
-          removeLastMessage(identity)
+        val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+        if (terminalGate.complete(outcome)) {
+          onTerminal(outcome)
+          setInProgress(false)
+          setPreparing(false)
+          if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
+            removeLastMessage(identity)
+          }
+          val errorMessage = error.message ?: error.javaClass.simpleName
+          addMessage(identity, ChatMessageError(errorMessage))
+          persistCurrentSession(identity, currentTaskId)
+          onError(errorMessage)
+        } else {
+          setInProgress(false)
+          setPreparing(false)
         }
-        addMessage(identity, ChatMessageError(error.message ?: error.javaClass.simpleName))
-        persistCurrentSession(identity, currentTaskId)
-        onError(error.message ?: error.javaClass.simpleName)
       }
     }
   }
@@ -690,6 +776,7 @@ open class LlmChatViewModelBase(
         ->
         when (event) {
           is AgentEvent.LoopInitiated -> {}
+          AgentEvent.RequestSubmitted -> {}
           is AgentEvent.CloudMetrics -> {
             _cloudInferenceMetrics.value = event.metrics
           }
