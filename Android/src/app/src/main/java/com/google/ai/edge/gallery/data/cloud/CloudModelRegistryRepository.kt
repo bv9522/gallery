@@ -258,14 +258,27 @@ class CloudModelRegistryRepository @Inject constructor(
    * credentials and provider catalog caches live elsewhere and are never modified here.
    * Callers refresh configured providers after this atomic baseline replacement.
    */
-  suspend fun rebuildFromBundledBaseline(): CloudRegistryRebuildResult {
-    initialize()
-    return migrationMutex.withLock {
+  suspend fun rebuildFromBundledBaseline(): CloudRegistryRebuildResult = migrationMutex.withLock {
+      // Rebuild is also the recovery path for a validly versioned store whose canonical records
+      // have become inconsistent. Do not run initialize()/validateRegistryProto(current) here:
+      // those checks would reject the very state this explicit reset is meant to repair.
       val seed = loadAndValidateSeed()
       var result: CloudRegistryRebuildResult? = null
       val committed = dataStore.updateData { current ->
-        requireInitialized(current)
-        validateRegistryProto(current)
+        when {
+          current == CloudModelRegistryData.getDefaultInstance() -> Unit
+          current.migrationComplete && current.schemaVersion in setOf(PREVIOUS_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION) -> Unit
+          current.migrationComplete && current.schemaVersion > CURRENT_SCHEMA_VERSION ->
+            throw CloudRegistryIntegrityException(
+              "Registry schema ${current.schemaVersion} is newer than supported schema $CURRENT_SCHEMA_VERSION; refusing rebuild downgrade."
+            )
+          current.migrationComplete ->
+            throw CloudRegistryIntegrityException(
+              "No rebuild migration is defined from Registry schema ${current.schemaVersion}; preserving existing data."
+            )
+          else ->
+            throw CloudRegistryIntegrityException("Found non-empty unversioned Registry data; refusing to overwrite it.")
+        }
         val rebuilt = rebuildCloudRegistryState(current, seed, System.currentTimeMillis())
         validateRegistryProto(rebuilt)
         result = CloudRegistryRebuildResult(
@@ -281,7 +294,6 @@ class CloudModelRegistryRepository @Inject constructor(
         rebuilt
       }
       checkNotNull(result).also { validateRegistryProto(committed) }
-    }
   }
 
   suspend fun overview(): CloudRegistryOverview {
