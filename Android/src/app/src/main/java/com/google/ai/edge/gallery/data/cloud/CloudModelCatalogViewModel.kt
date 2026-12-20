@@ -26,7 +26,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class CloudCatalogUiState(
   val snapshots: Map<CloudProvider, CloudCatalogSnapshot> = emptyMap(),
@@ -40,6 +43,9 @@ data class CloudCatalogUiState(
   val activeManifest: CloudPickerChangeManifest? = null,
   val savingManifestAction: Boolean = false,
   val manifestActionError: String? = null,
+  val rebuildingRegistry: Boolean = false,
+  val registryRebuildMessage: String? = null,
+  val registryRebuildError: String? = null,
 )
 
 @HiltViewModel
@@ -239,9 +245,54 @@ class CloudModelCatalogViewModel @Inject constructor(
     }
   }
 
-  fun refreshAll() {
-    CloudProvider.entries.forEach(::refresh)
-    refreshOpenRouterUsage()
+  /**
+   * Rebuild the canonical Registry baseline, then fetch each currently configured provider.
+   * Existing credentials and provider caches are untouched by the baseline reset. Resolver
+   * history is preserved by the repository; refreshed catalogs append/deduplicate new evidence.
+   */
+  fun rebuildRegistry() {
+    if (_uiState.value.rebuildingRegistry) return
+    val providers = _uiState.value.configuredProviders.sortedBy { it.ordinal }
+    if (providers.isEmpty()) return
+    val jobsToCancel = refreshJobs.values.toList()
+    jobsToCancel.forEach(Job::cancel)
+    refreshJobs.clear()
+    _uiState.update {
+      it.copy(
+        rebuildingRegistry = true,
+        registryRebuildMessage = null,
+        registryRebuildError = null,
+        loadingProviders = it.loadingProviders - providers.toSet(),
+      )
+    }
+    viewModelScope.launch {
+      try {
+        jobsToCancel.joinAll()
+        withContext(Dispatchers.IO) { registry.rebuildFromBundledBaseline() }
+        providers.forEach { provider ->
+          // Credentials may have been removed by an external lifecycle event while rebuilding.
+          if (credentialStore.getApiKey(provider) != null) {
+            refresh(provider)
+            refreshJobs[provider]?.join()
+          }
+        }
+        refreshRegistryManifests()
+        _uiState.update {
+          it.copy(
+            registryRebuildMessage =
+              "Registry rebuilt. Refresh was attempted for ${providers.size} configured provider(s); any catalog errors are shown below.",
+          )
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        _uiState.update {
+          it.copy(registryRebuildError = error.message ?: "Could not rebuild the Cloud Model Registry.")
+        }
+      } finally {
+        _uiState.update { it.copy(rebuildingRegistry = false) }
+      }
+    }
   }
 
   fun dismissManifest(manifestId: String) = persistManifestAction(manifestId, acknowledge = false)
