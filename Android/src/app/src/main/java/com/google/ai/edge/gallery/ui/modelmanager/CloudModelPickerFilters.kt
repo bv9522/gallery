@@ -53,7 +53,7 @@ internal fun defaultCloudPickerFilterState() = CloudPickerFilterState()
 internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPickerFilterCategory, List<CloudPickerFilter>> =
   linkedMapOf(
     CloudPickerFilterCategory.CHAT_COMPATIBILITY to listOf(
-      filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "availability:AVAILABLE", "Available"),
+      filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "chat:AVAILABLE", "Available"),
       filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "function:SUPPORTED", "Function calling: Supported"),
       filter(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "structured:SUPPORTED", "Structured output: Supported"),
     ),
@@ -151,7 +151,9 @@ private fun matchesCategory(
 
 private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filter: CloudPickerFilter): Boolean = when (category) {
   CloudPickerFilterCategory.CHAT_COMPATIBILITY -> when (filter.value) {
-    "availability:AVAILABLE" -> model.availability == CloudModelAvailability.AVAILABLE
+    "chat:AVAILABLE" ->
+      model.availability == CloudModelAvailability.AVAILABLE &&
+        model.chatCompatibility == com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility.CHAT_COMPATIBLE
     "function:SUPPORTED" -> model.capabilities.functionCalling == CapabilitySupport.SUPPORTED
     "structured:SUPPORTED" -> model.capabilities.structuredOutput == CapabilitySupport.SUPPORTED
     else -> false
