@@ -412,7 +412,18 @@ class CloudAgentScreenInstrumentedTest {
     assertEquals(1, compose.onAllNodesWithContentDescription("Native Commands").fetchSemanticsNodes().size)
     val actionBoundsAfterMessages =
       compose.onNodeWithContentDescription("Native Commands").fetchSemanticsNode().boundsInRoot
-    assertEquals(actionBounds.top, actionBoundsAfterMessages.top, 0.5f)
+    val composerBoundsAfterMessages = composer.fetchSemanticsNode().boundsInRoot
+    val actionToComposerGapBeforeMessages = composerBoundsBeforeIme.top - actionBounds.bottom
+    val actionToComposerGapAfterMessages =
+      composerBoundsAfterMessages.top - actionBoundsAfterMessages.bottom
+    assertEquals(
+      "Native Commands must retain its position immediately above the composer after messages. " +
+        "Initial action=$actionBounds, initial composer=$composerBoundsBeforeIme, " +
+        "current action=$actionBoundsAfterMessages, current composer=$composerBoundsAfterMessages",
+      actionToComposerGapBeforeMessages,
+      actionToComposerGapAfterMessages,
+      0.5f,
+    )
     assertEquals(actionBounds.left, actionBoundsAfterMessages.left, 0.5f)
     compose.onNodeWithText("Native Commands").performClick()
     compose.onNodeWithText("Choose a native command. These are routed deterministically without model interpretation.")
