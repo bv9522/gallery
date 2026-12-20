@@ -95,7 +95,7 @@ fun CloudModelPickerScreen(
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       CloudProvider.entries.forEach { item ->
-        Button(onClick = { provider = item }, enabled = provider != item) {
+        Button(onClick = { provider = item }, enabled = provider != item && !state.rebuildingRegistry) {
           Text(if (item == CloudProvider.GEMINI_DEVELOPER) "Gemini" else "OpenRouter")
         }
       }
