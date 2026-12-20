@@ -270,7 +270,15 @@ class CloudModelCatalogViewModel @Inject constructor(
       try {
         jobsToCancel.joinAll()
         withContext(Dispatchers.IO) { registry.rebuildFromBundledBaseline() }
+        // Re-project each cached provider snapshot against the rebuilt canonical baseline before
+        // attempting network refresh, so a failed fetch cannot leave old Registry metadata visible.
         providers.forEach { provider ->
+          val cached = withContext(Dispatchers.IO) { catalogRepository.readCached(provider) }
+          if (cached != null) {
+            _uiState.update { state ->
+              state.copy(snapshots = state.snapshots + (provider to cached))
+            }
+          }
           // Credentials may have been removed by an external lifecycle event while rebuilding.
           if (credentialStore.getApiKey(provider) != null) {
             refresh(provider)?.join()
