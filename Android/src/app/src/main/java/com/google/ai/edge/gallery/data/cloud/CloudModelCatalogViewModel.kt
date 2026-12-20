@@ -273,7 +273,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     viewModelScope.launch {
       try {
         jobsToCancel.joinAll()
-        withContext(Dispatchers.IO) { registry.rebuildFromBundledBaseline() }
+        val rebuildResult = withContext(Dispatchers.IO) { registry.rebuildFromBundledBaseline() }
         // Re-project each cached provider snapshot against the rebuilt canonical baseline before
         // attempting network refresh, so a failed fetch cannot leave old Registry metadata visible.
         providers.forEach { provider ->
@@ -292,7 +292,11 @@ class CloudModelCatalogViewModel @Inject constructor(
         _uiState.update {
           it.copy(
             registryRebuildMessage =
-              "Registry rebuilt. Refresh was attempted for ${providers.size} configured provider(s); any catalog errors are shown below.",
+              "Registry rebuilt with ${rebuildResult.rebuiltRecords} bundled records. Preserved " +
+                "${rebuildResult.preservedHistoryEvents} field-history events, " +
+                "${rebuildResult.preservedResolverSnapshots} catalog snapshots, and " +
+                "${rebuildResult.preservedResolverManifests} change manifests. Refresh was attempted " +
+                "for ${providers.size} configured provider(s); any catalog errors are shown below.",
           )
         }
       } catch (cancelled: CancellationException) {
