@@ -92,6 +92,20 @@ class CloudCatalogCapabilityNormalizationTest {
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", emptySet()))
     assertEquals(CloudChatCompatibility.UNKNOWN, geminiChatCompatibility("future-model", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("imagen-4.0-generate-001", setOf("generateContent")))
+    // Image-capable Gemini models use the same generateContent transport and expose text
+    // alongside image output, so they remain interactable through Gallery's text response UI.
+    assertEquals(
+      CloudChatCompatibility.CHAT_COMPATIBLE,
+      geminiChatCompatibility("gemini-3.1-flash-image", setOf("generateContent")),
+    )
+    assertEquals(
+      CloudChatCompatibility.SPECIALIZED,
+      geminiChatCompatibility("gemini-3.1-flash-tts-preview", setOf("generateContent")),
+    )
+    assertEquals(
+      CloudChatCompatibility.SPECIALIZED,
+      geminiChatCompatibility("gemini-3.8-live", setOf("bidiGenerateContent")),
+    )
     assertEquals(CloudChatCompatibility.CHAT_COMPATIBLE,
       geminiChatCompatibility("gemini-3.8-flash", setOf("generateContent")))
     assertEquals(CloudChatCompatibility.SPECIALIZED, geminiChatCompatibility("gemini-embedding-001", setOf("generateContent")))
@@ -288,38 +302,46 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
-  fun openRouterChatCompatibilityRequiresReportedTextInputAndOutput() {
+  fun openRouterChatCompatibilityUsesGallerySupportedInputsAndTextResponseOutput() {
+    // Every input modality Gallery can currently serialize is eligible when text responses
+    // are available, including media-only input profiles.
+    listOf(
+      ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO,
+      ModelModality.VIDEO, ModelModality.FILE,
+    ).forEach { input ->
+      assertEquals(
+        input.name,
+        CloudChatCompatibility.CHAT_COMPATIBLE,
+        openRouterChatCompatibility(setOf(input), setOf(ModelModality.TEXT)),
+      )
+    }
     assertEquals(
       CloudChatCompatibility.CHAT_COMPATIBLE,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+      openRouterChatCompatibility(
+        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
+        setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      ),
     )
+    // Gallery's current response adapters expose text/tool calls, not generated media payloads.
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
     )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
       openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
-      CloudChatCompatibility.CHAT_COMPATIBLE,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.IMAGE)),
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.AUDIO), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
-      CloudChatCompatibility.CHAT_COMPATIBLE,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.AUDIO)),
-    )
-    assertEquals(
-      CloudChatCompatibility.CHAT_COMPATIBLE,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.TEXT, ModelModality.VIDEO)),
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.EMBEDDING), setOf(ModelModality.EMBEDDING)),
     )
     assertEquals(
       CloudChatCompatibility.UNKNOWN,
-      openRouterChatCompatibility(emptySet(), setOf(ModelModality.TEXT)),
-    )
-    assertEquals(
-      CloudChatCompatibility.UNKNOWN,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), emptySet()),
+      openRouterChatCompatibility(emptySet(), emptySet()),
     )
   }
 
