@@ -325,6 +325,7 @@ class CloudAgentScreenInstrumentedTest {
     compose.onNodeWithContentDescription("Send prompt").assertIsDisplayed()
     compose.onNodeWithText("Native Commands").assertIsDisplayed()
     compose.onNodeWithContentDescription("Native Commands").assertIsDisplayed()
+    assertEquals(1, compose.onAllNodesWithContentDescription("Native Commands").fetchSemanticsNodes().size)
     val actionBounds = compose.onNodeWithContentDescription("Native Commands").fetchSemanticsNode().boundsInRoot
     val inputBounds = compose.onNodeWithContentDescription("Prompt input").fetchSemanticsNode().boundsInRoot
     assertTrue(
@@ -386,6 +387,7 @@ class CloudAgentScreenInstrumentedTest {
       compose.onAllNodesWithText("Done from fake cloud runtime").fetchSemanticsNodes().size == 2
     }
     compose.onNodeWithContentDescription("Native Commands").assertIsDisplayed()
+    assertEquals(1, compose.onAllNodesWithContentDescription("Native Commands").fetchSemanticsNodes().size)
     val actionBoundsAfterMessages =
       compose.onNodeWithContentDescription("Native Commands").fetchSemanticsNode().boundsInRoot
     assertEquals(actionBounds.top, actionBoundsAfterMessages.top, 0.5f)
