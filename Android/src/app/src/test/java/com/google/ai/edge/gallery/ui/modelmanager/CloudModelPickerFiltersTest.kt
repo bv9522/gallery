@@ -416,15 +416,17 @@ class CloudModelPickerFiltersTest {
   }
 
   @Test
-  fun availabilityIsOptionalAndDoesNotChangeGalleryChatCompatibility() {
+  fun availableChatFilterRequiresPositiveProviderAvailabilityAndChatCompatibility() {
     val available = model("available")
     val unavailable = model("offline", availability = CloudModelAvailability.UNAVAILABLE)
     val unknownCompatibility = model("unknown-chat", compatibility = CloudChatCompatibility.UNKNOWN)
-    val models = listOf(available, unavailable, unknownCompatibility)
+    val unknownAvailability = model("unknown-availability", availability = CloudModelAvailability.UNKNOWN)
+    val models = listOf(available, unavailable, unknownCompatibility, unknownAvailability)
     assertEquals(setOf("available", "offline", "unknown-chat"), filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id }.toSet())
-    val option = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.CHAT_COMPATIBILITY).single { it.value == "availability:AVAILABLE" }
+    val option = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.CHAT_COMPATIBILITY).single { it.value == "chat:AVAILABLE" }
     assertEquals(setOf("available"), filterAndSortCloudModels(models, selected(option)).map { it.id }.toSet())
     assertEquals(CloudChatCompatibility.UNKNOWN, unknownCompatibility.chatCompatibility)
+    assertFalse(filterAndSortCloudModels(models, selected(option)).any { it.id == "unknown-availability" })
   }
 
   @Test
