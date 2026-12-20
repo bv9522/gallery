@@ -432,7 +432,18 @@ class CloudCatalogCapabilityNormalizationTest {
             "id": "qwen/qwen3-coder",
             "displayName": "Qwen3 Coder",
             "modelType": "TEXT",
+            "chatCompatibility": "CHAT_COMPATIBLE",
             "modelSeries": null,
+            "capabilities": {
+              "inputModalities": ["TEXT"],
+              "outputModalities": ["TEXT"]
+            }
+          },
+          {
+            "id": "inference-net/schematron-v2-small",
+            "displayName": "Schematron V2 Small",
+            "modelType": "MULTIMODAL",
+            "chatCompatibility": "CHAT_COMPATIBLE",
             "capabilities": {
               "inputModalities": ["TEXT"],
               "outputModalities": ["TEXT"]
@@ -450,6 +461,9 @@ class CloudCatalogCapabilityNormalizationTest {
 
     val models = cached.toCloudCatalogSnapshot(CloudProvider.OPENROUTER).models
     assertEquals(CloudModelType.SPECIALIZED, models.single { it.id == "qwen/qwen3-coder" }.modelType)
+    assertEquals(CloudChatCompatibility.SPECIALIZED, models.single { it.id == "qwen/qwen3-coder" }.chatCompatibility)
+    assertEquals(CloudChatCompatibility.SPECIALIZED,
+      models.single { it.id == "inference-net/schematron-v2-small" }.chatCompatibility)
     assertEquals("Coder", models.single { it.id == "qwen/qwen3-coder" }.modelSeries)
     assertEquals("Super", models.single { it.id == "nvidia/recorded-model" }.modelSeries)
   }
