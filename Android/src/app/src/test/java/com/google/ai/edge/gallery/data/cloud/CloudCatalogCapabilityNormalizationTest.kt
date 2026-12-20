@@ -302,27 +302,35 @@ class CloudCatalogCapabilityNormalizationTest {
   }
 
   @Test
-  fun openRouterChatCompatibilityUsesGallerySupportedInputsAndTextResponseOutput() {
-    // Every input modality Gallery can currently serialize is eligible when text responses
-    // are available, including media-only input profiles.
+  fun openRouterChatCompatibilityRequiresChatTextWithOptionalGalleryMediaModalities() {
+    // Gallery always sends a text prompt, but any supported media inputs can accompany it.
     listOf(
-      ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO,
-      ModelModality.VIDEO, ModelModality.FILE,
-    ).forEach { input ->
+      setOf(ModelModality.TEXT),
+      setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      setOf(ModelModality.TEXT, ModelModality.AUDIO),
+      setOf(ModelModality.TEXT, ModelModality.VIDEO),
+      setOf(ModelModality.TEXT, ModelModality.FILE),
+      setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
+    ).forEach { inputs ->
       assertEquals(
-        input.name,
+        inputs.toString(),
         CloudChatCompatibility.CHAT_COMPATIBLE,
-        openRouterChatCompatibility(setOf(input), setOf(ModelModality.TEXT)),
+        openRouterChatCompatibility(inputs, setOf(ModelModality.TEXT)),
       )
     }
+    // Extra generated media is harmless when the adapter also receives text output.
     assertEquals(
       CloudChatCompatibility.CHAT_COMPATIBLE,
       openRouterChatCompatibility(
-        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
         setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
       ),
     )
-    // Gallery's current response adapters expose text/tool calls, not generated media payloads.
+    // Gallery does not yet submit media-only prompts or render media-only model responses.
+    assertEquals(
+      CloudChatCompatibility.SPECIALIZED,
+      openRouterChatCompatibility(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+    )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
       openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
