@@ -260,7 +260,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     val providers = _uiState.value.configuredProviders.sortedBy { it.ordinal }
     if (providers.isEmpty()) return
     val jobsToCancel = refreshJobs.values.toList()
-    jobsToCancel.forEach(Job::cancel)
+    jobsToCancel.forEach { it.cancel() }
     refreshJobs.clear()
     _uiState.update {
       it.copy(
