@@ -1099,7 +1099,7 @@ fun CloudChatScreen(
           )
         }
         // Persistent Native Commands action sits above the composer, first in the prompt row.
-        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && skillManagerViewModel != null) {
+        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
               .padding(horizontal = 12.dp),
@@ -1124,7 +1124,7 @@ fun CloudChatScreen(
                 )
               }
             }
-            if (messages.isEmpty()) {
+            if (messages.isEmpty() && skillManagerViewModel != null) {
               for (promptChip in getTryOutChips(context)) {
                 if (promptChip.skillName == "learn-something-new") continue
                 FilledTonalButton(
