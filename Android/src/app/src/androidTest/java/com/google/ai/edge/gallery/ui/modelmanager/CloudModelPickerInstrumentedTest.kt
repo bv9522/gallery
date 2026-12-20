@@ -183,19 +183,19 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("filter_section_toggle").performClick()
     scrollPickerTo("filter_category_CHAT_COMPATIBILITY")
     composeRule.onNodeWithTag("filter_category_CHAT_COMPATIBILITY").performClick()
-    scrollFilterOptions("CHAT_COMPATIBILITY", "filter_option_CHAT_COMPATIBILITY_availability_AVAILABLE")
-    composeRule.onNodeWithTag("filter_option_CHAT_COMPATIBILITY_availability_AVAILABLE").performClick()
+    scrollFilterOptions("CHAT_COMPATIBILITY", "filter_option_CHAT_COMPATIBILITY_chat_AVAILABLE")
+    composeRule.onNodeWithTag("filter_option_CHAT_COMPATIBILITY_chat_AVAILABLE").performClick()
 
     scrollPickerTo("cloud_model_available")
     composeRule.onNodeWithText("Available Model").assertExists()
-    // Availability is independent of chat compatibility: the available specialized model stays visible.
-    composeRule.onNodeWithText("Specialized Model").assertExists()
+    // Available requires positive provider availability and positive chat compatibility.
+    assertTrue(composeRule.onAllNodesWithText("Specialized Model").fetchSemanticsNodes().isEmpty())
     assertTrue(composeRule.onAllNodesWithText("Unknown Model").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("model_details_available").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Chat-compatible").assertExists()
 
-    scrollActiveFilter("active_filter_CHAT_COMPATIBILITY_availability_AVAILABLE")
-    composeRule.onNodeWithTag("active_filter_CHAT_COMPATIBILITY_availability_AVAILABLE").performClick()
+    scrollActiveFilter("active_filter_CHAT_COMPATIBILITY_chat_AVAILABLE")
+    composeRule.onNodeWithTag("active_filter_CHAT_COMPATIBILITY_chat_AVAILABLE").performClick()
     scrollPickerTo("cloud_model_specialized")
     composeRule.onNodeWithText("Specialized Model").assertExists()
     composeRule.onNodeWithTag("model_details_specialized").performClick()
