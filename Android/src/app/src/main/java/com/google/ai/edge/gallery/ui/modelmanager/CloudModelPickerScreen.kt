@@ -473,7 +473,6 @@ internal fun CloudModelPickerModelList(
         verticalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         Text(model.displayName, style = MaterialTheme.typography.titleMedium)
-        Text(model.id, style = MaterialTheme.typography.bodySmall)
         AssistChip(
           onClick = {
             expandedMetadata = if (detailsExpanded) expandedMetadata - metadataKey else expandedMetadata + metadataKey
