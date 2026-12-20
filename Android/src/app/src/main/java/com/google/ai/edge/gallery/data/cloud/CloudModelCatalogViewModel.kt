@@ -74,7 +74,7 @@ class CloudModelCatalogViewModel @Inject constructor(
 
   init {
     viewModelScope.launch { refreshRegistryManifests() }
-    // Restore last-known catalogs immediately as stale data while fresh provider data is pending.
+    // Restore cached catalogs immediately; startup and provider switching do not fetch the network.
     _uiState.value.configuredProviders.forEach { provider ->
       viewModelScope.launch {
         val cached = catalogRepository.readCached(provider) ?: return@launch
