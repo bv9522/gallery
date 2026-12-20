@@ -12,7 +12,7 @@ shift
 mkdir -p "$(dirname "$log_file")"
 : > "$log_file"
 
-max_attempts=3
+max_attempts=5
 for ((attempt = 1; attempt <= max_attempts; attempt++)); do
   attempt_log="$(mktemp)"
   echo "=== Gradle attempt $attempt/$max_attempts ===" | tee -a "$log_file"
@@ -34,7 +34,7 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
     exit "$status"
   fi
 
-  delay=$((15 * attempt))
+  delay=$((30 * attempt))
   echo "Transient Maven/repository response detected; retrying Gradle in ${delay}s." | tee -a "$log_file"
   sleep "$delay"
 done
