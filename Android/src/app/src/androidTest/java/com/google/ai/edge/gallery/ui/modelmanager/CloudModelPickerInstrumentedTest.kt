@@ -369,7 +369,10 @@ class CloudModelPickerInstrumentedTest {
 
     scrollPickerTo("model_details_first-model")
     composeRule.onNodeWithText("First Model").assertExists()
-    composeRule.onNodeWithText("first-model").assertExists()
+    assertTrue(
+      "The exact model ID should not be repeated beneath the collapsed catalog name.",
+      composeRule.onAllNodesWithText("first-model", substring = false).fetchSemanticsNodes().isEmpty(),
+    )
     listOf(
       "Family & type", "Family: Gemini", "Model series: Flash", "Model type: Multimodal",
       "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
