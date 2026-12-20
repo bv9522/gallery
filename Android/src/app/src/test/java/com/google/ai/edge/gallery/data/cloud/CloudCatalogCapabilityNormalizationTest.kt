@@ -182,11 +182,11 @@ class CloudCatalogCapabilityNormalizationTest {
     assertEquals(null, geminiCapabilitySourceUrl("gemini-future-model"))
     assertEquals(
       CloudChatCompatibility.CHAT_COMPATIBLE,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+      openRouterChatCompatibility("ordinary/chat-model", setOf(ModelModality.TEXT, ModelModality.IMAGE), setOf(ModelModality.TEXT)),
     )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
+      openRouterChatCompatibility("ordinary/image-output", setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
     )
   }
 
@@ -315,13 +315,14 @@ class CloudCatalogCapabilityNormalizationTest {
       assertEquals(
         inputs.toString(),
         CloudChatCompatibility.CHAT_COMPATIBLE,
-        openRouterChatCompatibility(inputs, setOf(ModelModality.TEXT)),
+        openRouterChatCompatibility("ordinary/chat-model", inputs, setOf(ModelModality.TEXT)),
       )
     }
     // Extra generated media is harmless when the adapter also receives text output.
     assertEquals(
       CloudChatCompatibility.CHAT_COMPATIBLE,
       openRouterChatCompatibility(
+        "ordinary/chat-model",
         setOf(ModelModality.TEXT, ModelModality.IMAGE),
         setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
       ),
@@ -329,27 +330,48 @@ class CloudCatalogCapabilityNormalizationTest {
     // Gallery does not yet submit media-only prompts or render media-only model responses.
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
+      openRouterChatCompatibility("ordinary/image-input", setOf(ModelModality.IMAGE), setOf(ModelModality.TEXT)),
     )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
+      openRouterChatCompatibility("ordinary/image-output", setOf(ModelModality.TEXT), setOf(ModelModality.IMAGE)),
     )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
+      openRouterChatCompatibility("ordinary/audio-output", setOf(ModelModality.TEXT), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.AUDIO), setOf(ModelModality.AUDIO)),
+      openRouterChatCompatibility("ordinary/audio-model", setOf(ModelModality.AUDIO), setOf(ModelModality.AUDIO)),
     )
     assertEquals(
       CloudChatCompatibility.SPECIALIZED,
-      openRouterChatCompatibility(setOf(ModelModality.EMBEDDING), setOf(ModelModality.EMBEDDING)),
+      openRouterChatCompatibility("ordinary/embedding-model", setOf(ModelModality.EMBEDDING), setOf(ModelModality.EMBEDDING)),
     )
     assertEquals(
       CloudChatCompatibility.UNKNOWN,
-      openRouterChatCompatibility(emptySet(), emptySet()),
+      openRouterChatCompatibility("ordinary/unknown-model", emptySet(), emptySet()),
+    )
+  }
+
+  @Test
+  fun openRouterTaskSpecificModelsNeverBecomeOrdinaryChatFromModalitiesAlone() {
+    listOf(
+      "inference-net/schematron-v2-small",
+      "inference-net/schematron-v2-turbo",
+    ).forEach { modelId ->
+      assertEquals(
+        CloudModelType.SPECIALIZED,
+        openRouterModelType(modelId, setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
+      )
+      assertEquals(
+        CloudChatCompatibility.SPECIALIZED,
+        openRouterChatCompatibility(modelId, setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
+      )
+    }
+    assertEquals(
+      CloudChatCompatibility.CHAT_COMPATIBLE,
+      openRouterChatCompatibility("ordinary/chat-model", setOf(ModelModality.TEXT), setOf(ModelModality.TEXT)),
     )
   }
 
