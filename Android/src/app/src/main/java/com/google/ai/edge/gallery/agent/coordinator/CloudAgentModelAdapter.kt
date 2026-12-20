@@ -214,7 +214,7 @@ class CloudAgentModelAdapter(
         requestSubmissionCallback?.invoke()
       }
       if (model.capabilities.streaming == CapabilitySupport.SUPPORTED) {
-        inferenceSource.stream(inferenceRequest).collect { event ->
+        inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
           require(completed == null) {
             "Cloud provider emitted an event after its terminal completion event."
           }
@@ -235,7 +235,7 @@ class CloudAgentModelAdapter(
       } else {
         // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
         // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
-        val result = inferenceSource.generate(inferenceRequest.copy(stream = false))
+        val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
         retryCount = result.retryCount
         if (result.text.isNotEmpty()) {
           // The complete response becomes visible at this point; record that client-observed time.

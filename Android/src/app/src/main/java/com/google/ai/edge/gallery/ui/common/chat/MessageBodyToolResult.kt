@@ -48,15 +48,18 @@ fun MessageBodyToolResult(
   val result = message.result
   val raw = result.rawContent
   val factRows = AuthoritativeToolResultFactFormatter.rows(result.structuredValue)
-  val canExpand = raw.length > COLLAPSED_OUTPUT_CHARS
-  val visible = if (canExpand && !expanded) raw.take(COLLAPSED_OUTPUT_CHARS) + "\n…" else raw
+  val visible = raw
 
   Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+      ) {
         Text(
           text = "${result.outcome.name} · ${result.toolName}",
           style = MaterialTheme.typography.labelLarge,
@@ -65,13 +68,15 @@ fun MessageBodyToolResult(
           modifier = Modifier.weight(1f),
           softWrap = true,
         )
-        Text(
-          text = result.toolCallId,
-          style = MaterialTheme.typography.labelSmall,
-          modifier = Modifier.weight(1f),
-          softWrap = true,
-        )
+        TextButton(
+          modifier = Modifier.testTag("tool_result_details_toggle"),
+          onClick = { expanded = !expanded },
+        ) {
+          Text(if (expanded) "Hide details" else "Show details")
+        }
       }
+      if (expanded) {
+        Text("Call ${result.toolCallId}", style = MaterialTheme.typography.labelSmall)
       if (factRows.isNotEmpty()) {
         Text("Verified facts", style = MaterialTheme.typography.labelMedium)
         factRows.forEach { fact ->
@@ -150,13 +155,6 @@ fun MessageBodyToolResult(
         }
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (canExpand || (shell?.stdout?.length ?: 0) > COLLAPSED_OUTPUT_CHARS ||
-          (shell?.stderr?.length ?: 0) > COLLAPSED_OUTPUT_CHARS
-        ) {
-          TextButton(onClick = { expanded = !expanded }) {
-            Text(if (expanded) "Show less" else "Show all")
-          }
-        }
         TextButton(onClick = { onCopyClicked(raw) }) { Text("Copy result") }
         shell?.let {
           if (it.stdout.isNotEmpty()) {
@@ -166,6 +164,7 @@ fun MessageBodyToolResult(
             TextButton(onClick = { onCopyClicked(it.stderr) }) { Text("Copy stderr") }
           }
         }
+      }
       }
     }
   }

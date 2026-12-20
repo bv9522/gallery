@@ -70,6 +70,7 @@ class AgentCoordinator(
     onModelTurnStarted: () -> Unit = {},
     onModelTextDelta: suspend (String) -> Unit = {},
     onToolResult: suspend (AuthoritativeToolResult) -> Unit = {},
+    onToolExecutionStarted: () -> Unit = {},
   ): AgentRunResult =
     runMutex.withLock {
       require(userInput.isNotBlank() || userContents != null) {
@@ -123,7 +124,7 @@ class AgentCoordinator(
                   content = response.precedingText,
                 )
               }
-              executeToolCalls(listOf(response), conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
+              executeToolCalls(listOf(response), conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult, onToolExecutionStarted)
               toolCalls++
             }
             is AgentModelResponse.ToolCalls -> {
@@ -133,7 +134,7 @@ class AgentCoordinator(
                   content = response.precedingText,
                 )
               }
-              executeToolCalls(response.calls, conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult)
+              executeToolCalls(response.calls, conversationMessages, authoritativeToolResults, sessionId, userTurnId, onToolResult, onToolExecutionStarted)
               toolCalls += response.calls.size
             }
           }
@@ -175,6 +176,7 @@ class AgentCoordinator(
     sessionId: String?,
     userTurnId: String?,
     onToolResult: suspend (AuthoritativeToolResult) -> Unit,
+    onToolExecutionStarted: () -> Unit,
   ) {
     // Preserve the model's complete batch before executing any member of it.
     calls.forEach { call ->
@@ -199,12 +201,15 @@ class AgentCoordinator(
         call.callId.isBlank() || call.callId.length > AgentToolExecutor.MAX_CALL_ID_LENGTH ->
           toolExecutor.rejectInvalidCallId(invocation, sessionId, userTurnId)
         !observedToolCallIds.add(call.callId) -> toolExecutor.rejectDuplicateCallId(invocation, sessionId, userTurnId)
-        else -> toolExecutor.execute(
+        else -> {
+          onToolExecutionStarted()
+          toolExecutor.execute(
           invocation = invocation,
           sessionId = sessionId,
           userTurnId = userTurnId,
           allowedToolNames = visibleToolNames?.invoke(),
-        )
+          )
+        }
       }
       (model as? AgentToolExecutionMetricsObserver)?.onToolExecutionElapsed(
         ((System.nanoTime() - toolExecutionStartedAt) / 1_000_000L).coerceAtLeast(0L),

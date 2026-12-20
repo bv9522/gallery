@@ -20,9 +20,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import java.io.IOException
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolExecutor
 import com.google.ai.edge.gallery.agent.coordinator.CloudInferenceMetricsProvider
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudProviderErrorKind
+import com.google.ai.edge.gallery.data.cloud.CloudProviderException
 import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
 import com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_ATTACHMENT_BYTES
 import com.google.ai.edge.gallery.agent.coordinator.CloudAttachmentAwareAgentModel
@@ -173,6 +176,33 @@ private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessio
  * AICore remains on the established fallback executor. The optional model never owns authorization,
  * provider selection, execution, or authoritative result capture.
  */
+internal fun classifyAgentFailureOutcome(
+  requestSubmitted: Boolean,
+  toolExecutionStarted: Boolean,
+  error: Throwable,
+): AgentEvent.FailureOutcome {
+  if (toolExecutionStarted) return AgentEvent.FailureOutcome.UNCERTAIN
+  if (!requestSubmitted) return AgentEvent.FailureOutcome.FAILED
+  if (error is CloudProviderException) {
+    return if (
+      error.normalizedError.kind == CloudProviderErrorKind.NETWORK &&
+        error.normalizedError.httpStatus == null
+    ) AgentEvent.FailureOutcome.UNCERTAIN else AgentEvent.FailureOutcome.FAILED
+  }
+  var current: Throwable? = error
+  while (current != null) {
+    if (current is IOException) return AgentEvent.FailureOutcome.UNCERTAIN
+    val typeName = current.javaClass.simpleName
+    if (
+      typeName.contains("timeout", ignoreCase = true) ||
+        typeName.contains("connect", ignoreCase = true) ||
+        typeName == "UnresolvedAddressException"
+    ) return AgentEvent.FailureOutcome.UNCERTAIN
+    current = current.cause
+  }
+  return AgentEvent.FailureOutcome.FAILED
+}
+
 class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools?,
   private val fallbackExecutor: AgentRuntimeExecutor,
@@ -255,6 +285,7 @@ class NativeAgentRuntimeExecutor(
       emit(AgentEvent.LoopInitiated(request))
       var coordinatorStarted = false
       var requestSubmitted = false
+      var toolExecutionStarted = false
       var executionStage = "conversation creation/prefill"
       try {
         val currentConfig = checkNotNull(config) { "Agent Chat has not been initialized." }
@@ -269,6 +300,7 @@ class NativeAgentRuntimeExecutor(
             is IntentResolution.Resolved -> {
               executionStage = "deterministic operation dispatch"
               requestSubmitted = true
+              toolExecutionStarted = true
               emit(AgentEvent.RequestSubmitted)
               AgentExecutionDiagnostics.recordRuntimeStage("Deterministic operation resolved", resolution.request.operationId)
               val toolSet = ensureAgentToolSet(currentConfig)
@@ -359,6 +391,7 @@ class NativeAgentRuntimeExecutor(
             onToolResult = { toolResult ->
               emit(AgentEvent.ToolResult(toolResult))
             },
+            onToolExecutionStarted = { toolExecutionStarted = true },
             onModelTurnStarted = { lastModelTurnText.clear() },
             onModelTextDelta = { delta ->
               lastModelTurnText.append(delta)
@@ -393,7 +426,7 @@ class NativeAgentRuntimeExecutor(
           emit(
             AgentEvent.Error(
               result.finalText,
-              if (requestSubmitted) AgentEvent.FailureOutcome.UNCERTAIN
+              if (toolExecutionStarted) AgentEvent.FailureOutcome.UNCERTAIN
               else AgentEvent.FailureOutcome.FAILED,
             ),
           )
@@ -411,8 +444,7 @@ class NativeAgentRuntimeExecutor(
         emit(
           AgentEvent.Error(
             error.message ?: error.javaClass.simpleName,
-            if (requestSubmitted) AgentEvent.FailureOutcome.UNCERTAIN
-            else AgentEvent.FailureOutcome.FAILED,
+            classifyAgentFailureOutcome(requestSubmitted, toolExecutionStarted, error),
           ),
         )
       } finally {

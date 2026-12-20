@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResult
-import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResultRenderer
 import com.google.gson.JsonElement
 import java.math.BigDecimal
 
@@ -40,26 +39,14 @@ internal object AuthoritativeAgentResponseAssembler {
 
   fun assemble(modelResponse: String, results: List<AuthoritativeToolResult>): Assembly {
     val eligible = results.filter { it.isEligibleForFacts && it.toolName in visibleToolNames }
-    val facts = AuthoritativeToolResultRenderer.render(eligible, visibleToolNames)
     val validation = validate(modelResponse, eligible)
-    if (facts.isNullOrBlank()) return Assembly(modelResponse, validation, false)
-
+    // Tool facts remain available as separate, collapsible evidence cards. Keep the normal
+    // assistant transcript focused on the model's actual response instead of duplicating every
+    // source field into the conversational answer.
     return Assembly(
-      text = buildString {
-        appendLine("AUTHORITATIVE TOOL FACTS (exact bounded source values; use these over conflicting model claims):")
-        appendLine(facts)
-        appendLine()
-        appendLine("MODEL RESPONSE (interpretation, not a source of verified values):")
-        if (validation.unsupportedNumericClaims.isNotEmpty()) {
-          appendLine(
-            "Validation warning: ${validation.unsupportedNumericClaims.size} numeric claim(s) " +
-              "were not found in the authoritative tool values. Check the facts above.",
-          )
-        }
-        append(modelResponse)
-      }.trimEnd(),
+      text = modelResponse,
       validation = validation,
-      hasAuthoritativeFacts = true,
+      hasAuthoritativeFacts = eligible.isNotEmpty(),
     )
   }
 

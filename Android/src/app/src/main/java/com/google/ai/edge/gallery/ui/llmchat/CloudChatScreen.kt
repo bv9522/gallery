@@ -21,7 +21,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.documentfile.provider.DocumentFile
 import android.util.Log
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -423,8 +422,6 @@ fun CloudChatScreen(
   var cloudShowAudioRecorder by remember { mutableStateOf(false) }
   var cloudShowTextInputHistory by remember { mutableStateOf(false) }
   var cloudShowCameraCapture by remember { mutableStateOf(false) }
-  val cloudDocumentTreePath = remember { mutableStateListOf<DocumentFile>() }
-  var cloudShowDocumentTree by remember { mutableStateOf(false) }
   var cloudDeniedPermission by remember { mutableStateOf<PermissionAccessKind?>(null) }
   val cloudInputHistory = modelManagerViewModel?.uiState?.collectAsState()?.value?.textInputHistory.orEmpty()
 
@@ -472,22 +469,10 @@ fun CloudChatScreen(
     }
   }
 
-  val cloudDocumentTreePicker = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.OpenDocumentTree(),
+  val cloudDocumentPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument(),
   ) { uri ->
-    if (uri != null) {
-      DocumentFile.fromTreeUri(context, uri)?.let { root ->
-        runCatching {
-          context.contentResolver.takePersistableUriPermission(
-            uri,
-            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-          )
-        }
-        cloudDocumentTreePath.clear()
-        cloudDocumentTreePath.add(root)
-        cloudShowDocumentTree = true
-      } ?: run { cloudAttachmentError = "The selected folder could not be opened." }
-    }
+    if (uri != null) addCloudAttachment(uri)
   }
   val cloudAlbumPicker = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.PickMultipleVisualMedia(),
@@ -1116,10 +1101,10 @@ fun CloudChatScreen(
                 modifier = Modifier.testTag("cloud_usage_context_toggle"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
               ) {
-                Text("Cloud usage & context")
+                Text("Cloud LLM's log")
                 Icon(
                   imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                  contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
+                  contentDescription = if (cloudShowMetrics) "Hide Cloud LLM's log" else "Show Cloud LLM's log",
                   modifier = Modifier.padding(start = 4.dp),
                 )
               }
@@ -1407,11 +1392,11 @@ fun CloudChatScreen(
                           )
                           if (attachmentMimeTypes.isNotEmpty()) {
                             DropdownMenuItem(
-                              text = { Text("SAF file-tree picker") },
+                              text = { Text("Pick file") },
                               leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Article, contentDescription = null) },
                               onClick = {
                                 showCloudAttachmentMenu = false
-                                cloudDocumentTreePicker.launch(null)
+                                cloudDocumentPicker.launch(attachmentMimeTypes.toTypedArray())
                               },
                             )
                           }
@@ -1531,56 +1516,6 @@ fun CloudChatScreen(
         }
       }
   }
-  }
-
-  if (cloudShowDocumentTree && cloudDocumentTreePath.isNotEmpty()) {
-    val directory = cloudDocumentTreePath.last()
-    val children = remember(directory) { directory.listFiles().sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { it.name.orEmpty().lowercase() })) }
-    AlertDialog(
-      onDismissRequest = { cloudShowDocumentTree = false },
-      title = { Text(directory.name ?: "Choose an attachment") },
-      text = {
-        Column(modifier = Modifier.sizeIn(maxHeight = 420.dp)) {
-          if (cloudDocumentTreePath.size > 1) {
-            TextButton(onClick = { cloudDocumentTreePath.removeAt(cloudDocumentTreePath.lastIndex) }) {
-              Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
-              Text(" Parent folder")
-            }
-          }
-          LazyColumn {
-            items(children, key = { it.uri.toString() }) { entry ->
-              val mimeType = entry.type.orEmpty()
-              val isSupportedFile = entry.isFile && cloudAttachmentMimeTypeIsSupported(
-                mimeType,
-                selection.model.capabilities.inputModalities,
-              )
-              if (entry.isDirectory || isSupportedFile) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().clickable {
-                    if (entry.isDirectory) cloudDocumentTreePath.add(entry)
-                    else {
-                      cloudShowDocumentTree = false
-                      addCloudAttachment(entry.uri)
-                    }
-                  }.padding(vertical = 10.dp, horizontal = 4.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                  Icon(
-                    imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.Article,
-                    contentDescription = null,
-                  )
-                  Text(entry.name ?: if (entry.isDirectory) "Folder" else "File", maxLines = 1)
-                }
-              }
-            }
-          }
-        }
-      },
-      confirmButton = {
-        TextButton(onClick = { cloudShowDocumentTree = false }) { Text(stringResource(R.string.cancel)) }
-      },
-    )
   }
 
   if (cloudShowCameraCapture) {

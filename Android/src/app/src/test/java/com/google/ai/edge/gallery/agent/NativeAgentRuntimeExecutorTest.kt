@@ -19,9 +19,13 @@ package com.google.ai.edge.gallery.agent
 import com.google.ai.edge.gallery.agent.coordinator.AgentMessage
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudProviderErrorKind
+import com.google.ai.edge.gallery.data.cloud.CloudProviderException
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class NativeAgentRuntimeExecutorTest {
   @Test
@@ -85,7 +89,7 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(formatAuthoritativeToolResults(messages) == null)
   }
 
-  @Test
+${addTests}  @Test
   fun compactShellRoutingGuidanceIsPresentWithoutAnExistingSystemInstruction() {
     val instruction = buildAgentSystemInstruction(null)
 

@@ -196,10 +196,11 @@ class CloudProviderException(
   message: String,
   retryAfterSeconds: Long? = null,
   providerRequestId: String? = null,
+  errorKindOverride: CloudProviderErrorKind? = null,
 ) : Exception(message) {
   val normalizedError = CloudProviderError(
     provider = provider,
-    kind = when (statusCode) {
+    kind = errorKindOverride ?: when (statusCode) {
       401 -> CloudProviderErrorKind.AUTHENTICATION
       403 -> CloudProviderErrorKind.PERMISSION
       404 -> CloudProviderErrorKind.MODEL_UNAVAILABLE
