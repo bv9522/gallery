@@ -114,6 +114,7 @@ import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.AudioAnimation
+import com.google.ai.edge.gallery.ui.common.chat.NativeCommandsPromptButton
 import com.google.ai.edge.gallery.ui.common.ErrorDialog
 import com.google.ai.edge.gallery.ui.common.FloatingBanner
 import com.google.ai.edge.gallery.ui.common.RotationalLoader
@@ -870,6 +871,22 @@ fun ChatPanel(
 
       val modelManagerUiState by modelManagerViewModel.uiState.collectAsStateWithLifecycle()
 
+      // Native Commands is a persistent prompt action above (not inside) the composer.
+      if (showNativeCommandsPicker) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+          horizontalArrangement = Arrangement.Start,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          NativeCommandsPromptButton(
+            enabled = !uiState.inProgress &&
+              !uiState.isResettingSession &&
+              modelInitStatus !is Model.InitializationStatus.Initializing,
+            onClick = onNativeCommandsClicked,
+          )
+        }
+      }
+
       MessageInputText(
         task = task,
         selectedModel = modelManagerUiState.selectedModel,
@@ -914,7 +931,7 @@ fun ChatPanel(
         onAmplitudeChanged = { curAmplitude = it },
         onSkillsClicked = onSkillClicked,
         onMcpClicked = onMcpClicked,
-        showNativeCommandsPicker = showNativeCommandsPicker,
+        showNativeCommandsPicker = false,
         onNativeCommandsClicked = onNativeCommandsClicked,
         onPickedImagesChanged = { pickedImagesCount = it.size },
         onPickedAudioClipsChanged = { pickedAudioClipsCount = it.size },
