@@ -347,7 +347,12 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           CloudProvider.GEMINI_DEVELOPER -> geminiModelType(id)
           CloudProvider.OPENROUTER -> openRouterModelType(id, modalities("inputModalities"), modalities("outputModalities"))
         },
-        chatCompatibility = item.enumValue("chatCompatibility", CloudChatCompatibility.UNKNOWN),
+        chatCompatibility = if (provider == CloudProvider.OPENROUTER) {
+          // Recompute exact task-specific exclusions for catalogs cached by older app versions.
+          openRouterChatCompatibility(id, modalities("inputModalities"), modalities("outputModalities"))
+        } else {
+          item.enumValue("chatCompatibility", CloudChatCompatibility.UNKNOWN)
+        },
         registryMetadata = (item["registryMetadata"] as? JsonObject)?.toRegistryPickerMetadata(),
       ).let { model ->
         if (!hasLegacyProjection) model else model.copy(
