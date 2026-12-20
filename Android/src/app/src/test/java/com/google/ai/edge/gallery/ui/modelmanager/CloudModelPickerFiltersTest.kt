@@ -69,10 +69,10 @@ class CloudModelPickerFiltersTest {
     assertTrue(chatOptions.none { it.label.contains("Unsupported") || it.label.contains("Unknown") || it.label == "Chat-compatible" })
     assertTrue(defaultCloudPickerFilterState().selected.isEmpty())
     assertEquals(models.map { it.id }.toSet(), filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id }.toSet())
-    val available = chatOptions.single { it.value == "availability:AVAILABLE" }
+    val available = chatOptions.single { it.value == "chat:AVAILABLE" }
     val function = chatOptions.single { it.value == "function:SUPPORTED" }
     val structured = chatOptions.single { it.value == "structured:SUPPORTED" }
-    assertEquals(setOf("available-chat", "specialized", "structured", "tools", "unknown-chat"), filterAndSortCloudModels(models, selected(available)).map { it.id }.toSet())
+    assertEquals(setOf("available-chat", "structured", "tools"), filterAndSortCloudModels(models, selected(available)).map { it.id }.toSet())
     assertEquals(listOf("tools"), filterAndSortCloudModels(models, selected(function)).map { it.id })
     assertEquals(listOf("structured"), filterAndSortCloudModels(models, selected(structured)).map { it.id })
     assertTrue(filterAndSortCloudModels(models, selected(function, structured)).isEmpty())
@@ -217,7 +217,7 @@ class CloudModelPickerFiltersTest {
       model("unknown"),
     )
     val options = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.CHAT_COMPATIBILITY)
-    assertEquals(setOf("availability:AVAILABLE", "function:SUPPORTED", "structured:SUPPORTED"), options.map { it.value }.toSet())
+    assertEquals(setOf("chat:AVAILABLE", "function:SUPPORTED", "structured:SUPPORTED"), options.map { it.value }.toSet())
     val function = options.single { it.value == "function:SUPPORTED" }
     val structured = options.single { it.value == "structured:SUPPORTED" }
     assertEquals(listOf("function-only"), filterAndSortCloudModels(models, selected(function)).map { it.id })
@@ -376,7 +376,7 @@ class CloudModelPickerFiltersTest {
     val free = pricing.single { it.value == "FREE" }
     val unknown = pricing.single { it.value == "UNKNOWN" }
     val paid = pricing.single { it.value == "PAID" }
-    val available = chat.single { it.value == "availability:AVAILABLE" }
+    val available = chat.single { it.value == "chat:AVAILABLE" }
     val flash = cloudPickerFilterOptions(catalog).getValue(CloudPickerFilterCategory.SERIES).single { it.value == "Flash" }
     assertEquals(setOf("free-chat"), filterAndSortCloudModels(catalog, selected(free, unknown, available, flash)).map { it.id }.toSet())
     assertEquals(setOf("paid-chat"), filterAndSortCloudModels(catalog, selected(paid, available, flash)).map { it.id }.toSet())
@@ -423,7 +423,7 @@ class CloudModelPickerFiltersTest {
     val models = listOf(available, unavailable, unknownCompatibility)
     assertEquals(setOf("available", "offline", "unknown-chat"), filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id }.toSet())
     val option = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.CHAT_COMPATIBILITY).single { it.value == "availability:AVAILABLE" }
-    assertEquals(setOf("available", "unknown-chat"), filterAndSortCloudModels(models, selected(option)).map { it.id }.toSet())
+    assertEquals(setOf("available"), filterAndSortCloudModels(models, selected(option)).map { it.id }.toSet())
     assertEquals(CloudChatCompatibility.UNKNOWN, unknownCompatibility.chatCompatibility)
   }
 
@@ -481,7 +481,7 @@ class CloudModelPickerFiltersTest {
     val impossible = state.copy(selected = state.selected + structuredSupported)
     assertTrue(filterAndSortCloudModels(catalog, impossible).isEmpty())
     val stillImpossible = impossible.copy(selected = impossible.selected +
-      option(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "availability:AVAILABLE"))
+      option(CloudPickerFilterCategory.CHAT_COMPATIBILITY, "chat:AVAILABLE"))
     assertTrue(filterAndSortCloudModels(catalog, stillImpossible).isEmpty())
   }
 
