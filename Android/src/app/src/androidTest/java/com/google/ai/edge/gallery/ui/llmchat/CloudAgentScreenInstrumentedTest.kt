@@ -403,6 +403,17 @@ class CloudAgentScreenInstrumentedTest {
     usageToggle.performClick()
     val expandedMetrics = compose.onNodeWithText("Cloud inference · 1 provider request")
     expandedMetrics.assertExists()
+    // AnimatedVisibility moves the metrics into their final layout position over several frames.
+    // Wait for the animation to settle before asserting relative bounds.
+    compose.waitUntil(timeoutMillis = 5_000) {
+      val detailsNode = compose.onAllNodesWithText("Cloud inference · 1 provider request")
+        .fetchSemanticsNodes().singleOrNull() ?: return@waitUntil false
+      val toggleBounds = usageToggle.fetchSemanticsNode().boundsInRoot
+      val detailsBounds = detailsNode.boundsInRoot
+      val composerBounds = composer.fetchSemanticsNode().boundsInRoot
+      detailsBounds.top >= toggleBounds.bottom &&
+        detailsBounds.bottom <= composerBounds.top
+    }
     val expandedMetricsBounds = expandedMetrics.fetchSemanticsNode().boundsInRoot
     val composerBoundsWithMetrics = composer.fetchSemanticsNode().boundsInRoot
     assertTrue(
