@@ -518,13 +518,25 @@ open class LlmChatViewModelBase(
                   ),
                 )
               }
-              setPreparing(false)
               try {
-                persistCurrentSession(identity, currentTaskId)
+                val persisted =
+                  withContext(NonCancellable) {
+                    persistCurrentSession(identity, currentTaskId)
+                  }
+                if (!persisted) {
+                  addMessage(
+                    identity,
+                    ChatMessageWarning(
+                      "The response completed, but this conversation could not be saved. " +
+                        "The response is still available in this chat; do not resend the request.",
+                    ),
+                  )
+                }
               } finally {
+                setPreparing(false)
                 setInProgress(false)
+                onDone()
               }
-              onDone()
             }
             is AgentEvent.Error -> {
               val outcome = if (event.outcome == AgentEvent.FailureOutcome.UNCERTAIN) {

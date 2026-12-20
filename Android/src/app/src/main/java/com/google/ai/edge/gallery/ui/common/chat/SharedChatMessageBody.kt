@@ -16,6 +16,7 @@
 
 package com.google.ai.edge.gallery.ui.common.chat
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.ui.common.tts.TtsPlaybackController
@@ -31,6 +32,7 @@ fun SharedChatMessageBody(
   message: ChatMessage,
   inProgress: Boolean,
   onCopyClicked: (String) -> Unit = {},
+  onImageClicked: (List<Bitmap>, Int) -> Unit = { _, _ -> },
   ttsController: TtsPlaybackController? = null,
   horizontalPadding: androidx.compose.ui.unit.Dp = 12.dp,
 ) {
@@ -51,7 +53,8 @@ fun SharedChatMessageBody(
       )
     is ChatMessageToolResult ->
       MessageBodyToolResult(message = message, onCopyClicked = onCopyClicked)
-    is ChatMessageImage -> MessageBodyImage(message = message, onImageClicked = { _, _ -> })
+    is ChatMessageImage -> MessageBodyImage(message = message, onImageClicked = onImageClicked)
+    is ChatMessageWarning -> MessageBodyWarning(message = message)
     is ChatMessageFile -> MessageBodyFile(message = message)
     is ChatMessageAudioClip -> MessageBodyAudioClip(message = message)
     is ChatMessageError -> MessageBodyError(message = message)

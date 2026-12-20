@@ -78,6 +78,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -121,6 +123,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -138,6 +141,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.agent.Attachment
@@ -166,6 +171,7 @@ import com.google.ai.edge.gallery.ui.common.chat.CloudChatEmptyConversationState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
+import com.google.ai.edge.gallery.ui.common.chat.ZoomableImage
 import com.google.ai.edge.gallery.data.cloud.attachmentMimeTypes
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.decodeSampledBitmapFromUri
@@ -392,6 +398,9 @@ fun CloudChatScreen(
   var initializationError by remember { mutableStateOf<String?>(null) }
   var initialized by remember(selection, task.id) { mutableStateOf(false) }
   val listState = rememberScrollState()
+  var cloudImageViewerImages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+  var cloudImageViewerStartIndex by remember { mutableStateOf(0) }
+  var showCloudImageViewer by remember { mutableStateOf(false) }
   val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
   val scope = rememberCoroutineScope()
   val ttsController = rememberChatTtsController(context)
@@ -1035,6 +1044,11 @@ fun CloudChatScreen(
                   inProgress = uiState.inProgress && index == messages.lastIndex,
                   ttsController = ttsController,
                   horizontalPadding = if (isAgentText) 0.dp else 12.dp,
+                  onImageClicked = { bitmaps, selectedIndex ->
+                    cloudImageViewerImages = bitmaps
+                    cloudImageViewerStartIndex = selectedIndex
+                    showCloudImageViewer = bitmaps.isNotEmpty()
+                  },
                 )
               }
               if (isAgent) {
@@ -1682,6 +1696,48 @@ fun CloudChatScreen(
         }
       },
     )
+  }
+
+  if (showCloudImageViewer) {
+    Dialog(
+      onDismissRequest = { showCloudImageViewer = false },
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+      val pagerState = rememberPagerState(
+        initialPage = cloudImageViewerStartIndex,
+        pageCount = { cloudImageViewerImages.size },
+      )
+      Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.95f))) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+          ZoomableImage(
+            bitmap = cloudImageViewerImages[page].asImageBitmap(),
+            pagerState = pagerState,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(16.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          IconButton(
+            onClick = { showCloudImageViewer = false },
+            modifier = Modifier.testTag("cloud_image_preview_close"),
+          ) {
+            Icon(
+              Icons.AutoMirrored.Rounded.ArrowBack,
+              contentDescription = stringResource(R.string.close),
+              tint = Color.White,
+            )
+          }
+          Text(
+            text = "${pagerState.currentPage + 1} / ${cloudImageViewerImages.size}",
+            color = Color.White,
+            modifier = Modifier.semantics { contentDescription = "Cloud image preview page" },
+          )
+        }
+      }
+    }
   }
 
   if (showNativeCommandsSheet) {

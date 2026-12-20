@@ -17,17 +17,20 @@
 package com.google.ai.edge.gallery.ui.llmchat
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import com.google.ai.edge.gallery.agent.AgentEvent
@@ -62,6 +65,7 @@ import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** Exercises the real Cloud Agent Compose screen while replacing inference and persistence. */
@@ -148,6 +152,128 @@ class CloudAgentScreenInstrumentedTest {
         .filterIsInstance<ChatMessageText>()
         .count { it.side == ChatSide.USER && it.content == "Recover this turn" },
     )
+  }
+
+  @Test
+  fun completedResponseRemainsSuccessfulWhenPersistenceFails() {
+    val task = Task(
+      id = BuiltInTaskId.LLM_AGENT_CHAT,
+      label = "Agent Chat",
+      category = Category.LLM,
+      description = "Synthetic Agent Chat task",
+      models = mutableListOf(),
+      textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
+    )
+    val model = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "synthetic-agent-model",
+      displayName = "Synthetic Agent Model",
+      pricing = CloudModelPricing(PricingClass.FREE),
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        functionCalling = CapabilitySupport.SUPPORTED,
+        maxOutputTokens = 128,
+      ),
+    )
+    val selection = ChatModelSelection.Cloud(model)
+    val runtime = ReadyFakeRuntimeExecutor()
+    val saveAttempts = AtomicInteger()
+    val sessionManager = fakeSessionManager(failSaves = true, saveAttempts = saveAttempts)
+    val viewModel = LlmChatViewModelBaseForTest(runtime, sessionManager, fakeDataStoreRepository())
+
+    compose.setContent {
+      GalleryTheme {
+        CloudChatScreen(
+          task = task,
+          selection = selection,
+          viewModel = viewModel,
+          paidOrUnknownCostAcknowledged = true,
+          onBack = {},
+        )
+      }
+    }
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    compose.onNodeWithContentDescription("Prompt input").performTextInput("Keep completed response")
+    compose.onNodeWithContentDescription("Send prompt").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("The response completed, but this conversation could not be saved.", substring = true)
+        .fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.waitUntil(timeoutMillis = 10_000) { !viewModel.uiState.value.inProgress }
+
+    assertEquals(1, runtime.requestCount)
+    val messages = viewModel.getMessages(selection.identity)
+    assertEquals(
+      1,
+      messages.filterIsInstance<ChatMessageText>()
+        .count { it.side == ChatSide.USER && it.content == "Keep completed response" },
+    )
+    assertTrue(messages.filterIsInstance<ChatMessageText>().any { it.content == "Done from fake cloud runtime" })
+    assertEquals(1, messages.count { it is com.google.ai.edge.gallery.ui.common.chat.ChatMessageWarning })
+    assertEquals(1, saveAttempts.get())
+  }
+
+  @Test
+  fun cloudImageMessagesOpenPreviewAtSelectedImageAndDismiss() {
+    val task = Task(
+      id = BuiltInTaskId.LLM_AGENT_CHAT,
+      label = "Agent Chat",
+      category = Category.LLM,
+      description = "Synthetic Agent Chat task",
+      models = mutableListOf(),
+      textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
+    )
+    val model = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "synthetic-agent-model",
+      displayName = "Synthetic Agent Model",
+      pricing = CloudModelPricing(PricingClass.FREE),
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        functionCalling = CapabilitySupport.SUPPORTED,
+        maxOutputTokens = 128,
+      ),
+    )
+    val selection = ChatModelSelection.Cloud(model)
+    val viewModel = LlmChatViewModelBaseForTest(
+      ReadyFakeRuntimeExecutor(), fakeSessionManager(), fakeDataStoreRepository(),
+    )
+    compose.setContent {
+      GalleryTheme {
+        CloudChatScreen(
+          task = task,
+          selection = selection,
+          viewModel = viewModel,
+          paidOrUnknownCostAcknowledged = true,
+          onBack = {},
+        )
+      }
+    }
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+    }
+    val bitmaps = List(3) { Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888) }
+    viewModel.addMessage(
+      selection.identity,
+      ChatMessageImage(
+        bitmaps = bitmaps,
+        imageBitMaps = bitmaps.map { it.asImageBitmap() },
+        side = ChatSide.USER,
+      ),
+    )
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithContentDescription("User image 2 of 3").fetchSemanticsNodes().isNotEmpty()
+    }
+
+    compose.onNodeWithContentDescription("User image 2 of 3").performClick()
+    compose.onNodeWithText("2 / 3").assertIsDisplayed()
+    compose.onNodeWithTag("cloud_image_preview_close").performClick()
+    compose.waitUntil(timeoutMillis = 10_000) {
+      compose.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isEmpty()
+    }
   }
 
   @Test
@@ -317,7 +443,10 @@ private class ReadyFakeRuntimeExecutor(
   override fun cleanUp(onDone: () -> Unit) = onDone()
 }
 
-private fun fakeSessionManager(): LlmSessionManager {
+private fun fakeSessionManager(
+  failSaves: Boolean = false,
+  saveAttempts: AtomicInteger = AtomicInteger(),
+): LlmSessionManager {
   val activeSessionId = AtomicReference<String?>(null)
   return Proxy.newProxyInstance(
     LlmSessionManager::class.java.classLoader,
@@ -327,6 +456,11 @@ private fun fakeSessionManager(): LlmSessionManager {
       "getActiveSessionId" -> activeSessionId.get()
       "setActiveSessionId" -> activeSessionId.set(args?.firstOrNull() as? String)
       "getChatSessions" -> emptyFlow<List<ChatSessionProto>>()
+      "saveSessionHistory" -> {
+        saveAttempts.incrementAndGet()
+        if (failSaves) throw IllegalStateException("Synthetic session persistence failure")
+        Unit
+      }
       "toString" -> "FakeLlmSessionManager"
       "hashCode" -> System.identityHashCode(proxy)
       "equals" -> proxy === args?.firstOrNull()

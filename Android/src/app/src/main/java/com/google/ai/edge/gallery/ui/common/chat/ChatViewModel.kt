@@ -346,10 +346,10 @@ abstract class ChatViewModel(
     identity: ChatModelIdentity,
     taskId: String,
     sessionId: String = currentSessionId,
-  ) {
+  ): Boolean {
     val currentMessages = getMessages(identity)
-    if (currentMessages.isEmpty()) return
-    try {
+    if (currentMessages.isEmpty()) return true
+    return try {
       val protoMessages =
         ChatMessageMapper.serializeMessages(currentMessages, sessionId, llmSessionManager)
       llmSessionManager.saveSessionHistory(
@@ -363,10 +363,12 @@ abstract class ChatViewModel(
           runtimeExecutor?.cloudConversationHistory()?.let(CloudConversationHistoryMapper::toProto),
         cloudAgentSessionConfiguration = currentCloudAgentSessionConfiguration,
       )
+      true
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
       Log.w(TAG, "Failed to persist ${identity.provider}/${identity.modelId} session $sessionId", e)
+      false
     }
   }
   fun addMessage(model: Model, message: ChatMessage) {
