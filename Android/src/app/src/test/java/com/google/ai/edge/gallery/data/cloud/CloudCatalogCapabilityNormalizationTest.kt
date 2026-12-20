@@ -359,6 +359,8 @@ class CloudCatalogCapabilityNormalizationTest {
     listOf(
       "inference-net/schematron-v2-small",
       "inference-net/schematron-v2-turbo",
+      "openai/gpt-oss-safeguard-20b",
+      "meta-llama/llama-guard-4-12b",
     ).forEach { modelId ->
       assertEquals(
         CloudModelType.SPECIALIZED,
