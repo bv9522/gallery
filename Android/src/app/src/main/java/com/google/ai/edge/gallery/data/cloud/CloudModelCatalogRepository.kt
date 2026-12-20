@@ -539,12 +539,25 @@ private fun geminiRelevantMethods(modelId: String): Set<String>? {
   }
 }
 
+/** Modalities accepted by Gallery's current cloud chat attachment/request serializers. */
+private val galleryCloudChatInputModalities = setOf(
+  ModelModality.TEXT,
+  ModelModality.IMAGE,
+  ModelModality.AUDIO,
+  ModelModality.VIDEO,
+  ModelModality.FILE,
+)
+
 internal fun geminiChatCompatibility(
   modelId: String,
   methods: Set<String>,
 ): CloudChatCompatibility {
   val id = modelId.lowercase()
-  if (id !in geminiTextChatModelIds) {
+  // Gallery's current cloud chat adapter uses generateContent and renders textual
+  // responses. It can additionally submit image/audio/video/PDF attachments, so those
+  // documented input modalities qualify when the model can return text. Live/bidi,
+  // TTS-only, embeddings, and media-only outputs need different response transports.
+  if (id !in geminiTextChatModelIds && id !in geminiImageContentModelIds) {
     return if (geminiModelType(modelId) == CloudModelType.UNKNOWN) {
       CloudChatCompatibility.UNKNOWN
     } else {
@@ -553,10 +566,10 @@ internal fun geminiChatCompatibility(
   }
   if (methods.isEmpty()) return CloudChatCompatibility.UNKNOWN
   if ("generateContent" !in methods) return CloudChatCompatibility.UNKNOWN
-  val hasExplicitTextWorkflow =
-    ModelModality.TEXT in geminiInputModalities(modelId) &&
+  val hasGalleryChatWorkflow =
+    geminiInputModalities(modelId).any { it in galleryCloudChatInputModalities } &&
       ModelModality.TEXT in geminiOutputModalities(modelId)
-  return if (hasExplicitTextWorkflow) CloudChatCompatibility.CHAT_COMPATIBLE else CloudChatCompatibility.UNKNOWN
+  return if (hasGalleryChatWorkflow) CloudChatCompatibility.CHAT_COMPATIBLE else CloudChatCompatibility.UNKNOWN
 }
 
 /** Recognize only stable, explicit catalog-ID family prefixes; future names remain unclassified. */
@@ -948,16 +961,16 @@ internal fun geminiAvailabilitySourceUrl(modelId: String, generationMethodsRepor
   else -> geminiCapabilitySourceUrl(modelId)
 }
 
-/** Ordinary Gallery chat needs explicit text input and output; missing evidence remains unknown. */
+/** Gallery chat accepts its supported input modalities and currently renders text output. */
 internal fun openRouterChatCompatibility(
   inputModalities: Set<ModelModality>,
   outputModalities: Set<ModelModality>,
 ): CloudChatCompatibility = when {
-  // Text input and output establish chat compatibility even when the same model also handles
-  // image, audio, or video. Specialized media-only workflows remain separate.
-  ModelModality.TEXT in inputModalities && ModelModality.TEXT in outputModalities ->
-    CloudChatCompatibility.CHAT_COMPATIBLE
-  inputModalities.isNotEmpty() && ModelModality.TEXT !in inputModalities -> CloudChatCompatibility.SPECIALIZED
-  outputModalities.isNotEmpty() && ModelModality.TEXT !in outputModalities -> CloudChatCompatibility.SPECIALIZED
+  // Text, image, audio, video, and PDF inputs are handled by the current chat request
+  // serializers. The response adapters currently expose text/tool calls, not generated
+  // image/audio/video payloads, so a textual output path is required.
+  inputModalities.any { it in galleryCloudChatInputModalities } &&
+    ModelModality.TEXT in outputModalities -> CloudChatCompatibility.CHAT_COMPATIBLE
+  inputModalities.isNotEmpty() || outputModalities.isNotEmpty() -> CloudChatCompatibility.SPECIALIZED
   else -> CloudChatCompatibility.UNKNOWN
 }
