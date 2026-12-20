@@ -1099,16 +1099,19 @@ fun CloudChatScreen(
           )
         }
         cloudInferenceMetrics?.let { metrics ->
-          OutlinedButton(
-            onClick = { cloudShowMetrics = !cloudShowMetrics },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-          ) {
-            Text("Cloud usage & context", modifier = Modifier.weight(1f))
-            Icon(
-              imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-              contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
-            )
+          if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
+            OutlinedButton(
+              onClick = { cloudShowMetrics = !cloudShowMetrics },
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .testTag("cloud_usage_context_toggle"),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+              Text("Cloud usage & context", modifier = Modifier.weight(1f))
+              Icon(
+                imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
+              )
+            }
           }
           AnimatedVisibility(
             visible = cloudShowMetrics,
@@ -1217,6 +1220,20 @@ fun CloudChatScreen(
               enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
               onClick = { showNativeCommandsSheet = true },
             )
+            cloudInferenceMetrics?.let {
+              OutlinedButton(
+                onClick = { cloudShowMetrics = !cloudShowMetrics },
+                modifier = Modifier.testTag("cloud_usage_context_toggle"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              ) {
+                Text("Cloud usage & context")
+                Icon(
+                  imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                  contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
+                  modifier = Modifier.padding(start = 4.dp),
+                )
+              }
+            }
             if (messages.isEmpty()) {
               for (promptChip in getTryOutChips(context)) {
                 if (promptChip.skillName == "learn-something-new") continue
