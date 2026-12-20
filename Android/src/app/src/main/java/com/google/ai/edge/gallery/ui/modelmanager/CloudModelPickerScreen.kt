@@ -62,7 +62,8 @@ import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 
 /**
- * Provider-native cloud model picker shown before chat launch. Catalogs are fetched dynamically;
+ * Provider-native cloud model picker shown before chat launch. Cached catalogs are shown on
+ * subsequent launches/provider switches; network refresh is explicit except on first key setup.
  * Paid and Unknown entries remain selectable and require explicit first-use acknowledgement.
  */
 @Composable
@@ -113,7 +114,7 @@ fun CloudModelPickerScreen(
         modifier = Modifier.fillMaxWidth(),
       )
       Button(
-        enabled = apiKey.isNotBlank(),
+        enabled = apiKey.isNotBlank() && !state.rebuildingRegistry,
         onClick = {
           viewModel.saveApiKey(provider, apiKey.trim())
           apiKey = ""
