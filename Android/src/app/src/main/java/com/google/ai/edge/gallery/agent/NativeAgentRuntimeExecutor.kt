@@ -167,15 +167,6 @@ private object LiteRtOptionalAgentModelSessionFactory : OptionalAgentModelSessio
   }
 }
 
-/**
- * Agent Chat runtime with an optional model session behind an injectable provider boundary.
- *
- * Deterministic operations dispatch before any model session is created. When interpretation is
- * needed, the default LiteRT-LM adapter receives the model-visible schemas; skills, MCP, JS,
- * intents, and native providers still pass through the single AgentCoordinator/AgentToolExecutor.
- * AICore remains on the established fallback executor. The optional model never owns authorization,
- * provider selection, execution, or authoritative result capture.
- */
 internal fun classifyAgentFailureOutcome(
   requestSubmitted: Boolean,
   toolExecutionStarted: Boolean,
@@ -202,6 +193,16 @@ internal fun classifyAgentFailureOutcome(
   }
   return AgentEvent.FailureOutcome.FAILED
 }
+
+/**
+ * Agent Chat runtime with an optional model session behind an injectable provider boundary.
+ *
+ * Deterministic operations dispatch before any model session is created. When interpretation is
+ * needed, the default LiteRT-LM adapter receives the model-visible schemas; skills, MCP, JS,
+ * intents, and native providers still pass through the single AgentCoordinator/AgentToolExecutor.
+ * AICore remains on the established fallback executor. The optional model never owns authorization,
+ * provider selection, execution, or authoritative result capture.
+ */
 
 class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools?,

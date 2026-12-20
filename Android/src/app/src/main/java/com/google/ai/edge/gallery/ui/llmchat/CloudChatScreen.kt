@@ -1141,10 +1141,10 @@ fun CloudChatScreen(
                 .testTag("cloud_usage_context_toggle"),
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
-              Text("Cloud usage & context", modifier = Modifier.weight(1f))
+              Text("Cloud LLM's log", modifier = Modifier.weight(1f))
               Icon(
                 imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
+                contentDescription = if (cloudShowMetrics) "Hide Cloud LLM's log" else "Show Cloud LLM's log",
               )
             }
           }

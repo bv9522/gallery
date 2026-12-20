@@ -477,7 +477,35 @@ class CloudAgentModelAdapterTest {
     )
   }
 
-${retryTest}  private fun freeToolModel() = CloudModel(
+  @Test
+  fun liveAdapterAppliesBoundedRetriesToStreamingAndNonStreamingRequests() = runBlocking {
+    for (streaming in listOf(CapabilitySupport.SUPPORTED, CapabilitySupport.UNSUPPORTED)) {
+      var attempts = 0
+      val model = freeToolModel().copy(
+        capabilities = freeToolModel().capabilities.copy(streaming = streaming),
+      )
+      val adapter = CloudAgentModelAdapter(
+        model = model,
+        inferenceSource = FakeCloudInferenceSource {
+          attempts++
+          if (attempts == 1) {
+            throw CloudProviderException(CloudProvider.OPENROUTER, 429, "Rate limited.")
+          }
+          CloudInferenceResult(text = "Recovered after one safe retry.")
+        },
+        visibleTools = { AgentToolRegistry(emptyList()) },
+        paidOrUnknownAcknowledged = false,
+      )
+
+      val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+
+      assertEquals(2, attempts)
+      assertTrue(response is AgentModelResponse.FinalAnswer)
+      assertEquals("Recovered after one safe retry.", (response as AgentModelResponse.FinalAnswer).text)
+    }
+  }
+
+  private fun freeToolModel() = CloudModel(
     provider = CloudProvider.OPENROUTER,
     id = "test-model:free",
     displayName = "Test model",

@@ -89,7 +89,57 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(formatAuthoritativeToolResults(messages) == null)
   }
 
-${addTests}  @Test
+  @Test
+  fun providerHttpRejectionsAreDefinitiveFailuresAfterSubmission() {
+    listOf(400, 401, 403, 404, 429, 503).forEach { status ->
+      val failure = CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER,
+        status,
+        "Provider rejected request.",
+      )
+      assertEquals(
+        AgentEvent.FailureOutcome.FAILED,
+        classifyAgentFailureOutcome(requestSubmitted = true, toolExecutionStarted = false, error = failure),
+      )
+    }
+  }
+
+  @Test
+  fun transportFailuresRemainUncertainAfterSubmission() {
+    assertEquals(
+      AgentEvent.FailureOutcome.UNCERTAIN,
+      classifyAgentFailureOutcome(true, false, IOException("socket closed")),
+    )
+    val wrappedTransportFailure = CloudProviderException(
+      CloudProvider.GEMINI_DEVELOPER,
+      null,
+      "Cloud streaming network transport failed.",
+      errorKindOverride = CloudProviderErrorKind.NETWORK,
+    )
+    assertEquals(
+      AgentEvent.FailureOutcome.UNCERTAIN,
+      classifyAgentFailureOutcome(true, false, wrappedTransportFailure),
+    )
+  }
+
+  @Test
+  fun toolExecutionKeepsDuplicateEffectProtectionEvenAfterProviderRejection() {
+    val failure = CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 404, "Model unavailable.")
+    assertEquals(
+      AgentEvent.FailureOutcome.UNCERTAIN,
+      classifyAgentFailureOutcome(true, true, failure),
+    )
+  }
+
+  @Test
+  fun localFailureBeforeSubmissionIsSafeToRetry() {
+    assertEquals(
+      AgentEvent.FailureOutcome.FAILED,
+      classifyAgentFailureOutcome(false, false, IllegalStateException("Local setup failed.")),
+    )
+  }
+
+  @Test
   fun compactShellRoutingGuidanceIsPresentWithoutAnExistingSystemInstruction() {
     val instruction = buildAgentSystemInstruction(null)
 

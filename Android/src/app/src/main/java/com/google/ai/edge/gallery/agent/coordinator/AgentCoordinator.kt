@@ -204,10 +204,10 @@ class AgentCoordinator(
         else -> {
           onToolExecutionStarted()
           toolExecutor.execute(
-          invocation = invocation,
-          sessionId = sessionId,
-          userTurnId = userTurnId,
-          allowedToolNames = visibleToolNames?.invoke(),
+            invocation = invocation,
+            sessionId = sessionId,
+            userTurnId = userTurnId,
+            allowedToolNames = visibleToolNames?.invoke(),
           )
         }
       }
