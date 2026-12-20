@@ -401,7 +401,23 @@ class CloudAgentScreenInstrumentedTest {
         kotlin.math.abs(usageToggleBounds.center.y - nativeCommandsBounds.center.y) < 24f,
     )
     usageToggle.performClick()
-    compose.onNodeWithText("Cloud inference · 1 provider request").assertExists()
+    val expandedMetrics = compose.onNodeWithText("Cloud inference · 1 provider request")
+    expandedMetrics.assertExists()
+    val expandedMetricsBounds = expandedMetrics.fetchSemanticsNode().boundsInRoot
+    val composerBoundsWithMetrics = composer.fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Expanded cloud usage details must appear below their toggle and above the composer. " +
+        "Toggle bounds=$usageToggleBounds, details bounds=$expandedMetricsBounds, " +
+        "composer bounds=$composerBoundsWithMetrics",
+      expandedMetricsBounds.top >= usageToggleBounds.bottom &&
+        expandedMetricsBounds.bottom <= composerBoundsWithMetrics.top,
+    )
+    // The expanded details intentionally occupy space between the prompt row and composer.
+    // Collapse them before checking that Native Commands returns to its normal compact position.
+    usageToggle.performClick()
+    compose.waitUntil(timeoutMillis = 5_000) {
+      compose.onAllNodesWithText("Cloud inference · 1 provider request").fetchSemanticsNodes().isEmpty()
+    }
 
     compose.onNodeWithContentDescription("Prompt input").performTextInput("One more question")
     compose.onNodeWithContentDescription("Send prompt").performClick()
