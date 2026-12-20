@@ -23,6 +23,7 @@ import org.junit.Test
 class CloudModelPickerFiltersTest {
   private fun model(
     id: String,
+    provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER,
     name: String = id,
     series: String? = null,
     compatibility: CloudChatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
@@ -34,7 +35,7 @@ class CloudModelPickerFiltersTest {
     structuredOutput: CapabilitySupport = CapabilitySupport.UNKNOWN,
     pricingClass: PricingClass = PricingClass.UNKNOWN,
   ) = CloudModel(
-    provider = CloudProvider.GEMINI_DEVELOPER,
+    provider = provider,
     id = id,
     displayName = name,
     pricing = CloudModelPricing(classification = pricingClass),
@@ -421,10 +422,14 @@ class CloudModelPickerFiltersTest {
     val unavailable = model("offline", availability = CloudModelAvailability.UNAVAILABLE)
     val unknownCompatibility = model("unknown-chat", compatibility = CloudChatCompatibility.UNKNOWN)
     val unknownAvailability = model("unknown-availability", availability = CloudModelAvailability.UNKNOWN)
-    val models = listOf(available, unavailable, unknownCompatibility, unknownAvailability)
-    assertEquals(setOf("available", "offline", "unknown-chat"), filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id }.toSet())
+    val openRouterChat = model("openrouter-chat", provider = CloudProvider.OPENROUTER)
+    val models = listOf(available, unavailable, unknownCompatibility, unknownAvailability, openRouterChat)
+    assertEquals(
+      setOf("available", "offline", "unknown-chat", "unknown-availability", "openrouter-chat"),
+      filterAndSortCloudModels(models, defaultCloudPickerFilterState()).map { it.id }.toSet(),
+    )
     val option = cloudPickerFilterOptions(models).getValue(CloudPickerFilterCategory.CHAT_COMPATIBILITY).single { it.value == "chat:AVAILABLE" }
-    assertEquals(setOf("available"), filterAndSortCloudModels(models, selected(option)).map { it.id }.toSet())
+    assertEquals(setOf("available", "openrouter-chat"), filterAndSortCloudModels(models, selected(option)).map { it.id }.toSet())
     assertEquals(CloudChatCompatibility.UNKNOWN, unknownCompatibility.chatCompatibility)
     assertFalse(filterAndSortCloudModels(models, selected(option)).any { it.id == "unknown-availability" })
   }
