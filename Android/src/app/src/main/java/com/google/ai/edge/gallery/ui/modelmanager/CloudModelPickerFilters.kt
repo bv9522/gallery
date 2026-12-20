@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.ui.modelmanager
 
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelType
 import com.google.ai.edge.gallery.data.cloud.isRecognizedCloudModelSeries
@@ -153,7 +154,7 @@ private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filt
   CloudPickerFilterCategory.CHAT_COMPATIBILITY -> when (filter.value) {
     "chat:AVAILABLE" ->
       model.availability == CloudModelAvailability.AVAILABLE &&
-        model.chatCompatibility == com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility.CHAT_COMPATIBLE
+        model.chatCompatibility == CloudChatCompatibility.CHAT_COMPATIBLE
     "function:SUPPORTED" -> model.capabilities.functionCalling == CapabilitySupport.SUPPORTED
     "structured:SUPPORTED" -> model.capabilities.structuredOutput == CapabilitySupport.SUPPORTED
     else -> false
