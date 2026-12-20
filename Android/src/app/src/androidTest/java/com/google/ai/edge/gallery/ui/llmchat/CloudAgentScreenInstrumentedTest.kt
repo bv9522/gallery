@@ -389,7 +389,18 @@ class CloudAgentScreenInstrumentedTest {
     compose.waitUntil(timeoutMillis = 10_000) { !viewModel.uiState.value.inProgress }
     compose.onNodeWithText("Done from fake cloud runtime").assertExists()
     assertEquals(0, compose.onAllNodesWithText("Cloud inference · 1 provider request").fetchSemanticsNodes().size)
-    compose.onNodeWithText("Cloud usage & context").performClick()
+    val usageToggle = compose.onNodeWithTag("cloud_usage_context_toggle")
+    usageToggle.assertIsDisplayed()
+    val usageToggleBounds = usageToggle.fetchSemanticsNode().boundsInRoot
+    val nativeCommandsBounds = compose.onNodeWithContentDescription("Native Commands")
+      .fetchSemanticsNode().boundsInRoot
+    assertTrue(
+      "Cloud usage toggle must sit to the right of Native Commands in the same row. " +
+        "Native bounds=$nativeCommandsBounds, usage bounds=$usageToggleBounds",
+      usageToggleBounds.left >= nativeCommandsBounds.right &&
+        kotlin.math.abs(usageToggleBounds.center.y - nativeCommandsBounds.center.y) < 24f,
+    )
+    usageToggle.performClick()
     compose.onNodeWithText("Cloud inference · 1 provider request").assertExists()
 
     compose.onNodeWithContentDescription("Prompt input").performTextInput("One more question")
