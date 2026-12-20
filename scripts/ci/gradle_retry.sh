@@ -29,8 +29,13 @@ for ((attempt = 1; attempt <= max_attempts; attempt++)); do
   fi
   rm -f "$attempt_log"
 
-  if (( attempt == max_attempts )) || [[ "$transient_failure" != true ]]; then
+  if [[ "$transient_failure" != true ]]; then
     echo "Gradle failed with exit code $status; failure was not eligible for a transient-repository retry." | tee -a "$log_file"
+    exit "$status"
+  fi
+
+  if (( attempt == max_attempts )); then
+    echo "Gradle failed with exit code $status after exhausting all $max_attempts attempts; transient repository rate limiting persisted." | tee -a "$log_file"
     exit "$status"
   fi
 

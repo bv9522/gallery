@@ -19,6 +19,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Reuse Gradle's dependency and wrapper caches across CI runs. This
+      # prevents every fresh runner from re-downloading the full dependency
+      # graph from Maven Central and triggering avoidable HTTP 429 responses.
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK Platform 37
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       # The Shizuku app is arm64-v8a-only. API 35's x86_64 emulator supports
@@ -94,6 +99,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Reuse Gradle's dependency and wrapper caches across CI runs. This
+      # prevents every fresh runner from re-downloading the full dependency
+      # graph from Maven Central and triggering avoidable HTTP 429 responses.
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK Platform 37
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       - name: Run Shizuku debug unit tests
