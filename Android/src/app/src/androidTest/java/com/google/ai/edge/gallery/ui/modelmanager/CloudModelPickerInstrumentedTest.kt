@@ -198,6 +198,8 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("active_filter_CHAT_COMPATIBILITY_chat_AVAILABLE").performClick()
     scrollPickerTo("cloud_model_specialized")
     composeRule.onNodeWithText("Specialized Model").assertExists()
+    scrollPickerTo("cloud_model_unknown")
+    composeRule.onNodeWithText("Unknown Model").assertExists()
     composeRule.onNodeWithTag("model_details_specialized").performClick()
     composeRule.onNodeWithText("Gallery chat compatibility: Specialized workflow").assertExists()
     composeRule.onNodeWithText("Specialized Model").performClick()
