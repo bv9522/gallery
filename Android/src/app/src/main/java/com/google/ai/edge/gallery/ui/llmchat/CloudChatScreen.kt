@@ -1098,6 +1098,56 @@ fun CloudChatScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
           )
         }
+        // Persistent Native Commands action sits above the composer, first in the prompt row.
+        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && skillManagerViewModel != null) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+              .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            NativeCommandsPromptButton(
+              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              onClick = { showNativeCommandsSheet = true },
+            )
+            cloudInferenceMetrics?.let {
+              OutlinedButton(
+                onClick = { cloudShowMetrics = !cloudShowMetrics },
+                modifier = Modifier.testTag("cloud_usage_context_toggle"),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              ) {
+                Text("Cloud usage & context")
+                Icon(
+                  imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                  contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
+                  modifier = Modifier.padding(start = 4.dp),
+                )
+              }
+            }
+            if (messages.isEmpty()) {
+              for (promptChip in getTryOutChips(context)) {
+                if (promptChip.skillName == "learn-something-new") continue
+                FilledTonalButton(
+                  enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
+                  onClick = {
+                    if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
+                      sendCloudPrompt(promptChip.prompt, false, true)
+                    } else {
+                      disabledSkillName = promptChip.skillName
+                      showAlertForDisabledSkill = true
+                    }
+                  },
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                ) {
+                  Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text(promptChip.label)
+                }
+              }
+            }
+          }
+        }
+
         cloudInferenceMetrics?.let { metrics ->
           if (task.id != BuiltInTaskId.LLM_AGENT_CHAT) {
             OutlinedButton(
@@ -1208,56 +1258,6 @@ fun CloudChatScreen(
           }
           }
         }
-        // Persistent Native Commands action sits above the composer, first in the prompt row.
-        if (task.id == BuiltInTaskId.LLM_AGENT_CHAT && skillManagerViewModel != null) {
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-              .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            NativeCommandsPromptButton(
-              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-              onClick = { showNativeCommandsSheet = true },
-            )
-            cloudInferenceMetrics?.let {
-              OutlinedButton(
-                onClick = { cloudShowMetrics = !cloudShowMetrics },
-                modifier = Modifier.testTag("cloud_usage_context_toggle"),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-              ) {
-                Text("Cloud usage & context")
-                Icon(
-                  imageVector = if (cloudShowMetrics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                  contentDescription = if (cloudShowMetrics) "Hide cloud usage and context" else "Show cloud usage and context",
-                  modifier = Modifier.padding(start = 4.dp),
-                )
-              }
-            }
-            if (messages.isEmpty()) {
-              for (promptChip in getTryOutChips(context)) {
-                if (promptChip.skillName == "learn-something-new") continue
-                FilledTonalButton(
-                  enabled = initialized && !uiState.isResettingSession && cloudAgentToolsSupported,
-                  onClick = {
-                    if (skillManagerViewModel.isSkillSelected(promptChip.skillName)) {
-                      sendCloudPrompt(promptChip.prompt, false, true)
-                    } else {
-                      disabledSkillName = promptChip.skillName
-                      showAlertForDisabledSkill = true
-                    }
-                  },
-                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                ) {
-                  Icon(promptChip.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text(promptChip.label)
-                }
-              }
-            }
-          }
-        }
-
         Box(
           modifier = Modifier.fillMaxWidth().heightIn(
             min = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) 76.dp else 0.dp,
