@@ -356,6 +356,17 @@ class CloudAgentScreenInstrumentedTest {
     assertEquals(composerBoundsBeforeIme.height, composerBoundsWithIme.height, 0.5f)
     val rootBottom = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
     assertTrue(composerBoundsWithIme.bottom <= rootBottom)
+    val imeBottomInset = requireNotNull(compose.activity.window.decorView.rootWindowInsets)
+      .getInsets(android.view.WindowInsets.Type.ime()).bottom
+    val keyboardTop = rootBottom - imeBottomInset
+    val composerToKeyboardGap = keyboardTop - composerBoundsWithIme.bottom
+    val maxExpectedGapPx = 16f * compose.activity.resources.displayMetrics.density
+    assertTrue(
+      "Cloud composer should sit close to the keyboard, matching local Gemma. " +
+        "Composer bottom=${composerBoundsWithIme.bottom}, keyboard top=$keyboardTop, " +
+        "gap=${composerToKeyboardGap}px, maximum=${maxExpectedGapPx}px",
+      composerToKeyboardGap in 0f..maxExpectedGapPx,
+    )
     compose.activity.runOnUiThread {
       compose.activity.currentFocus?.clearFocus()
       (compose.activity.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
