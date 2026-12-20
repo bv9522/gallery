@@ -133,6 +133,18 @@ data class CloudRegistryMigrationResult(
   val proposals: Int,
 )
 
+/** Counts before/after a deliberate baseline rebuild; historical evidence is retained. */
+data class CloudRegistryRebuildResult(
+  val previousRecords: Int,
+  val rebuiltRecords: Int,
+  val preservedHistoryEvents: Int,
+  val preservedResolverRuns: Int,
+  val preservedResolverSnapshots: Int,
+  val preservedResolverDiscoveries: Int,
+  val preservedResolverChanges: Int,
+  val preservedResolverManifests: Int,
+)
+
 class CloudRegistryIntegrityException(message: String) : IllegalStateException(message)
 
 /** Source abstraction for the bundled Registry seed, allowing deterministic migration failures in tests. */
@@ -235,6 +247,54 @@ class CloudModelRegistryRepository @Inject constructor(
       }
     }
     committed.toMigrationResult(migratedNow = migratedNow)
+  }
+
+  /**
+   * Restore the validated bundled canonical baseline without deleting accumulated evidence.
+   *
+   * The canonical record/review/proposal layer is intentionally reset to the reviewed seed.
+   * Append-only field history and all resolver runs, compressed snapshots, discoveries, changes,
+   * presence, research, observation versions, and change manifests remain untouched. API
+   * credentials and provider catalog caches live elsewhere and are never modified here.
+   * Callers refresh configured providers after this atomic baseline replacement.
+   */
+  suspend fun rebuildFromBundledBaseline(): CloudRegistryRebuildResult {
+    initialize()
+    return migrationMutex.withLock {
+      val seed = loadAndValidateSeed()
+      var result: CloudRegistryRebuildResult? = null
+      val committed = dataStore.updateData { current ->
+        requireInitialized(current)
+        validateRegistryProto(current)
+        val rebuilt = current.toBuilder()
+          .setSchemaVersion(seed.schemaVersion)
+          .setMigrationId(seed.migrationId)
+          .setBaselineCommit(seed.baselineCommit)
+          .setInstalledAtEpochMillis(System.currentTimeMillis())
+          .setMigrationComplete(true)
+          .clearProviderCatalogs().addAllProviderCatalogs(seed.providerCatalogsList)
+          .clearRecords().addAllRecords(seed.recordsList)
+          .clearReviewCases().addAllReviewCases(seed.reviewCasesList)
+          .clearProposedChanges().addAllProposedChanges(seed.proposedChangesList)
+          .setSourceArtifactsArchiveGzip(seed.sourceArtifactsArchiveGzip)
+          .setSourceArtifactsManifestJson(seed.sourceArtifactsManifestJson)
+          // Deliberately preserve history and every resolver evidence collection.
+          .build()
+        validateRegistryProto(rebuilt)
+        result = CloudRegistryRebuildResult(
+          previousRecords = current.recordsCount,
+          rebuiltRecords = rebuilt.recordsCount,
+          preservedHistoryEvents = rebuilt.historyCount,
+          preservedResolverRuns = rebuilt.resolverRunsCount,
+          preservedResolverSnapshots = rebuilt.resolverSnapshotsCount,
+          preservedResolverDiscoveries = rebuilt.resolverDiscoveriesCount,
+          preservedResolverChanges = rebuilt.resolverChangesCount,
+          preservedResolverManifests = rebuilt.resolverChangeManifestsCount,
+        )
+        rebuilt
+      }
+      checkNotNull(result).also { validateRegistryProto(committed) }
+    }
   }
 
   suspend fun overview(): CloudRegistryOverview {
