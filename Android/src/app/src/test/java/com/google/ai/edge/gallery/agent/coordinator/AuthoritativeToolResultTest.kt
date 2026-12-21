@@ -126,7 +126,12 @@ class AuthoritativeToolResultTest {
     val emitted = mutableListOf<AuthoritativeToolResult>()
 
     val result = AgentCoordinator(model, AgentToolRegistry(listOf(first, second)))
-      .run("Run both tools.", sessionId = "session-42", userTurnId = "turn-9") { emitted += it }
+      .run(
+        "Run both tools.",
+        sessionId = "session-42",
+        userTurnId = "turn-9",
+        onToolResult = { emitted += it },
+      )
 
     assertEquals(result.authoritativeToolResults, emitted)
     assertEquals(listOf("stream-call-1", "stream-call-2"), emitted.map { it.toolCallId })
