@@ -61,6 +61,52 @@ class CloudInferenceRetryTest {
   }
 
   @Test
+  fun streamRetriesTransientRateLimitBeforeAnyEvent() = runBlocking {
+    var attempts = 0
+    val source = fakeSource(
+      stream = {
+        attempts++
+        if (attempts == 1) {
+          throw CloudProviderException(CloudProvider.OPENROUTER, 429, "Rate limit exceeded.")
+        }
+        emit(CloudStreamEvent.Completed(CloudInferenceResult("Recovered after rate limit.")))
+      },
+    )
+
+    val events = source.streamWithBoundedRetry(request, maxAttempts = 2).toList()
+
+    assertEquals(2, attempts)
+    assertEquals(1, (events.first() as CloudStreamEvent.Retried).retryCount)
+    assertEquals("Recovered after rate limit.", (events.last() as CloudStreamEvent.Completed).result.text)
+  }
+
+  @Test
+  fun streamDoesNotRetryPermissionOrExhaustedQuotaFailures() = runBlocking {
+    listOf(
+      CloudProviderException(CloudProvider.OPENROUTER, 403, "Model access is forbidden."),
+      CloudProviderException(
+        CloudProvider.OPENROUTER,
+        429,
+        "Daily free-model quota exhausted.",
+        errorKindOverride = CloudProviderErrorKind.QUOTA_EXHAUSTED,
+      ),
+    ).forEach { failure ->
+      var attempts = 0
+      val source = fakeSource(
+        stream = {
+          attempts++
+          throw failure
+        },
+      )
+
+      assertThrows(CloudProviderException::class.java) {
+        runBlocking { source.streamWithBoundedRetry(request, maxAttempts = 3).toList() }
+      }
+      assertEquals(1, attempts)
+    }
+  }
+
+  @Test
   fun streamDoesNotRetryAfterVisibleTextWasEmitted() = runBlocking {
     var attempts = 0
     val source = fakeSource(

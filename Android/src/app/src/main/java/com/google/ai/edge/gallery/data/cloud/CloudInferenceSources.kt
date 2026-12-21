@@ -64,8 +64,15 @@ internal fun openRouterProviderErrorKind(
   if (statusCode != 429) return null
   val message = providerMessage.orEmpty().lowercase()
   return if (
-    listOf("daily limit", "daily quota", "quota exhausted", "insufficient credit",
-      "free-models-per-day", "free model request limit", "billing limit").any { phrase -> message.contains(phrase) }
+    listOf(
+      "daily limit",
+      "daily quota",
+      "quota exhausted",
+      "insufficient credit",
+      "free-models-per-day",
+      "free model request limit",
+      "billing limit",
+    ).any { phrase -> message.contains(phrase) }
   ) CloudProviderErrorKind.QUOTA_EXHAUSTED else null
 }
 

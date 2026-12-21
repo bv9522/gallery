@@ -82,7 +82,10 @@ fun CloudChatEmptyConversationState(
                   stringResource(R.string.agent_skills),
                 ),
               ),
-              style = MaterialTheme.typography.headlineSmall.copy(fontSize = 16.sp, lineHeight = 22.sp),
+              style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = 16.sp,
+                lineHeight = 22.sp,
+              ),
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               textAlign = TextAlign.Center,
             )
