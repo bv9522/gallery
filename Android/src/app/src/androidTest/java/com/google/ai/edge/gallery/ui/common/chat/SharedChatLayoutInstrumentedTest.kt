@@ -105,8 +105,8 @@ class SharedChatLayoutInstrumentedTest {
     compose.runOnIdle { initialized.value = true }
     compose.waitForIdle()
     compose.onAllNodesWithText("Preparing your chat").assertCountEquals(0)
+    compose.onNodeWithText("Introducing").assertIsDisplayed()
     compose.onNodeWithText("Agent Skills").assertIsDisplayed()
-    compose.onNodeWithText("Start a conversation or choose a skill to try.").assertIsDisplayed()
     compose.onNodeWithText("Try a skill").assertIsDisplayed()
     compose.onNodeWithText("Back").performClick()
     compose.onNodeWithText("Settings").performClick()
