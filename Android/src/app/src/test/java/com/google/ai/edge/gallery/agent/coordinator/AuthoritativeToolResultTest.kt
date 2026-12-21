@@ -124,20 +124,30 @@ class AuthoritativeToolResultTest {
       }
     }
     val emitted = mutableListOf<AuthoritativeToolResult>()
+    val callbackOrder = mutableListOf<String>()
 
     val result = AgentCoordinator(model, AgentToolRegistry(listOf(first, second)))
       .run(
         "Run both tools.",
         sessionId = "session-42",
         userTurnId = "turn-9",
-        onToolResult = { emitted += it },
+        onToolResult = {
+          emitted += it
+          callbackOrder += "result:\${it.toolName}"
+        },
+        onToolExecutionStarted = { callbackOrder += "started" },
       )
 
     assertEquals(result.authoritativeToolResults, emitted)
     assertEquals(listOf("stream-call-1", "stream-call-2"), emitted.map { it.toolCallId })
+    assertEquals(listOf("first", "second"), emitted.map { it.toolName })
     assertEquals(listOf("first\n", "second\n"), emitted.map { it.rawContent })
     assertEquals(listOf("session-42", "session-42"), emitted.map { it.sessionId })
     assertEquals(listOf("turn-9", "turn-9"), emitted.map { it.userTurnId })
+    assertEquals(
+      listOf("started", "result:first", "started", "result:second"),
+      callbackOrder,
+    )
   }
 
   @Test

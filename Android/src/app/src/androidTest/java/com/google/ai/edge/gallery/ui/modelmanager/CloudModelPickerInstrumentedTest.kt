@@ -207,7 +207,7 @@ class CloudModelPickerInstrumentedTest {
   }
 
   @Test
-  fun filterCategoriesFollowRequiredOrderAndClearAllRestoresCatalog() {
+  fun filterCategoriesAreAvailableAndClearAllRestoresCatalog() {
     val models = listOf(
       model("a", "Alpha Flash Image", PricingClass.FREE, series = "Flash", imageInput = true, functionCalling = CapabilitySupport.SUPPORTED),
       model("b", "Bravo Flash Image", PricingClass.FREE, series = "Flash", imageInput = true, functionCalling = CapabilitySupport.SUPPORTED),
