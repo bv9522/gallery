@@ -123,7 +123,7 @@ class CloudAgentScreenInstrumentedTest {
       }
     }
     compose.waitUntil(timeoutMillis = 10_000) {
-      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+      compose.onAllNodesWithText("Introducing").fetchSemanticsNodes().isNotEmpty()
     }
 
     compose.onNodeWithContentDescription("Prompt input").performTextInput("Recover this turn")
@@ -193,7 +193,7 @@ class CloudAgentScreenInstrumentedTest {
       }
     }
     compose.waitUntil(timeoutMillis = 10_000) {
-      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+      compose.onAllNodesWithText("Introducing").fetchSemanticsNodes().isNotEmpty()
     }
 
     compose.onNodeWithContentDescription("Prompt input").performTextInput("Keep completed response")
@@ -253,7 +253,7 @@ class CloudAgentScreenInstrumentedTest {
       }
     }
     compose.waitUntil(timeoutMillis = 10_000) {
-      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+      compose.onAllNodesWithText("Introducing").fetchSemanticsNodes().isNotEmpty()
     }
     val bitmaps = List(3) { Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888) }
     viewModel.addMessage(
@@ -315,10 +315,10 @@ class CloudAgentScreenInstrumentedTest {
     }
 
     compose.waitUntil(timeoutMillis = 10_000) {
-      compose.onAllNodesWithText("Start a conversation").fetchSemanticsNodes().isNotEmpty()
+      compose.onAllNodesWithText("Introducing").fetchSemanticsNodes().isNotEmpty()
     }
     compose.onNodeWithText("Agent Chat").assertIsDisplayed()
-    compose.onNodeWithText("Start a conversation").assertIsDisplayed()
+    compose.onNodeWithText("Introducing").assertIsDisplayed()
     compose.onNodeWithText("Send a message to begin chatting with Synthetic Agent Model.")
       .assertIsDisplayed()
     compose.onNodeWithText("Type message…").assertIsDisplayed()
