@@ -133,7 +133,7 @@ class AuthoritativeToolResultTest {
         userTurnId = "turn-9",
         onToolResult = {
           emitted += it
-          callbackOrder += "result:\${it.toolName}"
+          callbackOrder += "result:${it.toolName}"
         },
         onToolExecutionStarted = { callbackOrder += "started" },
       )
