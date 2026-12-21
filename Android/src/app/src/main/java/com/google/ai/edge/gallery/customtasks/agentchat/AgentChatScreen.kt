@@ -758,7 +758,7 @@ fun AgentChatScreen(
         ) {
           NativeCommandsPromptButton(
             enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
-            onClick = onNativeCommandsClicked,
+            onClick = { showNativeCommandsSheet = true },
           )
           for (promptChip in getTryOutChips(LocalContext.current)) {
             if (

@@ -65,7 +65,7 @@ internal fun openRouterProviderErrorKind(
   val message = providerMessage.orEmpty().lowercase()
   return if (
     listOf("daily limit", "daily quota", "quota exhausted", "insufficient credit",
-      "free-models-per-day", "free model request limit", "billing limit").any(message::contains)
+      "free-models-per-day", "free model request limit", "billing limit").any { phrase -> message.contains(phrase) }
   ) CloudProviderErrorKind.QUOTA_EXHAUSTED else null
 }
 
