@@ -71,6 +71,7 @@ class MessageBodyToolResultInstrumentedTest {
       }
     }
     composeRule.waitForIdle()
+    composeRule.onNodeWithText("Show details").performClick()
 
     composeRule.onNodeWithText("FAILED · execute_shell").fetchSemanticsNode()
     composeRule.onNodeWithText("Backend: TERMUX · Exit code: 7").fetchSemanticsNode()
@@ -109,6 +110,7 @@ class MessageBodyToolResultInstrumentedTest {
       }
     }
     composeRule.waitForIdle()
+    composeRule.onNodeWithText("Show details").performClick()
 
     val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
     val output = composeRule.onNodeWithTag("tool_result_stdout").fetchSemanticsNode()
@@ -141,6 +143,7 @@ class MessageBodyToolResultInstrumentedTest {
       }
     }
     composeRule.waitForIdle()
+    composeRule.onNodeWithText("Show details").performClick()
 
     composeRule.onNodeWithText("Verified facts").fetchSemanticsNode()
     composeRule.onNodeWithText("battery_percent").fetchSemanticsNode()
