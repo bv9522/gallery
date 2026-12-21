@@ -319,8 +319,7 @@ class CloudAgentScreenInstrumentedTest {
     }
     compose.onNodeWithText("Agent Chat").assertIsDisplayed()
     compose.onNodeWithText("Introducing").assertIsDisplayed()
-    compose.onNodeWithText("Send a message to begin chatting with Synthetic Agent Model.")
-      .assertIsDisplayed()
+    compose.onNodeWithText("Agent Skills").assertIsDisplayed()
     compose.onNodeWithText("Type message…").assertIsDisplayed()
     compose.onNodeWithContentDescription("Send prompt").assertIsDisplayed()
     compose.onNodeWithText("Native Commands").assertIsDisplayed()

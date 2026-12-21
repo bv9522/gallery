@@ -954,7 +954,7 @@ fun CloudChatScreen(
           if (initialized || initializationError == null) {
             CloudChatEmptyConversationState(
               modelName = selection.model.displayName,
-              isAgentChat = agentTools != null,
+              isAgentChat = task.id == BuiltInTaskId.LLM_AGENT_CHAT,
               initialized = initialized,
               modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
