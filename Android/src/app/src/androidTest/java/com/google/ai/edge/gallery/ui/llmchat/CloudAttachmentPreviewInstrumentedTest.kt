@@ -34,6 +34,29 @@ class CloudAttachmentPreviewInstrumentedTest {
   @get:Rule val compose = createComposeRule()
 
   @Test
+  fun imageAttachmentUsesGemmaStyleThumbnailAndCanBeRemoved() {
+    var removed = false
+    val bitmap = android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888)
+    compose.setContent {
+      MaterialTheme {
+        CloudAttachmentPreview(
+          selected = CloudPendingAttachment(
+            attachment = Attachment.ImageBitmap(bitmap),
+            displayName = "Photo.png",
+            mimeType = "image/png",
+            imagePreview = bitmap,
+          ),
+          onRemove = { removed = true },
+        )
+      }
+    }
+
+    compose.onNodeWithContentDescription("Preview of Photo.png").assertIsDisplayed()
+    compose.onNodeWithContentDescription("Remove Photo.png").assertIsDisplayed().performClick()
+    assertTrue(removed)
+  }
+
+  @Test
   fun nonImageAttachmentShowsFilenameAndSelectedStatusAndCanBeRemoved() {
     var removed = false
     compose.setContent {

@@ -871,7 +871,10 @@ fun ChatPanel(
       val modelManagerUiState by modelManagerViewModel.uiState.collectAsStateWithLifecycle()
 
       // Native Commands is a persistent prompt action above (not inside) the composer.
-      if (showNativeCommandsPicker) {
+      if (
+        showNativeCommandsPicker &&
+          (messages.isNotEmpty() || pickedImagesCount > 0 || pickedAudioClipsCount > 0)
+      ) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
           horizontalArrangement = Arrangement.Start,

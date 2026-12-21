@@ -470,6 +470,57 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun openRouterStreamingFailureIncludesBoundedProviderReasonAndClassifiesQuota() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"error":{"message":"Free model daily limit reached. Please retry tomorrow."}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf("Retry-After" to listOf("30"), "x-request-id" to listOf("openrouter-quota-1")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.OPENROUTER)).toList()
+      }.exceptionOrNull() as CloudProviderException
+
+      assertTrue(failure.message.orEmpty().contains("Free model daily limit reached"))
+      assertEquals(CloudProviderErrorKind.QUOTA_EXHAUSTED, failure.normalizedError.kind)
+      assertEquals(30L, failure.normalizedError.retryAfterSeconds)
+      assertEquals("openrouter-quota-1", failure.normalizedError.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterForbiddenFailureIncludesProviderReasonWithoutRetryClassification() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"error":{"message":"This model is not available for your account."}}""",
+        HttpStatusCode.Forbidden,
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(request(CloudProvider.OPENROUTER)).toList()
+      }.exceptionOrNull() as CloudProviderException
+
+      assertTrue(failure.message.orEmpty().contains("not available for your account"))
+      assertEquals(CloudProviderErrorKind.PERMISSION, failure.normalizedError.kind)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterRejectsStreamThatEndsWithoutDoneMarker() = runBlocking {
     val responseBody = """
       data: {"id":"openrouter-incomplete-request","choices":[{"delta":{"content":"Partial response"},"finish_reason":"stop"}]}

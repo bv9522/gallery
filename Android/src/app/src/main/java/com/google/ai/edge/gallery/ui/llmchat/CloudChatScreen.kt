@@ -126,6 +126,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -268,37 +270,51 @@ internal fun CloudAttachmentPreview(
   selected: CloudPendingAttachment,
   onRemove: () -> Unit,
 ) {
-  Row(
-    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    if (selected.imagePreview != null) {
+  if (selected.imagePreview != null) {
+    Box(contentAlignment = Alignment.TopEnd) {
       Image(
         bitmap = selected.imagePreview.asImageBitmap(),
         contentDescription = "Preview of ${selected.displayName}",
-        modifier = Modifier.size(52.dp).aspectRatio(1f).clip(RoundedCornerShape(8.dp)),
+        modifier = Modifier.height(80.dp)
+          .shadow(2.dp, shape = RoundedCornerShape(8.dp))
+          .clip(RoundedCornerShape(8.dp))
+          .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
       )
-    } else {
+      IconButton(
+        onClick = onRemove,
+        modifier = Modifier.size(28.dp)
+          .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+      ) {
+        Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
+      }
+    }
+  } else {
+    Row(
+      modifier = Modifier.clip(RoundedCornerShape(12.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).padding(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
       Icon(
-        imageVector = if (selected.mimeType.startsWith("audio/")) Icons.Rounded.AudioFile else Icons.AutoMirrored.Rounded.Article,
+        imageVector = if (selected.mimeType.startsWith("audio/")) Icons.Rounded.AudioFile
+          else Icons.AutoMirrored.Rounded.Article,
         contentDescription = "${selected.mimeType} attachment",
         modifier = Modifier.size(32.dp),
       )
-    }
-    Column(modifier = Modifier.widthIn(max = 180.dp)) {
-      Text(selected.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-      Text(
-        "${cloudAttachmentStatusLabel(selected.submissionState)} · ${selected.mimeType}",
-        style = MaterialTheme.typography.labelSmall,
-        color = if (selected.submissionState == CloudAttachmentSubmissionState.FAILED) {
-          MaterialTheme.colorScheme.error
-        } else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-      )
-    }
-    IconButton(onClick = onRemove) {
-      Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
+      Column(modifier = Modifier.widthIn(max = 180.dp)) {
+        Text(selected.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(
+          "${cloudAttachmentStatusLabel(selected.submissionState)} · ${selected.mimeType}",
+          style = MaterialTheme.typography.labelSmall,
+          color = if (selected.submissionState == CloudAttachmentSubmissionState.FAILED) {
+            MaterialTheme.colorScheme.error
+          } else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+        )
+      }
+      IconButton(onClick = onRemove) {
+        Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
+      }
     }
   }
 }
@@ -1243,6 +1259,20 @@ fun CloudChatScreen(
           }
           }
         }
+        if (pendingCloudAttachments.isNotEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            pendingCloudAttachments.forEach { selected ->
+              CloudAttachmentPreview(
+                selected = selected,
+                onRemove = { pendingCloudAttachments.remove(selected) },
+              )
+            }
+          }
+        }
         Box(
           modifier = Modifier.fillMaxWidth().heightIn(
             min = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) 76.dp else 0.dp,
@@ -1499,20 +1529,6 @@ fun CloudChatScreen(
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
           )
-        }
-        if (pendingCloudAttachments.isNotEmpty()) {
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            pendingCloudAttachments.forEach { selected ->
-              CloudAttachmentPreview(
-                selected = selected,
-                onRemove = { pendingCloudAttachments.remove(selected) },
-              )
-            }
-          }
         }
       }
   }

@@ -146,6 +146,7 @@ import com.google.ai.edge.gallery.ui.common.chat.LogMessage
 import com.google.ai.edge.gallery.ui.common.chat.LogMessageLevel
 import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
 import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
+import com.google.ai.edge.gallery.ui.common.chat.NativeCommandsPromptButton
 import com.google.ai.edge.gallery.ui.common.chat.convertToLitertMessage
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatScreen
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
@@ -755,6 +756,10 @@ fun AgentChatScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          NativeCommandsPromptButton(
+            enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
+            onClick = onNativeCommandsClicked,
+          )
           for (promptChip in getTryOutChips(LocalContext.current)) {
             if (
               promptChip.skillName == "learn-something-new" &&
@@ -796,24 +801,26 @@ fun AgentChatScreen(
             }
           }
         }
-        if (showNativeCommandsSheet) {
-          ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
-            NativeCommandSuggestions(
-              enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
-              onCommandSelected = { prompt ->
-                sendMessageTrigger = SendMessageTrigger(
-                  model = model,
-                  messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
-                )
-                showNativeCommandsSheet = false
-              },
-            )
-          }
-        }
       }
     },
     sendMessageTrigger = sendMessageTrigger,
   )
+
+  if (showNativeCommandsSheet) {
+    ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
+      NativeCommandSuggestions(
+        enabled = modelInitStatus is Model.InitializationStatus.Initialized &&
+          !llmChatUiState.isResettingSession,
+        onCommandSelected = { prompt ->
+          sendMessageTrigger = SendMessageTrigger(
+            model = selectedModel,
+            messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
+          )
+          showNativeCommandsSheet = false
+        },
+      )
+    }
+  }
 
   if (showAskInfoDialog && currentAskInfoAction != null) {
     val action = currentAskInfoAction!!

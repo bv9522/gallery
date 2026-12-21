@@ -48,6 +48,27 @@ import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun openRouterProviderErrorMessage(body: String): String? {
+  val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+    ?: return null
+  val error = root["error"] as? JsonObject ?: root
+  val message = error.string("message") ?: return null
+  return message.replace(Regex("[\\r\\n\\t]+"), " ").trim()
+    .take(240).takeIf { it.isNotBlank() }
+}
+
+internal fun openRouterProviderErrorKind(
+  statusCode: Int,
+  providerMessage: String?,
+): CloudProviderErrorKind? {
+  if (statusCode != 429) return null
+  val message = providerMessage.orEmpty().lowercase()
+  return if (
+    listOf("daily limit", "daily quota", "quota exhausted", "insufficient credit",
+      "free-models-per-day", "free model request limit", "billing limit").any(message::contains)
+  ) CloudProviderErrorKind.QUOTA_EXHAUSTED else null
+}
+
 @Singleton
 class GeminiDeveloperInferenceSource @Inject constructor(
   private val httpClient: HttpClient,
@@ -411,13 +432,17 @@ class OpenRouterInferenceSource @Inject constructor(
       setBody(body.toString())
     }
     if (!response.status.isSuccess()) {
-
+      val providerMessage = openRouterProviderErrorMessage(response.bodyAsText())
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER,
         statusCode = response.status.value,
-        message = "OpenRouter streaming failed (HTTP ${response.status.value}).",
+        message = buildString {
+          append("OpenRouter streaming failed (HTTP ${response.status.value}).")
+          providerMessage?.let { append(" ").append(it) }
+        },
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
     }
     data class PartialCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
@@ -437,12 +462,14 @@ class OpenRouterInferenceSource @Inject constructor(
       requestId = root.string("id") ?: requestId
       (root["error"] as? JsonObject)?.let { providerError ->
         val status = providerError["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+        val providerMessage = providerError.string("message")
         throw CloudProviderException(
           provider = CloudProvider.OPENROUTER,
           statusCode = status,
-          message = providerError.string("message") ?: "OpenRouter returned a streaming error event.",
+          message = providerMessage ?: "OpenRouter returned a streaming error event.",
           retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
           providerRequestId = requestId,
+          errorKindOverride = status?.let { openRouterProviderErrorKind(it, providerMessage) },
         )
       }
       val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
@@ -641,12 +668,17 @@ class OpenRouterInferenceSource @Inject constructor(
     }
     val responseText = response.bodyAsText()
     if (!response.status.isSuccess()) {
+      val providerMessage = openRouterProviderErrorMessage(responseText)
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER,
         statusCode = response.status.value,
-        message = "OpenRouter inference failed (HTTP ${response.status.value}).",
+        message = buildString {
+          append("OpenRouter inference failed (HTTP ${response.status.value}).")
+          providerMessage?.let { append(" ").append(it) }
+        },
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
     }
     val root = Json.parseToJsonElement(responseText) as JsonObject

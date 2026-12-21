@@ -313,8 +313,8 @@ interface CloudInferenceSource {
   }
 }
 
-private const val MAX_CLOUD_RETRY_AFTER_SECONDS = 5L
-private const val DEFAULT_CLOUD_RETRY_DELAY_MILLIS = 350L
+private const val MAX_CLOUD_RETRY_AFTER_SECONDS = 60L
+private const val DEFAULT_CLOUD_RETRY_DELAY_MILLIS = 1_000L
 
 private fun Throwable.isSafeCloudInferenceRetry(): Boolean {
   if (this is CloudProviderException) {
