@@ -73,62 +73,74 @@ fun MessageBodyToolResult(
       }
       if (expanded) {
         Text("Call ${result.toolCallId}", style = MaterialTheme.typography.labelSmall)
-      if (factRows.isNotEmpty()) {
-        Text("Verified facts", style = MaterialTheme.typography.labelMedium)
-        factRows.forEach { fact ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = fact.path,
-              style = MaterialTheme.typography.bodySmall,
-              modifier = Modifier.weight(1f),
-            )
-            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-              Text(text = fact.value, style = MaterialTheme.typography.bodySmall)
-              Text(text = fact.type, style = MaterialTheme.typography.labelSmall)
+        if (factRows.isNotEmpty()) {
+          Text("Verified facts", style = MaterialTheme.typography.labelMedium)
+          factRows.forEach { fact ->
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = fact.path,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+              )
+              Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                Text(text = fact.value, style = MaterialTheme.typography.bodySmall)
+                Text(text = fact.type, style = MaterialTheme.typography.labelSmall)
+              }
             }
           }
+          TextButton(onClick = { onCopyClicked(AuthoritativeToolResultFactFormatter.copyText(factRows)) }) {
+            Text("Copy facts")
+          }
         }
-        TextButton(onClick = { onCopyClicked(AuthoritativeToolResultFactFormatter.copyText(factRows)) }) {
-          Text("Copy facts")
-        }
-      }
-      Text("Source output", style = MaterialTheme.typography.labelMedium)
-      val shell = result.shellDetails
-      if (shell != null) {
-        Text(
-          text = "Backend: ${shell.backend} · Exit code: ${shell.exitCode}",
-          style = MaterialTheme.typography.labelMedium,
-        )
-        if (shell.timedOut) Text("Command timed out.", color = MaterialTheme.colorScheme.error)
-        if (shell.outputTruncated) Text("Output truncated by the execution/result budget.")
-        if (shell.unavailable) Text("Requested backend unavailable.")
-        shell.error?.takeIf { it.isNotEmpty() }?.let { Text("Error: $it") }
-        if (shell.processMayStillBeRunning) {
-          Text("The backend could not confirm that the process stopped.")
-        }
-        Text("STDOUT", style = MaterialTheme.typography.labelMedium)
-        SelectionContainer {
+        Text("Source output", style = MaterialTheme.typography.labelMedium)
+        val shell = result.shellDetails
+        if (shell != null) {
           Text(
-            text = if (shell.stdout.isEmpty()) "(empty)" else shell.stdout,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            modifier = Modifier.fillMaxWidth().testTag("tool_result_stdout"),
-            softWrap = true,
+            text = "Backend: ${shell.backend} · Exit code: ${shell.exitCode}",
+            style = MaterialTheme.typography.labelMedium,
           )
-        }
-        Text("STDERR", style = MaterialTheme.typography.labelMedium)
-        SelectionContainer {
-          Text(
-            text = if (shell.stderr.isEmpty()) "(empty)" else shell.stderr,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            modifier = Modifier.fillMaxWidth().testTag("tool_result_stderr"),
-            softWrap = true,
-          )
-        }
-        if (shell.outputTruncated && shell.stdout.isEmpty() && shell.stderr.isEmpty()) {
-          Text("Bounded tool output", style = MaterialTheme.typography.labelMedium)
+          if (shell.timedOut) Text("Command timed out.", color = MaterialTheme.colorScheme.error)
+          if (shell.outputTruncated) Text("Output truncated by the execution/result budget.")
+          if (shell.unavailable) Text("Requested backend unavailable.")
+          shell.error?.takeIf { it.isNotEmpty() }?.let { Text("Error: $it") }
+          if (shell.processMayStillBeRunning) {
+            Text("The backend could not confirm that the process stopped.")
+          }
+          Text("STDOUT", style = MaterialTheme.typography.labelMedium)
+          SelectionContainer {
+            Text(
+              text = if (shell.stdout.isEmpty()) "(empty)" else shell.stdout,
+              style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+              modifier = Modifier.fillMaxWidth().testTag("tool_result_stdout"),
+              softWrap = true,
+            )
+          }
+          Text("STDERR", style = MaterialTheme.typography.labelMedium)
+          SelectionContainer {
+            Text(
+              text = if (shell.stderr.isEmpty()) "(empty)" else shell.stderr,
+              style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+              modifier = Modifier.fillMaxWidth().testTag("tool_result_stderr"),
+              softWrap = true,
+            )
+          }
+          if (shell.outputTruncated && shell.stdout.isEmpty() && shell.stderr.isEmpty()) {
+            Text("Bounded tool output", style = MaterialTheme.typography.labelMedium)
+            SelectionContainer {
+              Text(
+                text = raw,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                modifier = Modifier.fillMaxWidth().testTag("tool_result_raw_output"),
+                softWrap = true,
+              )
+            }
+          }
+        } else if (raw.isEmpty()) {
+          Text("(empty result)", style = MaterialTheme.typography.bodySmall)
+        } else {
           SelectionContainer {
             Text(
               text = raw,
@@ -138,29 +150,17 @@ fun MessageBodyToolResult(
             )
           }
         }
-      } else if (raw.isEmpty()) {
-        Text("(empty result)", style = MaterialTheme.typography.bodySmall)
-      } else {
-        SelectionContainer {
-          Text(
-            text = visible,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            modifier = Modifier.fillMaxWidth().testTag("tool_result_raw_output"),
-            softWrap = true,
-          )
-        }
-      }
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = { onCopyClicked(raw) }) { Text("Copy result") }
-        shell?.let {
-          if (it.stdout.isNotEmpty()) {
-            TextButton(onClick = { onCopyClicked(it.stdout) }) { Text("Copy stdout") }
-          }
-          if (it.stderr.isNotEmpty()) {
-            TextButton(onClick = { onCopyClicked(it.stderr) }) { Text("Copy stderr") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          TextButton(onClick = { onCopyClicked(raw) }) { Text("Copy result") }
+          shell?.let {
+            if (it.stdout.isNotEmpty()) {
+              TextButton(onClick = { onCopyClicked(it.stdout) }) { Text("Copy stdout") }
+            }
+            if (it.stderr.isNotEmpty()) {
+              TextButton(onClick = { onCopyClicked(it.stderr) }) { Text("Copy stderr") }
+            }
           }
         }
-      }
       }
     }
   }
