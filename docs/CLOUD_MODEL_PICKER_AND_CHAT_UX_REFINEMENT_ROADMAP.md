@@ -1,12 +1,12 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
 **Status:** Approved by Brian on 2026-12-09 — Chunks 1–6 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
-**Scope:** Cloud model catalog classification, model-picker filters and state, shared Agent Chat UX, and interface-scoped Cloud model/endpoint eligibility for AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment.  
+**Scope:** Cloud model catalog classification, model-picker filters and state, shared Agent Chat UX, and broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment.  
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
 ## Goals and non-goals
 
-Deliver a clearer, more predictable Cloud model picker, a consistent Agent Chat action surface, and interface-aware Cloud operation routing while preserving local Gemma behavior, tool authorization, and Android MCP dispatch.
+Deliver a clearer, more predictable shared Cloud model picker, a consistent Agent Chat action surface, and capability-based Cloud operation routing while preserving local Gemma behavior, tool authorization, and Android MCP dispatch.
 
 - Keep the complete Gemini and OpenRouter catalogs visible when no filters are selected.
 - Separate chat compatibility, model type, series, I/O capabilities, and pricing.
@@ -371,13 +371,13 @@ Run the checks in this order and record exact commands, commit SHA, counts, and 
 Report AndroidTest APK compilation separately from instrumentation execution. A successful AndroidTest assembly is not evidence that instrumentation ran. Do not install on the S21 or run device acceptance without Brian's separate explicit approval and the normal package/version/signature safety checks.
 
 
-## Chunk 9 — Interface-scoped Cloud model eligibility and endpoint routing
+## Chunk 9 — Capability-based Cloud model discovery and operation routing
 
-**Purpose:** Unify the endpoint-routing work and Cloud model expansion by making model selection aware of the interface and operation being opened. This is a roadmap amendment approved by Brian on 2026-12-23. It extends the completed Picker/Registry foundation; it does not replace it.
+**Purpose:** Expand Cloud model use across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment while keeping one shared, interface-agnostic Picker and resolving provider operations correctly at execution time. This amendment supersedes the earlier interface-specific Picker design in this section. Approved by Brian on 2026-12-23.
 
-### In-scope interfaces
+### In-scope interfaces and exclusions
 
-Only these five interfaces participate in this expansion:
+The capability and operation integration covers these five existing interfaces:
 
 - **AI Chat**
 - **Agent Chat**
@@ -385,104 +385,124 @@ Only these five interfaces participate in this expansion:
 - **Audio Scribe**
 - **Video Moment**
 
-The following Gallery experiences are explicitly out of scope for this work: Instant Media Search, Prompt Lab, Tiny Garden, Mobile Actions, Scrapbook, and XR Language Teacher. Do not add Cloud model pickers or endpoint routing to them as part of this chunk.
+The following Gallery experiences remain explicitly out of scope: Instant Media Search, Prompt Lab, Tiny Garden, Mobile Actions, Scrapbook, and XR Language Teacher. Do not add Cloud model pickers or endpoint routing to them as part of this chunk.
 
-### Interface eligibility matrix
+### Shared, general-purpose Picker — not interface-specific
 
-Eligibility is based on the operation the interface actually performs, not solely on a model's primary Model Type label. Use normalized input/output modality and operation evidence. A model may qualify for a specialized interface even when its primary type is Multimodal or Specialized, provided the required operation is supported.
+The Cloud Model Picker is one shared, general-purpose model catalogue and selector. It is **not** tailored, pre-filtered, or restricted according to the chat interface that opened it.
 
-| Interface | Eligible model types / capability | Required operation shape |
-|---|---|---|
-| **AI Chat** | General-purpose **Text** and **Multimodal** models | Text conversation; multimodal input/output only where the interface and adapter support it |
-| **Agent Chat** | The same general-purpose **Text** and **Multimodal** model set as AI Chat | Text conversation; model-directed agent tools are an optional capability, not a prerequisite for opening the interface |
-| **Ask Image** | Models that can accept image input and return a usable text response; include general Multimodal models and image-specialized models when their actual capabilities match | Image understanding / image-question answering |
-| **Audio Scribe** | Models that accept audio input and return text; include audio-specialized and multimodal models with that operation | Audio transcription / audio understanding |
-| **Video Moment** | Models that accept video input and return a usable text response; include video-specialized and multimodal models with that operation | Video understanding / analysis |
+- The Picker must not receive or require an AI Chat / Agent Chat / Ask Image / Audio Scribe / Video Moment context to determine which models appear.
+- Do not build five Picker variants or five interface-specific catalogue projections.
+- The same Registry model record can be selected from the shared Picker and can be exposed in multiple chat interfaces when its verified capabilities and implemented operations support those interfaces.
+- The Picker's default view remains the complete model catalogue, subject only to the user's ordinary global filters/search/sort and the established provider/account catalogue rules. Do not silently remove models because they are irrelevant to the interface from which the Picker happened to be opened.
+- A chat interface may still validate whether a selected model can perform the operation requested in that interface. This is an execution compatibility check, not a reason to make the Picker interface-specific.
+- If a user selects a model that cannot perform the requested operation in the current interface, explain the incompatibility before dispatch. Do not silently substitute another model, reinterpret the attachment, or route to a different operation.
 
-Do not include a model merely because its name, description, primary Model Type, or provider catalog category contains “image”, “audio”, or “video”. Require explicit, sufficiently trustworthy capability and operation evidence.
+### Simple, general Capability filter
 
-This chunk does not silently turn Ask Image into an image-generation UI, Audio Scribe into a speech-generation UI, or Video Moment into a video-generation UI. Generation operations may be added only if the relevant interface is deliberately extended to expose that user workflow. The operation registry should be capable of representing generation separately, so a future UI extension does not require another endpoint architecture rewrite.
+Replace the old Model Type and Input / Output filter controls with one simple, general **Capabilities** filter containing exactly these three top-level choices:
+
+- **Analysis** — understand, inspect, interpret, classify, summarize, reason about, or answer questions about supplied content. This includes text conversation and supported image, audio, or video understanding.
+- **Editing** — modify, transform, refine, or otherwise edit supplied content. This may apply to text, images, audio, or video when a provider/model operation and Gallery adapter actually support the edit.
+- **Generation** — create new content, including text, images, audio/speech, or video, when a provider/model operation and Gallery adapter actually support generation.
+
+These are broad user-facing capability groups, not model types, modalities, or endpoint names. A model may support one, two, or all three groups, and may therefore appear under multiple selected capabilities. Do not expose separate Input, Output, modality, Model Type, or Function Calling filter controls in the primary Picker.
+
+Filter semantics:
+- With no Capability selection, do not restrict the catalogue by capability.
+- Selecting one capability shows models with positive evidence for at least one Gallery-supported operation in that group.
+- Selecting multiple capabilities uses **OR** semantics: show models supporting any selected group.
+- Capability selection must not treat unknown or missing evidence as support.
+- Provider, Pricing, Availability, Search, and Sort remain independent general Picker controls and retain their existing behavior unless a focused audit identifies a concrete incompatibility. Preserve the existing Series metadata for model Details/diagnostics; do not reintroduce Model Type or Input/Output as primary Picker filters.
+- Function-calling support remains model capability metadata and may be shown in Details, but is not a general Picker filter and is not an Agent Chat entry requirement.
+- Keep capability labels understandable and stable. The filter is about what a model can do, not which chat interface it belongs to.
+
+The Capability filter is a discovery aid, not an execution guarantee. A capability appears as Gallery-supported only when model/provider evidence and a compatible Gallery adapter establish that an operation can actually be executed. Provider advertising alone is insufficient.
+
+### Broad, many-to-many interface exposure
+
+Model-to-interface membership is many-to-many, not exclusive. A single Registry model may be exposed in more than one of the five interfaces when its verified media-domain capabilities and supported operations justify it. Do not duplicate Registry records to achieve this.
+
+Use broad media-domain capability rather than requiring one fixed input/output shape or one primary Model Type:
+
+- **AI Chat:** general conversational models, including Text and Multimodal models, with a supported text-conversation operation. Models may also support additional modalities.
+- **Agent Chat:** the same general conversational model population as AI Chat. Function calling is optional and controls model-directed agent tools only.
+- **Ask Image:** models with any Gallery-supported image interaction capability, including image understanding, image editing, or image generation. Do not exclude a model merely because its primary type is Multimodal or Specialized, or because its image operation has a different input/output shape.
+- **Audio Scribe:** models with any Gallery-supported audio interaction capability, including audio understanding/transcription, audio editing/transformation, or speech/audio generation.
+- **Video Moment:** models with any Gallery-supported video interaction capability, including video understanding/analysis, video editing/transformation, or video generation.
+
+This is broad capability-based exposure, not permission to claim unsupported operations. For each interface, expose the model when it has at least one verified, implemented operation in that media domain. The interface must make the available interaction/operation clear and must not imply that every model in the interface supports every possible action.
 
 ### Function calling versus Native Commands
 
 These are separate execution paths and must remain separate in code, UI, eligibility, and tests.
 
-1. **Native Commands are deterministic app-side actions.** The user explicitly selects a command; Gallery resolves and dispatches it through its existing command registry/runtime path. The model does not choose the operation, generate a tool call, or need function-calling support. Native Commands must remain available independently of model type, modality, and function-calling metadata wherever the interface already exposes the Native Commands action surface. Do not make Native Commands a model-eligibility criterion.
-2. **Function calling is model-directed tool invocation.** The model emits a structured tool/function call in its response; Gallery validates and dispatches that call, then returns the result to the model. It is relevant to Agent Chat's model-directed Skills/MCP/agent-tool workflows, not to the user's direct Native Commands selection.
-3. **Agent Chat eligibility must not require function calling.** A general Text or Multimodal model may open Agent Chat even when function calling is unsupported or unknown. In that case ordinary conversation and deterministic Native Commands remain available; model-directed tool features must be visibly unavailable/disabled according to existing capability gating. When function calling is explicitly supported and Gallery's provider adapter supports the required tool-call format, the model-directed agent features may be enabled.
-4. Keep the existing optional **Function calling: Supported** Picker criterion as a positive-evidence filter. It describes model capability; it does not define whether Native Commands can be used or whether a general model can open Agent Chat.
-5. Never infer function-calling support from Native Commands availability, and never route a Native Command through model-generated function calls.
+1. **Native Commands are deterministic app-side actions.** The user explicitly selects a command; Gallery resolves and dispatches it through its existing command registry/runtime path. The model does not choose the operation, generate a tool call, or need function-calling support. Native Commands remain available independently of model type, modality, and function-calling metadata wherever the existing command surface is exposed.
+2. **Function calling is model-directed tool invocation.** The model emits a structured tool/function call; Gallery validates and dispatches it, then returns the result to the model. It applies to Agent Chat's model-directed Skills/MCP/agent-tool workflows, not the user's direct Native Commands selection.
+3. **Agent Chat eligibility must not require function calling.** A general conversational model may open Agent Chat even when function calling is unsupported or unknown. Ordinary conversation and deterministic Native Commands remain available; model-directed tool features are unavailable/disabled according to existing capability gating. Enable model-directed tools only when function-calling support is explicitly established and the provider adapter supports the required format.
+4. Never infer function-calling support from Native Commands availability, and never route a Native Command through model-generated function calls.
 
-### Endpoint and operation capability model
+### Normalized operations and provider adapters
 
-Add a normalized, provider-qualified operation/endpoint capability layer to the existing Cloud Registry/model projection. Do not create a second model catalog or infer executable support from provider catalog claims alone.
+Extend the existing Cloud Registry/model projection with a normalized, provider-qualified operation capability layer. Do not create a second model catalogue or infer executable support from provider catalog claims alone.
 
 Keep these facts distinct:
 
 - **Provider advertises the operation:** provider/catalog/API evidence says the model or provider supports it.
-- **Gallery adapter implements the operation:** Gallery has request serialization, transport, response parsing, error handling, and (where applicable) streaming for that operation.
-- **Model is eligible for this interface:** the model's proven capabilities match the interface's required input/output operation.
-- **Account/access eligibility:** existing availability, credentials, access tier, and pricing acknowledgement rules remain independent.
+- **Model supports the operation:** reliable model-specific evidence establishes that the selected model can perform it.
+- **Gallery adapter implements the operation:** Gallery has compatible request serialization, transport, response parsing, error handling, and streaming support where applicable.
+- **Account/access eligibility:** existing availability, credentials, access tier, consent, and pricing acknowledgement rules permit the operation.
 
-The normalized operation registry must support at least:
-- Text conversation
-- Image understanding
-- Image generation (future-capable; not automatically exposed in Ask Image)
-- Audio transcription / audio understanding
-- Speech/audio generation (future-capable; not automatically exposed in Audio Scribe)
-- Video understanding / video analysis
-- Video generation (future-capable; not automatically exposed in Video Moment)
-- Embeddings (represented accurately but not surfaced in these five interfaces unless a future interface explicitly consumes them)
+Represent at least the following normalized operations, grouped into the general Capability categories above:
 
-Use stable operation identifiers and provider-specific adapter mappings. Provider endpoint URLs, HTTP methods, request schemas, response schemas, streaming support, and required parameters belong in provider adapters/operation definitions, not in UI composables or model-name heuristics. Display understandable operation labels in the Picker; show provider-specific endpoint details where useful in model Details/diagnostics. Do not assume providers share identical URL paths or wire formats.
+- Text conversation, text analysis, and text generation.
+- Image understanding/analysis, image editing/transformation, and image generation.
+- Audio understanding/transcription, audio editing/transformation, and speech/audio generation.
+- Video understanding/analysis, video editing/transformation, and video generation.
+- Embeddings as a separately represented specialized operation; do not mislabel embeddings as ordinary user-facing Analysis, Editing, or Generation unless an actual supported workflow consumes them.
 
-A provider-advertised operation is not selectable/executable until Gallery has a compatible adapter. Conversely, a model's Model Type alone must not hide a supported operation when the operation evidence and Gallery adapter both establish compatibility.
+Use stable operation identifiers and provider-specific adapter mappings. Provider endpoint URLs, HTTP methods, request schemas, response schemas, streaming support, and required parameters belong in provider adapters/operation definitions, not UI composables or model-name heuristics. Do not assume providers share identical URL paths or wire formats.
 
-### Picker behavior and presentation
+A provider-advertised operation is not Gallery-executable until a compatible adapter exists. Conversely, primary Model Type or a single input/output modality classification must not hide a supported operation when reliable model evidence and a Gallery adapter establish compatibility. Preserve evidence provenance and explicit Supported / Unsupported / Unknown states; unknown must never be silently treated as supported.
 
-- The model picker must receive an explicit interface/operation context from the navigation route that opened it. Do not infer the target interface from the current screen title or global mutable state.
-- Show only models eligible for the selected interface by default, while preserving existing provider, search, sort, filter, availability, and cost behavior within that eligible catalog.
-- Expose the relevant **Model Type** and **Endpoint / Operation** facets in each applicable picker context. The Endpoint / Operation facet must list only operations relevant to that interface and executable by Gallery for the selected provider/model context.
-- Keep Model Type and operation as separate dimensions. For example, a Multimodal model can qualify for Ask Image, Audio Scribe, or Video Moment when its corresponding input modality and output operation are supported.
-- Preserve existing filter semantics: AND across categories; OR within Model Type/Series; cumulative AND for selected Input and Output modalities; Pricing's documented inclusion-union exception. Adding interface eligibility must not reintroduce models excluded by selected filters.
-- Retain a route/interface context when opening a model and returning to the Picker, alongside the already-preserved search, sort, filters, and disclosure state.
-- No eligible models is a valid empty state. Explain that no models currently meet the interface's supported capability/adapter requirements; do not silently fall back to an incompatible model or another endpoint.
-- Native Commands visibility/availability is independent of these model filters wherever that command surface exists.
+### Endpoint resolution and execution
 
-### Endpoint dispatch and safeguards
-
-- Replace hard-coded endpoint selection with an explicit operation resolver driven by provider + selected model + requested operation/interface context.
-- Both streaming and non-streaming inference paths must use the same authoritative operation resolution so they cannot disagree about the endpoint.
-- Each implemented operation must own its provider-specific request and response mapping. Do not send image/audio/video generation or transcription requests through the chat-completions endpoint merely because a generic chat adapter exists.
-- Reject unsupported provider/model/operation combinations before sending a request, with an actionable explanation. Do not silently downgrade, reinterpret an attachment, or retry against a different endpoint.
-- Preserve existing authentication, request identifiers, error classification, retry-after handling, pricing acknowledgement, user consent, attachment validation, and data-protection behavior.
-- Preserve existing AI Chat and Agent Chat text conversation behavior and local Gemma paths. This is a Cloud capability expansion; it must not alter LiteRT/Gemma inference or Android MCP runtime dispatch.
-- No live provider calls, credentials, paid inference, billing changes, or automatic paid fallback are authorized by this roadmap amendment.
+- Resolve each requested operation using provider + selected model + normalized operation + adapter support + account/access eligibility. The originating chat interface can constrain which user actions are presented, but it must not select an endpoint by screen name or hard-coded interface mapping.
+- Replace hard-coded endpoint selection with an explicit operation resolver. Audit and address the current OpenRouter chat-completions hard-coding in both streaming and non-streaming paths; do not assume Gemini and OpenRouter share endpoint paths or request/response formats.
+- Streaming and non-streaming inference must use the same authoritative operation resolution and provider-specific operation contract.
+- Each implemented operation owns its provider-specific request/response mapping. Do not send image/audio/video generation, transcription, or editing requests through a generic chat-completions endpoint unless that provider's documented adapter explicitly supports that exact operation and payload.
+- Reject unsupported provider/model/operation combinations before network dispatch with an actionable explanation. Do not silently downgrade, reinterpret attachments, switch endpoints, or retry against another operation.
+- Keep operation choice explicit in the interaction flow where a model supports multiple operations. Make the active operation understandable to the user; do not infer a different operation solely from an attachment's file extension or a model's broad capability badge.
+- Preserve authentication, request IDs, error classification, Retry-After handling, pricing acknowledgement, user consent, attachment validation, and data-protection behavior.
+- Preserve distinct Cloud Standard and Cloud Agent paths, existing AI Chat/Agent Chat behavior, local Gemma/LiteRT inference, and Android MCP runtime dispatch.
 
 ### Implementation sequence
 
-1. **Audit and contract:** Trace the five interface entry points, Picker navigation arguments, existing Cloud model selection, current provider adapters, and current endpoint hard-coding. Produce an exact interface/operation/provider matrix before editing runtime code.
-2. **Registry and projection:** Add normalized operation metadata with evidence/provenance and a distinct Gallery-adapter-support state. Add exact-ID/model capability tests and unknown-evidence behavior.
-3. **Interface-aware Picker:** Pass explicit interface context, implement eligibility and relevant Model Type / Endpoint-Operation facets, preserve existing filter semantics and Picker state, and add UI tests for all five interfaces.
-4. **Provider operation adapters:** Implement only operations required by the five current interfaces, with provider-specific request/response handling. Keep future generation/embedding operations represented but unavailable until a real interface and adapter exist.
-5. **Integration and regression:** Connect each interface to the selected model/operation; test valid, invalid, unknown, and provider-mismatch cases; verify Native Commands remain model-independent and Agent model-directed tools remain function-call-gated.
-6. **Review gate:** Run focused tests, full unit tests, Shizuku debug build, AndroidTest APK assembly, and diff review. Report exact commands, counts, commit SHA, and results. Do not dispatch a workflow, install on the S21, or perform device testing without Brian's separate approval.
+1. **Audit and contract:** Trace all five interface entry points, the shared Picker navigation and selection path, Registry/model projection, current model selection ownership, provider adapters, and endpoint hard-coding. Produce a capability-to-operation-to-provider-adapter matrix. Confirm the shared Picker has no interface-specific filtering dependency. Do not change code until this audit identifies the actual contracts and gaps.
+2. **Registry and operation projection:** Add normalized operations, general Analysis / Editing / Generation group mapping, evidence provenance, and separate model/provider/adapter/account support states. Add exact-model-ID and unknown-evidence tests. Keep one Registry model record capable of projecting into multiple interfaces.
+3. **Shared Picker simplification:** Keep one complete, interface-agnostic catalogue. Replace Model Type and Input / Output filter controls with the general Capabilities filter (Analysis, Editing, Generation); remove Function Calling as a Picker filter. Preserve Provider, Pricing, Availability, Search, Sort, existing Series detail metadata, Picker state restoration, and all applicable established filter semantics. Add tests proving Picker contents do not change based on the originating interface and Capability selections use OR semantics.
+4. **Interface exposure and operation UX:** Wire broad many-to-many capability exposure into AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. A model may appear in multiple interfaces. Make each supported operation available and understandable in its relevant interface, while clearly preventing unsupported operations.
+5. **Provider operation adapters:** Implement the required provider-specific operations for current supported workflows. Do not mark future/unsupported operations executable until adapters and response handling exist. Keep operation mappings extensible for additional providers and operations.
+6. **Integration and regression:** Test supported, unsupported, unknown, provider-mismatch, account-ineligible, and adapter-missing cases; test models appearing in multiple interfaces; verify Native Commands remain model-independent and Agent model-directed tools remain function-call-gated.
+7. **Review gate:** Run focused tests, full unit tests, Shizuku debug build, AndroidTest APK assembly, and diff review. Report exact commands, counts, commit SHA, and results. Do not dispatch a workflow, install on the S21, or perform device testing without Brian's separate approval.
 
 ### Acceptance criteria
 
-- AI Chat and Agent Chat offer general Text and Multimodal models; Agent Chat does not exclude models solely for lacking function calling.
-- Ask Image offers image-understanding-capable models, including eligible Multimodal models.
-- Audio Scribe offers audio-input/text-output models, including eligible audio-specialized and Multimodal models.
-- Video Moment offers video-input/text-output models, including eligible video-specialized and Multimodal models.
-- Model Type and Endpoint / Operation are independently visible/filterable in the applicable interface picker context.
-- Endpoint eligibility requires both model/provider evidence and a working Gallery adapter; provider catalog claims alone never imply Gallery execution support.
-- Streaming and non-streaming paths resolve the same provider-specific operation.
-- Unsupported or unknown combinations fail clearly before network dispatch; no silent endpoint fallback occurs.
+- One shared, general-purpose Picker is used across the relevant app flows; its model catalogue and filter behavior do not depend on which chat interface opened it.
+- The complete model catalogue remains available by default; no interface-specific pre-filtering or hidden model exclusion occurs inside the Picker.
+- The primary Capability filter contains exactly Analysis, Editing, and Generation as general cross-modal categories, with OR semantics across selected categories.
+- Model Type and Input / Output are no longer primary Picker filters; Function Calling is not a Picker filter. Provider, Pricing, Availability, Search, and Sort remain available, and Series metadata remains available in model Details/diagnostics.
+- A model can appear in multiple interfaces without duplicating its Registry record.
+- AI Chat and Agent Chat support general conversational models; Agent Chat does not exclude models solely for lacking function calling.
+- Ask Image, Audio Scribe, and Video Moment expose models based on broad verified capability in their respective media domains, not a single fixed input/output shape or primary Model Type.
+- The interface clearly distinguishes operations a selected model can perform; unsupported combinations are blocked before dispatch with an actionable explanation.
+- Capability support requires reliable model/provider evidence plus a working Gallery adapter; provider catalog claims alone never imply Gallery execution support.
+- Streaming and non-streaming paths use the same authoritative provider-specific operation resolution.
+- No silent endpoint fallback, attachment reinterpretation, or model substitution occurs.
 - Native Commands remain deterministic, user-selected, and independent of model function-calling support.
 - Model-directed Agent Skills/MCP/tool calls remain gated by explicit function-calling support and adapter compatibility.
-- The six explicitly excluded experiences receive no Cloud picker/endpoint changes.
-- Existing AI Chat, Agent Chat, Cloud Registry, Picker state/filter semantics, and all local Gemma behavior remain regression-free.
-
+- The six explicitly excluded experiences receive no Cloud Picker/endpoint changes.
+- Existing Registry, Cloud Standard/Agent separation, Picker state, pricing/access safeguards, and all local Gemma behavior remain regression-free.
 
 ## Cross-cutting safeguards
 
@@ -509,4 +529,4 @@ References:
 **Approval record:** Brian approved this roadmap on 2026-12-09. The read-only Chunk 0 baseline audit was completed and reviewed. The five implementation clarifications above were approved after that review. Deep AI implementation is authorized to proceed one chunk at a time, beginning with Chunk 1; Chunk 0 must not be repeated. Each implementation chunk must be reported for owner review before moving to the next. Approval of this roadmap does not authorize live provider requests, credential setup, paid inference, or S21/device operations.
 
 
-**Roadmap amendment (2026-12-23):** Brian approved Chunk 9 to unify interface-specific Cloud model eligibility and provider endpoint routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. Native Commands are explicitly model-independent; function calling applies only to model-directed Agent tool invocation. The six excluded Gallery experiences listed in Chunk 9 remain out of scope. This approval authorizes roadmap documentation and staged implementation planning only; it does not authorize workflow dispatch, live provider requests, credential setup, paid inference, or device operations.
+**Roadmap amendment (2026-12-23):** Brian approved Chunk 9 for broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. The Picker is shared and interface-agnostic, with general Analysis / Editing / Generation capability filters; models may appear in multiple interfaces. Native Commands are model-independent; function calling applies only to model-directed Agent tool invocation. The six excluded Gallery experiences listed in Chunk 9 remain out of scope. This approval authorizes staged implementation and repository changes under the normal review gates; it does not authorize workflow dispatch, live provider requests, credential setup, paid inference, or device operations.
