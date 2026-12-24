@@ -32,6 +32,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudProviderException
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
+import com.google.ai.edge.gallery.data.cloud.supportsGalleryGenerateContentAdapter
 import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -350,20 +351,25 @@ class CloudAgentModelAdapterTest {
       id = "gemini-3.8-live",
       capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.SUPPORTED),
     )
+    assertFalse(liveModel.supportsGalleryGenerateContentAdapter())
     assertFalse(liveModel.supportsGalleryFunctionCallingAdapter())
     val adapter = CloudAgentModelAdapter(
       model = liveModel,
       inferenceSource = FakeCloudInferenceSource { request ->
         capturedRequest = request
-        CloudInferenceResult(text = "Ordinary response.")
+        CloudInferenceResult(text = "Should never be dispatched.")
       },
       visibleTools = { registry },
       paidOrUnknownAcknowledged = false,
     )
 
-    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+    }.exceptionOrNull()
 
-    assertTrue(capturedRequest!!.tools.isEmpty())
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("requires Gemini Live API transport"))
+    assertEquals(null, capturedRequest)
     assertTrue(adapter.visibleToolNames().isEmpty())
   }
 
