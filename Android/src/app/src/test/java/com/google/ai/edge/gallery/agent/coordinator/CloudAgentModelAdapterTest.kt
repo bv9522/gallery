@@ -33,6 +33,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryGenerateContentAdapter
+import com.google.ai.edge.gallery.data.cloud.geminiFunctionCallingSupport
 import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -351,6 +352,17 @@ class CloudAgentModelAdapterTest {
       id = "gemini-3.8-live",
       capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.SUPPORTED),
     )
+    listOf(
+      "gemini-3.1-flash-live-preview",
+      "gemini-3.8-live",
+      "gemini-3.8-live-extended-thinking",
+      "gemini-4-live",
+    ).forEach { liveId ->
+      assertEquals(CapabilitySupport.SUPPORTED, geminiFunctionCallingSupport(liveId))
+      assertFalse(
+        liveModel.copy(id = liveId).supportsGalleryGenerateContentAdapter()
+      )
+    }
     assertFalse(liveModel.supportsGalleryGenerateContentAdapter())
     assertFalse(liveModel.supportsGalleryFunctionCallingAdapter())
     val adapter = CloudAgentModelAdapter(
