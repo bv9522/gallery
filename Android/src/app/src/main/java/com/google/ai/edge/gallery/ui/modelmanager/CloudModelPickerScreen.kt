@@ -59,6 +59,9 @@ import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
 import com.google.ai.edge.gallery.data.cloud.CloudPickerManifestEntry
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
+import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
+import com.google.ai.edge.gallery.data.cloud.CloudOperationSupport
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 
 /**
@@ -420,54 +423,23 @@ internal fun CloudModelPickerModelList(
               )
             }
             if (category in pickerState.expandedCategories) {
-              if (category == CloudPickerFilterCategory.INPUT_OUTPUT) {
-                Column(
-                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  listOf("input" to "Input", "output" to "Output").forEach { (facet, heading) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                      Text(heading, style = MaterialTheme.typography.labelLarge)
-                      LazyRow(
-                        modifier = Modifier.testTag("filter_options_INPUT_OUTPUT_${facet}"),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                      ) {
-                        items(options.filter { it.facet == facet }, key = { "${it.facet}:${it.value}" }) { option ->
-                          val selected = option in pickerState.filterState.selected
-                          FilterChip(
-                            selected = selected,
-                            onClick = {
-                              stateHolder.update { state -> state.copy(filterState = toggleCloudPickerFilter(state.filterState, option)) }
-                            },
-                            label = { Text(option.label) },
-                            modifier = Modifier.testTag(
-                              "filter_option_${category.name}_${option.value}_${option.facet}"
-                            ),
-                          )
-                        }
-                      }
-                    }
-                  }
-                }
-              } else {
-                LazyRow(
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                  modifier = Modifier.fillMaxWidth().padding(start = 12.dp)
-                    .testTag("filter_options_${category.name}"),
-                ) {
-                  items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
-                    val selected = option in pickerState.filterState.selected
-                    FilterChip(
-                      selected = selected,
-                      onClick = {
-                        stateHolder.update { state -> state.copy(filterState = toggleCloudPickerFilter(state.filterState, option)) }
-                      },
-                      label = { Text(option.label) },
-                      modifier = Modifier.testTag(
-                        "filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}${if (option.facet == "default") "" else "_${option.facet}"}"
-                      ),
-                    )
-                  }
+              LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp)
+                  .testTag("filter_options_${category.name}"),
+              ) {
+                items(options, key = { "${category.name}:${it.facet}:${it.value}" }) { option ->
+                  val selected = option in pickerState.filterState.selected
+                  FilterChip(
+                    selected = selected,
+                    onClick = {
+                      stateHolder.update { state -> state.copy(filterState = toggleCloudPickerFilter(state.filterState, option)) }
+                    },
+                    label = { Text(option.label) },
+                    modifier = Modifier.testTag(
+                      "filter_option_${category.name}_${option.value.replace(':', '_').replace('|', '_')}"
+                    ),
+                  )
                 }
               }
             }
@@ -606,6 +578,34 @@ private fun ModelMetadataDetails(model: CloudModel) {
         else -> "Not reported"
       })
     }
+    MetadataGroup("Gallery operation evidence") {
+      val evidenceIdentityMatches = model.operationEvidenceModelIdentity == null ||
+        model.operationEvidenceModelIdentity == "${model.provider}:${model.id}"
+      val currentEvidence = if (evidenceIdentityMatches) {
+        CloudOperationProjection.project(model).operationSupport
+      } else {
+        emptyMap()
+      }
+      CloudOperation.entries.forEach { operation ->
+        val support = if (evidenceIdentityMatches) {
+          currentEvidence[operation] ?: CloudOperationSupport()
+        } else {
+          CloudOperationSupport(evidenceNote = "Evidence belongs to a different exact model identity.")
+        }
+        MetadataLine(
+          operation.displayLabel(),
+          "Gallery ${if (support.gallerySupported) "supported" else "not established"} · " +
+            "Provider ${support.providerAdvertises.label()} · Model ${support.modelEvidence.label()} · " +
+            "Adapter ${support.galleryAdapter.label()} · Account ${support.accountAccess.label()}",
+        )
+        support.providerEvidenceSources.forEach { MetadataLine("Provider API source", it) }
+        support.modelEvidenceSources.forEach { MetadataLine("Exact-model evidence", it) }
+        support.galleryAdapterEvidence?.let { MetadataLine("Gallery adapter evidence", it) }
+        support.accountAccessEvidenceSources.forEach { MetadataLine("Account-access evidence", it) }
+        support.evidenceNote?.let { MetadataLine("Evidence note", it) }
+      }
+      if (!evidenceIdentityMatches) MetadataLine("Operation evidence", "Stale exact-model evidence; refresh the catalog.")
+    }
     MetadataGroup("Pricing") {
       MetadataLine("Pricing classification", model.pricing.classification.displayLabel())
       MetadataLine("Input price", model.pricing.inputUsdPerMillionTokens?.let { "${formatUsd(it)} per 1M tokens" } ?: "Not reported")
@@ -657,6 +657,9 @@ private fun MetadataGroup(title: String, content: @Composable () -> Unit) {
 private fun MetadataLine(label: String, value: String) {
   Text("$label: $value", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+private fun CloudOperation.displayLabel() = name.lowercase().split('_')
+  .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 
 private fun CloudProvider.displayLabel() = when (this) {
   CloudProvider.GEMINI_DEVELOPER -> "Google Gemini API"
