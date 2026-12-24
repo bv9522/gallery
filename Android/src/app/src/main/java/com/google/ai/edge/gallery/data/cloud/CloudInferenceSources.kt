@@ -82,10 +82,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
   private val credentials: CloudCredentialStore,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
+    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials)
     requirePricingAcknowledgement(request)
-    val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
-      ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
@@ -115,9 +113,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         })
       }
     }
-    val response = httpClient.post(
-      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:streamGenerateContent?alt=sse"
-    ) {
+    val endpoint = cloudOperationEndpoint(
+      CloudProvider.GEMINI_DEVELOPER, request.operation, request.model.id, streaming = true,
+    ) ?: throw unsupportedCloudOperation(request, CloudProvider.GEMINI_DEVELOPER)
+    val response = httpClient.post(endpoint) {
       contentType(ContentType.Application.Json)
       setBody(body.toString())
       header("x-goog-api-key", apiKey)
@@ -241,11 +240,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
   }.normalizeCloudStreamTransportErrors(CloudProvider.GEMINI_DEVELOPER)
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
-    require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
-    require(!request.stream) { "Gemini streaming is not implemented in this adapter yet." }
+    require(!request.stream) { "Use the Gemini streaming adapter for a streaming request." }
+    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials)
     requirePricingAcknowledgement(request)
-    val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
-      ?: throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, null, "Gemini API key is not configured.")
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
@@ -278,9 +275,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         }
       }
     }
-    val response = httpClient.post(
-      "https://generativelanguage.googleapis.com/v1beta/models/${request.model.id}:generateContent"
-    ) {
+    val endpoint = cloudOperationEndpoint(
+      CloudProvider.GEMINI_DEVELOPER, request.operation, request.model.id, streaming = false,
+    ) ?: throw unsupportedCloudOperation(request, CloudProvider.GEMINI_DEVELOPER)
+    val response = httpClient.post(endpoint) {
       header("x-goog-api-key", apiKey)
       contentType(ContentType.Application.Json)
       setBody(body.toString())
@@ -341,10 +339,8 @@ class OpenRouterInferenceSource @Inject constructor(
   private val credentials: CloudCredentialStore,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    require(request.model.provider == CloudProvider.OPENROUTER)
+    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials)
     requirePricingAcknowledgement(request)
-    val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
-      ?: throw CloudProviderException(CloudProvider.OPENROUTER, null, "OpenRouter API key is not configured.")
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", true)
@@ -430,7 +426,10 @@ class OpenRouterInferenceSource @Inject constructor(
         }) }
       }
     }
-    val response = httpClient.post("https://openrouter.ai/api/v1/chat/completions") {
+    val endpoint = cloudOperationEndpoint(
+      CloudProvider.OPENROUTER, request.operation, request.model.id, streaming = true,
+    ) ?: throw unsupportedCloudOperation(request, CloudProvider.OPENROUTER)
+    val response = httpClient.post(endpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
       header("HTTP-Referer", "https://github.com/bv9522/gallery")
       header("X-Title", "Google AI Edge Gallery")
@@ -564,11 +563,9 @@ class OpenRouterInferenceSource @Inject constructor(
   }.normalizeCloudStreamTransportErrors(CloudProvider.OPENROUTER)
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
-    require(request.model.provider == CloudProvider.OPENROUTER)
-    require(!request.stream) { "OpenRouter streaming is not implemented in this adapter yet." }
+    require(!request.stream) { "Use the OpenRouter streaming adapter for a streaming request." }
+    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials)
     requirePricingAcknowledgement(request)
-    val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
-      ?: throw CloudProviderException(CloudProvider.OPENROUTER, null, "OpenRouter API key is not configured.")
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", false)
@@ -666,7 +663,10 @@ class OpenRouterInferenceSource @Inject constructor(
         }
       }
     }
-    val response = httpClient.post("https://openrouter.ai/api/v1/chat/completions") {
+    val endpoint = cloudOperationEndpoint(
+      CloudProvider.OPENROUTER, request.operation, request.model.id, streaming = false,
+    ) ?: throw unsupportedCloudOperation(request, CloudProvider.OPENROUTER)
+    val response = httpClient.post(endpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
       header("HTTP-Referer", "https://github.com/bv9522/gallery")
       header("X-Title", "Google AI Edge Gallery")
@@ -737,6 +737,76 @@ private fun openRouterPdfPart(attachment: CloudChatAttachment): JsonObject = bui
     )
   }
 }
+
+private fun preflightCloudRequest(
+  request: CloudInferenceRequest,
+  adapterProvider: CloudProvider,
+  credentials: CloudCredentialStore,
+): String {
+  val apiKey = credentials.getApiKey(adapterProvider)
+  val projectedSupport = CloudOperationProjection.project(request.model).operationSupport[request.operation]
+  val accountEligibility = when (projectedSupport?.accountAccess) {
+    CapabilitySupport.UNSUPPORTED -> CapabilitySupport.UNSUPPORTED
+    CapabilitySupport.SUPPORTED -> if (apiKey != null) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN
+    else -> when (request.model.availability) {
+      CloudModelAvailability.AVAILABLE -> if (apiKey != null) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN
+      CloudModelAvailability.UNAVAILABLE -> CapabilitySupport.UNSUPPORTED
+      CloudModelAvailability.UNKNOWN -> CapabilitySupport.UNKNOWN
+    }
+  }
+  val decision = CloudOperationResolver.resolve(
+    model = request.model,
+    operation = request.operation,
+    adapterProvider = adapterProvider,
+    access = CloudOperationAccess(
+      credential = if (apiKey == null) CapabilitySupport.UNKNOWN else CapabilitySupport.SUPPORTED,
+      accountEligibility = accountEligibility,
+    ),
+    paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
+  )
+  if (decision is CloudOperationResolution.Rejected) {
+    throw CloudProviderException(
+      provider = adapterProvider,
+      statusCode = null,
+      message = decision.explanation,
+      errorKindOverride = when {
+        decision.explanation.startsWith("Configure a valid") -> CloudProviderErrorKind.AUTHENTICATION
+        decision.explanation.startsWith("Account access") -> CloudProviderErrorKind.PERMISSION
+        else -> CloudProviderErrorKind.INVALID_REQUEST
+      },
+    )
+  }
+  val actualInputs = request.messages.flatMap { it.attachments }
+    .mapNotNull { attachmentModalityForMimeType(it.mimeType) }.toSet()
+  val expectedInput = request.operation.inputModality
+  if (actualInputs.any { it != expectedInput } ||
+    (expectedInput != null && expectedInput !in actualInputs)
+  ) {
+    val supplied = actualInputs.joinToString { it.name.lowercase() }.ifEmpty { "no" }
+    throw CloudProviderException(
+      provider = adapterProvider,
+      statusCode = null,
+      message = "${request.operation.label()} requires matching ${expectedInput?.name?.lowercase() ?: "text-only"} input; received $supplied attachment modality. Select a matching verified operation and attachment. No request was sent.",
+      errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+    )
+  }
+  return apiKey ?: throw CloudProviderException(
+    provider = adapterProvider,
+    statusCode = null,
+    message = "Configure a valid ${adapterProvider.name} credential before sending this request.",
+    errorKindOverride = CloudProviderErrorKind.AUTHENTICATION,
+  )
+}
+
+private fun unsupportedCloudOperation(
+  request: CloudInferenceRequest,
+  provider: CloudProvider,
+): CloudProviderException = CloudProviderException(
+  provider = provider,
+  statusCode = null,
+  message = "Gallery has no executable ${provider.name} adapter for ${request.operation.label()} on '${request.model.id}'. No request was sent.",
+  errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+)
 
 internal fun requirePricingAcknowledgement(request: CloudInferenceRequest) {
   if (request.model.pricing.classification != PricingClass.FREE &&

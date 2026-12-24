@@ -58,12 +58,20 @@ class GeminiParallelRoundTripTransportTest {
 
       source.generate(
         CloudInferenceRequest(
-          model = CloudModel(
+          model = CloudOperationProjection.project(CloudModel(
             provider = CloudProvider.GEMINI_DEVELOPER,
             id = "gemini-3.8-flash",
             displayName = "Gemini 3 test model",
             pricing = CloudModelPricing(PricingClass.FREE),
-          ),
+            availability = CloudModelAvailability.AVAILABLE,
+            capabilities = CloudModelCapabilities(
+              inputModalities = setOf(ModelModality.TEXT),
+              outputModalities = setOf(ModelModality.TEXT),
+            ),
+            chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+            supportedGenerationMethods = setOf("generateContent"),
+            generationMethodsReported = true,
+          )),
           messages = listOf(
             CloudChatMessage(
               role = CloudMessageRole.ASSISTANT,

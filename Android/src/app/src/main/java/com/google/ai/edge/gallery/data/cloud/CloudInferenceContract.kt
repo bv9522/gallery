@@ -101,6 +101,8 @@ data class CloudInferenceRequest(
   val stream: Boolean = false,
   /** Explicitly scoped user confirmation for this provider/model pair. */
   val paidOrUnknownAcknowledged: Boolean = false,
+  /** Explicit normalized operation; attachment presence never silently changes the requested route. */
+  val operation: CloudOperation = CloudOperation.TEXT_CONVERSATION,
 )
 
 data class CloudTokenUsage(

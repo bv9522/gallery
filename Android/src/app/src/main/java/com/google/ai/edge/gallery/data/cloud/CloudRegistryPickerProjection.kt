@@ -153,7 +153,7 @@ internal object CloudRegistryPickerProjection {
       .filterValues { it.size == 1 }
       .mapValues { it.value.single() }
     return snapshot.copy(models = snapshot.models.map { live ->
-      val record = exactRecords[live.id] ?: return@map live
+      val record = exactRecords[live.id] ?: return@map CloudOperationProjection.project(live)
       val freshEnough = record.observedAtEpochMillis >= snapshot.fetchedAtEpochMillis
       val accepted = record.confidence.equals("HIGH", ignoreCase = true) &&
         record.reviewStatus != "REVIEW_REQUIRED" && freshEnough
@@ -203,7 +203,7 @@ internal object CloudRegistryPickerProjection {
         ),
         registryMetadata = record.metadata,
       )
-      enriched
+      CloudOperationProjection.project(enriched)
     })
   }
 }

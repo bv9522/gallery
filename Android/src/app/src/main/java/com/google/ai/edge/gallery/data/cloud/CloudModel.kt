@@ -150,6 +150,10 @@ data class CloudModel(
   val chatCompatibility: CloudChatCompatibility = CloudChatCompatibility.UNKNOWN,
   /** Registry provenance only; does not imply runtime support or account entitlement. */
   val registryMetadata: CloudRegistryPickerMetadata? = null,
+  /** Normalized operation evidence, projected from this exact provider/model record. */
+  val operationSupport: Map<CloudOperation, CloudOperationSupport> = emptyMap(),
+  /** Identity that owns [operationSupport]; prevents copied evidence from joining to another ID. */
+  val operationEvidenceModelIdentity: String? = null,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */

@@ -183,9 +183,8 @@ class CloudInferenceTransportTest {
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       source.generate(
-        request(CloudProvider.GEMINI_DEVELOPER).copy(
+        request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.8-flash").copy(
           stream = false,
-          model = request(CloudProvider.GEMINI_DEVELOPER).model.copy(id = "gemini-3.8-flash"),
           messages = listOf(
             CloudChatMessage(
               role = CloudMessageRole.ASSISTANT,
@@ -231,9 +230,7 @@ class CloudInferenceTransportTest {
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       val failure = runCatching {
-        source.stream(request(CloudProvider.GEMINI_DEVELOPER).copy(
-          model = request(CloudProvider.GEMINI_DEVELOPER).model.copy(id = "gemini-3.8-flash"),
-        )).toList()
+        source.stream(request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.8-flash")).toList()
       }.exceptionOrNull()
       assertTrue(failure is IllegalArgumentException)
       assertTrue(failure?.message.orEmpty().contains("thought signature"))
@@ -261,6 +258,7 @@ class CloudInferenceTransportTest {
       val result = source.generate(
         request(CloudProvider.GEMINI_DEVELOPER).copy(
           stream = false,
+          operation = CloudOperation.DOCUMENT_ANALYSIS,
           messages = listOf(CloudChatMessage(
             CloudMessageRole.USER,
             "Summarize this PDF.",
@@ -295,6 +293,7 @@ class CloudInferenceTransportTest {
       val result = source.generate(
         request(CloudProvider.OPENROUTER).copy(
           stream = false,
+          operation = CloudOperation.DOCUMENT_ANALYSIS,
           messages = listOf(CloudChatMessage(
             CloudMessageRole.USER,
             "Summarize this PDF.",
@@ -549,16 +548,94 @@ class CloudInferenceTransportTest {
     }
   }
 
-  private fun request(provider: CloudProvider) = CloudInferenceRequest(
-    model = CloudModel(
+  @Test
+  fun attachmentDoesNotSelectOrChangeTheExplicitOperationAndMissingMediaFailsPreflight() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val base = request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false)
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val image = CloudChatAttachment("photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+      val mismatch = runCatching {
+        source.generate(base.copy(messages = listOf(CloudChatMessage(
+          CloudMessageRole.USER, "Describe this", attachments = listOf(image),
+        )), operation = CloudOperation.TEXT_CONVERSATION))
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(0, attempts)
+      assertTrue(mismatch.message.orEmpty().contains("requires matching"))
+
+      val missing = runCatching {
+        source.generate(base.copy(operation = CloudOperation.IMAGE_UNDERSTANDING))
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(0, attempts)
+      assertTrue(missing.message.orEmpty().contains("requires matching image input"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun unsupportedOpenRouterAudioOperationFailsBeforeHttpDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val base = request(CloudProvider.OPENROUTER)
+      val audioModel = CloudOperationProjection.project(base.model.copy(
+        capabilities = CloudModelCapabilities(
+          inputModalities = setOf(ModelModality.AUDIO),
+          outputModalities = setOf(ModelModality.TEXT),
+        ),
+      ))
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val failure = runCatching {
+        source.generate(base.copy(model = audioModel, operation = CloudOperation.AUDIO_TRANSCRIPTION, stream = false))
+      }.exceptionOrNull() as CloudProviderException
+
+      assertEquals(0, attempts)
+      assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("no executable OPENROUTER adapter"))
+    } finally {
+      client.close()
+    }
+  }
+
+  private fun request(provider: CloudProvider, modelId: String? = null): CloudInferenceRequest {
+    val model = CloudModel(
       provider = provider,
-      id = if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test",
+      id = modelId ?: if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test",
       displayName = "Deterministic test model",
       pricing = CloudModelPricing(PricingClass.FREE),
-    ),
+      availability = CloudModelAvailability.AVAILABLE,
+      capabilities = CloudModelCapabilities(
+        inputModalities = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+          setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE)
+        } else {
+          setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.FILE)
+        },
+        outputModalities = setOf(ModelModality.TEXT),
+      ),
+      chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+    )
+    return CloudInferenceRequest(
+    model = CloudOperationProjection.project(model),
     messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Say hello")),
     stream = true,
-  )
+    )
+  }
 
   private class FakeCloudCredentialStore(
     private val keys: Map<CloudProvider, String>,
