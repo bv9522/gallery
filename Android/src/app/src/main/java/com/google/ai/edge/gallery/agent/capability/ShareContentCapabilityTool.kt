@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Shares only after scoped approval and only through Android's user-controlled chooser. */
+/** Opens Android's user-controlled chooser without selecting a recipient or sending content. */
 class ShareContentCapabilityTool internal constructor(
   private val context: Context,
   private val authorizer: NativeCapabilityAuthorizer,

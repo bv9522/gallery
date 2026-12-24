@@ -325,6 +325,80 @@ class DeterministicIntentResolver(
         ),
       ),
       DeterministicOperation(
+        id = "android.device_inspection.app_data_size",
+        toolName = "android_device_inspection",
+        operation = "app_data_size",
+        aliases = emptySet(),
+        rawParameterizedAliases = listOf(
+          DeterministicRawParameterizedAlias(
+            Regex("^app data size for package ([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)$", RegexOption.IGNORE_CASE),
+          ) { match ->
+            JsonObject().apply { addProperty("package_name", match.groupValues[1]) }
+          },
+        ),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.app_memory_usage",
+        toolName = "android_device_inspection",
+        operation = "app_memory_usage",
+        aliases = emptySet(),
+        rawParameterizedAliases = listOf(
+          DeterministicRawParameterizedAlias(
+            Regex("^app memory usage for package ([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)$", RegexOption.IGNORE_CASE),
+          ) { match ->
+            JsonObject().apply { addProperty("package_name", match.groupValues[1]) }
+          },
+        ),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.clear_background_memory",
+        toolName = "android_device_inspection",
+        operation = "clear_background_memory",
+        aliases = setOf("clear background memory"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.delete_app_cache",
+        toolName = "android_device_inspection",
+        operation = "delete_app_cache",
+        aliases = setOf("delete app cache"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.device_memory_usage",
+        toolName = "android_device_inspection",
+        operation = "device_memory_usage",
+        aliases = setOf("device memory usage"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.foreground_activity",
+        toolName = "android_device_inspection",
+        operation = "foreground_activity",
+        aliases = setOf("foreground activity"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.network_interfaces",
+        toolName = "android_device_inspection",
+        operation = "network_interfaces",
+        aliases = setOf("network interfaces"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.running_processes",
+        toolName = "android_device_inspection",
+        operation = "running_processes",
+        aliases = setOf("running processes"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.storage_overview",
+        toolName = "android_device_inspection",
+        operation = "storage_overview",
+        aliases = setOf("storage overview"),
+      ),
+      DeterministicOperation(
+        id = "android.device_inspection.system_uptime",
+        toolName = "android_device_inspection",
+        operation = "system_uptime",
+        aliases = setOf("system uptime"),
+      ),
+      DeterministicOperation(
         id = "android.downloads.status",
         toolName = "android_downloads",
         operation = "download_status",

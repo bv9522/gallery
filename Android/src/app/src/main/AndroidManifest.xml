@@ -42,6 +42,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Required to query per-package StorageStats; the user grants this separately in Settings. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.google.android.apps.aicore.service.BIND_SERVICE" />
     <!-- Allows this app to request commands from the user's explicitly configured Termux install. -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />

@@ -4,6 +4,8 @@
  */
 package com.google.ai.edge.gallery.agent.artifact
 
+import com.google.ai.edge.gallery.agent.capability.GalleryOperationApprovalPolicy
+import com.google.ai.edge.gallery.agent.capability.GalleryOperationImpact
 import com.google.ai.edge.gallery.tools.AskArtifactGenerationPermissionAction
 import com.google.ai.edge.gallery.tools.ToolAction
 import java.io.FilterOutputStream
@@ -146,7 +148,11 @@ class DefaultArtifactGenerationEngine(
       overwrite = request.overwrite,
     )
     val approved = try {
-      approvalRequester.requestApproval(approval)
+      if (GalleryOperationApprovalPolicy.requiresConfirmation(GalleryOperationImpact.FILE_GENERATION)) {
+        approvalRequester.requestApproval(approval)
+      } else {
+        true
+      }
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (error: Exception) {

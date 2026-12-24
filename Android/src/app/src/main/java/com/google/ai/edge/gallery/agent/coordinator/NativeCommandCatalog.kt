@@ -5,7 +5,7 @@
  */
 package com.google.ai.edge.gallery.agent.coordinator
 
-/** Small, user-visible set of commands guaranteed to match deterministic intent aliases. */
+/** Flat, user-visible commands with one deterministic operation per suggestion. */
 data class NativeCommandSuggestion(
   val operationId: String,
   val label: String,
@@ -15,169 +15,184 @@ data class NativeCommandSuggestion(
 object NativeCommandCatalog {
   val suggestions = listOf(
     NativeCommandSuggestion(
-      operationId = "android.system.launch_app_by_package",
-      label = "Launch app by package",
-      prompt = "launch app package com.android.settings",
+      operationId = "android.device_inspection.app_data_size",
+      label = "App Data Size",
+      prompt = "app data size for package com.android.settings",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.speak_text",
-      label = "Speak text",
-      prompt = "say Hello there",
+      operationId = "android.device_inspection.app_memory_usage",
+      label = "App Memory Usage",
+      prompt = "app memory usage for package com.android.settings",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.open_url",
-      label = "Open a web URL",
-      prompt = "open https://example.com",
+      operationId = "android.device.wake_lock_status",
+      label = "App Wake-Lock Status",
+      prompt = "wake lock status",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.set_volume",
-      label = "Set media volume",
-      prompt = "set media volume to 5",
+      operationId = "android.device.audio_devices",
+      label = "Audio Devices",
+      prompt = "audio devices",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.set_display_brightness",
-      label = "Set brightness to 50%",
-      prompt = "set brightness to 50 percent",
+      operationId = "termux_api.sensor_list",
+      label = "Available Sensors",
+      prompt = "list phone sensors",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device.battery_status",
+      label = "Battery Status",
+      prompt = "battery status",
     ),
     NativeCommandSuggestion(
       operationId = "android.system.vibrate_short",
-      label = "Brief vibration",
+      label = "Brief Vibration",
       prompt = "vibrate briefly",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.wake_lock_acquire_bounded",
-      label = "Keep awake for 30 seconds",
-      prompt = "keep phone awake for 30 seconds",
+      operationId = "android.device.display_brightness",
+      label = "Brightness Status",
+      prompt = "display brightness",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.wake_lock_release",
-      label = "Release app wake lock",
-      prompt = "release app wake lock",
+      operationId = "termux_api.camera_info",
+      label = "Camera Hardware Info",
+      prompt = "camera info",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.flashlight_on",
-      label = "Turn flashlight on",
-      prompt = "turn on flashlight",
+      operationId = "android.device_inspection.clear_background_memory",
+      label = "Clear Background Memory",
+      prompt = "clear background memory",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.flashlight_off",
-      label = "Turn flashlight off",
-      prompt = "turn off flashlight",
+      operationId = "android.device_inspection.delete_app_cache",
+      label = "Delete App Cache",
+      prompt = "delete app cache",
     ),
     NativeCommandSuggestion(
-      operationId = "android.system.open_wifi_settings",
-      label = "Open Wi-Fi settings",
-      prompt = "open wifi settings",
+      operationId = "android.device.info",
+      label = "Device Information",
+      prompt = "device information",
     ),
     NativeCommandSuggestion(
-      operationId = "android.device.capability_status",
-      label = "Native capability status",
-      prompt = "native capability status",
+      operationId = "android.device_inspection.device_memory_usage",
+      label = "Device Memory Usage",
+      prompt = "device memory usage",
     ),
     NativeCommandSuggestion(
-      operationId = "android.downloads.status",
-      label = "Active downloads",
-      prompt = "active downloads",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.battery_status",
-      label = "Termux battery status",
-      prompt = "termux battery status",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.volume_status",
-      label = "Termux volume status",
-      prompt = "termux volume status",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.set_volume",
-      label = "Set Termux music volume",
-      prompt = "termux set music volume to 5",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.flashlight_on",
-      label = "Termux flashlight on",
-      prompt = "termux flashlight on",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.flashlight_off",
-      label = "Termux flashlight off",
-      prompt = "termux flashlight off",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.nfc_read",
-      label = "Read NFC tag",
-      prompt = "termux read nfc tag",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.nfc_write",
-      label = "Write NFC text",
-      prompt = "termux write nfc tag with text Hello there",
+      operationId = "android.device_inspection.foreground_activity",
+      label = "Foreground Activity",
+      prompt = "foreground activity",
     ),
     NativeCommandSuggestion(
       operationId = "termux_api.location_once",
-      label = "Get my location",
+      label = "Get My Location",
       prompt = "get my location",
     ),
     NativeCommandSuggestion(
+      operationId = "termux_api.infrared_frequencies",
+      label = "IR Frequency Support",
+      prompt = "infrared frequencies",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.wake_lock_acquire_bounded",
+      label = "Keep Awake for 30 Seconds",
+      prompt = "keep phone awake for 30 seconds",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.launch_app_by_package",
+      label = "Launch App by Package",
+      prompt = "launch app package com.android.settings",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device.capability_status",
+      label = "Native Capability Status",
+      prompt = "native capability status",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device_inspection.network_interfaces",
+      label = "Network Interfaces",
+      prompt = "network interfaces",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.open_url",
+      label = "Open a Web URL",
+      prompt = "open https://example.com",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.open_wifi_settings",
+      label = "Open Wi-Fi Settings",
+      prompt = "open wifi settings",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.nfc_read",
+      label = "Read NFC Tag",
+      prompt = "termux read nfc tag",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.wake_lock_release",
+      label = "Release App Wake Lock",
+      prompt = "release app wake lock",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device_inspection.running_processes",
+      label = "Running Processes",
+      prompt = "running processes",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.set_display_brightness",
+      label = "Set Brightness to 50%",
+      prompt = "set brightness to 50 percent",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.set_volume",
+      label = "Set Media Volume",
+      prompt = "set media volume to 5",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.system.speak_text",
+      label = "Speak Text",
+      prompt = "say Hello there",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device_inspection.storage_overview",
+      label = "Storage Overview",
+      prompt = "storage overview",
+    ),
+    NativeCommandSuggestion(
+      operationId = "android.device_inspection.system_uptime",
+      label = "System Uptime",
+      prompt = "system uptime",
+    ),
+    NativeCommandSuggestion(
+      operationId = "termux_api.status",
+      label = "Termux API Status",
+      prompt = "termux api status",
+    ),
+    NativeCommandSuggestion(
       operationId = "termux_api.wifi_connection_info",
-      label = "Termux Wi-Fi details",
+      label = "Termux Wi-Fi Details",
       prompt = "termux wifi connection info",
     ),
     NativeCommandSuggestion(
       operationId = "termux_api.wifi_last_scan",
-      label = "Termux Wi-Fi scan results",
+      label = "Termux Wi-Fi Scan Results",
       prompt = "termux wifi scan results",
     ),
     NativeCommandSuggestion(
-      operationId = "termux_api.infrared_frequencies",
-      label = "IR frequency support",
-      prompt = "infrared frequencies",
+      operationId = "android.system.flashlight_off",
+      label = "Turn Flashlight Off",
+      prompt = "turn off flashlight",
     ),
     NativeCommandSuggestion(
-      operationId = "termux_api.sensor_list",
-      label = "Available sensors",
-      prompt = "list phone sensors",
+      operationId = "android.system.flashlight_on",
+      label = "Turn Flashlight On",
+      prompt = "turn on flashlight",
     ),
     NativeCommandSuggestion(
-      operationId = "termux_api.camera_info",
-      label = "Camera hardware info",
-      prompt = "camera info",
-    ),
-    NativeCommandSuggestion(
-      operationId = "termux_api.status",
-      label = "Termux:API status",
-      prompt = "termux api status",
-    ),
-    NativeCommandSuggestion(
-      operationId = "android.device.battery_status",
-      label = "Battery status",
-      prompt = "battery status",
-    ),
-    NativeCommandSuggestion(
-      operationId = "android.device.info",
-      label = "Device information",
-      prompt = "device info",
-    ),
-    NativeCommandSuggestion(
-      operationId = "android.device.volume_status",
-      label = "Volume status",
-      prompt = "volume status",
-    ),
-    NativeCommandSuggestion(
-      operationId = "android.device.audio_devices",
-      label = "Audio devices",
-      prompt = "audio devices",
-    ),
-    NativeCommandSuggestion(
-      operationId = "android.device.wake_lock_status",
-      label = "App wake-lock status",
-      prompt = "wake lock status",
-    ),
-    NativeCommandSuggestion(
-      operationId = "android.device.display_brightness",
-      label = "Brightness status",
-      prompt = "display brightness",
+      operationId = "termux_api.nfc_write",
+      label = "Write NFC Text",
+      prompt = "termux write nfc tag with text Hello there",
     ),
   ).sortedBy { it.label.lowercase() }
 }

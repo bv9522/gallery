@@ -118,7 +118,7 @@ class GalleryAccessibilityService : AccessibilityService() {
 
   /**
    * Performs one semantic action on a freshly revalidated node in the single external app window.
-   * No coordinates or gesture fallback are used. The caller must obtain per-action approval first.
+   * No coordinates or gesture fallback are used. The caller must validate the request and handle.
    */
   internal fun performSemanticAction(
     fingerprint: AccessibilityElementFingerprint,
@@ -262,7 +262,7 @@ class GalleryAccessibilityService : AccessibilityService() {
   }
 
   /**
-   * Applies one approved text operation to a freshly revalidated ordinary single-line text field.
+   * Applies one validated text operation to a freshly revalidated ordinary single-line text field.
    * The field must be a normal text EditText; passwords, numeric/email/URI inputs, multiline fields,
    * sensitive screens, and unsupported accessibility actions are rejected.
    */

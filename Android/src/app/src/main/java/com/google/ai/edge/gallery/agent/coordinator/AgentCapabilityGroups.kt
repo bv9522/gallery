@@ -55,9 +55,13 @@ object AgentCapabilityGroups {
     ),
     Definition(
       ANDROID_DEVICE_INFO, "Android device information",
-      "Read device, battery, audio, display, app, and provider status.",
-      setOf("device info", "device status", "battery", "audio devices", "display status", "installed apps", "telephony info"),
-      setOf(ANDROID_DEVICE_INFO),
+      "Read device, app-storage, memory, process, foreground-activity, network-interface, battery, audio, display, and provider status; background-memory cleanup and Android cache trimming use the centralized one-time Gallery confirmation.",
+      setOf(
+        "device info", "device status", "battery", "audio devices", "display status", "installed apps", "telephony info",
+        "app data size", "app memory usage", "device memory usage", "foreground activity", "network interfaces",
+        "running processes", "storage overview", "system uptime", "clear background memory", "delete app cache",
+      ),
+      setOf(ANDROID_DEVICE_INFO, "android_device_inspection"),
       setOf("status", "device_info", "telephony_info", "battery_status", "volume_status", "audio_devices", "display_brightness", "wake_lock_status", "list_apps"),
     ),
     Definition(
@@ -76,7 +80,7 @@ object AgentCapabilityGroups {
     ),
     Definition(
       ANDROID_COMMUNICATIONS, "Android communications",
-      "Search contacts and access calls, SMS, and notification operations with explicit scoped approval.",
+      "Search contacts and access calls, SMS, and notification operations through Android/provider access controls; calls and SMS use user-visible system UI.",
       setOf("contacts", "contact search", "phone", "dial", "sms", "text message", "call log", "notifications", "notification channel"),
       setOf(ANDROID_COMMUNICATIONS),
       setOf("dial_phone", "compose_sms", "contacts_search", "post_notification", "list_posted_notifications", "cancel_posted_notification", "schedule_notification", "list_scheduled_notifications", "cancel_scheduled_notification", "list_notification_channels", "create_notification_channel", "read_notifications", "read_call_log", "read_sms_inbox"),
@@ -97,7 +101,7 @@ object AgentCapabilityGroups {
     ),
     Definition(
       ANDROID_DOWNLOADS, "Gallery downloads",
-      "Inspect active Gallery model downloads and request cancellation of a selected download.",
+      "Inspect active Gallery model downloads and request cancellation of a selected download using a fresh handle.",
       setOf("download status", "active downloads", "cancel download", "model download"),
       setOf(ANDROID_DOWNLOADS),
       setOf("download_status", "cancel_download"),
@@ -105,7 +109,7 @@ object AgentCapabilityGroups {
     Definition(
       SCREEN_MEDIA,
       "Screen and media",
-      "Approved screen inspection, active media sessions, and Android sharing.",
+      "Bounded screen inspection, active media sessions, and Android sharing through its user-controlled chooser.",
       setOf("screen", "screenshot", "accessibility", "media session", "music", "share", "sharing", "cast"),
       setOf("media_sessions", "screen_inspect", "share_content"),
     ),

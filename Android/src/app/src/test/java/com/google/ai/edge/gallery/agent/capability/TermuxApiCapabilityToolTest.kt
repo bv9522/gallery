@@ -10,7 +10,6 @@ package com.google.ai.edge.gallery.agent.capability
 
 import com.google.ai.edge.gallery.termux.TermuxShellExecutor
 import com.google.ai.edge.gallery.termux.TermuxShellResult
-import com.google.ai.edge.gallery.tools.AskNativeCapabilityPermissionAction
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CompletableDeferred
@@ -96,115 +95,64 @@ class TermuxApiCapabilityToolTest {
   }
 
   @Test
-  fun locationRequiresScopedApprovalAndUsesFixedCommand() = runBlocking {
+  fun locationAndWifiReadsUseTermuxProviderWithoutAdditionalGalleryConfirmation() = runBlocking {
     val actions = Channel<ToolAction>(Channel.UNLIMITED)
-    val executor = FakeExecutor { TermuxShellResult("{\"latitude\":1.0}", "", 0) }
-    val tool = tool(executor, actions)
-    val responder = launch {
-      val action = actions.receive() as AskNativeCapabilityPermissionAction
-      assertEquals(AndroidCapability.LOCATION_READ.name, action.capability)
-      assertTrue(action.summary.contains("location"))
-      action.result.complete(true)
+    val executor = FakeExecutor { call ->
+      when (call.command) {
+        "termux-location -p network -r last" -> TermuxShellResult("{\"latitude\":1.0}", "", 0)
+        else -> TermuxShellResult("{\"ssid\":\"test\"}", "", 0)
+      }
     }
+    val tool = tool(executor, actions)
 
-    val result = tool.execute(arguments("location").apply {
+    val location = tool.execute(arguments("location").apply {
       addProperty("provider", "network")
       addProperty("request", "last")
     })
-    responder.join()
+    val wifi = tool.execute(arguments("wifi_connection_info"))
 
-    assertTrue(result.isSuccessful)
-    assertEquals(listOf("termux-location -p network -r last"), executor.calls.map { it.command })
-    assertEquals(45_000L, executor.calls.single().timeoutMs)
+    assertTrue(location.isSuccessful)
+    assertTrue(wifi.isSuccessful)
+    assertEquals(
+      listOf("termux-location -p network -r last", "termux-wifi-connectioninfo"),
+      executor.calls.map { it.command },
+    )
+    assertEquals(45_000L, executor.calls.first().timeoutMs)
+    assertFalse(actions.tryReceive().isSuccess)
   }
 
   @Test
-  fun locationDenialPreventsCommandDispatch() = runBlocking {
-    val actions = Channel<ToolAction>(Channel.UNLIMITED)
-    val executor = FakeExecutor()
-    val tool = tool(executor, actions)
-    val responder = launch {
-      val action = actions.receive() as AskNativeCapabilityPermissionAction
-      assertEquals(AndroidCapability.LOCATION_READ.name, action.capability)
-      action.result.complete(false)
-    }
-
-    val result = tool.execute(arguments("location"))
-    responder.join()
-
-    assertFalse(result.isSuccessful)
-    assertTrue(result.content.contains("denied"))
-    assertTrue(executor.calls.isEmpty())
-  }
-
-  @Test
-  fun wifiDenialPreventsCommandDispatch() = runBlocking {
-    val actions = Channel<ToolAction>(Channel.UNLIMITED)
-    val executor = FakeExecutor()
-    val tool = tool(executor, actions)
-    val responder = launch {
-      val action = actions.receive() as AskNativeCapabilityPermissionAction
-      assertEquals(AndroidCapability.WIFI_CONNECTION_INFO.name, action.capability)
-      action.result.complete(false)
-    }
-
-    val result = tool.execute(arguments("wifi_connection_info"))
-    responder.join()
-
-    assertFalse(result.isSuccessful)
-    assertTrue(executor.calls.isEmpty())
-  }
-
-  @Test
-  fun infraredTransmitChecksCurrentFrequencyAndRequiresApproval() = runBlocking {
+  fun infraredTransmissionRemainsProviderRoutedAndChecksCurrentFrequency() = runBlocking {
     val actions = Channel<ToolAction>(Channel.UNLIMITED)
     val executor = FakeExecutor { call ->
       if (call.command == "termux-infrared-frequencies") {
         TermuxShellResult("""{"frequencies":[38000]}""", "", 0)
       } else TermuxShellResult("", "", 0)
     }
-    val tool = tool(executor, actions)
-    val responder = launch {
-      val action = actions.receive() as AskNativeCapabilityPermissionAction
-      assertEquals(AndroidCapability.INFRARED_CONTROL.name, action.capability)
-      action.result.complete(true)
-    }
-    val result = tool.execute(arguments("infrared_transmit").apply {
+    val result = tool(executor, actions).execute(arguments("infrared_transmit").apply {
       addProperty("frequency", 38_000)
       add("pattern", com.google.gson.JsonArray().apply { listOf(500, 500).forEach { add(it) } })
     })
-    responder.join()
+
     assertTrue(result.isSuccessful)
     assertEquals(
       listOf("termux-infrared-frequencies", "termux-infrared-transmit -f 38000 '500,500'"),
       executor.calls.map { it.command },
     )
+    assertFalse(actions.tryReceive().isSuccess)
   }
 
   @Test
-  fun infraredDenialAndUnsupportedFrequencyPreventTransmission() = runBlocking {
-    val deniedActions = Channel<ToolAction>(Channel.UNLIMITED)
-    val deniedExecutor = FakeExecutor { TermuxShellResult("[38000]", "", 0) }
-    val deniedTool = tool(deniedExecutor, deniedActions)
-    val responder = launch {
-      (deniedActions.receive() as AskNativeCapabilityPermissionAction).result.complete(false)
-    }
-    val denied = deniedTool.execute(arguments("infrared_transmit").apply {
-      addProperty("frequency", 38_000)
-      add("pattern", com.google.gson.JsonArray().apply { add(500); add(500) })
-    })
-    responder.join()
-    assertFalse(denied.isSuccessful)
-    assertEquals(listOf("termux-infrared-frequencies"), deniedExecutor.calls.map { it.command })
-
-    val unsupportedExecutor = FakeExecutor { TermuxShellResult("[30000]", "", 0) }
-    val unsupported = tool(unsupportedExecutor, Channel<ToolAction>(Channel.UNLIMITED))
+  fun unsupportedInfraredFrequencyPreventsTransmission() = runBlocking {
+    val executor = FakeExecutor { TermuxShellResult("[30000]", "", 0) }
+    val result = tool(executor, Channel<ToolAction>(Channel.UNLIMITED))
       .execute(arguments("infrared_transmit").apply {
         addProperty("frequency", 38_000)
         add("pattern", com.google.gson.JsonArray().apply { add(500); add(500) })
       })
-    assertFalse(unsupported.isSuccessful)
-    assertEquals(listOf("termux-infrared-frequencies"), unsupportedExecutor.calls.map { it.command })
+
+    assertFalse(result.isSuccessful)
+    assertEquals(listOf("termux-infrared-frequencies"), executor.calls.map { it.command })
   }
 
   @Test
@@ -237,66 +185,37 @@ class TermuxApiCapabilityToolTest {
   }
 
   @Test
-  fun nfcReadRequiresApprovalAndUsesFullNdefMode() = runBlocking {
+  fun nfcReadAndWriteRemainTermuxProviderOperationsWithoutGalleryConfirmation() = runBlocking {
     val actions = Channel<ToolAction>(Channel.UNLIMITED)
-    val executor = FakeExecutor { TermuxShellResult("""{"records":[]}""", "", 0) }
-    val tool = tool(executor, actions)
-    val responder = launch {
-      val action = actions.receive() as AskNativeCapabilityPermissionAction
-      assertEquals(AndroidCapability.NFC_READ.name, action.capability)
-      action.result.complete(true)
+    val executor = FakeExecutor { call ->
+      if (call.command == "termux-nfc -r full") {
+        TermuxShellResult("""{"records":[]}""", "", 0)
+      } else TermuxShellResult("", "", 0)
     }
-    val result = tool.execute(arguments("nfc_read"))
-    responder.join()
-    assertTrue(result.isSuccessful)
-    assertEquals("termux-nfc -r full", executor.calls.single().command)
-    assertEquals(60_000L, executor.calls.single().timeoutMs)
-  }
+    val tool = tool(executor, actions)
 
-  @Test
-  fun nfcWriteRequiresApprovalAndPassesOnlyBoundedText() = runBlocking {
-    val actions = Channel<ToolAction>(Channel.UNLIMITED)
-    val executor = FakeExecutor { TermuxShellResult("", "", 0) }
-    val tool = tool(executor, actions)
-    val responder = launch {
-      val action = actions.receive() as AskNativeCapabilityPermissionAction
-      assertEquals(AndroidCapability.NFC_WRITE.name, action.capability)
-      assertTrue(action.summary.contains("Hello NFC"))
-      action.result.complete(true)
-    }
-    val result = tool.execute(arguments("nfc_write").apply { addProperty("ndef_text", "Hello NFC") })
-    responder.join()
-    assertTrue(result.isSuccessful)
-    assertEquals("termux-nfc -w -t 'Hello NFC'", executor.calls.single().command)
-    assertEquals(60_000L, executor.calls.single().timeoutMs)
-  }
-
-  @Test
-  fun nfcDenialAndMalformedWritePreventCommandDispatch() = runBlocking {
-    val actions = Channel<ToolAction>(Channel.UNLIMITED)
-    val executor = FakeExecutor()
-    val tool = tool(executor, actions)
-    val responder = launch {
-      (actions.receive() as AskNativeCapabilityPermissionAction).result.complete(false)
-    }
-    val denied = tool.execute(arguments("nfc_read"))
-    responder.join()
+    val read = tool.execute(arguments("nfc_read"))
+    val write = tool.execute(arguments("nfc_write").apply { addProperty("ndef_text", "Hello NFC") })
     val malformed = tool.execute(arguments("nfc_write").apply { addProperty("ndef_text", "x".repeat(513)) })
-    assertFalse(denied.isSuccessful)
+
+    assertTrue(read.isSuccessful)
+    assertTrue(write.isSuccessful)
+    assertEquals("termux-nfc -r full", executor.calls[0].command)
+    assertEquals("termux-nfc -w -t 'Hello NFC'", executor.calls[1].command)
+    assertEquals(60_000L, executor.calls[0].timeoutMs)
     assertFalse(malformed.isSuccessful)
-    assertTrue(executor.calls.isEmpty())
+    assertEquals(2, executor.calls.size)
+    assertFalse(actions.tryReceive().isSuccess)
   }
 
   @Test
-  fun closedApprovalChannelFailsClosed() = runBlocking {
+  fun nonImpactOperationUsesProviderEvenWhenGalleryActionChannelIsClosed() = runBlocking {
     val actions = Channel<ToolAction>(Channel.UNLIMITED).apply { close() }
-    val executor = FakeExecutor()
-    val tool = tool(executor, actions)
+    val executor = FakeExecutor { TermuxShellResult("{\"latitude\":1.0}", "", 0) }
+    val result = tool(executor, actions).execute(arguments("location"))
 
-    val result = tool.execute(arguments("location"))
-
-    assertFalse(result.isSuccessful)
-    assertTrue(executor.calls.isEmpty())
+    assertTrue(result.isSuccessful)
+    assertEquals("termux-location -p gps -r once", executor.calls.single().command)
   }
 
   @Test

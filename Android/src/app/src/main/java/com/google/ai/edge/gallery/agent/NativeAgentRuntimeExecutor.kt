@@ -57,6 +57,7 @@ import com.google.ai.edge.gallery.agent.coordinator.TermuxRishShellTransport
 import com.google.ai.edge.gallery.agent.coordinator.TermuxShellTransport
 import com.google.ai.edge.gallery.agent.coordinator.UnifiedShellTool
 import com.google.ai.edge.gallery.agent.capability.AndroidNativeCapabilityTool
+import com.google.ai.edge.gallery.agent.capability.AndroidDeviceInspectionTool
 import com.google.ai.edge.gallery.agent.capability.ActiveMediaSessionCapabilityTool
 import com.google.ai.edge.gallery.agent.capability.AccessibilityScreenInspectionTool
 import com.google.ai.edge.gallery.agent.capability.ChannelNativeCapabilityAuthorizer
@@ -124,19 +125,19 @@ internal fun buildAgentSystemInstruction(existing: String?): String = buildStrin
     RESULTS
     Treat tool results as authoritative. Preserve numeric values exactly; never round, rescale, duplicate, or infer units. Keep JSON numbers, strings, booleans, and null distinct. Use display_brightness to read; set_display_brightness only for explicit change requests.
     APPROVAL
-    Discovery is read-only. Get exact scoped one-time approval before mutations, sensitive reads, capture, upload, or communication. fail closed on denial, dismissal, timeout, cancellation, stale handles, or provider errors.
+    Gallery's additional confirmation is required only for file creation/writing/copying, file deletion, file moving/renaming, background-memory cleanup, and app-cache trimming. The policy is selected by trusted registered operation metadata, never tool arguments. All other operations must still retain Android runtime/special permissions, SAF grants, provider routing, and any operation-specific OS/user interaction. Never claim a denied or failed action succeeded.
     ACTION CLAIMS
     Claim completion only with this turn's successful authoritative result for that operation. Otherwise state not completed; never infer success or rely on earlier turns.
     ROUTING
     execute_shell remains available. Discover with discover_capability_groups; activate exact group_id via activate_capability_group. Groups: android_device_info, android_system_controls, android_connectivity, android_communications, android_security, android_media, android_downloads. Activation is not approval. termux_api is allowlist-only; document_tree needs persisted SAF grants. Preserve TERMUX/SHIZUKU/TERMUX_RISH identity. No backend substitution or shell fallback on native/API failure.
     PRIVACY
-    Read notifications, calls/SMS, clipboard, location, or network only on explicit request and approval. Never change dialer/SMS roles or bypass eligibility; calls/SMS use system UI, not silent sending.
+    Read notifications, calls/SMS, clipboard, location, or network only on explicit user request and only through the registered provider's existing access controls. Never change dialer/SMS roles or bypass eligibility; calls/SMS use system UI, not silent sending.
     HANDLES/FILES
-    Use fresh opaque handles; never guess/expose. Search results aren't paths. File/media actions need scoped approval. USB uses SAF; descriptor reads separately approved. Artifact approval includes format, filename, destination, backend, overwrite.
+    Use fresh opaque handles; never guess/expose. Search results aren't paths. File creation/writing/copying, deletion, and moving/renaming need the centralized confirmation. USB uses SAF; descriptor reads remain separately approved. Artifact confirmation includes format, filename, destination, backend, and overwrite.
     ACCESSIBILITY
-    Inspect only on explicit screen/UI requests in exactly one visible target app; exclude sensitive, credential, payment, banking, identity, or health screens. Actions require exact approval and fresh one-use handles; text only in empty single-line fields. No credentials, clipboard, coordinates, arbitrary keys, or background monitoring. Capture approved external windows only, never full-display fallback.
+    Inspect only on explicit screen/UI requests in exactly one visible target app; exclude sensitive, credential, payment, banking, identity, or health screens. Actions require fresh one-use handles and platform revalidation; text only in empty single-line fields. No credentials, clipboard, coordinates, arbitrary keys, or background monitoring. Capture explicitly requested external windows only, never full-display fallback.
     REMOTE/SHARING/DOWNLOADS
-    Upload images only with separate consent naming provider, prompt, and image. Share via chooser; don't choose recipients or claim delivery. Cancel only with fresh inspected approved handle. Never expose worker IDs, URLs, tokens, or paths.
+    Upload images only with separate consent naming provider, prompt, and image. Share via Android's user-controlled chooser; don't choose recipients or claim delivery. Cancel only with a fresh inspected handle. Never expose worker IDs, URLs, tokens, or paths.
     """.trimIndent()
   )
 }
@@ -599,6 +600,11 @@ class NativeAgentRuntimeExecutor(
       val runtimeTools = AgentToolRegistry(
         listOf(
           UnifiedShellTool(router, approval),
+          AndroidDeviceInspectionTool(
+            context = checkNotNull(context) { "Agent application context is unavailable." },
+            shellRouter = router,
+            actionChannel = actionChannel,
+          ),
           DiscoverCapabilityGroupsTool(),
           ActivateCapabilityGroupTool(),
           *AgentCapabilityGroups.androidNativeGroups.map { group ->

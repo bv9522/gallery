@@ -39,7 +39,7 @@ class AccessibilityScreenInspectionTool internal constructor(
       AccessibilityScreenInspectionPolicy.supportsWindowScreenshot(android.os.Build.VERSION.SDK_INT)
 
   override val description: String =
-    "Inspect bounded semantic UI state. External inspection requires Gallery and exactly one target app visible together. Use fresh one-use handles; each UI action or text entry needs exact scoped approval and revalidation. Text entry is only for empty ordinary single-line fields. Never inspect or interact with credentials, payments, banking, identity, health, or other sensitive screens; no clipboard, coordinate gestures, or arbitrary keyboard events. Capture only an explicitly requested, approved external window when supported; no full-display fallback or background monitoring. The user manually enables AccessibilityService."
+    "Inspect bounded semantic UI state. External inspection requires Gallery and exactly one target app visible together. Use fresh one-use handles and revalidate each UI action. Text entry is only for empty ordinary single-line fields. Never inspect or interact with credentials, payments, banking, identity, health, or other sensitive screens; no clipboard, coordinate gestures, or arbitrary keyboard events. Capture only an explicitly requested external window when supported; no full-display fallback or background monitoring. The user manually enables AccessibilityService."
 
   override val parametersSchema: JsonObject
     get() = JsonObject().apply {
@@ -142,16 +142,16 @@ class AccessibilityScreenInspectionTool internal constructor(
         "detail=" + when {
           !imageInputSupported -> "The selected model or runtime configuration does not support image input."
           !AccessibilityScreenInspectionPolicy.supportsWindowScreenshot(android.os.Build.VERSION.SDK_INT) -> "Window-specific screenshot API requires Android API 34 or newer; no full-display fallback is used."
-          availability == ProviderAvailability.AVAILABLE -> "Requires one-time approval and exactly one safe, visible external app window alongside Gallery."
+          availability == ProviderAvailability.AVAILABLE -> "Requires exactly one safe, visible external app window alongside Gallery."
           else -> "Gallery accessibility service must be enabled and connected."
         }
       )
       appendLine("capability=UI_GESTURE")
       appendLine("availability=$availability")
-      appendLine("detail=Requires inspect_external, a fresh element handle, one-time approval for each semantic action, and immediate target revalidation. Supports click, long-click, and semantic scroll only; no coordinate gesture fallback.")
+      appendLine("detail=Requires inspect_external, a fresh element handle, and immediate target revalidation. Supports click, long-click, and semantic scroll only; no coordinate gesture fallback.")
       appendLine("capability=UI_TEXT_INPUT")
       appendLine("availability=" + if (availability == ProviderAvailability.AVAILABLE) ProviderAvailability.AVAILABLE else availability)
-      appendLine("detail=Requires inspect_inputs and a fresh one-shot handle. Only ordinary single-line plain-text EditText fields are supported. Entry is limited to empty fields (maximum 256 characters); selection uses explicit bounded character offsets. Every operation requires separate UI_TEXT_INPUT approval showing the exact text or range. No passwords, numeric/email/URI fields, multiline input, clipboard, or keyboard automation.")
+      appendLine("detail=Requires inspect_inputs and a fresh one-shot handle. Only ordinary single-line plain-text EditText fields are supported. Entry is limited to empty fields (maximum 256 characters); selection uses explicit bounded character offsets. The operation is revalidated immediately before execution. No passwords, numeric/email/URI fields, multiline input, clipboard, or keyboard automation.")
     }.trimEnd())
   }
 
@@ -166,7 +166,7 @@ class AccessibilityScreenInspectionTool internal constructor(
         AndroidCapability.UI_TREE_READ,
         "Inspect the current visible app window: at most 120 accessibility nodes, depth 12, and 32 semantic elements. Sensitive screens are excluded; this is read-only and does not capture screenshots."
       )) {
-      return AgentToolResult("Semantic screen inspection was not approved.", false)
+      return AgentToolResult("Semantic screen inspection was not authorized or is unavailable.", false)
     }
     val snapshot = adapter.inspect().getOrElse { error ->
       return AgentToolResult(error.message ?: "Screen inspection was blocked.", false)
@@ -190,7 +190,7 @@ class AccessibilityScreenInspectionTool internal constructor(
         if (element.selected) appendLine("selected=true")
         element.checked?.let { appendLine("checked=$it") }
       }
-      appendLine("note=Handles expire after 30 seconds. This active-window inspection is read-only; use inspect_external to obtain one-shot handles for separately approved semantic actions.")
+      appendLine("note=Handles expire after 30 seconds. This active-window inspection is read-only; use inspect_external to obtain one-shot handles for revalidated semantic actions.")
     }.trimEnd())
   }
 
@@ -200,9 +200,9 @@ class AccessibilityScreenInspectionTool internal constructor(
     }
     if (!authorizer.authorize(
         AndroidCapability.UI_TREE_READ,
-        "Inspect exactly one visible external app window alongside Gallery (normally split-screen): at most 120 nodes, depth 12, and 32 semantic elements. Sensitive, incomplete, or ambiguous windows are excluded. This issues short-lived handles for separately approved semantic actions."
+        "Inspect exactly one visible external app window alongside Gallery (normally split-screen): at most 120 nodes, depth 12, and 32 semantic elements. Sensitive, incomplete, or ambiguous windows are excluded. This issues short-lived handles for revalidated semantic actions."
       )) {
-      return AgentToolResult("External semantic screen inspection was not approved.", false)
+      return AgentToolResult("External semantic screen inspection was not authorized or is unavailable.", false)
     }
     val snapshot = adapter.inspectExternal().getOrElse { error ->
       return AgentToolResult(error.message ?: "External screen inspection was blocked.", false)
@@ -226,7 +226,7 @@ class AccessibilityScreenInspectionTool internal constructor(
         if (element.selected) appendLine("selected=true")
         element.checked?.let { appendLine("checked=" + it) }
       }
-      appendLine("note=Handles expire after 30 seconds and can be used once for a separately approved semantic action. No coordinates or raw node IDs are exposed.")
+      appendLine("note=Handles expire after 30 seconds and can be used once for a revalidated semantic action. No coordinates or raw node IDs are exposed.")
     }.trimEnd())
   }
 
@@ -241,9 +241,9 @@ class AccessibilityScreenInspectionTool internal constructor(
     }
     val targetLabel = target.label?.let { "'" + it + "'" } ?: ("an unlabeled " + target.role)
     val summary = "Perform exactly one " + action.name + " action on " + targetLabel +
-      " in the single visible external app window. The element handle is one-shot; Gallery will revalidate app/window identity, hierarchy safety, node class, label, bounds, enabled state, and action support immediately before dispatch. No coordinates or fallback gestures are used."
+      " in the single visible external app window. The element handle is one-shot; Gallery revalidates app/window identity, hierarchy safety, node class, label, bounds, enabled state, and action support immediately before dispatch. No coordinates or fallback gestures are used."
     if (!authorizer.authorize(AndroidCapability.UI_GESTURE, summary)) {
-      return AgentToolResult("The semantic UI action was not approved. No action was dispatched.", false)
+      return AgentToolResult("The semantic UI action was not authorized or is unavailable. No action was dispatched.", false)
     }
     val result = adapter.performSemanticAction(handle, action)
     return AgentToolResult(
@@ -260,7 +260,7 @@ class AccessibilityScreenInspectionTool internal constructor(
         AndroidCapability.UI_TREE_READ,
         "Inspect exactly one visible external app window alongside Gallery for ordinary single-line plain-text fields only. Sensitive or unsupported editable fields block the entire inspection. Return safe labels and character counts only; never return current field contents. Issue 30-second one-shot handles. The user must verify the visible app context contains no private or sensitive information; text-based screening is heuristic and cannot guarantee detection."
       )) {
-      return AgentToolResult("External text-field inspection was not approved.", false)
+      return AgentToolResult("External text-field inspection was not authorized or is unavailable.", false)
     }
     val snapshot = adapter.inspectExternalInputs().getOrElse { error ->
       return AgentToolResult(error.message ?: "External text-field inspection was blocked.", false)
@@ -293,9 +293,9 @@ class AccessibilityScreenInspectionTool internal constructor(
     }
     val targetLabel = target.label?.let { "'" + it + "'" } ?: "an unlabeled text field"
     val summary = "Enter exactly this text into " + targetLabel + ": " + value +
-      ". The field must still be the same safe, enabled, empty, ordinary single-line text field immediately before dispatch. Existing text will not be overwritten. Review the surrounding app screen before approving; sensitive-screen screening is heuristic and cannot guarantee detection."
+      ". The field must still be the same safe, enabled, empty, ordinary single-line text field immediately before dispatch. Existing text will not be overwritten. The user must explicitly request the UI action and ensure the surrounding app screen contains no sensitive information; screening is heuristic and cannot guarantee detection."
     if (!authorizer.authorize(AndroidCapability.UI_TEXT_INPUT, summary)) {
-      return AgentToolResult("Text entry was not approved. No text was entered.", false)
+      return AgentToolResult("Text entry was not authorized or is unavailable. No text was entered.", false)
     }
     val result = adapter.performSemanticTextAction(
       handle = handle,
@@ -321,9 +321,9 @@ class AccessibilityScreenInspectionTool internal constructor(
     val targetLabel = target.label?.let { "'" + it + "'" } ?: "an unlabeled text field"
     val summary = "Select characters " + start + " through " + end +
       " (end-exclusive) in " + targetLabel +
-      ". Gallery will revalidate the same safe field and current text length immediately before dispatch. No field contents are read back or changed. Review the surrounding app screen before approving; sensitive-screen screening is heuristic and cannot guarantee detection."
+      ". Gallery revalidates the same safe field and current text length immediately before dispatch. No field contents are read back or changed. The user must explicitly request the UI action and ensure the surrounding app screen contains no sensitive information; screening is heuristic and cannot guarantee detection."
     if (!authorizer.authorize(AndroidCapability.UI_TEXT_INPUT, summary)) {
-      return AgentToolResult("Text selection was not approved. No selection was changed.", false)
+      return AgentToolResult("Text selection was not authorized or is unavailable. No selection was changed.", false)
     }
     val result = adapter.performSemanticTextAction(
       handle = handle,
@@ -354,15 +354,15 @@ class AccessibilityScreenInspectionTool internal constructor(
     }
     if (!authorizer.authorize(
         AndroidCapability.SCREEN_CAPTURE,
-        "Capture one screenshot of the single visible non-Gallery app window (split-screen required): maximum 1280 px and 2 MiB JPEG. Gallery will check the accessibility hierarchy for sensitive or uncertain content first. The image is sent only to the selected local Gemma model in memory with raw coordinator bytes erased after inference; the model conversation may retain visual context in memory until reset. No image file or background capture is created. Confirm that the target screen is appropriate and contains no sensitive/private information."
+        "Capture one screenshot of the single visible non-Gallery app window (split-screen required): maximum 1280 px and 2 MiB JPEG. Gallery checks the accessibility hierarchy for sensitive or uncertain content first. The image is sent only to the selected local Gemma model in memory with raw coordinator bytes erased after inference; the model conversation may retain visual context in memory until reset. No image file or background capture is created. The user must explicitly request the capture and ensure the target screen contains no sensitive/private information."
       )) {
-      return AgentToolResult("Visual screen capture was not approved.", false)
+      return AgentToolResult("Visual screen capture was not authorized or is unavailable.", false)
     }
     val image = adapter.captureExternalWindow().getOrElse { error ->
       return AgentToolResult(error.message ?: "Visual screen capture was blocked.", false)
     }
     return AgentToolResult(
-      content = "A single bounded screenshot of the approved visible app window is attached to this tool result for visual understanding. The image is in-memory only; no screenshot file was saved.",
+      content = "A single bounded screenshot of the selected visible app window is attached to this tool result for visual understanding. The image is in-memory only; no screenshot file was saved.",
       imageBytes = image,
     )
   }
@@ -372,7 +372,7 @@ class AccessibilityScreenInspectionTool internal constructor(
         AndroidCapability.UI_TREE_READ,
         "Open Android Accessibility settings so the user can optionally enable Gallery's screen-inspection service. This grants no access by itself."
       )) {
-      return AgentToolResult("Opening Android Accessibility settings was not approved.", false)
+      return AgentToolResult("Opening Android Accessibility settings was not authorized or is unavailable.", false)
     }
     return if (settingsRequester.openSettings()) {
       AgentToolResult("Android Accessibility settings opened. Gallery remains unable to inspect screens unless the user manually enables its service.")
