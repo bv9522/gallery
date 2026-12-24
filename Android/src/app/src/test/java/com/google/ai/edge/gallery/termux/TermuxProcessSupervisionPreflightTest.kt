@@ -27,7 +27,7 @@ class TermuxProcessSupervisionPreflightTest {
     TermuxProcessSupervisionPreflight.requiredUtilities.forEach {
       assertTrue("Missing check for $it", command.contains(it))
     }
-    assertTrue(command.contains("exit 127"))
+    assertTrue(command.contains("exit 125"))
   }
 
   @Test
@@ -36,7 +36,7 @@ class TermuxProcessSupervisionPreflightTest {
       TermuxShellResult(
         stdout = "setsid wc",
         stderr = "",
-        exitCode = 127,
+        exitCode = TermuxProcessSupervisionPreflight.MISSING_UTILITY_EXIT_CODE,
       )
     )
 

@@ -2807,3 +2807,141 @@ No real network transport, provider credential, paid/unknown model, or Android d
 **Next action / owner workflow:** Do not issue another broad implementation rewrite and do not install this APK yet. First run the current-head Shizuku debug build, complete JVM unit tests, and AndroidTest APK compilation; record exact task results and commit SHA. Then perform a focused source/UI review of `ConfigDialog.kt`, Cloud Agent route/ViewModel/session initialization, and shared Gemma loading/composer changes. If compile/test gates pass, Brian should perform the four-chat visual/device acceptance on the S21, with special attention to Cloud Agent first render and the Apply/OK row. Live Gemini/OpenRouter requests remain a separate explicit approval gate; no credentials or paid/unknown model request is implied.
 
 **Status:** Commit `1822e8e` reviewed and retained. Architecture corrections are present in source. Cloud Agent screen acceptance, dialog layout, four-chat UI parity, current-head build/JVM/AndroidTest evidence, and any live-provider acceptance remain OPEN. Do not merge these results into Android MCP Chunk 02's numbered test evidence or alter the 12-chunk sequence.
+
+## Android MCP — Native Commands and centralized tool-authorization policy (owner-approved roadmap, 2026-12-23)
+
+**Status:** Approved for implementation. This roadmap entry records the agreed scope; it does not claim implementation or validation is complete.
+
+**Integration branch:** `phase-10j-authoritative-ui-and-model-baseline`. Inspect the actual branch HEAD and relevant source immediately before implementation. Preserve unrelated work and existing security boundaries.
+
+### 1. Centralized Gallery approval policy
+
+Implement one centralized, impact-based approval policy for **all Gallery agent tool operations**, independent of whether an operation originates from a Native Command or a model-invoked tool.
+
+**Gallery confirmation is required only for:**
+1. File deletion.
+2. File moving.
+3. File generation/creation.
+4. **Clear Background Memory** (cached/background-process cleanup).
+5. **Delete App Cache** (one batch cache-trimming operation).
+
+All other tool operations proceed without an additional Gallery confirmation, including read-only device/app inspection, ordinary Android controls, and non-destructive Termux/Shizuku operations.
+
+**Security invariants:**
+- Enforce the policy at a trusted application-side authorization/dispatch boundary. The operation's impact classification must come from trusted registered tool/operation metadata, not a model-supplied argument, prompt, or caller-controlled `native_command` flag.
+- Apply the same policy to Native Commands and model-invoked tools; do not maintain conflicting per-entry-point approval rules.
+- Preserve Android runtime permissions, special access, Shizuku authorization, Termux/Rish availability, NFC user/tag interactions, scoped storage, and all other platform/provider security checks. Removing a Gallery confirmation must never bypass an OS or provider authorization requirement.
+- Preserve the existing file deletion and file-moving approval boundaries, and add equivalent explicit confirmation for file generation/creation.
+- Ensure approval-required operations cannot execute before confirmation; handle cancellation, duplicate requests, and failures without duplicate side effects.
+- Do not globally disable provider authorizers if doing so weakens model-invoked tools or provider-level protections. Refactor only as needed to centralize Gallery's additional confirmation decision while retaining lower-level security checks.
+
+### 2. Native Commands catalog
+
+Keep the catalog **flat, alphabetized by visible label**, with no categories, submenus, dashboards, or compound commands. Retain every existing unique suggestion except the removals explicitly listed below. Do not change the Cloud Model chat interface.
+
+**Add these ten distinct commands:**
+1. **App Data Size** — report installed-app storage, with app/data/cache breakdown where supported.
+2. **App Memory Usage** — report memory use for a selected installed app/package.
+3. **Clear Background Memory** — request Android to kill eligible cached/background processes; require Gallery confirmation and do not promise a specific amount of reclaimed RAM.
+4. **Delete App Cache** — run one batch cache-trimming operation across eligible app caches using Android's supported cache-trimming mechanism; show one Gallery confirmation with **Yes** and **No**. No app-by-app selection, size preview, or additional confirmation steps. Explain that Android controls which cache data can be trimmed and may not empty every app cache.
+5. **Device Memory Usage** — report overall device RAM usage.
+6. **Foreground Activity** — report the current foreground activity.
+7. **Network Interfaces** — report available network interfaces.
+8. **Running Processes** — report running processes; do not add a separate Live Process Snapshot command.
+9. **Storage Overview** — report device storage usage.
+10. **System Uptime** — report device uptime.
+
+**Remove these duplicate suggestions:**
+- Termux battery status (duplicate of Android Battery status).
+- Termux volume status (duplicate of Android Volume status).
+- Set Termux music volume (duplicate of Android Set media volume).
+- Termux flashlight on (duplicate of Android Turn flashlight on).
+- Termux flashlight off (duplicate of Android Turn flashlight off).
+
+**Remove Active downloads** from the Native Commands catalog and remove its deterministic operation only if it exists solely to support that menu entry. This is not a request to remove or impair any unrelated Gallery download capability.
+
+**Do not add or reintroduce:** Installed system apps, Installed third-party apps, Disabled apps, Installed Apps as a bundled command, Live Process Snapshot, Package Memory Usage, Hardware Platform, Kernel Information, Device Model, Security Patch, Wi-Fi Diagnostics, Memory Overview, App Data Deletion/`pm clear`, HOME/BACK/media/volume keyevents, settings dumps, unrestricted logcat, or previously rejected “Not Recommended” commands.
+
+**Catalog acceptance:** Verify the actual source catalog and report the resulting exact count; the expected arithmetic from the prior audit is 36 entries (26 retained unique existing suggestions plus 10 additions), subject to source verification. Every visible entry must resolve to one deterministic registered operation with a validated argument schema. No arbitrary model-generated shell command may be used as a Native Command.
+
+### 3. Implementation and technical constraints
+
+- Reuse the existing `NativeCommandCatalog`, `OperationRequest`, `DeterministicIntentResolver`, `DeterministicOperationDispatcher`, `AgentToolRegistry`, capability ownership/registry, and `UnifiedShellExecution` architecture where appropriate. Do not create a competing shell engine.
+- Keep deterministic Native Command execution separate from arbitrary model-authored shell text. Use fixed operation IDs, fixed command templates, typed arguments, and strict package/parameter validation.
+- **App Data Size:** use Android `StorageStatsManager` where supported. Add and explain the `PACKAGE_USAGE_STATS` special-access requirement; check access explicitly and provide a clear unavailable/permission path. Do not fabricate per-app stats.
+- **App Memory Usage:** use a narrowly scoped fixed `dumpsys meminfo <verified-package>` operation through the existing Shizuku-capable execution router. Resolve the package from a verified installed-app source or validate it strictly; do not add unrestricted `dumpsys` to the generic shell allowlist.
+- **Device Memory Usage:** prefer structured `/proc/meminfo` parsing or an existing safe equivalent.
+- **Clear Background Memory:** use the fixed Android-supported `am kill-all` operation through the existing execution router, behind explicit Gallery confirmation. Report the actual result; do not guarantee a reclaimed-RAM quantity.
+- **Delete App Cache:** implement as a single batch operation using Android's supported `pm trim-caches` mechanism with a documented free-space target. The user invokes the command, receives one standard Gallery approval prompt, and chooses **Yes** or **No**; do not add per-app selection, cache-size previews, or further confirmation steps. Do not use `pm clear` and do not claim every app cache is emptied.
+- Respect Shizuku's non-root UID and Android app-private-data restrictions. Do not imply Shizuku grants root or access to another app's private data.
+- Keep provider ownership singular and preserve existing capability availability/error reporting.
+
+### 4. Required tests and review
+
+Add focused tests covering:
+- The centralized policy's five approval-required impact classes and direct execution for non-destructive classes.
+- The same policy applied to both Native Command and model-invoked tool dispatch.
+- Trusted operation classification; caller/model arguments cannot downgrade an operation's approval requirement.
+- Approval, rejection/cancellation, failure, and duplicate-side-effect handling.
+- Preservation of OS/provider authorization and existing file delete/move approval.
+- Exact catalog labels, flat alphabetical ordering, intended removals/additions, unique operation IDs, production tool registration, and accepted/rejected argument schemas.
+- Deterministic routing and bounded/error-aware execution for each new command, including unavailable permission/access paths and package validation.
+- Accurate user-facing semantics for cache trimming and background process cleanup.
+
+Before implementation, inspect the current source and tests and map every existing approval/authorizer path, including model-invoked tool dispatch. After implementation, review the complete diff for authorization bypasses and regressions. Report changed files, architecture decisions, exact catalog count, tests actually executed and results, and unresolved device/API constraints. Do not claim a test/build/device check passed unless it was actually run.
+
+**Authorization boundary:** This approval covers the roadmap update and implementation of this defined scope. It does not authorize workflow dispatch, APK installation, device-side execution, permission changes, or live provider requests; obtain separate approval for those actions.
+
+### Native Commands — reconciled 36-command catalog (owner-confirmed, 2026-12-23)
+
+The following is the reconciled, visible Native Commands catalog derived from the original 51-entry inventory. It is **36 retained commands**, presented as one flat list alphabetized by visible label. This explicit list supersedes any ambiguity in earlier shorthand references to the retained catalog.
+
+1. App Data Size
+2. App Memory Usage
+3. App Wake-Lock Status
+4. Audio Devices
+5. Available Sensors
+6. Battery Status
+7. Brief Vibration
+8. Brightness Status
+9. Camera Hardware Info
+10. Clear Background Memory
+11. Delete App Cache
+12. Device Information
+13. Device Memory Usage
+14. Foreground Activity
+15. Get My Location
+16. IR Frequency Support
+17. Keep Awake for 30 Seconds
+18. Launch App by Package
+19. Native Capability Status
+20. Network Interfaces
+21. Open a Web URL
+22. Open Wi-Fi Settings
+23. Read NFC Tag
+24. Release App Wake Lock
+25. Running Processes
+26. Set Brightness to 50%
+27. Set Media Volume
+28. Speak Text
+29. Storage Overview
+30. System Uptime
+31. Termux API Status
+32. Termux Wi-Fi Details
+33. Termux Wi-Fi Scan Results
+34. Turn Flashlight Off
+35. Turn Flashlight On
+36. Write NFC Text
+
+**Removal note — not a catalog entry:** Active downloads is removed from the Native Commands menu. Preserve unrelated Gallery download functionality.
+
+**Deduplication and scope decisions from the original inventory:**
+- Device Model, Hardware Platform, and Kernel Information are covered by Device Information.
+- Live Process Snapshot and Package Memory Usage are covered by Running Processes and App Memory Usage, respectively.
+- Security Patch, Disabled Apps, Installed System Apps, and Installed Third-Party Apps are not retained in this catalog.
+- Wi-Fi Diagnostics is not retained as a duplicate of the existing Wi-Fi diagnostic commands.
+- Termux Battery Status and Termux Volume Status are duplicates of the corresponding Android-level status commands.
+- Set Termux Music Volume is a duplicate of Set Media Volume.
+- Termux Flashlight On/Off are duplicates of Turn Flashlight On/Off.
+
+**Count reconciliation:** The original 37 numbered lines included Active downloads solely as a removal note. Removing that note from the menu leaves exactly 36 retained commands. This catalog is flat and alphabetized; do not introduce categories, submenus, or compound commands.
