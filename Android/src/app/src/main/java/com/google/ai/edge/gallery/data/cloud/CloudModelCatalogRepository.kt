@@ -819,9 +819,13 @@ internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = 
  * Gemini inference source uses generateContent/streamGenerateContent, not the Live API's
  * bidirectional WebSocket transport. Live-only models therefore cannot expose Agent tools here.
  */
+internal fun CloudModel.supportsGalleryGenerateContentAdapter(): Boolean =
+  !(provider == CloudProvider.GEMINI_DEVELOPER && id.lowercase() in geminiLiveModelIds)
+
+/** Function calling requires both documented model support and a compatible Gallery transport. */
 internal fun CloudModel.supportsGalleryFunctionCallingAdapter(): Boolean =
   capabilities.functionCalling == CapabilitySupport.SUPPORTED &&
-    !(provider == CloudProvider.GEMINI_DEVELOPER && id.lowercase() in geminiLiveModelIds)
+    supportsGalleryGenerateContentAdapter()
 
 /** Stable documented structured-output subset; unsupported is not inferred for other IDs. */
 internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {
