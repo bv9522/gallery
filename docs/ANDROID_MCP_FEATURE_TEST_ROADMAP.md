@@ -2891,3 +2891,58 @@ Add focused tests covering:
 Before implementation, inspect the current source and tests and map every existing approval/authorizer path, including model-invoked tool dispatch. After implementation, review the complete diff for authorization bypasses and regressions. Report changed files, architecture decisions, exact catalog count, tests actually executed and results, and unresolved device/API constraints. Do not claim a test/build/device check passed unless it was actually run.
 
 **Authorization boundary:** This approval covers the roadmap update and implementation of this defined scope. It does not authorize workflow dispatch, APK installation, device-side execution, permission changes, or live provider requests; obtain separate approval for those actions.
+
+### Native Commands — reconciled 36-command catalog (owner-confirmed, 2026-12-23)
+
+The following is the reconciled, visible Native Commands catalog derived from the original 51-entry inventory. It is **36 retained commands**, presented as one flat list alphabetized by visible label. This explicit list supersedes any ambiguity in earlier shorthand references to the retained catalog.
+
+1. App Data Size
+2. App Memory Usage
+3. App Wake-Lock Status
+4. Audio Devices
+5. Available Sensors
+6. Battery Status
+7. Brief Vibration
+8. Brightness Status
+9. Camera Hardware Info
+10. Clear Background Memory
+11. Delete App Cache
+12. Device Information
+13. Device Memory Usage
+14. Foreground Activity
+15. Get My Location
+16. IR Frequency Support
+17. Keep Awake for 30 Seconds
+18. Launch App by Package
+19. Native Capability Status
+20. Network Interfaces
+21. Open a Web URL
+22. Open Wi-Fi Settings
+23. Read NFC Tag
+24. Release App Wake Lock
+25. Running Processes
+26. Set Brightness to 50%
+27. Set Media Volume
+28. Speak Text
+29. Storage Overview
+30. System Uptime
+31. Termux API Status
+32. Termux Wi-Fi Details
+33. Termux Wi-Fi Scan Results
+34. Turn Flashlight Off
+35. Turn Flashlight On
+36. Write NFC Text
+
+**Removal note — not a catalog entry:** Active downloads is removed from the Native Commands menu. Preserve unrelated Gallery download functionality.
+
+**Deduplication and scope decisions from the original inventory:**
+- Device Model, Hardware Platform, and Kernel Information are covered by Device Information.
+- Live Process Snapshot and Package Memory Usage are covered by Running Processes and App Memory Usage, respectively.
+- Security Patch, Disabled Apps, Installed System Apps, and Installed Third-Party Apps are not retained in this catalog.
+- Wi-Fi Diagnostics is not retained as a duplicate of the existing Wi-Fi diagnostic commands.
+- Termux Battery Status and Termux Volume Status are duplicates of the corresponding Android-level status commands.
+- Set Termux Music Volume is a duplicate of Set Media Volume.
+- Termux Flashlight On/Off are duplicates of Turn Flashlight On/Off.
+
+**Count reconciliation:** The original 37 numbered lines included Active downloads solely as a removal note. Removing that note from the menu leaves exactly 36 retained commands. This catalog is flat and alphabetized; do not introduce categories, submenus, or compound commands.
+
