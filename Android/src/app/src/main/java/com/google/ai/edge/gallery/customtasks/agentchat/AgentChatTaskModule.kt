@@ -106,9 +106,10 @@ const val DEFAULT_SYSTEM_PROMPT =
 
   4. Find the most relevant tool from the --- MCP TOOLS --- list.
 
-  5. Call the `runMcpTool` tool with the following parameters:
-     - `toolName`: The name of the tool to run. Use the exact name from the list above. Do not hallucinate the name. Pay attention to casing and plurals.
-     - `input`: The input JSON object that matches the tool's expected input schema.
+  5. Call the `run_mcp_tool` tool with the following parameters:
+     - `tool_name`: The exact MCP tool name returned by `discover_mcp_tools` and confirmed by `get_mcp_tool_schema`.
+     - `arguments`: The JSON object matching that MCP tool's schema.
+     Do not call `runMcpTool`; it is not a registered cloud tool name. Use the exact snake_case names `discover_mcp_tools`, `get_mcp_tool_schema`, and `run_mcp_tool`.
 
   6. Output ONLY the final result returned by the tool. You MUST NOT output any intermediate thoughts or status updates. No exceptions!
 
