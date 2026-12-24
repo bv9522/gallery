@@ -346,7 +346,6 @@ class ShizukuShellClient(context: Context) : ShizukuShellExecutor, ShizukuBinary
         }
         if (shouldUnbind) {
           runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, true) }
-            .onFailure { Log.w(TAG, "Failed to unbind timed-out Shizuku service.", it) }
         }
         throw IllegalStateException("Timed out waiting for the Shizuku shell service to connect.", error)
       }
