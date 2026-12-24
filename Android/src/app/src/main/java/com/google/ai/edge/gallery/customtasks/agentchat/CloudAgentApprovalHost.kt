@@ -88,6 +88,8 @@ import kotlin.coroutines.resume
  * Actions without a cloud-capable UI handler fail closed rather than being silently accepted.
  */
 @Composable
+private const val TAG = "CloudAgentApprovalHost"
+
 fun CloudAgentApprovalHost(
   actionChannel: ReceiveChannel<ToolAction>?,
   mcpManagerViewModel: McpManagerViewModel,
