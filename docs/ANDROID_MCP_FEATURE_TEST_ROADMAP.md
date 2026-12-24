@@ -2823,7 +2823,7 @@ Implement one centralized, impact-based approval policy for **all Gallery agent 
 2. File moving.
 3. File generation/creation.
 4. **Clear Background Memory** (cached/background-process cleanup).
-5. **Delete App Cache** (Android-managed cache trimming).
+5. **Delete App Cache** (one batch cache-trimming operation).
 
 All other tool operations proceed without an additional Gallery confirmation, including read-only device/app inspection, ordinary Android controls, and non-destructive Termux/Shizuku operations.
 
@@ -2843,7 +2843,7 @@ Keep the catalog **flat, alphabetized by visible label**, with no categories, su
 1. **App Data Size** — report installed-app storage, with app/data/cache breakdown where supported.
 2. **App Memory Usage** — report memory use for a selected installed app/package.
 3. **Clear Background Memory** — request Android to kill eligible cached/background processes; require Gallery confirmation and do not promise a specific amount of reclaimed RAM.
-4. **Delete App Cache** — request Android-managed cache trimming; require Gallery confirmation and explain that Android trims toward a free-space target rather than guaranteeing every app cache is emptied.
+4. **Delete App Cache** — run one batch cache-trimming operation across eligible app caches using Android's supported cache-trimming mechanism; show one Gallery confirmation with **Yes** and **No**. No app-by-app selection, size preview, or additional confirmation steps. Explain that Android controls which cache data can be trimmed and may not empty every app cache.
 5. **Device Memory Usage** — report overall device RAM usage.
 6. **Foreground Activity** — report the current foreground activity.
 7. **Network Interfaces** — report available network interfaces.
@@ -2872,7 +2872,7 @@ Keep the catalog **flat, alphabetized by visible label**, with no categories, su
 - **App Memory Usage:** use a narrowly scoped fixed `dumpsys meminfo <verified-package>` operation through the existing Shizuku-capable execution router. Resolve the package from a verified installed-app source or validate it strictly; do not add unrestricted `dumpsys` to the generic shell allowlist.
 - **Device Memory Usage:** prefer structured `/proc/meminfo` parsing or an existing safe equivalent.
 - **Clear Background Memory:** use the fixed Android-supported `am kill-all` operation through the existing execution router, behind explicit Gallery confirmation. Report the actual result; do not guarantee a reclaimed-RAM quantity.
-- **Delete App Cache:** use Android's `pm trim-caches` with a documented free-space target, behind explicit Gallery confirmation. Do not use `pm clear` and do not claim every app cache is emptied.
+- **Delete App Cache:** implement as a single batch operation using Android's supported `pm trim-caches` mechanism with a documented free-space target. The user invokes the command, receives one standard Gallery approval prompt, and chooses **Yes** or **No**; do not add per-app selection, cache-size previews, or further confirmation steps. Do not use `pm clear` and do not claim every app cache is emptied.
 - Respect Shizuku's non-root UID and Android app-private-data restrictions. Do not imply Shizuku grants root or access to another app's private data.
 - Keep provider ownership singular and preserve existing capability availability/error reporting.
 
