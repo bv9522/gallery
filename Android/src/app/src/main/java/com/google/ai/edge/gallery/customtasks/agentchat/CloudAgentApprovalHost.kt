@@ -213,13 +213,21 @@ fun CloudAgentApprovalHost(
         }
         is CapturePhotoToolAction -> {
           photoAction = action
-          photoLauncher.launch(Uri.parse(action.contentUri))
+          runCatching { photoLauncher.launch(Uri.parse(action.contentUri)) }
+            .onFailure {
+              Log.w(TAG, "Could not launch the camera activity.", it)
+              action.result.complete(false)
+            }
           action.result.await()
           photoAction = null
         }
         is OpenDocumentTreeToolAction -> {
           documentTreeAction = action
-          documentTreeLauncher.launch(null)
+          runCatching { documentTreeLauncher.launch(null) }
+            .onFailure {
+              Log.w(TAG, "Could not launch the document tree picker.", it)
+              action.result.complete(null)
+            }
           action.result.await()
           documentTreeAction = null
         }
