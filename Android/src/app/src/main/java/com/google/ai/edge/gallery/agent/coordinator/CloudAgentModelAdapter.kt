@@ -29,6 +29,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
 import com.google.ai.edge.gallery.data.cloud.PricingClass
+import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.concurrent.atomic.AtomicLong
@@ -117,7 +118,7 @@ class CloudAgentModelAdapter(
   }
 
   override fun visibleToolNames(): Set<String> =
-    if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptySet()
+    if (!model.supportsGalleryFunctionCallingAdapter()) emptySet()
     else visibleTools().names()
 
   /** Returns the latest provider-reported prompt size; never substitutes a character estimate. */
@@ -178,7 +179,7 @@ class CloudAgentModelAdapter(
         addAll(transcript)
       }
       val toolDefinitions =
-        if (model.capabilities.functionCalling != CapabilitySupport.SUPPORTED) emptyList()
+        if (!model.supportsGalleryFunctionCallingAdapter()) emptyList()
         else visibleTools().all().map { tool ->
         CloudToolDefinition(
           name = tool.name,
