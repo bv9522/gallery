@@ -30,6 +30,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
+import com.google.ai.edge.gallery.data.cloud.supportsGalleryGenerateContentAdapter
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.concurrent.atomic.AtomicLong
@@ -155,6 +156,9 @@ class CloudAgentModelAdapter(
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
     try {
+      require(model.supportsGalleryGenerateContentAdapter()) {
+        "${model.displayName} requires Gemini Live API transport, which Gallery's GenerateContent adapter does not implement."
+      }
       val requestStartedAt = System.nanoTime() / NANOS_PER_MILLISECOND
       var firstTextDeltaAt: Long? = null
       // Models without function-calling support can still provide ordinary chat responses. They
