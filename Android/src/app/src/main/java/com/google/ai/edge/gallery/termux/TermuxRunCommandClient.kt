@@ -139,9 +139,14 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
           MIN_OUTPUT_CHARS,
         )
         if (!start.succeeded) {
-          val stopped = withContext(NonCancellable) { terminateSupervisor(directory) }
+          val missingUtility = start.exitCode ==
+            TermuxProcessSupervisionPreflight.MISSING_UTILITY_EXIT_CODE
+          // The inline preflight runs before mkdir/setsid, so no process group exists to clean up.
+          val stopped = if (missingUtility) true else {
+            withContext(NonCancellable) { terminateSupervisor(directory) }
+          }
           processFinished = stopped
-          val startError = if (start.exitCode == TermuxProcessSupervisionPreflight.MISSING_UTILITY_EXIT_CODE) {
+          val startError = if (missingUtility) {
             TermuxProcessSupervisionPreflight.failureMessage(start)
           } else {
             start.error
