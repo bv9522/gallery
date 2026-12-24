@@ -31,6 +31,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudProviderException
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.PricingClass
+import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
 import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -333,6 +334,37 @@ class CloudAgentModelAdapterTest {
     assertFalse(receivedStreamFlag == true)
     assertTrue(response is AgentModelResponse.FinalAnswer)
     assertEquals("Non-streaming answer.", (response as AgentModelResponse.FinalAnswer).text)
+  }
+
+  @Test
+  fun geminiLiveFunctionCallingCapabilityDoesNotEnableGenerateContentTools() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val registry = AgentToolRegistry(listOf(object : AgentTool {
+      override val name = "read_device_status"
+      override val description = "Read device status."
+      override val parametersSchema = JsonObject().apply { addProperty("type", "object") }
+      override suspend fun execute(arguments: JsonObject) = AgentToolResult("ready")
+    }))
+    val liveModel = freeToolModel().copy(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-3.8-live",
+      capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.SUPPORTED),
+    )
+    assertFalse(liveModel.supportsGalleryFunctionCallingAdapter())
+    val adapter = CloudAgentModelAdapter(
+      model = liveModel,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "Ordinary response.")
+      },
+      visibleTools = { registry },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+
+    assertTrue(capturedRequest!!.tools.isEmpty())
+    assertTrue(adapter.visibleToolNames().isEmpty())
   }
 
   private class FakeCloudInferenceSource(
