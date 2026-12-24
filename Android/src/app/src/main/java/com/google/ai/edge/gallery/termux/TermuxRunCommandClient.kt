@@ -111,18 +111,6 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
     }
 
     ensureTermuxReady()
-    val utilities = invokeTermux(
-      TermuxProcessSupervisionPreflight.command(),
-      DEFAULT_TERMUX_WORKDIR,
-      PREFLIGHT_TIMEOUT_MS,
-      MIN_OUTPUT_CHARS,
-    )
-    if (!utilities.succeeded) {
-      return utilities.copy(
-        error = TermuxProcessSupervisionPreflight.failureMessage(utilities),
-      )
-    }
-
     var runDirectory: String? = null
     var processFinished = false
     try {
@@ -153,7 +141,15 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
         if (!start.succeeded) {
           val stopped = withContext(NonCancellable) { terminateSupervisor(directory) }
           processFinished = stopped
-          return@withTimeout start.copy(processMayStillBeRunning = start.processMayStillBeRunning || !stopped)
+          val startError = if (start.exitCode == TermuxProcessSupervisionPreflight.MISSING_UTILITY_EXIT_CODE) {
+            TermuxProcessSupervisionPreflight.failureMessage(start)
+          } else {
+            start.error
+          }
+          return@withTimeout start.copy(
+            error = startError,
+            processMayStillBeRunning = start.processMayStillBeRunning || !stopped,
+          )
         }
 
         val returnedDirectory = start.stdout.trim()
@@ -393,7 +389,8 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
       printf '%s' "${'$'}exit_status" > "${'$'}run_dir/status"
     """.trimIndent()
     val directory = "$TERMUX_RUN_DIRECTORY_ROOT/$id"
-    return "mkdir -p ${shellQuote(TERMUX_RUN_DIRECTORY_ROOT)} && " +
+    return TermuxProcessSupervisionPreflight.command() + "; " +
+      "mkdir -p ${shellQuote(TERMUX_RUN_DIRECTORY_ROOT)} && " +
       "setsid -f bash -c ${shellQuote(script)} _ " +
       "${shellQuote(directory)} ${shellQuote(workingDirectory)} " +
       "${shellQuote(command)} $timeoutSeconds $maxOutputChars && " +
@@ -577,7 +574,6 @@ class TermuxRunCommandClient(context: Context) : TermuxShellExecutor, TermuxBina
     private const val DEFAULT_TERMUX_WORKDIR = "~/"
     private const val TERMUX_RUN_DIRECTORY_ROOT = "/data/data/com.termux/files/usr/var/run/android-mcp"
     private const val TERMUX_RUN_DIRECTORY_PREFIX = "$TERMUX_RUN_DIRECTORY_ROOT/"
-    private const val PREFLIGHT_TIMEOUT_MS = 5_000L
     private const val START_TIMEOUT_MS = 10_000L
     private const val POLL_TIMEOUT_MS = 5_000L
     private const val CLEANUP_TIMEOUT_MS = 5_000L
