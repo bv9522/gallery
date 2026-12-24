@@ -387,6 +387,8 @@ open class LlmChatViewModelBase(
     selection: ChatModelSelection.Cloud,
     input: String,
     attachments: List<Attachment> = emptyList(),
+    operation: com.google.ai.edge.gallery.data.cloud.CloudOperation =
+      com.google.ai.edge.gallery.data.cloud.CloudOperation.TEXT_CONVERSATION,
     onFirstToken: () -> Unit = {},
     onSubmitted: () -> Unit = {},
     onDone: () -> Unit = {},
@@ -409,7 +411,10 @@ open class LlmChatViewModelBase(
           AgentRequest(
             query = input,
             attachments = attachments,
-            metadata = mapOf(AgentRequest.SESSION_ID to currentSessionId),
+            metadata = mapOf(
+              AgentRequest.SESSION_ID to currentSessionId,
+              AgentRequest.CLOUD_OPERATION to operation.name,
+            ),
           )
         runtimeExecutor.executeStream(AgentExecutionContext(), request).collect { event ->
           if (terminalGate.isTerminal) return@collect

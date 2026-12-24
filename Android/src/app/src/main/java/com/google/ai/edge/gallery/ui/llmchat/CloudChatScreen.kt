@@ -157,6 +157,10 @@ import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
+import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
+import com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType
+import com.google.ai.edge.gallery.data.cloud.label
 import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.cloud.restoreCloudModelSettings
 import com.google.ai.edge.gallery.proto.ChatSessionProto
@@ -342,6 +346,7 @@ fun CloudChatScreen(
   var disabledSkillName by remember { mutableStateOf("") }
   var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showCloudAttachmentMenu by remember { mutableStateOf(false) }
+  var showCloudOperationMenu by remember { mutableStateOf(false) }
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   var showCloudSettingsDialog by remember { mutableStateOf(false) }
   val identity = selection.identity
@@ -350,7 +355,14 @@ fun CloudChatScreen(
     CloudProvider.OPENROUTER -> "OpenRouter"
   }
   val dataStoreRepository = checkNotNull(viewModel.dataStoreRepository)
-  val attachmentMimeTypes = selection.model.capabilities.attachmentMimeTypes()
+  val modelOperationSupport = CloudOperationProjection.project(selection.model).operationSupport
+  val supportedAttachmentModalities = CloudOperation.entries
+    .filter { modelOperationSupport[it]?.gallerySupported == true }
+    .mapNotNull { it.inputModality }
+    .toSet()
+  val attachmentMimeTypes = selection.model.capabilities.attachmentMimeTypes().filter { mimeType ->
+    attachmentModalityForMimeType(mimeType) in supportedAttachmentModalities
+  }
   var cloudTemperature by remember(selection) { mutableStateOf<Float?>(null) }
   val cloudOutputTokenLimit = (selection.model.capabilities.maxOutputTokens ?: 8192L)
     .coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
@@ -426,6 +438,9 @@ fun CloudChatScreen(
   val asrDictationUiState = asrDictationViewModel?.uiState?.collectAsState()?.value
   val softwareKeyboardController = LocalSoftwareKeyboardController.current
   val pendingCloudAttachments = remember(selection) { mutableStateListOf<CloudPendingAttachment>() }
+  var selectedCloudOperation by remember(selection) {
+    mutableStateOf(CloudOperation.TEXT_CONVERSATION)
+  }
   val transcriptedCloudSubmissions = remember(selection) {
     mutableSetOf<Pair<String, List<String>>>()
   }
@@ -649,6 +664,26 @@ fun CloudChatScreen(
         .filter { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }
         .toList()
     } else emptyList()
+    val attachmentModalities = selectedAttachments.mapNotNull {
+      attachmentModalityForMimeType(it.mimeType)
+    }.toSet()
+    val requestedOperation = if (selectedAttachments.isEmpty()) {
+      CloudOperation.TEXT_CONVERSATION
+    } else {
+      selectedCloudOperation.takeIf { operation ->
+        attachmentModalities.size == 1 &&
+          operation.inputModality == attachmentModalities.single() &&
+          modelOperationSupport[operation]?.gallerySupported == true
+      }
+    }
+    if (requestedOperation == null) {
+      cloudAttachmentError = if (attachmentModalities.size != 1) {
+        "Choose attachments from one media type at a time, then select an explicitly supported operation. No request was sent."
+      } else {
+        "Select a supported operation for the attached media before sending. No request was sent."
+      }
+      return@send
+    }
     val attachmentIds = selectedAttachments.map { it.id }
     val submissionKey = prompt to attachmentIds
     val isRetry = !forceNewTurn && isCloudTurnRetry(transcriptedCloudSubmissions, submissionKey)
@@ -760,6 +795,7 @@ fun CloudChatScreen(
       selection = selection,
       input = effectivePrompt,
       attachments = attachments,
+      operation = requestedOperation,
       onSubmitted = {
         updateCloudAttachmentStates(
           pendingCloudAttachments,
@@ -1260,6 +1296,49 @@ fun CloudChatScreen(
           }
         }
         if (pendingCloudAttachments.isNotEmpty()) {
+          val modalities = pendingCloudAttachments.mapNotNull {
+            attachmentModalityForMimeType(it.mimeType)
+          }.toSet()
+          val operationChoices = if (modalities.size == 1) {
+            CloudOperation.entries.filter { operation ->
+              operation.inputModality == modalities.single() &&
+                modelOperationSupport[operation]?.gallerySupported == true
+            }
+          } else emptyList()
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text("Operation", style = MaterialTheme.typography.labelMedium)
+            Box {
+              OutlinedButton(
+                onClick = { showCloudOperationMenu = true },
+                enabled = operationChoices.isNotEmpty() && initialized &&
+                  !uiState.inProgress && !uiState.isResettingSession,
+              ) {
+                Text(
+                  operationChoices.firstOrNull { it == selectedCloudOperation }?.label()
+                    ?: "Select supported operation"
+                )
+              }
+              DropdownMenu(
+                expanded = showCloudOperationMenu,
+                onDismissRequest = { showCloudOperationMenu = false },
+              ) {
+                operationChoices.forEach { operation ->
+                  DropdownMenuItem(
+                    text = { Text(operation.label()) },
+                    onClick = {
+                      selectedCloudOperation = operation
+                      showCloudOperationMenu = false
+                      cloudAttachmentError = null
+                    },
+                  )
+                }
+              }
+            }
+          }
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -280,7 +280,13 @@ fun GalleryNavHost(
               onExpandTargetHandled = { modelSelectionTargetToExpand = null },
               modifier = Modifier.fillMaxSize(),
             )
-            if (it.id == BuiltInTaskId.LLM_CHAT || it.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+            if (it.id in setOf(
+                BuiltInTaskId.LLM_CHAT,
+                BuiltInTaskId.LLM_AGENT_CHAT,
+                BuiltInTaskId.LLM_ASK_IMAGE,
+                BuiltInTaskId.LLM_ASK_AUDIO,
+              )
+            ) {
               Button(
                 onClick = { navController.navigate("$ROUTE_CLOUD_MODEL_PICKER/${it.id}") },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 16.dp),
@@ -310,7 +316,13 @@ fun GalleryNavHost(
               },
               modifier = Modifier.fillMaxSize(),
             )
-            if (it.id == BuiltInTaskId.LLM_CHAT || it.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+            if (it.id in setOf(
+                BuiltInTaskId.LLM_CHAT,
+                BuiltInTaskId.LLM_AGENT_CHAT,
+                BuiltInTaskId.LLM_ASK_IMAGE,
+                BuiltInTaskId.LLM_ASK_AUDIO,
+              )
+            ) {
               Button(
                 onClick = { navController.navigate("$ROUTE_CLOUD_MODEL_PICKER/${it.id}") },
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 16.dp),
@@ -567,6 +579,9 @@ fun GalleryNavHost(
                       },
                       setHistoryClickHandler = { customHistoryClickHandler = it },
                       setDefaultSystemPromptProvider = { customDefaultPromptProvider = it },
+                      navigateToCloudModels = if (customTask.task.id == BuiltInTaskId.VIDEO_MOMENT_FINDER) {
+                        { navController.navigate("$ROUTE_CLOUD_MODEL_PICKER/${customTask.task.id}") }
+                      } else null,
                       navigateToModelSelection = { target ->
                         if (customTask.modelSelectionConfig != null) {
                           Log.d(TAG, "Opening the model selection of '${customTask.task.id}'")

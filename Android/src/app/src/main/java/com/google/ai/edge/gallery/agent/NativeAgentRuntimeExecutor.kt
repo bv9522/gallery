@@ -27,6 +27,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudProviderErrorKind
 import com.google.ai.edge.gallery.data.cloud.CloudProviderException
 import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_ATTACHMENT_BYTES
 import com.google.ai.edge.gallery.agent.coordinator.CloudAttachmentAwareAgentModel
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
@@ -349,7 +350,13 @@ class NativeAgentRuntimeExecutor(
           val cloudAttachments = withContext(Dispatchers.IO) {
             buildCloudAttachments(currentContext, request.attachments)
           }
-          activeModel.setPendingAttachments(cloudAttachments) {
+          val operationValue = request.metadata[AgentRequest.CLOUD_OPERATION] as? String
+          val requestedOperation = operationValue?.let { value ->
+            runCatching { CloudOperation.valueOf(value) }.getOrElse {
+              throw IllegalArgumentException("Unknown Cloud operation '$value'. No request was sent.")
+            }
+          }
+          activeModel.setPendingAttachments(cloudAttachments, requestedOperation) {
             if (!requestSubmitted) {
               requestSubmitted = true
               emit(AgentEvent.RequestSubmitted)

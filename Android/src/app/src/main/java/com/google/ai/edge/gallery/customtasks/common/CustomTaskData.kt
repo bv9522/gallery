@@ -54,6 +54,8 @@ data class CustomTaskData(
   val setHistoryClickHandler: ((() -> Unit)?) -> Unit = {},
   val setDefaultSystemPromptProvider: ((() -> String)?) -> Unit = {},
   val navigateToModelSelection: (ModelSelectionTarget) -> Unit = {},
+  /** Opens the one shared, interface-agnostic Cloud model Picker when supported by the host. */
+  val navigateToCloudModels: (() -> Unit)? = null,
 )
 
 data class CustomTaskDataForBuiltinTask(

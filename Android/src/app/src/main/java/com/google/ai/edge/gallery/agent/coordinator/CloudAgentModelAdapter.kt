@@ -26,6 +26,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
 import com.google.ai.edge.gallery.data.cloud.PricingClass
@@ -43,6 +44,7 @@ interface CloudInferenceMetricsProvider {
 interface CloudAttachmentAwareAgentModel {
   fun setPendingAttachments(
     attachments: List<CloudChatAttachment>,
+    operation: CloudOperation? = null,
     onRequestSubmitted: suspend () -> Unit = {},
   )
 }
@@ -75,14 +77,18 @@ class CloudAgentModelAdapter(
   @Volatile private var turnMetrics: CloudInferenceMetrics? = null
   @Volatile private var pendingAttachments: List<CloudChatAttachment> = emptyList()
   @Volatile private var activeTurnAttachments: List<CloudChatAttachment> = emptyList()
+  @Volatile private var pendingOperation: CloudOperation? = null
+  @Volatile private var activeTurnOperation: CloudOperation? = null
   @Volatile private var requestSubmissionCallback: (suspend () -> Unit)? = null
   @Volatile private var requestSubmissionNotified = false
 
   override fun setPendingAttachments(
     attachments: List<CloudChatAttachment>,
+    operation: CloudOperation?,
     onRequestSubmitted: suspend () -> Unit,
   ) {
     pendingAttachments = attachments.toList()
+    pendingOperation = operation
     requestSubmissionCallback = onRequestSubmitted
     requestSubmissionNotified = false
   }
@@ -139,6 +145,8 @@ class CloudAgentModelAdapter(
     // Drop per-session media buffers promptly; application-scoped transport and credentials survive.
     pendingAttachments = emptyList()
     activeTurnAttachments = emptyList()
+    pendingOperation = null
+    activeTurnOperation = null
     requestSubmissionCallback = null
     requestSubmissionNotified = false
     latestConversationHistory = emptyList()
@@ -167,7 +175,9 @@ class CloudAgentModelAdapter(
         turnMetrics = null
         turnStartedAtNanos = System.nanoTime()
         activeTurnAttachments = pendingAttachments
+        activeTurnOperation = pendingOperation
         pendingAttachments = emptyList()
+        pendingOperation = null
         requestSubmissionNotified = false
       }
       val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
@@ -208,6 +218,13 @@ class CloudAgentModelAdapter(
         stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
         paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
           model.pricing.classification == PricingClass.FREE,
+        operation = activeTurnOperation ?: if (activeTurnAttachments.isEmpty()) {
+          CloudOperation.TEXT_CONVERSATION
+        } else {
+          throw IllegalArgumentException(
+            "Select an explicit supported operation for the attached media before sending."
+          )
+        },
       )
       if (!requestSubmissionNotified) {
         requestSubmissionNotified = true

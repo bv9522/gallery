@@ -27,6 +27,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudInferenceResult
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudProviderException
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
@@ -81,6 +82,7 @@ class CloudAgentModelAdapterTest {
     assertEquals(0, executions)
     assertEquals("read_device_status", capturedRequest!!.tools.single().name)
     assertEquals("Use registered tools only.", capturedRequest!!.messages.first().content)
+    assertEquals(CloudOperation.TEXT_CONVERSATION, capturedRequest!!.operation)
   }
 
   @Test
@@ -335,6 +337,31 @@ class CloudAgentModelAdapterTest {
     assertEquals("Non-streaming answer.", (response as AgentModelResponse.FinalAnswer).text)
   }
 
+  @Test
+  fun mediaAttachmentRequiresExplicitOperationBeforeSourceDispatch() = runBlocking {
+    var dispatched = false
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource {
+        dispatched = true
+        CloudInferenceResult(text = "unused")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(listOf(
+      CloudChatAttachment("photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3)),
+    ))
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Describe this.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("Select an explicit supported operation"))
+    assertFalse(dispatched)
+  }
+
   private class FakeCloudInferenceSource(
     private val handler: suspend (CloudInferenceRequest) -> CloudInferenceResult,
   ) : com.google.ai.edge.gallery.data.cloud.CloudInferenceSource {
@@ -368,7 +395,7 @@ class CloudAgentModelAdapterTest {
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
     )
-    adapter.setPendingAttachments(listOf(attachment))
+    adapter.setPendingAttachments(listOf(attachment), CloudOperation.IMAGE_UNDERSTANDING)
     val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
     val firstResponse = adapter.generate(listOf(userMessage)) as AgentModelResponse.ToolCall
     val toolArguments = JsonObject().apply { addProperty("detail", "full") }
@@ -398,6 +425,8 @@ class CloudAgentModelAdapterTest {
       .attachments.single()
     assertArrayEquals(attachment.bytes, firstTurnAttachment.bytes)
     assertArrayEquals(attachment.bytes, toolRoundTripAttachment.bytes)
+    assertEquals(CloudOperation.IMAGE_UNDERSTANDING, requests[0].operation)
+    assertEquals(CloudOperation.IMAGE_UNDERSTANDING, requests[1].operation)
     assertTrue(adapter.conversationHistory().flatMap { it.attachments }.isEmpty())
   }
 
@@ -420,12 +449,13 @@ class CloudAgentModelAdapterTest {
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
     )
-    adapter.setPendingAttachments(listOf(pdf))
+    adapter.setPendingAttachments(listOf(pdf), CloudOperation.DOCUMENT_ANALYSIS)
 
     adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
 
     assertEquals("brief.pdf", capturedRequest!!.messages.single().attachments.single().displayName)
     assertArrayEquals(pdf.bytes, capturedRequest!!.messages.single().attachments.single().bytes)
+    assertEquals(CloudOperation.DOCUMENT_ANALYSIS, capturedRequest!!.operation)
 
     val unsupported = CloudAgentModelAdapter(
       model = model.copy(capabilities = CloudModelCapabilities()),
@@ -433,7 +463,7 @@ class CloudAgentModelAdapterTest {
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
     )
-    unsupported.setPendingAttachments(listOf(pdf))
+    unsupported.setPendingAttachments(listOf(pdf), CloudOperation.DOCUMENT_ANALYSIS)
     val failure = runCatching {
       unsupported.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
     }.exceptionOrNull()
@@ -461,7 +491,7 @@ class CloudAgentModelAdapterTest {
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
     )
-    adapter.setPendingAttachments(listOf(attachment))
+    adapter.setPendingAttachments(listOf(attachment), CloudOperation.IMAGE_UNDERSTANDING)
     val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
 
     try {
