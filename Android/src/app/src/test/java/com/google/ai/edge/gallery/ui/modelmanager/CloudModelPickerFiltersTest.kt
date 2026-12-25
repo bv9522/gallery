@@ -52,21 +52,36 @@ class CloudModelPickerFiltersTest {
     },
     registryMetadata = CloudRegistryPickerMetadata(
       stableRecordId = "picker-filter-$id",
+      exactModelId = id,
       confidence = "HIGH",
       reviewStatus = "ACCEPTED",
       catalogListingState = "LISTED",
-      providerApiCapabilitiesJson = "{}",
+      providerApiCapabilitiesJson = if (provider == CloudProvider.OPENROUTER) {
+        """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}"""
+      } else "{}",
+
       galleryAdapterSupport = "TEST_ONLY",
       accountAccess = "UNKNOWN",
-      observedAtEpochMillis = 1L,
+      observedAtEpochMillis = System.currentTimeMillis(),
       fieldEvidence = mapOf(
+        "canonical_model_id" to CloudRegistryFieldEvidence(
+          status = "EXACT_SNAPSHOT_ID", confidence = "HIGH",
+          sources = listOf("https://example.invalid/$id/identity"), note = "Exact-model filter identity.",
+        ),
+        "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+          status = "OPENROUTER_CURRENT_CATALOG", confidence = "HIGH",
+          sources = listOf("https://openrouter.ai/api/v1/models"), note = "Exact-model interactive endpoint.",
+          observedAtEpochMillis = System.currentTimeMillis(),
+        ),
         "input_modalities" to CloudRegistryFieldEvidence(
-          status = "VERIFIED", confidence = "HIGH",
+          status = "EXACT_MODEL_DOCUMENTATION", confidence = "HIGH",
           sources = listOf("https://example.invalid/$id/input"), note = "Exact-model filter-test evidence.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "output_modalities" to CloudRegistryFieldEvidence(
-          status = "VERIFIED", confidence = "HIGH",
+          status = "EXACT_MODEL_DOCUMENTATION", confidence = "HIGH",
           sources = listOf("https://example.invalid/$id/output"), note = "Exact-model filter-test evidence.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
       ),
       unresolvedFields = emptySet(),

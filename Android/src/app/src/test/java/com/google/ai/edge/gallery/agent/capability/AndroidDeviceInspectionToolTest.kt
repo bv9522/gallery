@@ -40,7 +40,10 @@ class AndroidDeviceInspectionToolTest {
     var storageReads = 0
     var memoryInfo = "MemTotal: 1000 kB\nMemAvailable: 250 kB\n"
     var deviceStorage = DeviceStorageUsage(totalBytes = 10_000, availableBytes = 3_000)
-    var interfaces = listOf(DeviceNetworkInterface("wlan0", true, listOf("192.0.2.1")))
+    var interfaces: NetworkInterfaceEnumeration = NetworkInterfaceEnumeration.Available(
+      listOf(DeviceNetworkInterface("wlan0", true, listOf("192.0.2.1"))),
+    )
+    var throwOnInterfaceEnumeration = false
     var uptime = 90_061_000L
 
     override fun isInstalledPackage(packageName: String): Boolean = packageInstalled
@@ -51,7 +54,10 @@ class AndroidDeviceInspectionToolTest {
     }
     override fun readProcMemInfo(): String = memoryInfo
     override fun deviceStorageUsage(): DeviceStorageUsage = deviceStorage
-    override fun networkInterfaces(): List<DeviceNetworkInterface> = interfaces
+    override fun networkInterfaces(): NetworkInterfaceEnumeration {
+      if (throwOnInterfaceEnumeration) throw java.net.SocketException("network enumeration failed")
+      return interfaces
+    }
     override fun uptimeMillis(): Long = uptime
   }
 
@@ -213,6 +219,41 @@ class AndroidDeviceInspectionToolTest {
     assertTrue(networks.content.contains("wlan0 up=true addresses=192.0.2.1"))
     assertTrue(approvals.isEmpty())
     assertTrue(shell.requests.isEmpty())
+  }
+
+  @Test
+  fun networkInterfaceEnumerationDistinguishesEmptyAndUnavailableFromSuccess() = runBlocking {
+    val platform = FakePlatform()
+    val tool = tool(platform, FakeShell())
+
+    platform.interfaces = NetworkInterfaceEnumeration.Available(emptyList())
+    val empty = tool.execute(arguments("network_interfaces"))
+    assertTrue(empty.isSuccessful)
+    assertEquals("Android successfully reported zero network interfaces.", empty.content)
+
+    platform.interfaces = NetworkInterfaceEnumeration.Unavailable("API returned null")
+    val unavailable = tool.execute(arguments("network_interfaces"))
+    assertFalse(unavailable.isSuccessful)
+    assertEquals(com.google.ai.edge.gallery.agent.coordinator.AgentToolOutcome.UNAVAILABLE, unavailable.outcome)
+    assertTrue(unavailable.content.contains("information is unavailable"))
+    assertTrue(unavailable.content.contains("API returned null"))
+
+    platform.interfaces = NetworkInterfaceEnumeration.Available(
+      listOf(DeviceNetworkInterface("wlan0", true, listOf("192.0.2.1"))),
+    )
+    val available = tool.execute(arguments("network_interfaces"))
+    assertTrue(available.isSuccessful)
+    assertTrue(available.content.contains("wlan0 up=true addresses=192.0.2.1"))
+  }
+
+  @Test
+  fun networkInterfaceEnumerationExceptionIsReportedAsUnavailable() = runBlocking {
+    val platform = FakePlatform().apply { throwOnInterfaceEnumeration = true }
+    val result = tool(platform, FakeShell()).execute(arguments("network_interfaces"))
+
+    assertFalse(result.isSuccessful)
+    assertEquals(com.google.ai.edge.gallery.agent.coordinator.AgentToolOutcome.UNAVAILABLE, result.outcome)
+    assertTrue(result.content.contains("Enumeration failed"))
   }
 
   @Test

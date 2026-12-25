@@ -210,8 +210,12 @@ object CloudOperationResolver {
       access.credential != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Configure a valid ${model.provider} credential before using ${operation.label()}. No request was sent.",
       )
-      access.accountEligibility == CapabilitySupport.UNSUPPORTED -> return CloudOperationResolution.Rejected(
-        "The current provider account cannot access ${model.displayName} for ${operation.label()}. No request was sent.",
+      access.accountEligibility != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
+        if (access.accountEligibility == CapabilitySupport.UNSUPPORTED) {
+          "The current provider account cannot access ${model.displayName} for ${operation.label()}. No request was sent."
+        } else {
+          "Access for the current provider account has not been established for ${model.displayName}. No request was sent."
+        },
       )
       access.consent != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Required consent is not available for ${operation.label()}. No request was sent.",

@@ -213,6 +213,12 @@ internal fun isCloudNativeCommandsEnabled(
   isResettingSession: Boolean,
 ): Boolean = initialized && !inProgress && !isResettingSession
 
+internal fun cloudChatEntryPointForTask(taskId: String): CloudGalleryInterface? = when (taskId) {
+  BuiltInTaskId.LLM_CHAT -> CloudGalleryInterface.AI_CHAT
+  BuiltInTaskId.LLM_AGENT_CHAT -> CloudGalleryInterface.AGENT_CHAT
+  else -> null
+}
+
 internal fun cloudAttachmentMimeTypeIsSupported(
   mimeType: String,
   supportedModalities: Set<com.google.ai.edge.gallery.data.cloud.ModelModality>,
@@ -372,12 +378,10 @@ fun CloudChatScreen(
   val cloudThinkingProviderDefault = stringResource(R.string.cloud_thinking_level_provider_default)
   var cloudThinkingLevel by remember(selection) { mutableStateOf<CloudThinkingLevel?>(null) }
   val cloudDiscovery = CloudCapabilityDiscoveryEngine()
-  val cloudChatInterface = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
-    CloudGalleryInterface.AGENT_CHAT
-  } else {
-    CloudGalleryInterface.AI_CHAT
-  }
-  val cloudConversationSupported = cloudDiscovery.discoverInterface(selection.model, cloudChatInterface).eligible
+  val cloudChatInterface = cloudChatEntryPointForTask(task.id)
+  val cloudConversationSupported = cloudChatInterface?.let {
+    cloudDiscovery.discoverInterface(selection.model, it).eligible
+  } == true
   val cloudAgentToolsSupported = cloudDiscovery
     .discoverInterface(selection.model, CloudGalleryInterface.AGENT_CHAT)
     .eligible

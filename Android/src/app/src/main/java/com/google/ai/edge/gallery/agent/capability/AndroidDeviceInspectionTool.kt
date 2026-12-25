@@ -45,6 +45,12 @@ internal data class DeviceNetworkInterface(
   val addresses: List<String>,
 )
 
+/** Distinguishes a successful empty enumeration from an unavailable platform result. */
+internal sealed interface NetworkInterfaceEnumeration {
+  data class Available(val interfaces: List<DeviceNetworkInterface>) : NetworkInterfaceEnumeration
+  data class Unavailable(val reason: String) : NetworkInterfaceEnumeration
+}
+
 /** Platform reads are kept behind this seam so unavailable Android APIs are explicit and testable. */
 internal interface AndroidDeviceInspectionDataSource {
   fun isInstalledPackage(packageName: String): Boolean
@@ -52,7 +58,7 @@ internal interface AndroidDeviceInspectionDataSource {
   fun appStorageUsage(packageName: String): AppStorageUsage
   fun readProcMemInfo(): String
   fun deviceStorageUsage(): DeviceStorageUsage
-  fun networkInterfaces(): List<DeviceNetworkInterface>
+  fun networkInterfaces(): NetworkInterfaceEnumeration
   fun uptimeMillis(): Long
 }
 
@@ -97,19 +103,26 @@ internal class AndroidDeviceInspectionPlatform(
     return DeviceStorageUsage(total, available.coerceAtMost(total))
   }
 
-  override fun networkInterfaces(): List<DeviceNetworkInterface> {
-    val enumeration = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
-    return Collections.list(enumeration)
-      .take(MAX_NETWORK_INTERFACES)
-      .map { network ->
-        DeviceNetworkInterface(
-          name = network.name.take(MAX_INTERFACE_NAME_CHARS),
-          isUp = runCatching { network.isUp }.getOrDefault(false),
-          addresses = Collections.list(network.inetAddresses)
-            .take(MAX_ADDRESSES_PER_INTERFACE)
-            .mapNotNull { it.hostAddress?.take(MAX_ADDRESS_CHARS) },
-        )
-      }
+  override fun networkInterfaces(): NetworkInterfaceEnumeration = try {
+    val enumeration = NetworkInterface.getNetworkInterfaces()
+      ?: return NetworkInterfaceEnumeration.Unavailable("Android returned no network-interface enumeration.")
+    NetworkInterfaceEnumeration.Available(
+      Collections.list(enumeration)
+        .take(MAX_NETWORK_INTERFACES)
+        .map { network ->
+          DeviceNetworkInterface(
+            name = network.name.take(MAX_INTERFACE_NAME_CHARS),
+            isUp = runCatching { network.isUp }.getOrDefault(false),
+            addresses = Collections.list(network.inetAddresses)
+              .take(MAX_ADDRESSES_PER_INTERFACE)
+              .mapNotNull { it.hostAddress?.take(MAX_ADDRESS_CHARS) },
+          )
+        },
+    )
+  } catch (error: Exception) {
+    NetworkInterfaceEnumeration.Unavailable(
+      "Android network-interface enumeration failed (${error.javaClass.simpleName}).",
+    )
   }
 
   override fun uptimeMillis(): Long = SystemClock.elapsedRealtime()
@@ -300,13 +313,27 @@ class AndroidDeviceInspectionTool internal constructor(
   }
 
   private fun networkInterfaces(): AgentToolResult {
-    val interfaces = platform.networkInterfaces().take(MAX_NETWORK_INTERFACES)
-    if (interfaces.isEmpty()) return AgentToolResult("No network interfaces were reported.")
-    return AgentToolResult(
-      interfaces.joinToString("\n") { network ->
-        "${network.name} up=${network.isUp} addresses=${network.addresses.take(MAX_ADDRESSES_PER_INTERFACE).joinToString(",")}"
-      },
+    val enumeration = try {
+      platform.networkInterfaces()
+    } catch (cancelled: CancellationException) {
+      throw cancelled
+    } catch (error: Exception) {
+      return unavailable("Network-interface information is unavailable. Enumeration failed (${error.javaClass.simpleName}).")
+    }
+    return when (enumeration) {
+    is NetworkInterfaceEnumeration.Unavailable -> unavailable(
+      "Network-interface information is unavailable. ${enumeration.reason.take(256)}",
     )
+    is NetworkInterfaceEnumeration.Available -> {
+      val interfaces = enumeration.interfaces.take(MAX_NETWORK_INTERFACES)
+      if (interfaces.isEmpty()) return AgentToolResult("Android successfully reported zero network interfaces.")
+      AgentToolResult(
+        interfaces.joinToString("\n") { network ->
+          "${network.name} up=${network.isUp} addresses=${network.addresses.take(MAX_ADDRESSES_PER_INTERFACE).joinToString(",")}"
+        },
+      )
+    }
+    }
   }
 
   private suspend fun runningProcesses(): AgentToolResult = runFixedShell(

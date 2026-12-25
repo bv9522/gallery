@@ -44,7 +44,7 @@ class CloudInferenceTransportTest {
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "fake-test-secret")),
       )
@@ -84,7 +84,7 @@ class CloudInferenceTransportTest {
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -118,7 +118,7 @@ class CloudInferenceTransportTest {
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -144,7 +144,7 @@ class CloudInferenceTransportTest {
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -174,7 +174,7 @@ class CloudInferenceTransportTest {
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -213,7 +213,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -249,7 +249,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -276,7 +276,7 @@ data: [DONE]
       respond(body, HttpStatusCode.BadRequest, headersOf("x-request-id" to listOf("safe-request-id")))
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "private-api-key")),
       )
@@ -306,7 +306,7 @@ data: [DONE]
     })
     try {
       val rawPart = """{"functionCall":{"name":"lookup","id":"provider-call-7","args":{"city":"NYC"}},"thoughtSignature":"opaque-signature"}"""
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -353,7 +353,7 @@ data: [DONE]
       respond(responseBody, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("text/event-stream")))
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -382,7 +382,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -411,7 +411,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -439,7 +439,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -470,7 +470,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -499,7 +499,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -528,7 +528,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -556,7 +556,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -591,7 +591,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -627,7 +627,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -691,7 +691,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -726,7 +726,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "invalid-test-key")),
       )
@@ -756,7 +756,7 @@ data: [DONE]
       )
     })
     try {
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -783,7 +783,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -809,7 +809,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -838,7 +838,7 @@ data: [DONE]
       )
     })
     try {
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -862,7 +862,7 @@ data: [DONE]
     })
     try {
       val base = request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false)
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -886,6 +886,46 @@ data: [DONE]
   }
 
   @Test
+  fun fluxAndHappyHorseSpecializedCatalogModelsCannotFallBackToChat() = runBlocking {
+    val attemptedPaths = mutableListOf<String>()
+    val client = HttpClient(MockEngine { request ->
+      attemptedPaths += request.url.encodedPath
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val cases = listOf(
+        "black-forest-labs/flux-3-image" to (CloudOperation.IMAGE_GENERATION to ModelModality.IMAGE),
+        "alibaba/happyhorse-1.0" to (CloudOperation.VIDEO_GENERATION to ModelModality.VIDEO),
+      )
+      cases.forEach { (id, pair) ->
+        val (operation, output) = pair
+        val base = request(CloudProvider.OPENROUTER, id)
+        val specialized = CloudOperationProjection.project(base.model.copy(
+          modelType = if (output == ModelModality.IMAGE) CloudModelType.IMAGE else CloudModelType.VIDEO,
+          capabilities = CloudModelCapabilities(
+            inputModalities = setOf(ModelModality.TEXT, output),
+            outputModalities = setOf(output),
+          ),
+          supportedGenerationMethods = setOf("generateContent"),
+          generationMethodsReported = true,
+        ))
+        val failure = runCatching {
+          source.generate(base.copy(model = specialized, operation = operation, stream = false))
+        }.exceptionOrNull() as CloudProviderException
+        assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+        assertTrue(failure.message.orEmpty().contains("does not establish support for ${operation.label()}"))
+      }
+      assertTrue("No chat endpoint may receive a specialized generation fallback", attemptedPaths.isEmpty())
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun unsupportedOpenRouterVideoGenerationFailsBeforeHttpDispatch() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine {
@@ -895,12 +935,13 @@ data: [DONE]
     try {
       val base = request(CloudProvider.OPENROUTER)
       val audioModel = CloudOperationProjection.project(base.model.copy(
+        operationEvidenceModelIdentity = null,
         capabilities = CloudModelCapabilities(
           inputModalities = setOf(ModelModality.TEXT, ModelModality.VIDEO),
           outputModalities = setOf(ModelModality.VIDEO),
         ),
       ))
-      val source = OpenRouterInferenceSource(
+      val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
@@ -911,15 +952,125 @@ data: [DONE]
       assertEquals(0, attempts)
       assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
       assertTrue(failure.message.orEmpty().contains("does not establish support for video generation"))
+
+      val gemini = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val imageModel = CloudOperationProjection.project(base.model.copy(
+        operationEvidenceModelIdentity = null,
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = "imagen-4.0-generate-001",
+        capabilities = CloudModelCapabilities(
+          inputModalities = setOf(ModelModality.TEXT), outputModalities = setOf(ModelModality.IMAGE),
+        ),
+        supportedGenerationMethods = setOf("predict"),
+        generationMethodsReported = true,
+      ))
+      val geminiFailure = runCatching {
+        gemini.generate(base.copy(
+          model = imageModel, operation = CloudOperation.IMAGE_GENERATION, stream = false,
+        ))
+      }.exceptionOrNull() as CloudProviderException
+      assertTrue(geminiFailure.message.orEmpty(), geminiFailure.message.orEmpty().contains("does not establish support for image generation"))
+      assertEquals("Specialized generation rejection must happen before any provider HTTP request", 0, attempts)
     } finally {
       client.close()
     }
   }
 
+  @Test
+  fun unknownAndDeniedRuntimeAccountEligibilityBlockStreamingAndNonStreamingBeforeDispatch() = runBlocking {
+    var inferenceRequests = 0
+    val client = HttpClient(MockEngine {
+      inferenceRequests++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
+        listOf(CapabilitySupport.UNKNOWN, CapabilitySupport.UNSUPPORTED).forEach { accountStatus ->
+          listOf(true, false).forEach { streaming ->
+            var checkedModel: String? = null
+            val checker = CloudRuntimeAccountEligibilityChecker { checkedProvider, modelId, key ->
+              assertEquals(provider, checkedProvider)
+              assertEquals("${provider.name}-test-key", key)
+              checkedModel = modelId
+              accountStatus
+            }
+            val store = FakeCloudCredentialStore(mapOf(provider to "${provider.name}-test-key"))
+            val source = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+              GeminiDeveloperInferenceSource(client, store, checker)
+            } else {
+              OpenRouterInferenceSource(client, store, checker)
+            }
+            val failure = runCatching {
+              val cloudRequest = request(provider).copy(stream = streaming)
+              if (streaming) source.stream(cloudRequest).toList() else source.generate(cloudRequest)
+            }.exceptionOrNull() as CloudProviderException
+            assertTrue(failure.message.orEmpty().contains("current provider account" ) ||
+              failure.message.orEmpty().contains("has not been established"))
+            assertEquals(if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test", checkedModel)
+          }
+        }
+      }
+      assertEquals("Account denial must not dispatch inference", 0, inferenceRequests)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun validGeminiImageGenerationMethodsAreRejectedUntilGalleryHasAnImageRenderer() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      listOf("imagen-4.0-generate-001" to "predict", "gemini-2.5-flash-image" to "generateContent")
+        .forEach { (id, method) ->
+          val base = request(CloudProvider.GEMINI_DEVELOPER, id)
+          val imageModel = CloudOperationProjection.project(base.model.copy(
+            operationEvidenceModelIdentity = null,
+            capabilities = CloudModelCapabilities(
+              inputModalities = setOf(ModelModality.TEXT), outputModalities = setOf(ModelModality.IMAGE),
+            ),
+            supportedGenerationMethods = setOf(method),
+            generationMethodsReported = true,
+          ))
+          val failure = runCatching {
+            source.generate(base.copy(
+              model = imageModel, operation = CloudOperation.IMAGE_GENERATION, stream = false,
+            ))
+          }.exceptionOrNull() as CloudProviderException
+          assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+        }
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  private fun geminiSource(client: HttpClient, credentials: CloudCredentialStore) =
+    GeminiDeveloperInferenceSource(client, credentials, AllowListedTestAccountEligibility())
+
+  private fun openRouterSource(client: HttpClient, credentials: CloudCredentialStore) =
+    OpenRouterInferenceSource(client, credentials, AllowListedTestAccountEligibility())
+
+  private class AllowListedTestAccountEligibility : CloudRuntimeAccountEligibilityChecker {
+    override suspend fun check(provider: CloudProvider, exactModelId: String, apiKey: String) =
+      CapabilitySupport.SUPPORTED
+  }
+
   private fun request(provider: CloudProvider, modelId: String? = null): CloudInferenceRequest {
+    val effectiveModelId = modelId ?: if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test"
     val model = CloudModel(
       provider = provider,
-      id = modelId ?: if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test",
+      id = effectiveModelId,
       displayName = "Deterministic test model",
       pricing = CloudModelPricing(PricingClass.FREE),
       availability = CloudModelAvailability.AVAILABLE,
@@ -939,7 +1090,7 @@ data: [DONE]
       } else {
         "https://openrouter.ai/api/v1/models"
       },
-      registryMetadata = testAccountAccessMetadata(),
+      registryMetadata = testAccountAccessMetadata(provider, effectiveModelId),
     )
     return CloudInferenceRequest(
     model = CloudOperationProjection.project(model),
@@ -966,16 +1117,26 @@ data: [DONE]
     )
   }
 
-  private fun testAccountAccessMetadata() = CloudRegistryPickerMetadata(
+  private fun testAccountAccessMetadata(provider: CloudProvider, modelId: String) = CloudRegistryPickerMetadata(
     stableRecordId = "transport-test-model",
+    exactModelId = modelId,
     confidence = "HIGH",
     reviewStatus = "ACCEPTED",
     catalogListingState = "LISTED",
-    providerApiCapabilitiesJson = "{}",
+    providerApiCapabilitiesJson = if (provider == CloudProvider.OPENROUTER) {
+      """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens","temperature"]}"""
+    } else "{}",
+
     galleryAdapterSupport = "TEST_ONLY",
     accountAccess = "SUPPORTED",
-    observedAtEpochMillis = 1L,
+    observedAtEpochMillis = System.currentTimeMillis(),
     fieldEvidence = mapOf(
+      "canonical_model_id" to CloudRegistryFieldEvidence(
+        status = if (provider == CloudProvider.OPENROUTER) "EXACT_SNAPSHOT_ID" else "EXACT_MODEL_DOCUMENTATION",
+        confidence = "HIGH",
+        sources = listOf(if (provider == CloudProvider.OPENROUTER) "https://openrouter.ai/api/v1/models" else "https://ai.google.dev/gemini-api/docs/models"),
+        note = "Synthetic exact-model identity for offline transport tests.",
+      ),
       "input_modalities" to CloudRegistryFieldEvidence(
         status = "VERIFIED", confidence = "HIGH",
         sources = listOf("https://example.invalid/test-input-modalities"),
@@ -985,6 +1146,12 @@ data: [DONE]
         status = "VERIFIED", confidence = "HIGH",
         sources = listOf("https://example.invalid/test-output-modalities"),
         note = "Synthetic exact-model capability proof for an offline transport test.",
+      ),
+      "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+        status = if (provider == CloudProvider.OPENROUTER) "OPENROUTER_CURRENT_CATALOG" else "VERIFIED",
+        confidence = "HIGH",
+        sources = listOf("https://openrouter.ai/api/v1/models"),
+        note = "Synthetic exact-model interactive endpoint evidence for offline transport tests.",
       ),
       "account_access" to CloudRegistryFieldEvidence(
         status = "VERIFIED",

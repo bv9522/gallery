@@ -22,4 +22,4 @@
 
 ## OpenRouter public catalog refresh — 2026-12-25
 
-Added 392 OpenRouter provider-reported-only records, retained 418 exact-ID overlaps, and removed 17 absent IDs. Gemini remains on its prior snapshot due unauthenticated HTTP 403. New records remain low-confidence and unresolved pending independent research.
+Added 392 OpenRouter provider-reported-only records, retained 418 exact-ID overlaps, and removed 17 absent IDs. The OpenRouter-only response reported 810 total records. Gemini remains on its prior snapshot because unauthenticated `models.list` returned HTTP 403 `PERMISSION_DENIED`; no Gemini refresh occurred. Existing two-provider review denominators (503 baseline models) were not recomputed from the 810-record OpenRouter response. New records remain low-confidence and unresolved pending independent research.

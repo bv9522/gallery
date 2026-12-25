@@ -12,7 +12,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudCapabilityDiscoveryTest {
-  private val engine = CloudCapabilityDiscoveryEngine()
+  private val now = System.currentTimeMillis()
+  private val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
 
   @Test
   fun exactVerifiedEvidenceAndCompleteAdaptersDriveAllFiveInterfaces() {
@@ -25,16 +26,97 @@ class CloudCapabilityDiscoveryTest {
 
     assertEquals(5, results.size)
     CloudGalleryInterface.entries.forEach { interfaceId ->
-      assertTrue("$interfaceId: ${results.getValue(interfaceId).reasons}", results.getValue(interfaceId).eligible)
+      val eligible = results.getValue(interfaceId).eligible
+      if (interfaceId == CloudGalleryInterface.AI_CHAT || interfaceId == CloudGalleryInterface.AGENT_CHAT) {
+        assertTrue("$interfaceId: ${results.getValue(interfaceId).reasons}", eligible)
+      } else {
+        assertFalse("Discovery is not equivalent to a wired Cloud UI entry point: $interfaceId", eligible)
+      }
     }
     assertEquals(CloudEvidenceStatus.VERIFIED, results.getValue(CloudGalleryInterface.AGENT_CHAT).functionCallingEvidence?.status)
   }
 
   @Test
+  fun openRouterRequiresExactInteractiveEndpointAndCompatibleParameters() {
+    val valid = openRouterChatModel(
+      """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
+    )
+    assertTrue(engine.discover(valid, CloudOperation.TEXT_CONVERSATION).eligible)
+
+    val multimodal = valid.copy(
+      capabilities = valid.capabilities.copy(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      ),
+    )
+    assertTrue("Verified multimodal Chat Completions should remain eligible",
+      engine.discover(multimodal, CloudOperation.IMAGE_UNDERSTANDING).eligible)
+
+    val batchOnly = openRouterChatModel(
+      """{"api_methods":["/api/v1/batches"],"supported_parameters":["max_tokens"]}""",
+    )
+    val batchResult = engine.discover(batchOnly, CloudOperation.TEXT_CONVERSATION)
+    assertFalse(batchResult.eligible)
+    assertTrue(batchResult.providerOperation.explanation.contains("batches"))
+
+    val noEndpoint = openRouterChatModel(
+      """{"api_methods":[],"supported_parameters":["max_tokens"]}""",
+    )
+    assertFalse(engine.discover(noEndpoint, CloudOperation.TEXT_CONVERSATION).eligible)
+
+    val malformed = openRouterChatModel("{broken")
+    assertFalse(engine.discover(malformed, CloudOperation.TEXT_CONVERSATION).eligible)
+
+    val mismatchedEndpoints = openRouterChatModel(
+      """{"api_methods":["/api/v1/chat/completions"],"endpoints":["/api/v1/batches"],"supported_parameters":["max_tokens"]}""",
+    )
+    assertFalse(engine.discover(mismatchedEndpoints, CloudOperation.TEXT_CONVERSATION).eligible)
+
+    val insufficientParameters = openRouterChatModel(
+      """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["seed"]}""",
+    )
+    assertFalse(engine.discover(insufficientParameters, CloudOperation.TEXT_CONVERSATION).eligible)
+  }
+
+  @Test
+  fun exactModelEvidenceFreshnessFailsClosedForMissingStaleAndFutureObservations() {
+    val freshModel = model()
+    val fresh = engine.discover(freshModel, CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.VERIFIED, fresh.modelCapability.status)
+
+    val staleMetadata = freshModel.registryMetadata!!.copy(observedAtEpochMillis = now - 181L * 24 * 60 * 60 * 1000)
+    val stale = engine.discover(freshModel.copy(registryMetadata = staleMetadata), CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, stale.modelCapability.status)
+    assertTrue(stale.modelCapability.explanation.contains("stale"))
+
+    val missingTimestamp = freshModel.registryMetadata!!.copy(observedAtEpochMillis = 0L)
+    val missing = engine.discover(freshModel.copy(registryMetadata = missingTimestamp), CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, missing.modelCapability.status)
+    assertTrue(missing.modelCapability.explanation.contains("timestamp"))
+
+    val futureField = verifiedField("https://example.invalid/input").copy(observedAtEpochMillis = now + 10 * 60 * 1000)
+    val futureMetadata = freshModel.registryMetadata!!.copy(
+      fieldEvidence = freshModel.registryMetadata!!.fieldEvidence + ("input_modalities" to futureField),
+    )
+    val future = engine.discover(freshModel.copy(registryMetadata = futureMetadata), CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, future.modelCapability.status)
+    assertTrue(future.modelCapability.explanation.contains("future-dated"))
+
+    val conflictMetadata = freshModel.registryMetadata!!.copy(
+      fieldEvidence = freshModel.registryMetadata!!.fieldEvidence +
+        ("input_modalities" to verifiedField("https://example.invalid/input").copy(status = "CONFLICTING")),
+    )
+    val conflict = engine.discover(freshModel.copy(registryMetadata = conflictMetadata), CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, conflict.modelCapability.status)
+    assertTrue(conflict.modelCapability.explanation.contains("Conflicting"))
+  }
+
+  @Test
   fun inferredEvidenceIsRetainedButCannotEnableAnInterface() {
     val fields = mapOf(
+      "canonical_model_id" to field("MEDIUM", "https://example.invalid/model-id"),
       "input_modalities" to field("MEDIUM", "https://example.invalid/input"),
       "output_modalities" to field("MEDIUM", "https://example.invalid/output"),
+      "supported_parameters_and_endpoints" to field("MEDIUM", "https://example.invalid/endpoints"),
     )
     val inferred = model(
       modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
@@ -121,8 +203,10 @@ class CloudCapabilityDiscoveryTest {
   fun accountEligibilityIsNotInferredFromListingOrAdapterSupport() {
     val withoutAccessEvidence = model().copy(registryMetadata = metadata(
       mapOf(
+        "canonical_model_id" to verifiedField("https://example.invalid/model-id"),
         "input_modalities" to verifiedField("https://example.invalid/input"),
         "output_modalities" to verifiedField("https://example.invalid/output"),
+        "supported_parameters_and_endpoints" to verifiedField("https://example.invalid/endpoints"),
       ),
     ))
     val result = engine.discover(withoutAccessEvidence, CloudOperation.TEXT_CONVERSATION)
@@ -137,8 +221,10 @@ class CloudCapabilityDiscoveryTest {
   fun staticRegistryEntitlementClaimsNeverEstablishCurrentAccountAccess() {
     val metadataClaim = metadata(
       mapOf(
+        "canonical_model_id" to verifiedField("https://example.invalid/model-id"),
         "input_modalities" to verifiedField("https://example.invalid/input"),
         "output_modalities" to verifiedField("https://example.invalid/output"),
+        "supported_parameters_and_endpoints" to verifiedField("https://example.invalid/endpoints"),
         "function_calling_support" to verifiedField("https://example.invalid/function-calling"),
         "account_access" to field("HIGH", "https://example.invalid/account"),
       ),
@@ -157,20 +243,33 @@ class CloudCapabilityDiscoveryTest {
 
   @Test
   fun sourceUrlAndGenericEvidenceCannotVerifyExactCapabilityFields() {
-    val urlOnly = model(capabilitySource = "https://example.invalid/catalog", metadata = metadata())
+    val unproven = mapOf(
+      "input_modalities" to verifiedField("https://example.invalid/input"),
+      "output_modalities" to verifiedField("https://example.invalid/output"),
+      "supported_parameters_and_endpoints" to verifiedField("https://example.invalid/endpoints"),
+    )
+    val urlOnly = model(capabilitySource = "https://example.invalid/catalog", metadata = metadata(unproven))
+      .copy(registryMetadata = null)
     val result = engine.discover(urlOnly, CloudOperation.TEXT_CONVERSATION)
     assertEquals(CloudEvidenceStatus.UNKNOWN, result.modelCapability.status)
     assertTrue(result.modelCapability.sources.isEmpty())
 
+    val exactModelIdentityOnly = model(
+      capabilitySource = null,
+      metadata = metadata(mapOf("canonical_model_id" to verifiedField("https://example.invalid/model-id"))),
+    )
+    val identityOnlyResult = engine.discover(exactModelIdentityOnly, CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, identityOnlyResult.modelCapability.status)
+    assertTrue(identityOnlyResult.modelCapability.explanation.contains("input_modalities evidence is missing"))
+
     val generic = model(
       capabilitySource = null,
-      metadata = metadata(mapOf(
-        "modalities_context_api_methods" to field("HIGH", "https://example.invalid/generic"),
-      )),
+      metadata = metadata(mapOf("modalities_context_api_methods" to field("HIGH", "https://example.invalid/generic"))),
     )
     val genericResult = engine.discover(generic, CloudOperation.TEXT_CONVERSATION)
     assertEquals(CloudEvidenceStatus.UNKNOWN, genericResult.modelCapability.status)
-    assertTrue(genericResult.modelCapability.sources.isEmpty())
+    assertTrue(genericResult.modelCapability.sources.contains("https://example.invalid/generic"))
+    assertTrue(genericResult.modelCapability.explanation.contains("canonical_model_id evidence is missing"))
   }
 
   @Test
@@ -201,8 +300,10 @@ class CloudCapabilityDiscoveryTest {
     capabilitySource: String? = "https://openrouter.ai/api/v1/models",
     metadata: CloudRegistryPickerMetadata = metadata(
       mapOf(
+        "canonical_model_id" to verifiedField("https://example.invalid/model-id"),
         "input_modalities" to verifiedField("https://example.invalid/input"),
         "output_modalities" to verifiedField("https://example.invalid/output"),
+        "supported_parameters_and_endpoints" to verifiedField("https://example.invalid/endpoints"),
         "function_calling_support" to verifiedField("https://example.invalid/function-calling"),
         "account_access" to field("HIGH", "https://example.invalid/account"),
       ),
@@ -229,16 +330,41 @@ class CloudCapabilityDiscoveryTest {
     accountAccess: String = "NOT_TESTED_ACCOUNT_ACCESS",
   ) = CloudRegistryPickerMetadata(
     stableRecordId = "test-record",
+    exactModelId = "openai/exact-test-model",
     confidence = "HIGH",
     reviewStatus = "ACCEPTED",
     catalogListingState = "LISTED",
-    providerApiCapabilitiesJson = "{}",
+    providerApiCapabilitiesJson = """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens","temperature"]}""",
     galleryAdapterSupport = "TEST_ONLY",
     accountAccess = accountAccess,
-    observedAtEpochMillis = 1L,
-    fieldEvidence = fields,
+    observedAtEpochMillis = now,
+    fieldEvidence = fields + (
+      "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+        status = "OPENROUTER_CURRENT_CATALOG",
+        confidence = "HIGH",
+        sources = listOf("https://openrouter.ai/api/v1/models"),
+        note = "Synthetic current exact-model route evidence.",
+        observedAtEpochMillis = now,
+      )
+    ),
     unresolvedFields = emptySet(),
   )
+
+  private fun openRouterChatModel(apiCapabilities: String): CloudModel {
+    val base = model()
+    return base.copy(registryMetadata = base.registryMetadata!!.copy(
+      providerApiCapabilitiesJson = apiCapabilities,
+      fieldEvidence = base.registryMetadata!!.fieldEvidence + (
+        "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+          status = "OPENROUTER_CURRENT_CATALOG",
+          confidence = "HIGH",
+          sources = listOf("https://openrouter.ai/api/v1/models", "https://openrouter.ai/docs/api_reference/models"),
+          note = "Exact-model endpoint evidence for the offline test.",
+          observedAtEpochMillis = now,
+        )
+      ),
+    ))
+  }
 
   private fun verifiedField(source: String) = CloudRegistryFieldEvidence(
     status = "VERIFIED",

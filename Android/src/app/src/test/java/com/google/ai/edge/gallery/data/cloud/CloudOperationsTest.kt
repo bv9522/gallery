@@ -133,11 +133,17 @@ class CloudOperationsTest {
     assertTrue(resolve(known, access = CloudOperationAccess(
       credential = CapabilitySupport.SUPPORTED,
       accountEligibility = CapabilitySupport.UNKNOWN,
-    )) is CloudOperationResolution.Resolved)
+    )) is CloudOperationResolution.Rejected)
     assertTrue(resolve(known, access = CloudOperationAccess(
       credential = CapabilitySupport.SUPPORTED,
       accountEligibility = CapabilitySupport.UNSUPPORTED,
     )) is CloudOperationResolution.Rejected)
+    listOf(true, false).forEach { streaming ->
+      assertTrue("Unknown account must block streaming=$streaming", resolve(known, access =
+        verifiedAccess.copy(accountEligibility = CapabilitySupport.UNKNOWN)) is CloudOperationResolution.Rejected)
+      assertTrue("Denied account must block streaming=$streaming", resolve(known, access =
+        verifiedAccess.copy(accountEligibility = CapabilitySupport.UNSUPPORTED)) is CloudOperationResolution.Rejected)
+    }
   }
 
   @Test
@@ -255,14 +261,22 @@ class CloudOperationsTest {
     },
     registryMetadata = CloudRegistryPickerMetadata(
       stableRecordId = "operation-test-$id",
+      exactModelId = id,
       confidence = "HIGH",
       reviewStatus = "ACCEPTED",
       catalogListingState = "LISTED",
-      providerApiCapabilitiesJson = "{}",
+      providerApiCapabilitiesJson = if (provider == CloudProvider.OPENROUTER) {
+        """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}"""
+      } else "{}",
       galleryAdapterSupport = "TEST_ONLY",
       accountAccess = "NOT_TESTED_ACCOUNT_ACCESS",
-      observedAtEpochMillis = 1L,
+      observedAtEpochMillis = System.currentTimeMillis(),
       fieldEvidence = mapOf(
+        "canonical_model_id" to CloudRegistryFieldEvidence(
+          status = "EXACT_SNAPSHOT_ID", confidence = "HIGH",
+          sources = listOf(if (provider == CloudProvider.OPENROUTER) "https://openrouter.ai/api/v1/models" else "https://ai.google.dev/gemini-api/docs/models"),
+          note = "Synthetic exact model ID for offline resolver test.",
+        ),
         "input_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/input"),
           note = "Synthetic exact model evidence for offline resolver test.",
@@ -270,6 +284,12 @@ class CloudOperationsTest {
         "output_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/output"),
           note = "Synthetic exact model evidence for offline resolver test.",
+        ),
+        "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+          status = if (provider == CloudProvider.OPENROUTER) "OPENROUTER_CURRENT_CATALOG" else "VERIFIED",
+          confidence = "HIGH",
+          sources = listOf("https://openrouter.ai/api/v1/models"),
+          note = "Synthetic endpoint proof for routing test.",
         ),
       ),
       unresolvedFields = emptySet(),

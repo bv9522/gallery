@@ -278,6 +278,17 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithText("Unknown Capability").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("model_details_image-analysis").performClick()
     composeRule.onNodeWithText("Image Understanding: Gallery supported", substring = true).assertExists()
+
+    scrollPickerTo("cloud_picker_result_count")
+    composeRule.onNodeWithTag("filter_option_CAPABILITIES_ANALYSIS").performClick()
+    scrollPickerTo("cloud_model_unknown-capability")
+    composeRule.onNodeWithTag("model_details_unknown-capability").performClick()
+    composeRule.onNodeWithText("Function calling support: unknown").assertExists()
+    composeRule.onAllNodesWithText("Input modalities:", substring = true).assertCountEquals(0)
+    composeRule.onAllNodesWithText("Output modalities:", substring = true).assertCountEquals(0)
+    composeRule.onAllNodesWithText("Funded account requirement:", substring = true).assertCountEquals(0)
+    composeRule.onAllNodesWithText("not reported", substring = true).assertCountEquals(0)
+    composeRule.onAllNodesWithText("(not reported)", substring = true).assertCountEquals(0)
   }
 
   @Test
@@ -367,7 +378,7 @@ class CloudModelPickerInstrumentedTest {
       "Family & type", "Family: Gemini", "Model series: Flash", "Model type: Multimodal",
       "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
       "Pricing classification: Paid", "Input modalities: Text, Image", "Output modalities: Text",
-      "Streaming support: supported", "Function calling support: supported", "Structured output support: not supported",
+      "Gallery operation evidence", "Streaming support: supported", "Function calling support: supported", "Structured output support: not supported",
       "Context window: 128000 tokens", "Maximum output: 8192 tokens", "Input price:", "Output price:",
       "Funded account requirement: Required", "Supported generation methods: generateContent, streamGenerateContent",
       "First model description", "Availability note: Availability note example",

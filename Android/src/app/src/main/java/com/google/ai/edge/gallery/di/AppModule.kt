@@ -33,6 +33,8 @@ import com.google.ai.edge.gallery.UserDataSerializer
 import com.google.ai.edge.gallery.data.cloud.AssetCloudModelRegistrySeedSource
 import com.google.ai.edge.gallery.data.cloud.CloudCredentialStore
 import com.google.ai.edge.gallery.data.cloud.CloudCatalogResolverSource
+import com.google.ai.edge.gallery.data.cloud.CloudRuntimeAccountEligibilityChecker
+import com.google.ai.edge.gallery.data.cloud.ProviderCloudRuntimeAccountEligibilityChecker
 import com.google.ai.edge.gallery.data.cloud.GeminiCloudCatalogResolverSource
 import com.google.ai.edge.gallery.data.cloud.OpenRouterCloudCatalogResolverSource
 import com.google.ai.edge.gallery.data.cloud.CloudModelRegistrySeedSource
@@ -94,6 +96,12 @@ internal object AppModule {
   @Singleton
   @javax.inject.Named("OpenRouterCloudCatalogResolver")
   fun provideOpenRouterCloudCatalogResolverSource(source: OpenRouterCloudCatalogResolverSource): CloudCatalogResolverSource = source
+
+  @Provides
+  @Singleton
+  fun provideCloudRuntimeAccountEligibilityChecker(
+    checker: ProviderCloudRuntimeAccountEligibilityChecker,
+  ): CloudRuntimeAccountEligibilityChecker = checker
 
   @Provides
   @Singleton

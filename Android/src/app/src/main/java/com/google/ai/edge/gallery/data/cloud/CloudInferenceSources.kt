@@ -80,9 +80,10 @@ internal fun openRouterProviderErrorKind(
 class GeminiDeveloperInferenceSource @Inject constructor(
   private val httpClient: HttpClient,
   private val credentials: CloudCredentialStore,
+  private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials)
+    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
@@ -241,7 +242,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(!request.stream) { "Use the Gemini streaming adapter for a streaming request." }
-    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials)
+    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
@@ -337,9 +338,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
 class OpenRouterInferenceSource @Inject constructor(
   private val httpClient: HttpClient,
   private val credentials: CloudCredentialStore,
+  private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials)
+    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
     val body = buildJsonObject {
       put("model", request.model.id)
@@ -564,7 +566,7 @@ class OpenRouterInferenceSource @Inject constructor(
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(!request.stream) { "Use the OpenRouter streaming adapter for a streaming request." }
-    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials)
+    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
     val body = buildJsonObject {
       put("model", request.model.id)
@@ -738,34 +740,63 @@ private fun openRouterPdfPart(attachment: CloudChatAttachment): JsonObject = bui
   }
 }
 
-private fun preflightCloudRequest(
+private fun cloudOperationRejection(
+  provider: CloudProvider,
+  explanation: String,
+): CloudProviderException = CloudProviderException(
+  provider = provider,
+  statusCode = null,
+  message = explanation,
+  errorKindOverride = when {
+    explanation.startsWith("Configure a valid") -> CloudProviderErrorKind.AUTHENTICATION
+    explanation.startsWith("Account access") -> CloudProviderErrorKind.PERMISSION
+    else -> CloudProviderErrorKind.INVALID_REQUEST
+  },
+)
+
+private suspend fun preflightCloudRequest(
   request: CloudInferenceRequest,
   adapterProvider: CloudProvider,
   credentials: CloudCredentialStore,
+  accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ): String {
   val apiKey = credentials.getApiKey(adapterProvider)
+  val credentialCurrent = apiKey != null &&
+    isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
+  val preAccountAccess = CloudOperationAccess(
+    credential = if (credentialCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+    // Resolve all technical, adapter, credential, consent, and cost checks before a live lookup.
+    accountEligibility = CapabilitySupport.SUPPORTED,
+  )
+  val preAccountDecision = CloudOperationResolver.resolve(
+    model = request.model,
+    operation = request.operation,
+    adapterProvider = adapterProvider,
+    access = preAccountAccess,
+    paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
+  )
+  if (preAccountDecision is CloudOperationResolution.Rejected) {
+    throw cloudOperationRejection(adapterProvider, preAccountDecision.explanation)
+  }
+  val accountEligibility = if (!credentialCurrent) {
+    CapabilitySupport.UNKNOWN
+  } else {
+    accountEligibilityChecker.check(adapterProvider, request.model.id, apiKey!!)
+  }
+  val credentialStillCurrent = apiKey != null &&
+    isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
   val decision = CloudOperationResolver.resolve(
     model = request.model,
     operation = request.operation,
     adapterProvider = adapterProvider,
     access = CloudOperationAccess(
-      credential = if (apiKey == null) CapabilitySupport.UNKNOWN else CapabilitySupport.SUPPORTED,
-      // Registry accountAccess describes catalog metadata, not this user's live provider entitlement.
-      accountEligibility = CapabilitySupport.UNKNOWN,
+      credential = if (credentialStillCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+      accountEligibility = accountEligibility,
     ),
     paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
   )
   if (decision is CloudOperationResolution.Rejected) {
-    throw CloudProviderException(
-      provider = adapterProvider,
-      statusCode = null,
-      message = decision.explanation,
-      errorKindOverride = when {
-        decision.explanation.startsWith("Configure a valid") -> CloudProviderErrorKind.AUTHENTICATION
-        decision.explanation.startsWith("Account access") -> CloudProviderErrorKind.PERMISSION
-        else -> CloudProviderErrorKind.INVALID_REQUEST
-      },
-    )
+    throw cloudOperationRejection(adapterProvider, decision.explanation)
   }
   val actualInputs = request.messages.flatMap { it.attachments }
     .mapNotNull { attachmentModalityForMimeType(it.mimeType) }.toSet()

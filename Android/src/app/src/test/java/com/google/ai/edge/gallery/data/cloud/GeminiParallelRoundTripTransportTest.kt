@@ -51,7 +51,7 @@ class GeminiParallelRoundTripTransportTest {
       val secondCallPart = Json.parseToJsonElement(
         """{"functionCall":{"name":"lookup_time","id":"provider-call-2","args":{"city":"London"}}}""",
       )
-      val source = GeminiDeveloperInferenceSource(
+      val source = geminiSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
@@ -74,14 +74,19 @@ class GeminiParallelRoundTripTransportTest {
             capabilitySourceUrl = "https://example.invalid/gemini-3-test-model",
             registryMetadata = CloudRegistryPickerMetadata(
               stableRecordId = "gemini-round-trip-test",
+              exactModelId = "gemini-3.8-flash",
               confidence = "HIGH",
               reviewStatus = "ACCEPTED",
               catalogListingState = "LISTED",
               providerApiCapabilitiesJson = "{}",
               galleryAdapterSupport = "TEST_ONLY",
               accountAccess = "SUPPORTED",
-              observedAtEpochMillis = 1L,
+              observedAtEpochMillis = System.currentTimeMillis(),
               fieldEvidence = mapOf(
+                "canonical_model_id" to CloudRegistryFieldEvidence(
+                  status = "EXACT_MODEL_DOCUMENTATION", confidence = "HIGH",
+                  sources = listOf("https://example.invalid/test-model-id"), note = "Exact Gemini model ID for transport test.",
+                ),
                 "input_modalities" to CloudRegistryFieldEvidence(
                   status = "VERIFIED", confidence = "HIGH",
                   sources = listOf("https://example.invalid/test-input"), note = "Exact-model transport-test evidence.",
@@ -89,6 +94,11 @@ class GeminiParallelRoundTripTransportTest {
                 "output_modalities" to CloudRegistryFieldEvidence(
                   status = "VERIFIED", confidence = "HIGH",
                   sources = listOf("https://example.invalid/test-output"), note = "Exact-model transport-test evidence.",
+                ),
+                "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+                  status = "VERIFIED", confidence = "HIGH",
+                  sources = listOf("https://example.invalid/test-generation-method"),
+                  note = "Gemini generation method evidence for transport test.",
                 ),
                 "account_access" to CloudRegistryFieldEvidence(
                   status = "VERIFIED", confidence = "HIGH",
@@ -172,6 +182,12 @@ class GeminiParallelRoundTripTransportTest {
       client.close()
     }
   }
+
+  private fun geminiSource(client: HttpClient, credentials: CloudCredentialStore) =
+    GeminiDeveloperInferenceSource(client, credentials, object : CloudRuntimeAccountEligibilityChecker {
+      override suspend fun check(provider: CloudProvider, exactModelId: String, apiKey: String) =
+        CapabilitySupport.SUPPORTED
+    })
 
   private class FakeCloudCredentialStore(
     private val keys: Map<CloudProvider, String>,

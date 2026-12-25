@@ -120,6 +120,14 @@ internal class CloudTurnTerminalGate {
 }
 
 @OptIn(ExperimentalApi::class)
+internal suspend fun persistCompletedCloudTurn(persist: suspend () -> Boolean): Boolean = try {
+  withContext(NonCancellable) { persist() }
+} catch (cancelled: CancellationException) {
+  throw cancelled
+} catch (_: Exception) {
+  false
+}
+
 open class LlmChatViewModelBase(
   private val systemPromptRepository: SystemPromptRepository? = null,
   private val modelFeedbackRepository: Any? = null,
@@ -524,10 +532,9 @@ open class LlmChatViewModelBase(
                 )
               }
               try {
-                val persisted =
-                  withContext(NonCancellable) {
-                    persistCurrentSession(identity, currentTaskId)
-                  }
+                val persisted = persistCompletedCloudTurn {
+                  persistCurrentSession(identity, currentTaskId)
+                }
                 if (!persisted) {
                   addMessage(
                     identity,

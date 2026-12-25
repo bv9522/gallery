@@ -11,20 +11,23 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class CloudRegistryPickerProjectionTest {
+  private val now = System.currentTimeMillis()
+
   private fun metadata() = CloudRegistryPickerMetadata(
     stableRecordId = "stable",
+    exactModelId = "models/exact-id",
     confidence = "HIGH",
     reviewStatus = "NO_UNRESOLVED_REVIEW_NOTE",
     catalogListingState = "PRESENT",
     providerApiCapabilitiesJson = "{\"generateContent\":\"SUPPORTED\"}",
     galleryAdapterSupport = "NOT_TESTED",
     accountAccess = "NOT_TESTED_ACCOUNT_ACCESS",
-    observedAtEpochMillis = 200,
+    observedAtEpochMillis = now,
     fieldEvidence = mapOf(
-      "developer" to CloudRegistryFieldEvidence("FIRST_PARTY_PROVIDER_CONTEXT", "HIGH", listOf("https://example.test/developer"), "verified"),
-      "primary_task_and_experiences" to CloudRegistryFieldEvidence("MODEL_DOC_AND_PRICE", "HIGH", listOf("https://example.test/model"), "verified"),
-      "modalities_context_api_methods" to CloudRegistryFieldEvidence("EXACT_MODEL_DOC", "HIGH", listOf("https://example.test/capabilities"), "verified"),
-      "pricing" to CloudRegistryFieldEvidence("FIRST_PARTY_PRICE_EXACT_ID", "HIGH", listOf("https://ai.google.dev/gemini-api/docs/pricing"), "exact model price"),
+      "developer" to CloudRegistryFieldEvidence("FIRST_PARTY_PROVIDER_CONTEXT", "HIGH", listOf("https://example.test/developer"), "verified", now),
+      "primary_task_and_experiences" to CloudRegistryFieldEvidence("MODEL_DOC_AND_PRICE", "HIGH", listOf("https://example.test/model"), "verified", now),
+      "modalities_context_api_methods" to CloudRegistryFieldEvidence("EXACT_MODEL_DOC", "HIGH", listOf("https://example.test/capabilities"), "verified", now),
+      "pricing" to CloudRegistryFieldEvidence("FIRST_PARTY_PRICE_EXACT_ID", "HIGH", listOf("https://ai.google.dev/gemini-api/docs/pricing"), "exact model price", now),
     ),
     unresolvedFields = emptySet(),
   )
@@ -34,7 +37,7 @@ class CloudRegistryPickerProjectionTest {
     id: String = "models/exact-id",
     confidence: String = "HIGH",
     reviewStatus: String = "NO_UNRESOLVED_REVIEW_NOTE",
-    observedAt: Long = 200,
+    observedAt: Long = now,
     pricingJson: String = "{}",
   ) = CloudRegistryRecordInput(
     provider = provider,
@@ -54,7 +57,12 @@ class CloudRegistryPickerProjectionTest {
     confidence = confidence,
     reviewStatus = reviewStatus,
     observedAtEpochMillis = observedAt,
-    metadata = metadata().copy(confidence = confidence, reviewStatus = reviewStatus, observedAtEpochMillis = observedAt),
+    metadata = metadata().copy(
+      exactModelId = id,
+      confidence = confidence,
+      reviewStatus = reviewStatus,
+      observedAtEpochMillis = observedAt,
+    ),
   )
 
   private fun snapshot(
@@ -227,7 +235,7 @@ class CloudRegistryPickerProjectionTest {
     val input = record(observedAt = 99, reviewStatus = "REVIEW_REQUIRED").let {
       it.copy(metadata = it.metadata.copy(fieldEvidence = it.metadata.fieldEvidence +
         ("context_window_tokens" to CloudRegistryFieldEvidence(
-          "ACCEPTED_CORRECTION", "HIGH", listOf("https://example.test/correction"), "Reviewed correction",
+          "ACCEPTED_CORRECTION", "HIGH", listOf("https://example.test/correction"), "Reviewed correction", now,
         ))))
     }
     val missing = snapshot().models.single().copy(capabilities = CloudModelCapabilities())

@@ -328,10 +328,14 @@ private fun ChangeManifestEntryDetails(entry: CloudPickerManifestEntry) {
     Text("${entry.category.lowercase().replace('_', ' ')} • ${entry.provider.displayLabel()}", style = MaterialTheme.typography.labelLarge)
     Text(entry.exactModelId, style = MaterialTheme.typography.bodySmall)
     entry.fieldChanges.forEach { change ->
-      Text(
-        "${change.fieldPath}: ${change.previousValueJson ?: "(not reported)"} → ${change.currentValueJson ?: "(not reported)"}",
-        style = MaterialTheme.typography.bodySmall,
-      )
+      val previous = change.previousValueJson?.takeIf(String::isNotBlank)
+      val current = change.currentValueJson?.takeIf(String::isNotBlank)
+      if (previous != null || current != null) {
+        Text(
+          "${change.fieldPath}: ${previous ?: "—"} → ${current ?: "—"}",
+          style = MaterialTheme.typography.bodySmall,
+        )
+      }
       if (change.sourceUrl.isNotBlank()) {
         Text("Source: ${change.sourceUrl}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
       }
@@ -554,28 +558,29 @@ private fun ModelMetadataDetails(model: CloudModel) {
       model.description?.let { MetadataLine("Description", it) }
     }
     MetadataGroup("Family & type") {
-      MetadataLine("Family", model.family ?: "Unknown")
+      model.family?.let { MetadataLine("Family", it) }
       MetadataLine("Model type", model.modelType.displayLabel())
       MetadataLine("Gallery chat compatibility", model.chatCompatibility.displayLabel())
       MetadataLine("Provider catalog availability", model.availability.displayLabel())
     }
     MetadataGroup("Capabilities") {
-      MetadataLine("Input modalities", capabilities.inputModalities.sortedBy { it.ordinal }
-        .joinToString { it.displayLabel() }.ifEmpty { "Unknown" })
-      MetadataLine("Output modalities", capabilities.outputModalities.sortedBy { it.ordinal }
-        .joinToString { it.displayLabel() }.ifEmpty { "Unknown" })
+      capabilities.inputModalities.sortedBy { it.ordinal }.takeIf { it.isNotEmpty() }?.let { modalities ->
+        MetadataLine("Input modalities", modalities.joinToString { it.displayLabel() })
+      }
+      capabilities.outputModalities.sortedBy { it.ordinal }.takeIf { it.isNotEmpty() }?.let { modalities ->
+        MetadataLine("Output modalities", modalities.joinToString { it.displayLabel() })
+      }
       MetadataLine("Streaming support", capabilities.streaming.label())
       MetadataLine("Function calling support", capabilities.functionCalling.label())
       MetadataLine("Structured output support", capabilities.structuredOutput.label())
-      MetadataLine("Thinking levels", capabilities.thinkingLevels.sortedBy { it.name }
-        .joinToString { it.name.lowercase().replaceFirstChar(Char::uppercase) }.ifEmpty { "Unknown" })
-      MetadataLine("Context window", capabilities.contextWindowTokens?.let { "$it tokens" } ?: "Unknown")
-      MetadataLine("Maximum output", capabilities.maxOutputTokens?.let { "$it tokens" } ?: "Unknown")
-      MetadataLine("Supported generation methods", when {
-        model.supportedGenerationMethods.isNotEmpty() -> model.supportedGenerationMethods.sorted().joinToString()
-        model.generationMethodsReported -> "None reported"
-        else -> "Unknown"
-      })
+      capabilities.thinkingLevels.sortedBy { it.name }.takeIf { it.isNotEmpty() }?.let { levels ->
+        MetadataLine("Thinking levels", levels.joinToString { it.name.lowercase().replaceFirstChar(Char::uppercase) })
+      }
+      capabilities.contextWindowTokens?.let { MetadataLine("Context window", "$it tokens") }
+      capabilities.maxOutputTokens?.let { MetadataLine("Maximum output", "$it tokens") }
+      model.supportedGenerationMethods.sorted().takeIf { it.isNotEmpty() }?.let { methods ->
+        MetadataLine("Supported generation methods", methods.joinToString())
+      }
     }
     MetadataGroup("Gallery operation evidence") {
       val evidenceIdentityMatches = model.operationEvidenceModelIdentity == null ||
@@ -609,11 +614,9 @@ private fun ModelMetadataDetails(model: CloudModel) {
       MetadataLine("Pricing classification", model.pricing.classification.displayLabel())
       model.pricing.inputUsdPerMillionTokens?.let { MetadataLine("Input price", "${formatUsd(it)} per 1M tokens") }
       model.pricing.outputUsdPerMillionTokens?.let { MetadataLine("Output price", "${formatUsd(it)} per 1M tokens") }
-      MetadataLine("Funded account requirement", when (model.pricing.requiresFundedAccount) {
-        true -> "Required"
-        false -> "Not required"
-        null -> "Unknown"
-      })
+      model.pricing.requiresFundedAccount?.let { required ->
+        MetadataLine("Funded account requirement", if (required) "Required" else "Not required")
+      }
       model.pricing.notes?.let { MetadataLine("Pricing note", it) }
       model.pricing.sourceUrl?.let { MetadataLine("Pricing source", it) }
     }
@@ -700,7 +703,7 @@ private fun PricingClass.displayLabel() = when (this) {
 private fun CapabilitySupport.label(): String = when (this) {
   CapabilitySupport.SUPPORTED -> "supported"
   CapabilitySupport.UNSUPPORTED -> "not supported"
-  CapabilitySupport.UNKNOWN -> "not reported"
+  CapabilitySupport.UNKNOWN -> "unknown"
 }
 
 private fun formatUsd(value: Double): String =

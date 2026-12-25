@@ -16,6 +16,8 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -468,6 +470,39 @@ class CloudCatalogCapabilityNormalizationTest {
       models.single { it.id == "inference-net/schematron-v2-small" }.chatCompatibility)
     assertEquals("Coder", models.single { it.id == "qwen/qwen3-coder" }.modelSeries)
     assertEquals("Super", models.single { it.id == "nvidia/recorded-model" }.modelSeries)
+  }
+
+  @Test
+  fun cachedCatalogPreservesExactRegistryIdentityAndFieldObservationTimestamps() {
+    val observedAt = System.currentTimeMillis()
+    val metadata = CloudRegistryPickerMetadata(
+      stableRecordId = "cache-evidence-round-trip",
+      exactModelId = "vendor/exact-model",
+      confidence = "HIGH",
+      reviewStatus = "ACCEPTED",
+      catalogListingState = "LISTED",
+      providerApiCapabilitiesJson = """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
+      galleryAdapterSupport = "NOT_TESTED",
+      accountAccess = "NOT_TESTED_ACCOUNT_ACCESS",
+      observedAtEpochMillis = observedAt,
+      fieldEvidence = mapOf(
+        "canonical_model_id" to CloudRegistryFieldEvidence(
+          "EXACT_SNAPSHOT_ID", "HIGH", listOf("https://example.invalid/model"), "Exact ID", observedAt,
+        ),
+        "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+          "OPENROUTER_CURRENT_CATALOG", "HIGH", listOf("https://openrouter.ai/api/v1/models"), "Current route", observedAt,
+        ),
+      ),
+      unresolvedFields = emptySet(),
+    )
+    val encoded = metadata.toCacheJsonObject("vendor/exact-model")
+    val restored = (Json.parseToJsonElement(encoded.toString()) as JsonObject)
+      .toRegistryPickerMetadata()
+
+    assertEquals("vendor/exact-model", restored.exactModelId)
+    assertEquals(observedAt, restored.fieldEvidence["canonical_model_id"]?.observedAtEpochMillis)
+    assertEquals(observedAt, restored.fieldEvidence["supported_parameters_and_endpoints"]?.observedAtEpochMillis)
+    assertEquals(metadata.providerApiCapabilitiesJson, restored.providerApiCapabilitiesJson)
   }
 
   @Test

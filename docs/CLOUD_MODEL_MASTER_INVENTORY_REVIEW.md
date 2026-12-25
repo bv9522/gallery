@@ -1,6 +1,6 @@
 # Cloud Model Master Inventory — Human Review
 
-**Models requiring review: 130 of 503.** This is a source-snapshot review queue. A REVIEW label is not an unsupported YES; no provider behavior or live account state was tested.
+**Models requiring review: 130 of 503.** This historical denominator is the two-provider baseline inventory (68 Gemini + 435 OpenRouter); a REVIEW label is not an unsupported YES, and no provider behavior or live account state was tested. Gemini's later unauthenticated refresh returned HTTP 403 `PERMISSION_DENIED`; the subsequent OpenRouter-only refresh returned 810 records. Neither later result changes this 503-model review denominator, and Gemini was not refreshed.
 
 ## Review criteria
 
@@ -257,7 +257,7 @@ All records below have cached pricing classification UNKNOWN. This is not a zero
 
 ## OpenRouter catalog refresh — 2026-12-25
 
-The OpenRouter public list response was requested using `output_modalities=all&limit=1000`. It reported `total_count=810`, returned 810 entries, had no next page, and all 810 exact IDs were nonblank and unique. The inventory now contains 392 newly listed IDs, retains 418 overlapping IDs, and removes 17 IDs absent from the refreshed response. All OpenRouter enrichment raw-object references are rebound to the exact current provider response; prior human research conclusions on overlapping IDs are retained and remain separately attributed. The exact raw provider records and capture timestamp are embedded in `cloud_model_registry_seed.bin`; CSV rows are derived from those records.
+This was a later OpenRouter-only refresh and did not refresh Gemini. The OpenRouter public list response was requested using `output_modalities=all&limit=1000`. It reported `total_count=810`, returned 810 entries, had no next page, and all 810 exact IDs were nonblank and unique. The historical 130-of-503 review denominator above was not recalculated from this response. The inventory now contains 392 newly listed IDs, retains 418 overlapping IDs, and removes 17 IDs absent from the refreshed response. All OpenRouter enrichment raw-object references are rebound to the exact current provider response; prior human research conclusions on overlapping IDs are retained and remain separately attributed. The exact raw provider records and capture timestamp are embedded in `cloud_model_registry_seed.bin`; CSV rows are derived from those records.
 
 New records are marked `PROVIDER_REPORTED_ONLY` with LOW research confidence. Provider-reported modalities, supported parameters, context limits, pricing, and listing status are not independent capability verification, account-entitlement evidence, or proof of Gallery adapter compatibility. New experience eligibility remains REVIEW; undocumented capabilities remain UNKNOWN. No inference or paid request was made.
 

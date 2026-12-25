@@ -19,6 +19,8 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 data class CloudRegistryPickerMetadata(
   val stableRecordId: String,
+  /** Canonical ID to prevent evidence copied for one record authorizing another model. */
+  val exactModelId: String? = null,
   val confidence: String,
   val reviewStatus: String,
   val catalogListingState: String,
@@ -35,6 +37,8 @@ data class CloudRegistryFieldEvidence(
   val confidence: String,
   val sources: List<String>,
   val note: String,
+  /** Field observation time when available; otherwise the containing Registry record time is used. */
+  val observedAtEpochMillis: Long? = null,
 )
 
 data class CloudPickerFieldChange(
@@ -154,6 +158,9 @@ internal object CloudRegistryPickerProjection {
       .mapValues { it.value.single() }
     return snapshot.copy(models = snapshot.models.map { live ->
       val record = exactRecords[live.id] ?: return@map CloudOperationProjection.project(live)
+      if (record.metadata.exactModelId?.let { it != live.id } == true) {
+        return@map CloudOperationProjection.project(live)
+      }
       val freshEnough = record.observedAtEpochMillis >= snapshot.fetchedAtEpochMillis
       val accepted = record.confidence.equals("HIGH", ignoreCase = true) &&
         record.reviewStatus != "REVIEW_REQUIRED" && freshEnough
@@ -262,6 +269,7 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
     val references = record.researchEvidenceUrlsJson
     val metadata = CloudRegistryPickerMetadata(
       stableRecordId = record.stableRecordId,
+      exactModelId = record.exactModelId,
       confidence = record.confidence,
       reviewStatus = record.reviewStatus,
       catalogListingState = currentPresence?.status ?: record.catalogListingState,
@@ -347,10 +355,14 @@ private fun JsonObject.decimalOrNull(name: String): Double? =
 
 private fun CloudRegistryRecordInput.evidenceAllows(field: String): Boolean {
   val evidence = metadata.fieldEvidence[field] ?: return false
-  return evidence.confidence.equals("HIGH", ignoreCase = true) &&
-    evidence.status.isNotBlank() &&
+  if (!evidence.confidence.equals("HIGH", ignoreCase = true) || evidence.status.isBlank() ||
+    evidence.status.contains("CONFLICT", ignoreCase = true) ||
     listOf("UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "NOT_REFRESHED", "SNAPSHOT_LISTED_ONLY", "EXISTING_AUDIT_BASELINE", "STALE", "SUPERSEDED")
-      .none { evidence.status.contains(it, ignoreCase = true) }
+      .any { evidence.status.contains(it, ignoreCase = true) }
+  ) return false
+  // The Picker preserves curated classification and pricing for inspection; execution discovery
+  // independently downgrades stale field evidence before any operation can be selected.
+  return true
 }
 
 private fun parseFieldEvidence(raw: String): Map<String, CloudRegistryFieldEvidence> = runCatching {
@@ -364,6 +376,8 @@ private fun parseFieldEvidence(raw: String): Map<String, CloudRegistryFieldEvide
       confidence = (obj["confidence"] as? JsonPrimitive)?.content.orEmpty(),
       sources = sources,
       note = (obj["note"] as? JsonPrimitive)?.content.orEmpty(),
+      observedAtEpochMillis = (obj["observedAtEpochMillis"] as? JsonPrimitive)?.content?.toLongOrNull()
+        ?.takeIf { it > 0L },
     )
   }.toMap()
 }.getOrDefault(emptyMap())

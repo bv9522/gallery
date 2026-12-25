@@ -23,13 +23,15 @@ The most consequential integration risk is a boundary mismatch: catalog-level ca
 | Original snapshot object | 503/503 | Parsed `original_snapshot_json` matches the respective source record. |
 | Inherited experience decisions and evidence | 2,515/2,515 | Five decisions per model copied exactly; they are planning judgments, not runtime tests. |
 | Human review cases | 130 | Unresolved or conflicting evidence remains a queue, not a denylist. |
+| Gemini catalog refresh | HTTP 403 `PERMISSION_DENIED` | Unauthenticated `models.list` was denied; no Gemini refresh count was produced. |
+| OpenRouter catalog refresh | 810 records returned | A later OpenRouter-only request reported `total_count=810`; this does not alter the historical 503-model review denominator or imply a Gemini refresh. |
 | Chat compatibility | 410 compatible / 62 specialized / 31 review | Classification is distinct from endpoint support and experience eligibility. |
 | Pricing | 14 free / 414 paid / 75 unknown | The pricing result has mixed units and time/account qualifications; do not collapse it to token prices or a permanent free promise. |
 | OpenRouter `tools` listed | 380/435 | A catalog parameter claim, not a Gallery tool-call test. |
 | OpenRouter Chat Completions endpoint listed | 369/435 | Catalog endpoint evidence; Gallery currently uses that endpoint for interactive requests. |
 | OpenRouter AI Chat YES but batch-only endpoint evidence | 64 | The catalog decision remains inherited; batch-only listing does not establish synchronous Gallery chat compatibility. |
 
-The 64 batch-only rows have text input and output in the captured OpenRouter architecture and are listed as `AI Chat=YES`; the observed endpoint list is batch, not `/api/v1/chat/completions`. This is a useful triage cohort, not proof that the models cannot be reached through another provider route or that the inherited experience decision is invalid. OpenRouter describes batches as background work with a default 24-hour completion window; its batch endpoints can accept chat-completion payloads but have asynchronous lifecycle and result retrieval. Gallery's synchronous interactive chat loop cannot consume that lifecycle as though it were an ordinary response.
+The 64 batch-only rows have text input and output in the captured OpenRouter architecture and are listed as `AI Chat=YES`; the observed endpoint list is batch, not `/api/v1/chat/completions`. Denominator note: 64 is out of the 435 OpenRouter models in the 503-model historical inventory, while the 503 review queues above include both providers. The later OpenRouter-only refresh returned 810 records, but the 503-based review and reconciliation counts were not recalculated from that later response. This is a useful triage cohort, not proof that the models cannot be reached through another provider route or that the inherited experience decision is invalid. OpenRouter describes batches as background work with a default 24-hour completion window; its batch endpoints can accept chat-completion payloads but have asynchronous lifecycle and result retrieval. Gallery's synchronous interactive chat loop cannot consume that lifecycle as though it were an ordinary response.
 
 ## Evidence hierarchy and decisions
 

@@ -6,6 +6,11 @@
  */
 package com.google.ai.edge.gallery.data.cloud
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
 /** Evidence strength is retained; only VERIFIED claims can enable an interface operation. */
 enum class CloudEvidenceStatus {
   VERIFIED,
@@ -243,6 +248,7 @@ data class CloudInterfaceEligibility(
 class CloudCapabilityDiscoveryEngine(
   private val providers: ProviderOperationRegistry = ProviderOperationRegistry.default,
   private val adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
+  private val nowEpochMillis: () -> Long = System::currentTimeMillis,
 ) {
   fun discover(model: CloudModel, operation: CloudOperation): CloudOperationDiscovery {
     val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
@@ -307,6 +313,14 @@ class CloudCapabilityDiscoveryEngine(
     CloudGalleryInterface.entries.associateWith { interfaceId -> discoverInterface(model, interfaceId) }
 
   fun discoverInterface(model: CloudModel, interfaceId: CloudGalleryInterface): CloudInterfaceEligibility {
+    if (interfaceId !in setOf(CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT)) {
+      return CloudInterfaceEligibility(
+        interfaceId = interfaceId,
+        eligible = false,
+        operationResults = emptyList(),
+        reasons = listOf("Gallery has no Cloud ${interfaceId.name} entry point wired yet."),
+      )
+    }
     val required = when (interfaceId) {
       CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(CloudOperation.TEXT_CONVERSATION)
       CloudGalleryInterface.ASK_IMAGE -> listOf(CloudOperation.IMAGE_UNDERSTANDING)
@@ -360,7 +374,10 @@ class CloudCapabilityDiscoveryEngine(
     if (identity == null) return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact model ID is missing.")
     val inputs = model.capabilities.inputModalities
     val outputs = model.capabilities.outputModalities
-    val requiredEvidenceFields = setOf("input_modalities", "output_modalities")
+    val requiredEvidenceFields = linkedSetOf("canonical_model_id", "input_modalities", "output_modalities")
+    if (model.registryMetadata?.exactModelId?.let { it != model.id } == true) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Registry capability evidence belongs to a different exact model ID and was rejected.")
+    }
     if (inputs.isEmpty() || outputs.isEmpty()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, capabilitySources(model, requiredEvidenceFields), "Exact-model input/output modality evidence is incomplete.")
     }
@@ -368,7 +385,8 @@ class CloudCapabilityDiscoveryEngine(
     val sources = capabilitySources(model, requiredEvidenceFields)
     val evidenceStrength = capabilityEvidenceStrength(model, requiredEvidenceFields)
     if (sources.isEmpty() || evidenceStrength == CloudEvidenceStatus.UNKNOWN) {
-      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model capability provenance is missing or unresolved.")
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+        capabilityEvidenceIssue(model, requiredEvidenceFields))
     }
     val modalitiesMatch = requiredInput.all { it in inputs } && requiredOutput.all { it in outputs }
     val status = when (evidenceStrength) {
@@ -396,6 +414,19 @@ class CloudCapabilityDiscoveryEngine(
     if (identity == null) return evidence(CloudEvidenceStatus.UNKNOWN, identity, listOf(definition.evidenceSource), "Exact model ID is missing.")
     if (definition.endpointTemplate.isNullOrBlank()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, listOf(definition.evidenceSource), "Provider documentation does not establish a routable operation contract.")
+    }
+    if (model.provider == CloudProvider.OPENROUTER) {
+      val endpointEvidence = openRouterEndpointEvidence(model, operation, identity)
+      if (endpointEvidence.status != CloudEvidenceStatus.VERIFIED) return endpointEvidence
+      if (modelEvidence.status != CloudEvidenceStatus.VERIFIED) {
+        return evidence(
+          modelEvidence.status,
+          identity,
+          endpointEvidence.sources + modelEvidence.sources,
+          "The exact OpenRouter interactive endpoint is established, but requested-operation modality evidence is insufficient.",
+        )
+      }
+      return endpointEvidence
     }
     if (model.provider == CloudProvider.GEMINI_DEVELOPER && definition.exactModelMethods.isNotEmpty()) {
       if (!model.generationMethodsReported) {
@@ -474,26 +505,177 @@ class CloudCapabilityDiscoveryEngine(
     )
   }
 
+  private fun openRouterEndpointEvidence(
+    model: CloudModel,
+    operation: CloudOperation,
+    identity: String?,
+  ): CloudCapabilityEvidence {
+    val metadata = model.registryMetadata
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact-model OpenRouter endpoint metadata is missing.")
+    val field = resolveEvidenceField(metadata, "supported_parameters_and_endpoints")
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact-model OpenRouter endpoint and supported-parameter evidence is missing.")
+    val sources = field.sources
+    if (field.status.contains("CONFLICT", ignoreCase = true)) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Conflicting exact-model endpoint observations were rejected.")
+    }
+    if (!fieldEvidenceIsFresh(metadata, field, ENDPOINT_FRESHNESS)) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, freshnessFailure(metadata, field, ENDPOINT_FRESHNESS))
+    }
+    if (field.confidence.equals("LOW", true) || field.status.uppercase() !in VERIFIED_EVIDENCE_STATUSES) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model endpoint metadata is not independently verified; provider-reported or unresolved metadata cannot establish an interactive route.")
+    }
+    val apiRoot = runCatching { Json.parseToJsonElement(metadata.providerApiCapabilitiesJson) as? JsonObject }.getOrNull()
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API capability JSON is malformed.")
+    val apiMethods = apiRoot["api_methods"] as? JsonArray
+    val listedMethods = apiMethods?.let(::parseStringArray)
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API methods are missing or malformed.")
+    val explicitEndpoints = (apiRoot["endpoints"] as? JsonArray)?.let(::parseStringArray)
+    if (apiRoot.containsKey("endpoints") && (explicitEndpoints == null || explicitEndpoints.toSet() != listedMethods.toSet())) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Conflicting OpenRouter endpoint lists were rejected.")
+    }
+    val supportedParameters = apiRoot["supported_parameters"] as? JsonArray
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model supported-parameter evidence is missing or malformed.")
+    val parameters = parseStringArray(supportedParameters)
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model supported-parameter evidence contains malformed values.")
+    if (listedMethods.distinct().size != listedMethods.size || parameters.distinct().size != parameters.size) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Duplicate endpoint or parameter claims make exact-model API evidence ambiguous.")
+    }
+    if (!operation.isOpenRouterChatCompletionsOperation()) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+        "OpenRouter Chat Completions cannot establish the requested specialized generation/analysis route.")
+    }
+    val requiredModalities = requiredModalities(operation)
+    if (!requiredModalities.first.all { it in model.capabilities.inputModalities } ||
+      !requiredModalities.second.all { it in model.capabilities.outputModalities }
+    ) {
+      return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, sources,
+        "Exact-model modalities do not establish ${operation.label()} on OpenRouter Chat Completions.")
+    }
+    val interactiveEndpoint = "$OPENROUTER_API_PREFIX/chat/completions"
+    if (interactiveEndpoint !in listedMethods) {
+      val reason = if ("$OPENROUTER_API_PREFIX/batches" in listedMethods) {
+        "Exact model is listed for the asynchronous /api/v1/batches route, not interactive /api/v1/chat/completions."
+      } else {
+        "Exact-model evidence does not establish interactive /api/v1/chat/completions exposure."
+      }
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, reason)
+    }
+    // Chat request messages are intrinsic to this route. Additionally require at least one
+    // exact-model parameter that this adapter can preserve or honor; tools and response_format
+    // alone establish their own optional features but do not establish the base chat request.
+    // Keep this aligned with OpenRouterInferenceSource request serialization and the explicit
+    // supported_parameters contract for the base Gallery chat request.
+    val compatibleChatParameters = setOf("max_tokens", "max_completion_tokens", "temperature", "top_p")
+    if (parameters.none { it in compatibleChatParameters }) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Interactive Chat Completions is listed, but no exact-model supported parameter establishes a Gallery-compatible request.")
+    }
+    return evidence(
+      CloudEvidenceStatus.VERIFIED,
+      identity,
+      sources,
+      "Exact-model evidence lists interactive /api/v1/chat/completions and compatible supported parameters for ${operation.label()}.",
+    )
+  }
+
+  private fun CloudOperation.isOpenRouterChatCompletionsOperation(): Boolean = when (this) {
+    CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
+    CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.AUDIO_TRANSCRIPTION,
+    CloudOperation.VIDEO_ANALYSIS, CloudOperation.DOCUMENT_ANALYSIS -> true
+    else -> false
+  }
+
+  private fun parseStringArray(array: JsonArray): List<String>? = array.map { value ->
+    (value as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf(String::isNotBlank) ?: return null
+  }
+
+  private fun capabilityEvidenceIssue(model: CloudModel, fields: Set<String>): String {
+    val metadata = model.registryMetadata ?: return "Exact-model capability provenance is missing."
+    for (name in fields) {
+      val field = resolveEvidenceField(metadata, name)
+        ?: return "Exact-model $name evidence is missing; capability remains unknown."
+      if (field.status.contains("CONFLICT", ignoreCase = true)) return "Conflicting exact-model $name observations were rejected."
+      if (!fieldEvidenceIsFresh(metadata, field, fieldFreshnessPolicy(name))) {
+        val observedAt = field.observedAtEpochMillis ?: metadata.observedAtEpochMillis.takeIf { it > 0L }
+          ?: return "Exact-model $name evidence has no observation timestamp and was rejected."
+        val now = nowEpochMillis()
+        return when {
+          observedAt > now + MAX_FUTURE_CLOCK_SKEW_MILLIS -> "Exact-model $name evidence is future-dated and was rejected."
+          observedAt <= 0L -> "Exact-model $name evidence has an invalid observation timestamp and was rejected."
+          else -> "Exact-model $name evidence is stale and was downgraded; refresh the model documentation and catalog."
+        }
+      }
+    }
+    return "Exact-model capability provenance is missing, unresolved, or lacks independently verified exact-model evidence."
+  }
+
+  private fun resolveEvidenceField(
+    metadata: CloudRegistryPickerMetadata,
+    field: String,
+  ): CloudRegistryFieldEvidence? {
+    val aliases = when (field) {
+      "input_modalities", "output_modalities" -> listOf(field, "modalities_context_and_description", "modalities_context_api_methods")
+      else -> listOf(field)
+    }
+    return aliases.firstNotNullOfOrNull(metadata.fieldEvidence::get)
+  }
+
+  private fun fieldFreshnessPolicy(field: String): Long = when (field) {
+    "supported_parameters_and_endpoints", "provider_api_capabilities", "api_methods", "supported_parameters" -> ENDPOINT_FRESHNESS
+    "pricing" -> PRICING_FRESHNESS
+    "availability", "lifecycle", "catalog_listing" -> LIFECYCLE_FRESHNESS
+    "account_access", "runtime_entitlement" -> ACCOUNT_EVIDENCE_FRESHNESS
+    else -> IDENTITY_AND_DOCUMENTATION_FRESHNESS
+  }
+
+  private fun fieldEvidenceIsFresh(
+    metadata: CloudRegistryPickerMetadata,
+    field: CloudRegistryFieldEvidence,
+    maxAgeMillis: Long,
+  ): Boolean {
+    val observedAt = field.observedAtEpochMillis ?: metadata.observedAtEpochMillis.takeIf { it > 0L } ?: return false
+    val now = nowEpochMillis()
+    if (observedAt <= 0L || observedAt > now + MAX_FUTURE_CLOCK_SKEW_MILLIS) return false
+    return now - observedAt <= maxAgeMillis
+  }
+
+  private fun freshnessFailure(
+    metadata: CloudRegistryPickerMetadata,
+    field: CloudRegistryFieldEvidence,
+    maxAgeMillis: Long,
+  ): String {
+    val observedAt = field.observedAtEpochMillis ?: metadata.observedAtEpochMillis.takeIf { it > 0L }
+      ?: return "Exact-model endpoint evidence has no observation timestamp and was rejected."
+    val now = nowEpochMillis()
+    return when {
+      observedAt <= 0L -> "Exact-model endpoint evidence has an invalid observation timestamp and was rejected."
+      observedAt > now + MAX_FUTURE_CLOCK_SKEW_MILLIS -> "Exact-model endpoint evidence is future-dated and was rejected."
+      now - observedAt > maxAgeMillis -> "Exact-model endpoint evidence is stale and was downgraded; refresh the provider catalog and exact-model documentation."
+      else -> "Exact-model endpoint evidence is not current enough to establish a routable operation."
+    }
+  }
+
   private fun capabilityEvidenceStrength(
     model: CloudModel,
     requiredFields: Set<String>,
   ): CloudEvidenceStatus {
     if (requiredFields.isEmpty()) return CloudEvidenceStatus.UNKNOWN
-    val registryFields = requiredFields.map { field ->
-      model.registryMetadata?.fieldEvidence?.get(field)?.takeIf { it.sources.isNotEmpty() }
-    }
-    if (registryFields.any { it == null }) return CloudEvidenceStatus.UNKNOWN
-    val fields = registryFields.filterNotNull()
-    val independentlyVerified = fields.all {
-      it.confidence.equals("HIGH", ignoreCase = true) &&
-        it.status.uppercase() in setOf("VERIFIED", "INDEPENDENTLY_VERIFIED", "EXACT_MODEL_DOCUMENTATION")
+    val metadata = model.registryMetadata ?: return CloudEvidenceStatus.UNKNOWN
+    val fields = requiredFields.map { field -> resolveEvidenceField(metadata, field) }
+    if (fields.any { it == null }) return CloudEvidenceStatus.UNKNOWN
+    val resolved = fields.filterNotNull()
+    if (resolved.any { it.status.contains("CONFLICT", ignoreCase = true) }) return CloudEvidenceStatus.UNKNOWN
+    if (requiredFields.zip(resolved).any { (name, field) ->
+        !fieldEvidenceIsFresh(metadata, field, fieldFreshnessPolicy(name))
+      }) return CloudEvidenceStatus.UNKNOWN
+    val independentlyVerified = resolved.all {
+      it.confidence.equals("HIGH", ignoreCase = true) && it.status.uppercase() in VERIFIED_EVIDENCE_STATUSES
     }
     return if (independentlyVerified) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.INFERRED
   }
 
   private fun capabilitySources(model: CloudModel, requiredFields: Set<String>): List<String> =
     requiredFields.flatMap { field ->
-      model.registryMetadata?.fieldEvidence?.get(field)?.sources.orEmpty()
+      model.registryMetadata?.let { metadata -> resolveEvidenceField(metadata, field)?.sources }.orEmpty()
     }.distinct()
 
   private fun requiredModalities(operation: CloudOperation): Pair<Set<ModelModality>, Set<ModelModality>> = when (operation) {
@@ -520,6 +702,28 @@ class CloudCapabilityDiscoveryEngine(
   ) = CloudCapabilityEvidence(status, identity, sources.distinct(), explanation)
 
   companion object {
+    private const val MILLIS_PER_DAY = 24L * 60L * 60L * 1_000L
+    private const val IDENTITY_AND_DOCUMENTATION_FRESHNESS = 180L * MILLIS_PER_DAY
+    private const val ENDPOINT_FRESHNESS = 7L * MILLIS_PER_DAY
+    private const val LIFECYCLE_FRESHNESS = 7L * MILLIS_PER_DAY
+    private const val PRICING_FRESHNESS = 30L * MILLIS_PER_DAY
+    private const val ACCOUNT_EVIDENCE_FRESHNESS = 0L
+    /**
+     * Freshness is field-specific: identity/documentation (180d) changes less quickly than API
+     * routes or lifecycle status (7d); public prices are rechecked monthly. Runtime account access
+     * is never treated as durable catalog evidence and must be provider-confirmed for each request.
+     * Missing timestamps and observations >5m in the future fail closed; source provenance remains
+     * in the returned evidence even when age downgrades its status.
+     */
+    private const val MAX_FUTURE_CLOCK_SKEW_MILLIS = 5L * 60L * 1_000L
+    private const val OPENROUTER_API_PREFIX = "/api/v1"
+
+    internal val VERIFIED_EVIDENCE_STATUSES = setOf(
+      "VERIFIED", "INDEPENDENTLY_VERIFIED", "EXACT_MODEL_DOCUMENTATION", "EXACT_MODEL_DOC",
+      "OPENROUTER_CURRENT_CATALOG", "FIRST_PARTY_PRICE_EXACT_ID", "FIRST_PARTY_MODEL_PAGE_EXACT_ID",
+      "EXACT_ID_JOIN", "EXACT_SNAPSHOT_ID",
+    )
+
     const val OPENROUTER_MODEL_CATALOG = "https://openrouter.ai/api/v1/models"
     const val OPENROUTER_CHAT_DOC = "https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion"
     const val OPENROUTER_MULTIMODAL_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/overview"

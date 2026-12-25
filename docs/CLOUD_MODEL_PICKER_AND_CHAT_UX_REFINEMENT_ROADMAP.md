@@ -1,7 +1,7 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
 **Status:** Approved by Brian on 2026-12-09 — Chunks 1–6 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
-**Scope:** Cloud model catalog classification, model-picker filters and state, shared Agent Chat UX, and broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment.  
+**Scope:** Cloud model catalog classification, model-picker filters and state, shared Agent Chat UX, and capability-based Cloud model exposure for AI Chat and Agent Chat. The current Cloud screen has entry points only for those two interfaces; Ask Image, Audio Scribe, and Video Moment have no Cloud UI entry point and are not implemented as Cloud experiences by this scope. Discovery-operation mappings for those interfaces do not constitute UI integration.
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
 ## Goals and non-goals

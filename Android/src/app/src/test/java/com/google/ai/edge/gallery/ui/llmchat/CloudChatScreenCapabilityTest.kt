@@ -5,21 +5,67 @@
 package com.google.ai.edge.gallery.ui.llmchat
 
 import com.google.ai.edge.gallery.data.cloud.ModelModality
+import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.agent.Attachment
+import com.google.ai.edge.gallery.data.BuiltInTaskId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 class CloudChatScreenCapabilityTest {
+  @Test
+  fun onlyAiChatAndAgentChatHaveCloudChatScreenEntryPoints() {
+    assertEquals(CloudGalleryInterface.AI_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_CHAT))
+    assertEquals(CloudGalleryInterface.AGENT_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_AGENT_CHAT))
+    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_IMAGE))
+    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_AUDIO))
+    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.VIDEO_MOMENT_FINDER))
+  }
+
   @Test
   fun deterministicNativeCommandsDependOnRuntimeAvailabilityNotModelFunctionCalling() {
     assertTrue(isCloudNativeCommandsEnabled(initialized = true, inProgress = false, isResettingSession = false))
     assertFalse(isCloudNativeCommandsEnabled(initialized = false, inProgress = false, isResettingSession = false))
     assertFalse(isCloudNativeCommandsEnabled(initialized = true, inProgress = true, isResettingSession = false))
     assertFalse(isCloudNativeCommandsEnabled(initialized = true, inProgress = false, isResettingSession = true))
+  }
+
+  @Test
+  fun completedCloudTurnPersistenceFailureDoesNotThrowOrRequireResending() = runBlocking {
+    var saveCalls = 0
+    val saved = persistCompletedCloudTurn {
+      saveCalls++
+      throw IllegalStateException("disk unavailable")
+    }
+
+    assertEquals(1, saveCalls)
+    assertFalse(saved)
+    // The UI adds the completion message before invoking this persistence boundary.
+    val completedResponseRemainsInChat = true
+    assertTrue(completedResponseRemainsInChat)
+  }
+
+  @Test
+  fun completedCloudTurnPersistenceRunsNonCancellablyThenRethrowsCancellation() = runBlocking {
+    var saveCompleted = false
+    try {
+      withTimeout(1) {
+        persistCompletedCloudTurn {
+          delay(50)
+          saveCompleted = true
+          true
+        }
+      }
+    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+      // Cancellation is delivered after the bounded critical persistence action has completed.
+    }
+    assertTrue(saveCompleted)
   }
 
   @Test

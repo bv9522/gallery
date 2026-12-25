@@ -21,9 +21,14 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.json.JSONArray
 import org.json.JSONObject
 import javax.inject.Inject
@@ -202,6 +207,31 @@ class CloudModelCatalogRepository @Inject constructor(
   }
 }
 
+internal fun CloudRegistryPickerMetadata.toCacheJsonObject(modelId: String): JsonObject = buildJsonObject {
+  put("stableRecordId", stableRecordId)
+  put("exactModelId", exactModelId ?: modelId)
+  put("confidence", confidence)
+  put("reviewStatus", reviewStatus)
+  put("catalogListingState", catalogListingState)
+  put("providerApiCapabilitiesJson", providerApiCapabilitiesJson)
+  put("galleryAdapterSupport", galleryAdapterSupport)
+  put("accountAccess", accountAccess)
+  put("observedAtEpochMillis", observedAtEpochMillis)
+  putJsonArray("fieldEvidence") {
+    fieldEvidence.forEach { (field, proof) ->
+      add(buildJsonObject {
+        put("field", field)
+        put("status", proof.status)
+        put("confidence", proof.confidence)
+        putJsonArray("sources") { proof.sources.forEach { add(JsonPrimitive(it)) } }
+        put("note", proof.note)
+        put("observedAtEpochMillis", proof.observedAtEpochMillis?.let(::JsonPrimitive) ?: JsonNull)
+      })
+    }
+  }
+  putJsonArray("unresolvedFields") { unresolvedFields.forEach { add(JsonPrimitive(it)) } }
+}
+
 private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
   val evidence = linkedMapOf<String, CloudRegistryFieldEvidence>()
   val array = optJSONArray("fieldEvidence") ?: JSONArray()
@@ -213,11 +243,13 @@ private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
       item.optString("status"), item.optString("confidence"),
       (0 until sources.length()).mapNotNull { sources.optString(it).takeIf(String::isNotBlank) },
       item.optString("note"),
+      item.optLong("observedAtEpochMillis").takeIf { it > 0L },
     )
   }
   val unresolved = optJSONArray("unresolvedFields") ?: JSONArray()
   return CloudRegistryPickerMetadata(
     stableRecordId = optString("stableRecordId"),
+    exactModelId = optString("exactModelId").takeIf(String::isNotBlank),
     confidence = optString("confidence"),
     reviewStatus = optString("reviewStatus"),
     catalogListingState = optString("catalogListingState"),
@@ -265,6 +297,7 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("capabilitySourceUrl", model.capabilitySourceUrl ?: JSONObject.NULL)
       .put("availabilitySourceUrl", model.availabilitySourceUrl ?: JSONObject.NULL)
       .put("availabilityNotes", model.availabilityNotes ?: JSONObject.NULL)
+      .put("registryMetadata", model.registryMetadata?.toCacheJsonObject(model.id)?.let { JSONObject(it.toString()) } ?: JSONObject.NULL)
       .put("family", model.family ?: JSONObject.NULL)
       .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
       .put("modelType", model.modelType.name)
@@ -404,7 +437,7 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
   )
 }
 
-private fun JsonObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
+internal fun JsonObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
   val evidence = linkedMapOf<String, CloudRegistryFieldEvidence>()
   val array = this["fieldEvidence"] as? JsonArray ?: JsonArray(emptyList())
   for (element in array) {
@@ -416,10 +449,12 @@ private fun JsonObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
       item.string("confidence").orEmpty(),
       sources.filter(String::isNotBlank),
       item.string("note").orEmpty(),
+      item.long("observedAtEpochMillis")?.takeIf { it > 0L },
     )
   }
   return CloudRegistryPickerMetadata(
     stableRecordId = string("stableRecordId").orEmpty(),
+    exactModelId = string("exactModelId"),
     confidence = string("confidence").orEmpty(),
     reviewStatus = string("reviewStatus").orEmpty(),
     catalogListingState = string("catalogListingState").orEmpty(),

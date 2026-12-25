@@ -610,25 +610,40 @@ class CloudAgentModelAdapterTest {
     capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
     registryMetadata = CloudRegistryPickerMetadata(
       stableRecordId = "cloud-agent-adapter-test",
+      exactModelId = "test-model:free",
       confidence = "HIGH",
       reviewStatus = "ACCEPTED",
       catalogListingState = "LISTED",
-      providerApiCapabilitiesJson = "{}",
+      providerApiCapabilitiesJson = """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
+
       galleryAdapterSupport = "TEST_ONLY",
       accountAccess = "UNKNOWN",
-      observedAtEpochMillis = 1L,
+      observedAtEpochMillis = System.currentTimeMillis(),
       fieldEvidence = mapOf(
+        "canonical_model_id" to CloudRegistryFieldEvidence(
+          status = "EXACT_SNAPSHOT_ID", confidence = "HIGH",
+          sources = listOf("https://example.invalid/test-model"), note = "Exact-model identity evidence.",
+          observedAtEpochMillis = System.currentTimeMillis(),
+        ),
+        "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
+          status = "OPENROUTER_CURRENT_CATALOG", confidence = "HIGH",
+          sources = listOf("https://openrouter.ai/api/v1/models"), note = "Exact-model interactive endpoint.",
+          observedAtEpochMillis = System.currentTimeMillis(),
+        ),
         "input_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH",
           sources = listOf("https://example.invalid/test-input"), note = "Exact-model test evidence.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "output_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH",
           sources = listOf("https://example.invalid/test-output"), note = "Exact-model test evidence.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "function_calling_support" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH",
           sources = listOf("https://example.invalid/test-function-calling"), note = "Exact-model test evidence.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
       ),
       unresolvedFields = emptySet(),
