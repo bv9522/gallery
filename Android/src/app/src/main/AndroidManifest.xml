@@ -42,6 +42,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Required to query per-package StorageStats; the user grants this separately in Settings. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="com.google.android.apps.aicore.service.BIND_SERVICE" />
     <!-- Allows this app to request commands from the user's explicitly configured Termux install. -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
@@ -76,6 +78,7 @@
         android:roundIcon="${appIcon}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Gallery"
+        android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="31">
         <uses-native-library android:name="libedgetpu_util.so" android:required="false" />
         <uses-native-library android:name="libedgetpu_tachyon.google.so" android:required="false" />

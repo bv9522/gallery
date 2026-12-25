@@ -1,0 +1,294 @@
+/* Copyright 2026 Google LLC
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+syntax = "proto3";
+
+package com.google.ai.edge.gallery.proto;
+
+option java_package = "com.google.ai.edge.gallery.proto";
+option java_multiple_files = true;
+
+// Versioned, local, canonical Cloud Model Registry. Provider identities are always
+// the exact (provider, exact_model_id) pair; no normalized display identifier is stored.
+message CloudModelRegistryData {
+  uint32 schema_version = 1;
+  string migration_id = 2;
+  string baseline_commit = 3;
+  int64 installed_at_epoch_millis = 4;
+  repeated CloudRegistryProviderCatalog provider_catalogs = 5;
+  repeated CloudRegistryModelRecord records = 6;
+  repeated CloudRegistryReviewCase review_cases = 7;
+  repeated CloudRegistryHistoryEvent history = 8;
+  repeated CloudRegistryProposedChange proposed_changes = 9;
+  bytes source_artifacts_archive_gzip = 10;
+  string source_artifacts_manifest_json = 11;
+  bool migration_complete = 12;
+  repeated CloudResolverRun resolver_runs = 13;
+  repeated CloudResolverCatalogSnapshot resolver_snapshots = 14;
+  repeated CloudResolverDiscovery resolver_discoveries = 15;
+  repeated CloudResolverChange resolver_changes = 16;
+  repeated CloudResolverModelPresence resolver_model_presence = 17;
+  repeated CloudResolverResearchTask resolver_research_tasks = 18;
+  repeated CloudResolverObservationVersion resolver_observation_versions = 19;
+  repeated CloudResolverChangeManifest resolver_change_manifests = 20;
+}
+
+message CloudRegistryProviderCatalog {
+  string provider = 1;
+  string source = 2;
+  string snapshot_file = 3;
+  string snapshot_identity = 4;
+  string catalog_version = 5;
+  int64 captured_at_epoch_millis = 6;
+  int64 last_seen_at_epoch_millis = 7;
+  // Exact provider catalog JSON snapshot preserved for provenance and audit.
+  string raw_snapshot_json = 8;
+}
+
+message CloudRegistryModelRecord {
+  string stable_record_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string developer_attribution = 4;
+  string display_name = 5;
+  string family = 6;
+  string model_series = 7;
+  string model_type = 8;
+  string primary_task = 9;
+  repeated string input_modalities = 10;
+  repeated string output_modalities = 11;
+  optional int64 context_window_tokens = 12;
+  optional int64 maximum_output_tokens = 13;
+  string streaming_support = 14;
+  string function_calling_support = 15;
+  string structured_output_support = 16;
+  string api_surfaces_json = 17;
+  string pricing_json = 18;
+  string availability_state = 19;
+  string availability_qualification = 20;
+  string lifecycle_json = 21;
+  string confidence = 22;
+  string ambiguity_review_note = 23;
+  string review_status = 24;
+  string original_provider_object_json = 25;
+  string inventory_fields_json = 26;
+  string enrichment_fields_json = 27;
+  string field_evidence_json = 28;
+  string research_evidence_urls_json = 29;
+  string catalog_source = 30;
+  int64 catalog_captured_at_epoch_millis = 31;
+  int64 last_seen_at_epoch_millis = 32;
+  string catalog_version = 33;
+  string catalog_fingerprint_sha256 = 34;
+  string gallery_adapter_compatibility = 35;
+  string gallery_adapter_version = 36;
+  string gallery_adapter_evidence = 37;
+  repeated CloudRegistryExperienceDecision experience_decisions = 38;
+  string catalog_listing_state = 39;
+  string api_access_state = 40;
+}
+
+message CloudRegistryExperienceDecision {
+  string experience = 1;
+  string decision = 2;
+  string evidence = 3;
+}
+
+message CloudRegistryReviewCase {
+  string queue = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string stable_record_id = 4;
+  string review_reason = 5;
+  string original_row_json = 6;
+  string source_artifact = 7;
+}
+
+message CloudRegistryHistoryEvent {
+  string event_id = 1;
+  string stable_record_id = 2;
+  string provider = 3;
+  string exact_model_id = 4;
+  int64 changed_at_epoch_millis = 5;
+  string field_path = 6;
+  string previous_value_json = 7;
+  string current_value_json = 8;
+  string source_references_json = 9;
+  string reason = 10;
+}
+
+// Proposals remain separate from accepted/inherited experience decisions.
+message CloudRegistryProposedChange {
+  string stable_record_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string experience = 4;
+  string inherited_decision = 5;
+  string proposed_decision = 6;
+  string rationale = 7;
+  string source_artifact = 8;
+  string status = 9;
+}
+
+// Durable resolver state shares the canonical Registry DataStore; observations never overwrite
+// reviewed CloudRegistryModelRecord values.
+message CloudResolverRun {
+  string run_id = 1;
+  int64 started_at_epoch_millis = 2;
+  int64 last_updated_at_epoch_millis = 3;
+  int64 completed_at_epoch_millis = 4;
+  string status = 5;
+  repeated CloudResolverProviderRun providers = 6;
+  string report_json = 7;
+  // A resumed Picker run must use the current configured credential, not a public catalog.
+  bool picker_authenticated = 8;
+}
+
+message CloudResolverProviderRun {
+  string provider = 1;
+  string status = 2;
+  string retrieval_status = 3;
+  string snapshot_id = 4;
+  int64 started_at_epoch_millis = 5;
+  int64 last_updated_at_epoch_millis = 6;
+  int64 last_successful_checkpoint_epoch_millis = 7;
+  int32 models_examined = 8;
+  int32 unchanged_models = 9;
+  int32 new_models = 10;
+  int32 changed_models = 11;
+  int32 disappeared_models = 12;
+  string previous_identity_fingerprint = 13;
+  string current_identity_fingerprint = 14;
+  string previous_metadata_fingerprint = 15;
+  string current_metadata_fingerprint = 16;
+  string error_code = 17;
+  string error_message = 18;
+}
+
+message CloudResolverCatalogSnapshot {
+  string snapshot_id = 1;
+  string run_id = 2;
+  string provider = 3;
+  string source_url = 4;
+  int64 retrieved_at_epoch_millis = 5;
+  string identity_fingerprint = 6;
+  string metadata_fingerprint = 7;
+  bytes raw_snapshot_gzip = 8;
+  string observations_json = 9;
+  int32 model_count = 10;
+  string content_fingerprint = 11;
+}
+
+// Immutable provider-specific normalized model metadata version. Raw provider evidence remains
+// in the referenced immutable catalog snapshot and is decoded on demand.
+message CloudResolverObservationVersion {
+  string provider = 1;
+  string exact_model_id = 2;
+  string observation_fingerprint = 3;
+  string fields_json = 4;
+  string source_snapshot_id = 5;
+  int64 first_observed_at_epoch_millis = 6;
+}
+
+message CloudResolverDiscovery {
+  string discovery_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  int64 discovered_at_epoch_millis = 4;
+  string run_id = 5;
+  string snapshot_id = 6;
+  string source_url = 7;
+  string raw_metadata_json = 8;
+  string available_fields_json = 9;
+  string missing_fields_json = 10;
+  string research_status = 11;
+  string review_status = 12;
+  string research_task_id = 13;
+}
+
+message CloudResolverChange {
+  string event_id = 1;
+  string run_id = 2;
+  string snapshot_id = 3;
+  string provider = 4;
+  string exact_model_id = 5;
+  string field_path = 6;
+  string previous_value_json = 7;
+  string observed_value_json = 8;
+  bool previous_value_present = 9;
+  bool observed_value_present = 10;
+  string observation_kind = 11;
+  string source_url = 12;
+  int64 observed_at_epoch_millis = 13;
+  string research_status = 14;
+  string review_status = 15;
+  bool documentation_change = 16;
+  string evidence_json = 17;
+  string confidence = 18;
+}
+
+message CloudResolverModelPresence {
+  string provider = 1;
+  string exact_model_id = 2;
+  string status = 3;
+  int64 last_observed_at_epoch_millis = 4;
+  int64 last_successful_observed_at_epoch_millis = 5;
+  string last_snapshot_id = 6;
+  string last_successful_snapshot_id = 7;
+  string last_run_id = 8;
+  string observation_fingerprint = 9;
+}
+
+message CloudResolverResearchTask {
+  string task_id = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string scope = 4;
+  repeated string field_paths = 5;
+  string status = 6;
+  int64 created_at_epoch_millis = 7;
+  int64 last_updated_at_epoch_millis = 8;
+  string run_id = 9;
+  string snapshot_id = 10;
+  string result_json = 11;
+  string evidence_json = 12;
+  string unresolved_fields_json = 13;
+  string error_code = 14;
+  string error_message = 15;
+}
+
+// Compact durable user-facing change set. Entries reference resolver evidence by stable IDs;
+// they do not duplicate raw provider payloads or complete observation snapshots.
+message CloudResolverChangeManifest {
+  string manifest_id = 1;
+  string run_id = 2;
+  string provider = 3;
+  int64 created_at_epoch_millis = 4;
+  repeated CloudResolverManifestModelChange model_changes = 5;
+  int64 dismissed_at_epoch_millis = 6;
+  int64 acknowledged_at_epoch_millis = 7;
+}
+
+message CloudResolverManifestModelChange {
+  string category = 1;
+  string provider = 2;
+  string exact_model_id = 3;
+  string snapshot_id = 4;
+  int64 observed_at_epoch_millis = 5;
+  repeated string change_event_ids = 6;
+  string discovery_id = 7;
+  string unresolved_fields_json = 8;
+  string source_references_json = 9;
+}

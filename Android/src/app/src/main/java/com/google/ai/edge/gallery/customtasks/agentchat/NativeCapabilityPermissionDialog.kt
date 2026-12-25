@@ -38,9 +38,10 @@ fun NativeCapabilityPermissionDialog(
   summary: String,
   onResult: (Boolean) -> Unit,
 ) {
+  val isCacheTrim = capability == "DELETE_APP_CACHE"
   AlertDialog(
     onDismissRequest = { onResult(false) },
-    title = { Text("Approve device action?") },
+    title = { Text(if (isCacheTrim) "Delete App Cache?" else "Approve device action?") },
     text = {
       Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -49,7 +50,11 @@ fun NativeCapabilityPermissionDialog(
         Text(capability, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         Text(summary, style = MaterialTheme.typography.bodyMedium)
         Text(
-          "This allows only the displayed action, once. No standing permission is granted.",
+          if (isCacheTrim) {
+            "Android controls which app cache data can be trimmed. This may not empty every app's cache."
+          } else {
+            "This allows only the displayed action, once. No standing permission is granted."
+          },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.error,
         )
@@ -58,10 +63,10 @@ fun NativeCapabilityPermissionDialog(
     confirmButton = {
       Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Button(onClick = { onResult(true) }, modifier = Modifier.fillMaxWidth()) {
-          Text("Allow once")
+          Text(if (isCacheTrim) "Yes" else "Allow once")
         }
         OutlinedButton(onClick = { onResult(false) }, modifier = Modifier.fillMaxWidth()) {
-          Text("Deny")
+          Text(if (isCacheTrim) "No" else "Deny")
         }
       }
     },

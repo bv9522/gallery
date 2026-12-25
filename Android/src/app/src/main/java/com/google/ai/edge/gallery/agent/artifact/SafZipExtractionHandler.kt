@@ -8,6 +8,8 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.google.ai.edge.gallery.agent.capability.GalleryOperationApprovalPolicy
+import com.google.ai.edge.gallery.agent.capability.GalleryOperationImpact
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.security.MessageDigest
@@ -95,9 +97,14 @@ class SafZipExtractionHandler(
         estimatedBytes = plan.totalExpandedBytes,
         overwrite = false,
       )
-      if (!approvalRequester.requestApproval(approval)) {
-        return@withTimeout failure(request, "ZIP extraction was not approved.")
+      val approved = if (GalleryOperationApprovalPolicy.requiresConfirmation(
+          GalleryOperationImpact.FILE_GENERATION,
+        )) {
+        approvalRequester.requestApproval(approval)
+      } else {
+        true
       }
+      if (!approved) return@withTimeout failure(request, "ZIP extraction was not approved.")
 
       val created = mutableListOf<Uri>()
       try {

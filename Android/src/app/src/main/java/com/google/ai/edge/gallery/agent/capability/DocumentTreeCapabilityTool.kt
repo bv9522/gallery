@@ -29,7 +29,7 @@ class DocumentTreeCapabilityTool internal constructor(
 
   override val name: String = "document_tree"
   override val description: String =
-    "Access files only inside exact persisted, user-selected Android SAF tree grants. Use request_access for the system picker and fresh returned tree/document IDs for listing, reading, writing, creating, renaming, deleting, copying, moving, or searching. Never use raw paths or arbitrary URIs. File reads, writes, and destructive actions require scoped approval; obey operation and size limits."
+    "Access files only inside exact persisted, user-selected Android SAF tree grants. Use request_access for the system picker and fresh returned tree/document IDs for listing, reading, writing, creating, renaming, deleting, copying, moving, or searching. Never use raw paths or arbitrary URIs. SAF grants and provider checks remain mandatory; file creation/writing/copying, deletion, and moving/renaming use the centralized one-time Gallery confirmation policy. Obey operation and size limits."
 
   override val parametersSchema: JsonObject
     get() = JsonObject().apply {

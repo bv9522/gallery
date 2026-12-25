@@ -20,26 +20,50 @@ import android.graphics.Bitmap
 
 /** Represents multimedia attachments associated with an [AgentRequest]. */
 sealed interface Attachment {
-  data class ImageBitmap(val bitmap: Bitmap) : Attachment
+  data class ImageBitmap(
+    val bitmap: Bitmap,
+    val displayName: String? = null,
+  ) : Attachment
 
-  data class ImageUri(val uri: String) : Attachment
+  data class ImageUri(
+    val uri: String,
+    val displayName: String? = null,
+    val mimeType: String? = null,
+  ) : Attachment
 
-  data class AudioBytes(val audioBytes: ByteArray) : Attachment {
+  data class AudioBytes(
+    val audioBytes: ByteArray,
+    val displayName: String? = null,
+    val mimeType: String? = null,
+  ) : Attachment {
     override fun equals(other: Any?): Boolean {
       if (this === other) return true
       if (javaClass != other?.javaClass) return false
 
       other as AudioBytes
 
-      return audioBytes.contentEquals(other.audioBytes)
+      return audioBytes.contentEquals(other.audioBytes) &&
+        displayName == other.displayName &&
+        mimeType == other.mimeType
     }
 
     override fun hashCode(): Int {
-      return audioBytes.contentHashCode()
+      var result = audioBytes.contentHashCode()
+      result = 31 * result + (displayName?.hashCode() ?: 0)
+      result = 31 * result + (mimeType?.hashCode() ?: 0)
+      return result
     }
   }
 
-  data class AudioUri(val uri: String) : Attachment
+  data class AudioUri(
+    val uri: String,
+    val displayName: String? = null,
+    val mimeType: String? = null,
+  ) : Attachment
 
-  data class File(val path: String, val mimeType: String) : Attachment
+  data class File(
+    val path: String,
+    val mimeType: String,
+    val displayName: String? = null,
+  ) : Attachment
 }

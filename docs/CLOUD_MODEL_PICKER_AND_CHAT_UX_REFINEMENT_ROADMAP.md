@@ -1,0 +1,532 @@
+# Cloud Model Picker and Chat UX Refinement Roadmap
+
+**Status:** Approved by Brian on 2026-12-09 — Chunks 1–6 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
+**Scope:** Cloud model catalog classification, model-picker filters and state, shared Agent Chat UX, and broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment.  
+**Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
+
+## Goals and non-goals
+
+Deliver a clearer, more predictable shared Cloud model picker, a consistent Agent Chat action surface, and capability-based Cloud operation routing while preserving local Gemma behavior, tool authorization, and Android MCP dispatch.
+
+- Keep the complete Gemini and OpenRouter catalogs visible when no filters are selected.
+- Separate chat compatibility, model type, series, I/O capabilities, and pricing.
+- Make every selected filter behave predictably and never reintroduce models that a prior criterion excluded.
+- Preserve picker state when navigating into a model/chat and returning.
+- Keep Native Commands available throughout Agent Chat, not only in the initial prompt suggestions.
+- Preserve existing model Details disclosure while removing redundant information.
+- Make changes incrementally, with focused tests and a full regression/build gate.
+
+**Out of scope:** Broad provider/runtime rewrites, changes to Native Commands execution or approval policy, changes to local Gemma chat, live Gemini/OpenRouter requests, credential setup, paid inference, automatic paid fallback, or S21 installation/testing. The interface-scoped endpoint work approved in Chunk 9 is the narrowly defined exception to the original provider-execution non-goal. Pricing is informational and must not trigger a provider request.
+
+---
+
+## Chunk 0 — Baseline audit and implementation map
+
+**Purpose:** Establish the actual current implementation before changing it.
+
+1. Inspect the current picker screen, filter state/model, catalog normalization, Gemini/OpenRouter catalog sources, model metadata/details disclosure, and navigation/ViewModel ownership.
+2. Trace how chat compatibility, provider availability, function calling, structured output, model type, series, modalities, and pricing are represented and consumed.
+3. Trace Agent Chat's prompt-action row and Native Commands entry point. Identify why Native Commands disappears after the first message and determine the smallest shared/persistent action-row location that fits the existing chat layout.
+4. Identify current tests and gaps. Record relevant source files and the existing baseline test count/build status.
+5. Preserve unrelated working-tree changes. Do not make broad refactors.
+
+**Acceptance criteria**
+- A concise source map identifies the authoritative classification and filter predicate paths.
+- The Native Commands disappearance is explained by the prompt-row lifecycle, not worked around with a duplicate command implementation.
+- No source changes in this chunk.
+
+---
+
+## Implementation clarifications adopted after Chunk 0
+
+The following five clarifications were approved after review of the Chunk 0 audit. They refine the existing scope; they do not reopen or repeat the baseline audit.
+
+1. **Model Type and Series multi-selection:** Multiple selected values within Model Type use OR (a model may match any selected type); multiple selected values within Series also use OR. Model Type and Series are separate categories and combine with AND. Input/Output modality selections retain their explicitly specified all-selected AND behavior. Pricing retains its separately specified union rules.
+2. **Pricing and monotonicity:** The no-broadening/monotonicity rule applies when adding restrictive criteria. Pricing is the explicit exception: adding an allowed pricing class to the selected Pricing union may broaden that facet's matches. Pricing's union still combines with all other categories using AND.
+3. **Chat metrics/context disclosure:** The existing lower Cloud chat metrics/context section is to be collapsed as a whole by default, not just static model metadata. This includes request timing/counts, token usage, estimated cost, context-window/projection information, and related context notices. Preserve all information and make it available on expansion; do not alter enforcement or metric collection.
+4. **Persistent Native Commands placement:** Keep the existing Native Commands button style, catalog, bottom sheet, exact prompts, and execution path. Move its entry point into the existing persistent Agent Chat action-row/composer placement on both local and Cloud Agent Chat so it remains available before and after messages. Do not create a new executor or duplicate action surface.
+5. **Series evidence:** Series recognition must use an explicit, testable registry grounded in exact model IDs and reliable provider catalog metadata (including catalog names where appropriate). Do not infer Series from broad architecture fields, loose substring matches, or unverified descriptive text. Preserve unknown classifications internally without exposing an Unknown/Other Series option.
+
+---
+
+## Chunk 1 — Catalog taxonomy: Model Type and Series
+
+**Purpose:** Normalize the two distinct classification dimensions using evidence rather than name-prefix guesses.
+
+### Model Type
+
+Rename the former Family/Type filter to **Model Type**. Use these user-facing values:
+
+- **Text** — strictly text-only input/output; no image, audio, video, or file capability.
+- **Multimodal** — general-purpose conversational models that support text plus one or more additional modalities.
+- **Image**
+- **Audio** — replaces “Audio/Music”.
+- **Video**
+- **Embedding**
+- **Specialized** — purpose-specific/non-general conversational models, including task-oriented model families such as audio or image generation models.
+
+Classification rules:
+- A conversational model that accepts images is Multimodal, not automatically Image.
+- Image/Audio/Video/Embedding types describe models whose primary catalog task is that specialized processing or generation capability.
+- Specialized is the catch-all for non-general-purpose models; do not create an “Other specialized” or “Other” choice.
+- Do not classify by a loose substring alone. Prefer exact model ID/task evidence, provider metadata, and an explicit registry with tests.
+- Keep Model Type independent from Input/Output modality capability.
+
+### Series
+
+Rename **Family** to **Series**.
+
+- Remove the “Other reported series” choice and do not expose an “Other” or “Unknown” Series filter button.
+- Populate Series from real, reported model series; show only values that have matching catalog models.
+- Expand the known series registry based on the live OpenRouter catalog and provider model identifiers. Include **Super** as a candidate series where exact model IDs/catalog names support it (for example, NVIDIA Nemotron 3.5 Super VL); do not infer that every occurrence of “super” in descriptive text is a series.
+- Retain already-supported values such as Flash, Pro, Lite, Nano, and Lyria only where the exact provider model metadata supports them.
+- Inspect additional catalog entries for other genuine series labels (for example, Ultra, Mini, Small, or Coder) and include them only when they represent a consistent named series rather than a size, capability, task, or marketing descriptor.
+- Avoid a hard-coded list that becomes stale. Use a small explicit normalization/alias registry over provider catalog metadata and exact model IDs; dynamically render the distinct recognized values present in the current catalog.
+- Do not treat OpenRouter's `arch` field as a complete Series field: it describes broader architecture/family groupings (such as GPT, Claude, Gemini, or Llama), not necessarily the product series the picker needs.
+
+**Acceptance criteria**
+- Type and Series are independent categories and combine with AND.
+- Multiple selected Model Type values combine with OR within Model Type; multiple selected Series values combine with OR within Series.
+- Series recognition is explicit, evidence-backed, and testable; it does not rely on broad architecture fields or loose substring guesses.
+- Tests cover representative Gemini and OpenRouter IDs, including multimodal conversational models, specialized generation/embedding models, and Nemotron Super, plus unknown IDs and alias/metadata evidence.
+- Unknown/unrecognized classifications remain internally diagnosable but do not appear as selectable “Other” or “Unknown” filter options.
+
+---
+
+## Chunk 2 — Input / Output capability filters
+
+**Purpose:** Make modality filtering clear and symmetric.
+
+Top-level category label: **Input / Output**.
+
+Render two vertically arranged rows:
+
+- **Input:** Text, Image, Audio, Video, File, Embedding
+- **Output:** Text, Image, Audio, Video, File, Embedding
+
+Rules:
+- The row heading supplies the Input/Output context; individual buttons must not repeat “Input” or “Output” prefixes.
+- Remove “Not reported” from the visible filter choices.
+- Preserve unknown/not-reported values internally for diagnostics and model Details where appropriate.
+- Multiple selected modalities within a row are cumulative requirements: a model must support every selected modality in that row. Do not OR them together.
+- Input and Output rows are separate criteria and combine with the other filter categories using AND.
+
+**Acceptance criteria**
+- Input and Output are visibly distinct, vertically arranged, and use the exact six options above.
+- Tests cover single and multiple selections, unknown metadata, and independent input/output requirements.
+
+---
+
+## Chunk 3 — Pricing evidence and selection semantics
+
+**Implementation note (2026-12-18):** The Picker Pricing facet is separated from Chat Compatibility, exposes Free/Paid/Unknown, uses inclusion-union matching, and prevents the mutually exclusive Free+Paid pair through the UI selection helper. Pricing remains independent from the other filter categories. OpenRouter classification continues to use exact provider model/variant records and both prompt/completion rates; malformed, missing, negative, or non-finite values remain Unknown. The existing Registry enrichment includes 47 exact-ID Gemini paid-rate findings; the projection now uses only high-confidence `FIRST_PARTY_PRICE_EXACT_ID` evidence to fill Unknown live pricing, retains published paid rates even when a free tier is documented, and never overwrites live provider pricing. Unverified Gemini entries remain Unknown rather than receiving family-wide assumptions. Tests and CI validation remain pending with the Chunk 1–3 batch.
+
+**Purpose:** Improve pricing coverage while preserving an honest Unknown state.
+
+Visible Pricing choices: **Free**, **Paid**, **Unknown**.
+
+### Evidence hierarchy
+
+1. Live provider catalog pricing fields.
+2. Official provider pricing documentation.
+3. A maintained exact-model-ID pricing registry when official documentation supplies the price but the live catalog does not.
+4. Unknown when evidence is missing, invalid, ambiguous, or cannot be tied to the exact model ID/variant.
+
+### OpenRouter
+
+- Use exact model/variant catalog records.
+- Evaluate both applicable `pricing.prompt` and `pricing.completion` values.
+- **Free** only when both applicable prices are present, valid, and zero.
+- **Paid** when either applicable price is valid and nonzero.
+- **Unknown** when required values are missing, malformed, or cannot be interpreted safely.
+- Do not classify a model as Free merely because one price is zero.
+
+### Gemini
+
+- Use official model-specific pricing documentation and exact-model-ID registry entries.
+- Distinguish free-tier eligibility from paid-tier pricing. The existence of a free tier does not prove that every model is free for every account/project.
+- Do not infer prices or free status across an entire model family.
+- If account/project eligibility is not established by available evidence, preserve Unknown where that uncertainty affects the classification.
+- No live provider request or credential is needed for this work.
+
+### Pricing multi-selection behavior
+
+Pricing is a special inclusion facet:
+
+| Selected Pricing values | Included pricing classes |
+|---|---|
+| None | All classes; no pricing restriction |
+| Free | Free |
+| Paid | Paid |
+| Unknown | Unknown |
+| Free + Unknown | Free **or** Unknown |
+| Paid + Unknown | Paid **or** Unknown |
+| Free + Paid | Disallowed |
+| Free + Paid + Unknown | Disallowed |
+
+Within Pricing, selecting more than one allowed class includes the union of those classes. The resulting Pricing match is then ANDed with every other selected category. A model does not need to be both Free and Unknown; those are mutually exclusive classifications.
+
+**Acceptance criteria**
+- The picker retains all three choices.
+- Pricing improvements reduce avoidable Unknown classifications without fabricating certainty.
+- Tests cover zero/nonzero/missing/malformed prompt and completion rates, exact variants, Gemini model-specific documentation profiles, and every selection combination above.
+- Pricing remains informational only and does not block selection or initiate inference.
+
+---
+
+## Chunk 4 — Filter predicate and result semantics
+
+**Implementation note (2026-12-18):** The shared picker predicate now evaluates every selected category against each model in the original catalog, with explicit category semantics: AND across categories, OR within Model Type and Series, AND across selected modalities within each Input/Output direction, and a Pricing inclusion union with the Free+Paid pair treated as invalid. Search is applied before the final sort and cannot restore excluded models. Added regression coverage for restrictive-category monotonicity, zero-result stability, the Pricing-union exception, and restoration from the original catalog after removing filters. Validation is intentionally deferred to the post-Chunk 6 workflow; this commit does not claim the new tests have run.
+
+
+**Purpose:** Fix the current additive/re-expanding behavior.
+
+Use one consistent predicate over the original complete catalog. Do not progressively filter a previously filtered collection in a way that can reintroduce excluded models.
+
+- No selected filters means show every catalog model, including unavailable models, unknown chat compatibility, specialized types, and unknown pricing.
+- AND across selected filter categories.
+- Within Model Type, multiple selected values combine with OR; within Series, multiple selected values combine with OR. Model Type and Series combine with each other using AND.
+- Within Input and Output, multiple selected modalities are all required.
+- Pricing follows its explicitly defined union behavior from Chunk 3 and combines with all other categories using AND.
+- Adding another restrictive criterion/category must never increase the result count; selected values within the OR-based Model Type and Series facets are alternatives within those facets, not additional restrictive criteria.
+- Pricing is the explicit exception: adding an allowed value to its inclusion union can broaden the Pricing facet's matches. The completed Pricing match still combines with other categories using AND.
+- If the result set reaches zero, adding further restrictive criteria must leave it at zero.
+- Removing a criterion may broaden the result set; adding a restrictive criterion may only maintain or reduce it.
+- Search and sorting apply to the filtered result set; neither may restore excluded models.
+
+**Acceptance criteria**
+- Unit/property-style tests establish monotonicity for restrictive criteria and explicitly test the Pricing-union exception.
+- Tests verify OR-within-Type, OR-within-Series, and AND-between-categories.
+- Regression tests prove that zero-result combinations remain zero as more restrictive criteria are added.
+- Tests prove that clearing/removing filters can restore models from the original catalog, while adding filters cannot.
+
+---
+
+## Chunk 5 — Chat Compatibility facet and picker presentation
+
+**Implementation note (2026-12-18):** Replaced the combined Chat-compatible/availability matrix and separate capability categories with one ordered **Chat Compatibility** category containing only three optional positive criteria: Available, Function calling: Supported, and Structured output: Supported. All three are unselected by default and combine cumulatively when selected. Gallery chat compatibility remains a separate model field and does not affect provider availability filtering. Unsupported/Unknown capability options and Chat-compatible/Specialized options are not exposed. Added regression tests for exact category order/options, unfiltered default catalog visibility, positive-evidence matching, independent compatibility metadata, and cumulative capability criteria. Validation remains deferred until after Chunk 6; the new tests have not yet run.
+
+**Purpose:** Simplify the first filter category without losing independent metadata.
+
+The first category remains titled **Chat Compatibility**, but remove the **Chat-compatible** selectable option because it is redundant in this menu.
+
+Keep these selectable positive criteria:
+- **Available**
+- **Function calling: Supported**
+- **Structured output: Supported**
+
+Rules:
+- Do not show Unsupported or Unknown filter buttons.
+- Do not show Specialized in this category; Specialized belongs under Model Type.
+- Preserve the underlying Gallery chat-compatibility classification and provider availability as separate facts. Removing the Chat-compatible filter button does not remove the compatibility model field or change which models can actually be opened in chat.
+- Availability is optional and is not selected by default.
+- With no filters selected, all catalog models remain visible.
+- A model can be provider-available while not Gallery-chat-compatible; do not collapse these facts into one boolean.
+- Capability filters must use explicit catalog/profile evidence; missing evidence is not proof of support.
+
+### Final category order
+
+1. Chat Compatibility
+2. Model Type
+3. Series
+4. Input / Output
+5. Pricing
+
+### Preserve and refine existing picker UI
+
+- Keep the overall **Filter & Search** section independently collapsible and collapsed by default.
+- Keep each filter category independently collapsible.
+- Preserve the current left-aligned layout, category separators, search, sort, active-filter chips, and Clear all.
+- Keep filter labels concise and consistent.
+- Keep the complete catalog visible when the user has not selected any filters.
+- Do not add visible Unsupported, Unknown, Not reported, Other, or Other reported series choices. The sole Unknown filter button is Pricing → Unknown.
+
+**Acceptance criteria**
+- Category order and options match this specification exactly.
+- No filter is selected by default.
+- Clear all restores the unfiltered complete catalog.
+- Chat compatibility and availability remain separate internally.
+
+---
+
+## Chunk 6 — Picker metadata disclosure and navigation state
+
+**Implementation note (2026-12-18):** Removed the expanded Details display-name duplicate while retaining the exact provider model ID and remaining metadata. Search, sort, selected filters, filter-category disclosure, and the overall Filter & Search disclosure now live in a dedicated Hilt ViewModel scoped to the picker navigation entry. The entry remains on the back stack under Cloud Chat, so returning restores the picker state without introducing DataStore or another persistence layer. Added a Compose regression test that removes and recreates the picker content while retaining the navigation-scoped state holder and verifies the full state set. Validation remains deferred to the combined post-Chunk 6 workflow; these tests have not yet run.
+
+**Purpose:** Remove duplication and stop the picker from forgetting the user's work.
+
+### Model list row and Details
+
+- The collapsed model row already displays the model name and exact provider model ID.
+- Remove the redundant model-name metadata row from the expanded Details disclosure.
+- Retain the other useful metadata in Details.
+- Keep Details independently expandable per model.
+
+### Persistent picker state
+
+Preserve the following when opening a model/chat and returning to the picker:
+- Search query
+- Sort order
+- Selected filters
+- Expanded/collapsed state of each filter category
+- Overall Filter & Search expanded/collapsed state
+
+The current state is lost because it is owned by a picker-list composable that is recreated. Move ownership to an appropriate navigation-scoped/shared state holder (for example, the existing ViewModel/navigation state architecture) after inspecting the actual lifecycle. Do not prescribe or introduce a second state system unnecessarily.
+
+**Acceptance criteria**
+- Compose/navigation regression tests open a model/chat and return, verifying all listed state is unchanged.
+- Removing the duplicate model-name row does not remove other Details metadata.
+- Per-model Details expansion remains independent.
+
+---
+
+## Chunk 7 — Chat metadata disclosure and Agent Native Commands persistence
+
+**Purpose:** Keep chat uncluttered while preserving access to important deterministic actions.
+
+### Chat metadata and runtime metrics
+
+- Put the existing lower Cloud chat metrics/context section behind one compact, collapsible disclosure, collapsed by default.
+- This disclosure covers the entire existing lower section, including request counts/timing, token usage, estimated cost, context-window and prompt/output projection information, and related context-limit notices—not merely static model metadata.
+- Preserve all of this information and make it available on demand when expanded.
+- Do not alter metric collection, model execution, or token-limit enforcement.
+
+### Cloud Agent Chat composer layout stability
+
+- The Cloud Agent Chat text composer must retain exactly the same dimensions when the on-screen keyboard opens as it has before the keyboard opens. Its height and width must not shrink, stretch, compress, or otherwise change as a side effect of IME/keyboard appearance, metrics visibility, or available chat-window height.
+- The collapsible lower metrics/context disclosure should reduce its default footprint, but that alone is not sufficient. Verify and correct the actual window/insets/Compose layout behavior if the composer still changes dimensions.
+- Keep the composer usable and correctly positioned above the keyboard; do not solve this by hiding the composer, disabling resizing in a way that clips it, or allowing overlap with the keyboard.
+- This requirement is specific to Cloud Agent Chat, where the issue was observed. Do not regress local Gemma composer behavior.
+- Add a regression test or the strongest feasible UI/layout verification for keyboard-visible versus keyboard-hidden composer bounds. Record any limitations if the test environment cannot reliably exercise the real IME.
+
+### Cloud Agent Chat attachment experience and Local Gemma parity
+
+- Cloud Agent Chat must provide a one-for-one transfer of the existing Local Gemma attachment menu actions and capabilities. Do not retain the current single generic “Attach supported media” entry as a reduced substitute.
+- Reproduce the Local Gemma menu actions:
+  - **Take a Picture**
+  - **Pick from Album**
+  - **Record Audio Clip**
+  - **Input history**
+  - **SAF file-tree picker** — this replaces Local Gemma's **Pick wav file** entry in Cloud Agent Chat.
+- The only intended menu-level difference is replacing the WAV-specific picker action with the SAF file-tree picker. Preserve the other actions and their behavior, media handling, attachment submission path, and applicable permission/availability safeguards.
+- Reuse the existing Local Gemma handlers and shared attachment infrastructure wherever possible. This is a parity migration, not a redesign or a second attachment implementation.
+- Do not silently substitute a different picker or destination for an existing action during the parity transfer. In particular, inspect and document the current Pick from Album behavior (currently reported to open Google Photos rather than Samsung Gallery); preserve the existing Local Gemma behavior for parity unless Brian separately approves changing that behavior. Do not claim Samsung Gallery integration unless it is actually implemented and verified.
+- Preserve Cloud model-specific supported-media validation and existing security/permission checks. A menu option must not imply that every provider/model accepts every attachment type.
+
+### Attachment feedback and on-chat preview
+
+- When a file/media item is selected through Cloud Agent Chat, provide visible feedback within the chat interface rather than relying only on the current attachment-confirmation message below the composer.
+- Show an appropriate preview on the chat screen: an actual thumbnail for image content when available; an appropriate audio/file representation (such as an icon and filename) for non-image files. Do not fabricate thumbnails or attempt to render unsupported content as an image.
+- Display a useful filename and attachment state (for example, selected/uploading/ready or an actionable failure state) so the user can tell what was attached.
+- Keep the existing attachment confirmation/path information available where useful, but avoid duplicate or cluttered feedback.
+- Preserve the existing attachment pipeline, URI/SAF access handling, validation, and submission semantics. Do not copy file contents into an unsafe or unnecessary location merely to create a preview.
+- Add focused tests for preview/feedback rendering, supported and unsupported media handling, and attachment state transitions where feasible.
+
+### Composer warning
+
+- Remove the redundant message under the composer that says function calling is unsupported.
+- Disabled/unavailable composer controls and their existing capability gating already communicate the limitation.
+- Do not remove or weaken capability checks.
+
+### Native Commands
+
+- Native Commands must remain available throughout Agent Chat, not only in the initial empty-state prompt suggestions.
+- Prompt suggestions are transient and correctly disappear after the first message; Native Commands is a persistent action and must not share that transient lifecycle.
+- Keep Native Commands in the existing chat prompt/action-button visual style and familiar action row.
+- Place its entry point in the existing persistent Agent Chat action-row/composer placement on both local and Cloud Agent Chat, so it remains available before and after messages. The current empty-state-only placement must not control its lifecycle.
+- Keep the same command sheet/catalog and exact-prompt callback. Do not create a second execution surface or duplicate command implementation.
+- Keep its deterministic app-side resolution/dispatch through the existing NativeAgentRuntimeExecutor and authoritative command registry. It must not depend on model function-calling support and must not be replaced by model-generated instructions.
+- Preserve existing approval, authorization, Shizuku, Termux, and tool-result safeguards.
+- Do not alter Skills/MCP capability gating or composer attachment behavior as part of this UI fix.
+
+**Acceptance criteria**
+- Cloud Agent Chat composer bounds remain unchanged when the keyboard opens; the lower metrics/context disclosure is collapsed by default and does not cause composer compression.
+- Cloud Agent Chat exposes the Local Gemma attachment actions one-for-one, with SAF replacing Pick wav file, and retains the existing Local Gemma behavior for Pick from Album unless separately approved.
+- Cloud attachment selection produces an in-chat preview/attachment status appropriate to the media type, with safe handling for unsupported content.
+- Agent Chat shows Native Commands before the first message and after multiple messages.
+- Selecting a command follows the same existing deterministic dispatch path and prompt behavior.
+- Native Commands availability remains independent of the selected model's function-calling metadata.
+- Chat metadata is collapsed by default and can be expanded.
+- The unsupported-function-calling warning is absent, while actual capability gating remains unchanged.
+- Gemma Standard, Cloud Standard, Gemma Agent, and Cloud Agent behavior is not regressed.
+
+---
+
+## Chunk 8 — Regression, build, and review gate
+
+Run the checks in this order and record exact commands, commit SHA, counts, and outcomes:
+
+1. Focused catalog normalization and exact-ID classification tests.
+2. Focused Series/Model Type registry tests.
+3. Focused pricing tests, including OpenRouter prompt/completion rates and Gemini exact-ID profiles.
+4. Focused filter-predicate tests, all Pricing combinations, monotonicity, and zero-result behavior.
+5. Picker Compose tests for category order/options, default-unfiltered state, disclosure, duplicate-title removal, and navigation state restoration.
+6. Chat Compose tests for compact metadata disclosure, removal of the redundant warning, and persistent Native Commands in empty and non-empty Agent Chat.
+7. Full `:app:testShizukuDebugUnitTest`.
+8. `:app:assembleShizukuDebug`.
+9. `:app:assembleShizukuDebugAndroidTest`.
+10. `git diff --check`.
+11. Review the final diff for scope, source-of-truth boundaries, and unintended local Gemma/runtime/authorization changes.
+
+Report AndroidTest APK compilation separately from instrumentation execution. A successful AndroidTest assembly is not evidence that instrumentation ran. Do not install on the S21 or run device acceptance without Brian's separate explicit approval and the normal package/version/signature safety checks.
+
+
+## Chunk 9 — Capability-based Cloud model discovery and operation routing
+
+**Purpose:** Expand Cloud model use across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment while keeping one shared, interface-agnostic Picker and resolving provider operations correctly at execution time. This amendment supersedes the earlier interface-specific Picker design in this section. Approved by Brian on 2026-12-23.
+
+### In-scope interfaces and exclusions
+
+The capability and operation integration covers these five existing interfaces:
+
+- **AI Chat**
+- **Agent Chat**
+- **Ask Image**
+- **Audio Scribe**
+- **Video Moment**
+
+The following Gallery experiences remain explicitly out of scope: Instant Media Search, Prompt Lab, Tiny Garden, Mobile Actions, Scrapbook, and XR Language Teacher. Do not add Cloud model pickers or endpoint routing to them as part of this chunk.
+
+### Shared, general-purpose Picker — not interface-specific
+
+The Cloud Model Picker is one shared, general-purpose model catalogue and selector. It is **not** tailored, pre-filtered, or restricted according to the chat interface that opened it.
+
+- The Picker must not receive or require an AI Chat / Agent Chat / Ask Image / Audio Scribe / Video Moment context to determine which models appear.
+- Do not build five Picker variants or five interface-specific catalogue projections.
+- The same Registry model record can be selected from the shared Picker and can be exposed in multiple chat interfaces when its verified capabilities and implemented operations support those interfaces.
+- The Picker's default view remains the complete model catalogue, subject only to the user's ordinary global filters/search/sort and the established provider/account catalogue rules. Do not silently remove models because they are irrelevant to the interface from which the Picker happened to be opened.
+- A chat interface may still validate whether a selected model can perform the operation requested in that interface. This is an execution compatibility check, not a reason to make the Picker interface-specific.
+- If a user selects a model that cannot perform the requested operation in the current interface, explain the incompatibility before dispatch. Do not silently substitute another model, reinterpret the attachment, or route to a different operation.
+
+### Simple, general Capability filter
+
+Replace the old Model Type and Input / Output filter controls with one simple, general **Capabilities** filter containing exactly these three top-level choices:
+
+- **Analysis** — understand, inspect, interpret, classify, summarize, reason about, or answer questions about supplied content. This includes text conversation and supported image, audio, or video understanding.
+- **Editing** — modify, transform, refine, or otherwise edit supplied content. This may apply to text, images, audio, or video when a provider/model operation and Gallery adapter actually support the edit.
+- **Generation** — create new content, including text, images, audio/speech, or video, when a provider/model operation and Gallery adapter actually support generation.
+
+These are broad user-facing capability groups, not model types, modalities, or endpoint names. A model may support one, two, or all three groups, and may therefore appear under multiple selected capabilities. Do not expose separate Input, Output, modality, Model Type, or Function Calling filter controls in the primary Picker.
+
+Filter semantics:
+- With no Capability selection, do not restrict the catalogue by capability.
+- Selecting one capability shows models with positive evidence for at least one Gallery-supported operation in that group.
+- Selecting multiple capabilities uses **OR** semantics: show models supporting any selected group.
+- Capability selection must not treat unknown or missing evidence as support.
+- Provider, Pricing, Availability, Search, and Sort remain independent general Picker controls and retain their existing behavior unless a focused audit identifies a concrete incompatibility. Preserve the existing Series metadata for model Details/diagnostics; do not reintroduce Model Type or Input/Output as primary Picker filters.
+- Function-calling support remains model capability metadata and may be shown in Details, but is not a general Picker filter and is not an Agent Chat entry requirement.
+- Keep capability labels understandable and stable. The filter is about what a model can do, not which chat interface it belongs to.
+
+The Capability filter is a discovery aid, not an execution guarantee. A capability appears as Gallery-supported only when model/provider evidence and a compatible Gallery adapter establish that an operation can actually be executed. Provider advertising alone is insufficient.
+
+### Broad, many-to-many interface exposure
+
+Model-to-interface membership is many-to-many, not exclusive. A single Registry model may be exposed in more than one of the five interfaces when its verified media-domain capabilities and supported operations justify it. Do not duplicate Registry records to achieve this.
+
+Use broad media-domain capability rather than requiring one fixed input/output shape or one primary Model Type:
+
+- **AI Chat:** general conversational models, including Text and Multimodal models, with a supported text-conversation operation. Models may also support additional modalities.
+- **Agent Chat:** the same general conversational model population as AI Chat. Function calling is optional and controls model-directed agent tools only.
+- **Ask Image:** models with any Gallery-supported image interaction capability, including image understanding, image editing, or image generation. Do not exclude a model merely because its primary type is Multimodal or Specialized, or because its image operation has a different input/output shape.
+- **Audio Scribe:** models with any Gallery-supported audio interaction capability, including audio understanding/transcription, audio editing/transformation, or speech/audio generation.
+- **Video Moment:** models with any Gallery-supported video interaction capability, including video understanding/analysis, video editing/transformation, or video generation.
+
+This is broad capability-based exposure, not permission to claim unsupported operations. For each interface, expose the model when it has at least one verified, implemented operation in that media domain. The interface must make the available interaction/operation clear and must not imply that every model in the interface supports every possible action.
+
+### Function calling versus Native Commands
+
+These are separate execution paths and must remain separate in code, UI, eligibility, and tests.
+
+1. **Native Commands are deterministic app-side actions.** The user explicitly selects a command; Gallery resolves and dispatches it through its existing command registry/runtime path. The model does not choose the operation, generate a tool call, or need function-calling support. Native Commands remain available independently of model type, modality, and function-calling metadata wherever the existing command surface is exposed.
+2. **Function calling is model-directed tool invocation.** The model emits a structured tool/function call; Gallery validates and dispatches it, then returns the result to the model. It applies to Agent Chat's model-directed Skills/MCP/agent-tool workflows, not the user's direct Native Commands selection.
+3. **Agent Chat eligibility must not require function calling.** A general conversational model may open Agent Chat even when function calling is unsupported or unknown. Ordinary conversation and deterministic Native Commands remain available; model-directed tool features are unavailable/disabled according to existing capability gating. Enable model-directed tools only when function-calling support is explicitly established and the provider adapter supports the required format.
+4. Never infer function-calling support from Native Commands availability, and never route a Native Command through model-generated function calls.
+
+### Normalized operations and provider adapters
+
+Extend the existing Cloud Registry/model projection with a normalized, provider-qualified operation capability layer. Do not create a second model catalogue or infer executable support from provider catalog claims alone.
+
+Keep these facts distinct:
+
+- **Provider advertises the operation:** provider/catalog/API evidence says the model or provider supports it.
+- **Model supports the operation:** reliable model-specific evidence establishes that the selected model can perform it.
+- **Gallery adapter implements the operation:** Gallery has compatible request serialization, transport, response parsing, error handling, and streaming support where applicable.
+- **Account/access eligibility:** existing availability, credentials, access tier, consent, and pricing acknowledgement rules permit the operation.
+
+Represent at least the following normalized operations, grouped into the general Capability categories above:
+
+- Text conversation, text analysis, and text generation.
+- Image understanding/analysis, image editing/transformation, and image generation.
+- Audio understanding/transcription, audio editing/transformation, and speech/audio generation.
+- Video understanding/analysis, video editing/transformation, and video generation.
+- Embeddings as a separately represented specialized operation; do not mislabel embeddings as ordinary user-facing Analysis, Editing, or Generation unless an actual supported workflow consumes them.
+
+Use stable operation identifiers and provider-specific adapter mappings. Provider endpoint URLs, HTTP methods, request schemas, response schemas, streaming support, and required parameters belong in provider adapters/operation definitions, not UI composables or model-name heuristics. Do not assume providers share identical URL paths or wire formats.
+
+A provider-advertised operation is not Gallery-executable until a compatible adapter exists. Conversely, primary Model Type or a single input/output modality classification must not hide a supported operation when reliable model evidence and a Gallery adapter establish compatibility. Preserve evidence provenance and explicit Supported / Unsupported / Unknown states; unknown must never be silently treated as supported.
+
+### Endpoint resolution and execution
+
+- Resolve each requested operation using provider + selected model + normalized operation + adapter support + account/access eligibility. The originating chat interface can constrain which user actions are presented, but it must not select an endpoint by screen name or hard-coded interface mapping.
+- Replace hard-coded endpoint selection with an explicit operation resolver. Audit and address the current OpenRouter chat-completions hard-coding in both streaming and non-streaming paths; do not assume Gemini and OpenRouter share endpoint paths or request/response formats.
+- Streaming and non-streaming inference must use the same authoritative operation resolution and provider-specific operation contract.
+- Each implemented operation owns its provider-specific request/response mapping. Do not send image/audio/video generation, transcription, or editing requests through a generic chat-completions endpoint unless that provider's documented adapter explicitly supports that exact operation and payload.
+- Reject unsupported provider/model/operation combinations before network dispatch with an actionable explanation. Do not silently downgrade, reinterpret attachments, switch endpoints, or retry against another operation.
+- Keep operation choice explicit in the interaction flow where a model supports multiple operations. Make the active operation understandable to the user; do not infer a different operation solely from an attachment's file extension or a model's broad capability badge.
+- Preserve authentication, request IDs, error classification, Retry-After handling, pricing acknowledgement, user consent, attachment validation, and data-protection behavior.
+- Preserve distinct Cloud Standard and Cloud Agent paths, existing AI Chat/Agent Chat behavior, local Gemma/LiteRT inference, and Android MCP runtime dispatch.
+
+### Implementation sequence
+
+1. **Audit and contract:** Trace all five interface entry points, the shared Picker navigation and selection path, Registry/model projection, current model selection ownership, provider adapters, and endpoint hard-coding. Produce a capability-to-operation-to-provider-adapter matrix. Confirm the shared Picker has no interface-specific filtering dependency. Do not change code until this audit identifies the actual contracts and gaps.
+2. **Registry and operation projection:** Add normalized operations, general Analysis / Editing / Generation group mapping, evidence provenance, and separate model/provider/adapter/account support states. Add exact-model-ID and unknown-evidence tests. Keep one Registry model record capable of projecting into multiple interfaces.
+3. **Shared Picker simplification:** Keep one complete, interface-agnostic catalogue. Replace Model Type and Input / Output filter controls with the general Capabilities filter (Analysis, Editing, Generation); remove Function Calling as a Picker filter. Preserve Provider, Pricing, Availability, Search, Sort, existing Series detail metadata, Picker state restoration, and all applicable established filter semantics. Add tests proving Picker contents do not change based on the originating interface and Capability selections use OR semantics.
+4. **Interface exposure and operation UX:** Wire broad many-to-many capability exposure into AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. A model may appear in multiple interfaces. Make each supported operation available and understandable in its relevant interface, while clearly preventing unsupported operations.
+5. **Provider operation adapters:** Implement the required provider-specific operations for current supported workflows. Do not mark future/unsupported operations executable until adapters and response handling exist. Keep operation mappings extensible for additional providers and operations.
+6. **Integration and regression:** Test supported, unsupported, unknown, provider-mismatch, account-ineligible, and adapter-missing cases; test models appearing in multiple interfaces; verify Native Commands remain model-independent and Agent model-directed tools remain function-call-gated.
+7. **Review gate:** Run focused tests, full unit tests, Shizuku debug build, AndroidTest APK assembly, and diff review. Report exact commands, counts, commit SHA, and results. Do not dispatch a workflow, install on the S21, or perform device testing without Brian's separate approval.
+
+### Acceptance criteria
+
+- One shared, general-purpose Picker is used across the relevant app flows; its model catalogue and filter behavior do not depend on which chat interface opened it.
+- The complete model catalogue remains available by default; no interface-specific pre-filtering or hidden model exclusion occurs inside the Picker.
+- The primary Capability filter contains exactly Analysis, Editing, and Generation as general cross-modal categories, with OR semantics across selected categories.
+- Model Type and Input / Output are no longer primary Picker filters; Function Calling is not a Picker filter. Provider, Pricing, Availability, Search, and Sort remain available, and Series metadata remains available in model Details/diagnostics.
+- A model can appear in multiple interfaces without duplicating its Registry record.
+- AI Chat and Agent Chat support general conversational models; Agent Chat does not exclude models solely for lacking function calling.
+- Ask Image, Audio Scribe, and Video Moment expose models based on broad verified capability in their respective media domains, not a single fixed input/output shape or primary Model Type.
+- The interface clearly distinguishes operations a selected model can perform; unsupported combinations are blocked before dispatch with an actionable explanation.
+- Capability support requires reliable model/provider evidence plus a working Gallery adapter; provider catalog claims alone never imply Gallery execution support.
+- Streaming and non-streaming paths use the same authoritative provider-specific operation resolution.
+- No silent endpoint fallback, attachment reinterpretation, or model substitution occurs.
+- Native Commands remain deterministic, user-selected, and independent of model function-calling support.
+- Model-directed Agent Skills/MCP/tool calls remain gated by explicit function-calling support and adapter compatibility.
+- The six explicitly excluded experiences receive no Cloud Picker/endpoint changes.
+- Existing Registry, Cloud Standard/Agent separation, Picker state, pricing/access safeguards, and all local Gemma behavior remain regression-free.
+
+## Cross-cutting safeguards
+
+- Preserve local Gemma Standard and Agent execution paths.
+- Preserve the distinct Cloud Standard and Cloud Agent runtimes.
+- Native Commands remain deterministic app-side actions, not model-directed tool calls.
+- Model-generated claims never establish that Shizuku, Termux, or any device capability was actually accessed.
+- Do not weaken authorization, approval, allowlists, duplicate-side-effect prevention, or result verification.
+- No live provider calls, credentials, paid inference, paid fallback, or billing changes.
+- No broad rewrite. Prefer targeted changes with tests at each chunk boundary.
+- Do not mark a chunk complete until its stated acceptance criteria and evidence are recorded.
+
+## OpenRouter Series research note
+
+OpenRouter's public models endpoint documents catalog fields such as model ID/name, architecture, modalities, pricing, and supported parameters; its `arch` field is a broad architecture/family grouping, not a dedicated product-Series field. Therefore Series needs explicit normalization/registry logic based on exact model IDs and catalog names rather than assuming a provider-supplied Series property exists. The live OpenRouter catalog includes Nemotron 3.5 Super VL, which supports investigating **Super** as a real Series value. Additional candidate labels must be checked against exact catalog entries before being promoted to filter options.
+
+References:
+- OpenRouter models API: https://openrouter.ai/docs/api/api-reference/models/get-models
+- OpenRouter live model catalog: https://openrouter.ai/models
+- OpenRouter discovery/catalog: https://openrouter.ai/discover
+
+---
+
+**Approval record:** Brian approved this roadmap on 2026-12-09. The read-only Chunk 0 baseline audit was completed and reviewed. The five implementation clarifications above were approved after that review. Deep AI implementation is authorized to proceed one chunk at a time, beginning with Chunk 1; Chunk 0 must not be repeated. Each implementation chunk must be reported for owner review before moving to the next. Approval of this roadmap does not authorize live provider requests, credential setup, paid inference, or S21/device operations.
+
+
+**Roadmap amendment (2026-12-23):** Brian approved Chunk 9 for broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. The Picker is shared and interface-agnostic, with general Analysis / Editing / Generation capability filters; models may appear in multiple interfaces. Native Commands are model-independent; function calling applies only to model-directed Agent tool invocation. The six excluded Gallery experiences listed in Chunk 9 remain out of scope. This approval authorizes staged implementation and repository changes under the normal review gates; it does not authorize workflow dispatch, live provider requests, credential setup, paid inference, or device operations.

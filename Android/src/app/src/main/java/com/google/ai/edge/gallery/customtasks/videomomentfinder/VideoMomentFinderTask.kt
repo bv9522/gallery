@@ -123,6 +123,7 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
       bottomPadding = customData.bottomPadding,
       setTopBarVisible = customData.setTopBarVisible,
       setCustomNavigateUpCallback = customData.setCustomNavigateUpCallback,
+      navigateToCloudModels = customData.navigateToCloudModels,
     )
   }
 

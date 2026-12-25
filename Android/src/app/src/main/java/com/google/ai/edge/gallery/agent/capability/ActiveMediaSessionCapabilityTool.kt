@@ -29,7 +29,7 @@ class ActiveMediaSessionCapabilityTool internal constructor(
 
   override val name = "media_sessions"
     override val description =
-    "List up to 10 active media sessions after the user enables notification-listener access. Control a session only with its fresh handle and one approved PLAY, PAUSE, NEXT, PREVIOUS, or bounded SEEK action. Each list/control requires approval; no history or background monitoring."
+    "List up to 10 active media sessions only after the user enables Android notification-listener special access. Control a session only with its fresh handle and a supported PLAY, PAUSE, NEXT, PREVIOUS, or bounded SEEK action. No history or background monitoring."
 
   override val parametersSchema: JsonObject
     get() = JsonObject().apply {

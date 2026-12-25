@@ -352,7 +352,7 @@ class AndroidAccessibilityScreenAdapter(context: Context) {
       handles.remove(handle)
       return@withContext Result.failure(IllegalStateException("Element handle is expired or is not an external action target; inspect the target app again."))
     }
-    // Consume before dispatch so retries can never replay the same approved action.
+    // Consume before dispatch so retries can never replay the same one-shot action.
     handles.remove(handle)
     if (enabledServiceAvailability() != ProviderAvailability.AVAILABLE) {
       return@withContext Result.failure(IllegalStateException("Gallery accessibility service is no longer enabled and connected."))

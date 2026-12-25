@@ -15,20 +15,21 @@ import com.google.ai.edge.gallery.agent.coordinator.AgentToolResult
 import com.google.ai.edge.gallery.termux.TermuxRunCommandClient
 import com.google.ai.edge.gallery.termux.TermuxShellExecutor
 import com.google.ai.edge.gallery.termux.TermuxShellResult
-import com.google.ai.edge.gallery.tools.AskNativeCapabilityPermissionAction
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.SendChannel
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Termux:API provider. Commands are fixed allowlisted strings; model-supplied shell text is never
  * accepted. The companion app and the in-Termux termux-api package are probed independently.
+ * Gallery's additional confirmation follows the shared impact policy; Termux availability and
+ * operation-specific Android/provider interactions remain enforced.
  *
- * The first read-only slice intentionally exposes only finite sensor reads, location once/last,
- * and Wi-Fi connection/last-scan information, infrared frequency discovery/transmission, and basic TTS. Continuous sensor/location sessions remain disabled.
+ * The read-only slice exposes finite sensor reads, location once/last, Wi-Fi connection/last-scan,
+ * infrared frequency discovery/transmission, NFC interactions, and camera metadata. Continuous
+ * sensor/location sessions remain disabled.
  */
 class TermuxApiCapabilityTool internal constructor(
   private val actionChannel: SendChannel<ToolAction>,
@@ -52,9 +53,11 @@ class TermuxApiCapabilityTool internal constructor(
     },
   )
 
+  private val approvalRequester = ChannelGalleryOperationApprovalRequester(actionChannel)
+
   override val name: String = "termux_api"
-    override val description: String =
-    "Use only allowlisted Termux:API operations: status, finite sensor reads, one-time/last location, Wi-Fi connection/last-scan, IR frequency discovery/transmit, NFC read/write, and camera metadata. Sensitive reads and writes require scoped approval. This is not arbitrary shell access."
+  override val description: String =
+    "Use only allowlisted Termux:API operations: status, finite sensor reads, one-time/last location, Wi-Fi connection/last-scan, IR frequency discovery/transmit, NFC read/write, and camera metadata. Termux and Android provider interactions remain in force. This is not arbitrary shell access."
 
   override val parametersSchema: JsonObject
     get() = JsonObject().apply {
@@ -336,19 +339,12 @@ class TermuxApiCapabilityTool internal constructor(
     return resultAsAction(result, "Termux:API flashlight command")
   }
 
-  private suspend fun authorize(capability: AndroidCapability, summary: String): Boolean {
-    val action = AskNativeCapabilityPermissionAction(capability.name, summary)
-    return try {
-      actionChannel.send(action)
-      withTimeoutOrNull(APPROVAL_TIMEOUT_MS) { action.result.await() } ?: false
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (_: Exception) {
-      false
-    } finally {
-      if (!action.result.isCompleted) action.result.complete(false)
-    }
-  }
+  private suspend fun authorize(capability: AndroidCapability, summary: String): Boolean =
+    approvalRequester.requestApproval(
+      impact = GalleryOperationApprovalPolicy.impactFor(capability),
+      actionLabel = capability.name,
+      summary = summary,
+    )
 
   private fun resultAsAction(result: TermuxShellResult, label: String): AgentToolResult {
     if (!result.succeeded) return failure(result.error ?: result.stderr.ifBlank { "$label failed." })
@@ -390,7 +386,6 @@ class TermuxApiCapabilityTool internal constructor(
     const val NFC_TIMEOUT_MS = 60_000L
     const val SENSOR_READ_BASE_TIMEOUT_MS = 10_000L
     const val MAX_SENSOR_READ_TIMEOUT_MS = 60_000L
-    const val APPROVAL_TIMEOUT_MS = 120_000L
     const val MAX_OUTPUT_CHARS = 8_192
     const val DEFAULT_SENSOR_COUNT = 3
     const val DEFAULT_SENSOR_DELAY_MS = 250

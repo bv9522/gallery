@@ -25,15 +25,13 @@ import org.junit.Test
 
 class AuthoritativeAgentResponseAssemblerTest {
   @Test
-  fun authoritativeFactsArePlacedBeforeModelTextAndClearlySeparated() {
+  fun authoritativeFactsRemainInternalAndModelTextIsShownVerbatim() {
     val result = source("android_device_info", """{"battery_percent":2,"temperature_celsius":27.700,"voltage_millivolts":3775}""")
-    val assembled = AuthoritativeAgentResponseAssembler.assemble("Battery is 2%; temperature is 27.7°C.", listOf(result))
+    val modelText = "Battery is 2%; temperature is 27.7°C."
+    val assembled = AuthoritativeAgentResponseAssembler.assemble(modelText, listOf(result))
 
     assertTrue(assembled.hasAuthoritativeFacts)
-    assertTrue(assembled.text.indexOf("battery_percent = 2") < assembled.text.indexOf("MODEL RESPONSE"))
-    assertTrue(assembled.text.contains("temperature_celsius = 27.700"))
-    assertTrue(assembled.text.contains("voltage_millivolts = 3775"))
-    assertTrue(assembled.text.contains("MODEL RESPONSE (interpretation, not a source of verified values)"))
+    assertEquals(modelText, assembled.text)
     assertTrue(assembled.validation.isConsistent)
   }
 
@@ -45,11 +43,7 @@ class AuthoritativeAgentResponseAssemblerTest {
 
     assertFalse(assembled.validation.isConsistent)
     assertTrue(assembled.validation.unsupportedNumericClaims.containsAll(listOf("7", "7.7", "775")))
-    assertTrue(assembled.text.contains("Validation warning:"))
-    assertTrue(assembled.text.contains(modelText))
-    assertTrue(assembled.text.contains("battery_percent = 27"))
-    assertTrue(assembled.text.contains("temperature_celsius = 27.7"))
-    assertTrue(assembled.text.contains("voltage_millivolts = 3775"))
+    assertEquals(modelText, assembled.text)
   }
 
   @Test
@@ -59,7 +53,7 @@ class AuthoritativeAgentResponseAssemblerTest {
 
     assertFalse(assembled.validation.isConsistent)
     assertTrue(assembled.validation.unsupportedNumericClaims.contains("0"))
-    assertTrue(assembled.text.contains("battery_percent = null"))
+    assertEquals("Battery is 0%; temperature is 27.7°C.", assembled.text)
   }
 
   @Test
@@ -74,15 +68,14 @@ class AuthoritativeAgentResponseAssemblerTest {
   }
 
   @Test
-  fun multipleSuccessfulToolsAreRenderedWithCallProvenance() {
+  fun multipleSuccessfulToolsRemainAvailableAsEvidenceWithoutExpandingAssistantText() {
     val device = source("android_device_info", """{"battery_percent":59}""", callId = "device-call")
     val shell = source("execute_shell", "uid=2000(shell)", callId = "shell-call")
-    val assembled = AuthoritativeAgentResponseAssembler.assemble("Battery is 59%; shell UID is 2000.", listOf(device, shell))
+    val modelText = "Battery is 59%; shell UID is 2000."
+    val assembled = AuthoritativeAgentResponseAssembler.assemble(modelText, listOf(device, shell))
 
-    assertTrue(assembled.text.contains("call device-call"))
-    assertTrue(assembled.text.contains("call shell-call"))
-    assertTrue(assembled.text.contains("battery_percent = 59"))
-    assertTrue(assembled.text.contains("output | uid=2000(shell)"))
+    assertTrue(assembled.hasAuthoritativeFacts)
+    assertEquals(modelText, assembled.text)
   }
 
   @Test
@@ -91,7 +84,7 @@ class AuthoritativeAgentResponseAssemblerTest {
     val assembled = AuthoritativeAgentResponseAssembler.assemble("Temperature: 27.7 C.", listOf(result))
 
     assertTrue(assembled.validation.isConsistent)
-    assertTrue(assembled.text.contains("temperature_celsius = 27.700"))
+    assertEquals("Temperature: 27.7 C.", assembled.text)
   }
 
   @Test
@@ -102,7 +95,7 @@ class AuthoritativeAgentResponseAssemblerTest {
 
     assertFalse(assembled.validation.isConsistent)
     assertTrue(assembled.validation.unsupportedNumericClaims.containsAll(listOf("7.7", "775")))
-    assertTrue(assembled.text.contains(modelText))
+    assertEquals(modelText, assembled.text)
   }
 
   @Test
@@ -113,6 +106,7 @@ class AuthoritativeAgentResponseAssemblerTest {
     assertFalse(assembled.validation.isConsistent)
     assertTrue(assembled.validation.unsupportedNumericClaims.contains("123"))
     assertFalse(assembled.validation.unsupportedNumericClaims.contains("27"))
+    assertEquals("Battery 27%; build 123.", assembled.text)
   }
 
   @Test
@@ -132,7 +126,8 @@ class AuthoritativeAgentResponseAssemblerTest {
     )
     val secondTurn = AuthoritativeAgentResponseAssembler.assemble("No tools were used this turn.", emptyList())
 
-    assertTrue(firstTurn.text.contains("turn-one"))
+    assertTrue(firstTurn.hasAuthoritativeFacts)
+    assertEquals("Battery is 42%.", firstTurn.text)
     assertEquals("No tools were used this turn.", secondTurn.text)
     assertFalse(secondTurn.text.contains("42"))
     assertFalse(secondTurn.text.contains("turn-one"))

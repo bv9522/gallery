@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.termux
 
 /** Builds and explains the Termux utility check without hiding which prerequisite is missing. */
 internal object TermuxProcessSupervisionPreflight {
+  const val MISSING_UTILITY_EXIT_CODE = 125
   val requiredUtilities = listOf("setsid", "timeout", "head", "wc")
 
   fun command(): String = buildString {
@@ -26,7 +27,7 @@ internal object TermuxProcessSupervisionPreflight {
     append("if ! command -v \"\$utility\" >/dev/null 2>&1; then ")
     append("if [ -n \"\$missing\" ]; then missing=\"\$missing \"; fi; ")
     append("missing=\"\$missing\$utility\"; fi; done; ")
-    append("if [ -n \"\$missing\" ]; then printf '%s' \"\$missing\"; exit 127; fi")
+    append("if [ -n \"\$missing\" ]; then printf '%s' \"\$missing\"; exit 125; fi")
   }
 
   fun failureMessage(result: TermuxShellResult): String {

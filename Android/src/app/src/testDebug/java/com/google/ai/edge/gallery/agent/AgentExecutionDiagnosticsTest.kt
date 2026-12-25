@@ -36,7 +36,7 @@ class AgentExecutionDiagnosticsTest {
     AgentExecutionDiagnostics.recordModelInput(1, listOf("execute_shell", "android_device_info"), 812)
     AgentExecutionDiagnostics.recordModelOutput(
       1,
-      listOf(AgentExecutionDiagnostics.ToolCallSummary("execute_shell", listOf("backend", "command"))),
+      listOf(AgentExecutionDiagnostics.ToolCallSummary("execute_shell", listOf("backend", "command", "timeout_ms"))),
       0,
       listOf("analysis"),
       false,
@@ -44,6 +44,7 @@ class AgentExecutionDiagnosticsTest {
     val arguments = JsonObject().apply {
       addProperty("backend", "TERMUX")
       addProperty("command", "echo PRIVATE_COMMAND_VALUE")
+      addProperty("timeout_ms", 2_000)
       addProperty("operation", "battery_status")
     }
     AgentExecutionDiagnostics.recordToolDispatch(
@@ -56,10 +57,67 @@ class AgentExecutionDiagnosticsTest {
     val trace = snapshot!!.entries.joinToString(" ") { it.third }
     assertTrue(trace.contains("structuredToolCalls=1"))
     assertTrue(trace.contains("backend=TERMUX"))
+    assertTrue(trace.contains("backend_selection=valid:TERMUX"))
     assertTrue(trace.contains("operation=battery_status"))
-    assertTrue(trace.contains("args=[backend, command, operation]"))
+    assertTrue(trace.contains("args=[backend, command, operation, timeout_ms]"))
+    assertTrue(trace.contains("timeout_ms=2000"))
     assertFalse(trace.contains("PRIVATE_COMMAND_VALUE"))
     assertFalse(trace.contains("PRIVATE_RESULT_VALUE"))
+  }
+
+  @Test
+  fun shellDispatchMarksOmittedTimeoutAsDefaultWithoutLoggingCommand() {
+    AgentExecutionDiagnostics.begin()
+    val arguments = JsonObject().apply {
+      addProperty("backend", "TERMUX")
+      addProperty("command", "echo PRIVATE_COMMAND_VALUE")
+    }
+    AgentExecutionDiagnostics.recordToolDispatch(
+      "execute_shell", arguments, "dispatched", true, 10, null,
+    )
+    AgentExecutionDiagnostics.finish("completed")
+
+    val snapshot = AgentExecutionDiagnostics.consume()
+    assertNotNull(snapshot)
+    val trace = snapshot!!.entries.joinToString(" ") { it.third }
+    assertTrue(trace.contains("timeout_ms=omitted(default=30000)"))
+    assertFalse(trace.contains("PRIVATE_COMMAND_VALUE"))
+  }
+
+  @Test
+  fun shellDispatchClassifiesUnsupportedBackendWithoutLoggingItsValue() {
+    AgentExecutionDiagnostics.begin()
+    val arguments = JsonObject().apply {
+      addProperty("backend", "INVALID_BACKEND_PRIVATE_VALUE")
+      addProperty("command", "id")
+    }
+    AgentExecutionDiagnostics.recordToolDispatch(
+      "execute_shell", arguments, "dispatched", false, 1, "unsupported backend",
+    )
+    AgentExecutionDiagnostics.finish("failed")
+
+    val snapshot = AgentExecutionDiagnostics.consume()
+    assertNotNull(snapshot)
+    val trace = snapshot!!.entries.joinToString(" ") { it.third }
+    assertTrue(trace.contains("backend_selection=unsupported_value"))
+    assertFalse(trace.contains("INVALID_BACKEND_PRIVATE_VALUE"))
+    assertFalse(trace.contains("backend=INVALID_BACKEND_PRIVATE_VALUE"))
+  }
+
+  @Test
+  fun shellDispatchMarksMissingBackendWithoutInventingAnIdentity() {
+    AgentExecutionDiagnostics.begin()
+    val arguments = JsonObject().apply { addProperty("command", "id") }
+    AgentExecutionDiagnostics.recordToolDispatch(
+      "execute_shell", arguments, "dispatched", false, 1, "missing backend",
+    )
+    AgentExecutionDiagnostics.finish("failed")
+
+    val snapshot = AgentExecutionDiagnostics.consume()
+    assertNotNull(snapshot)
+    val trace = snapshot!!.entries.joinToString(" ") { it.third }
+    assertTrue(trace.contains("backend_selection=missing"))
+    assertFalse(trace.contains("backend="))
   }
 
   @Test

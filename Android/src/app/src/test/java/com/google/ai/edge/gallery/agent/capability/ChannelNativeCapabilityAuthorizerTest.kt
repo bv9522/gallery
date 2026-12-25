@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent.capability
 
 import com.google.ai.edge.gallery.tools.AskNativeCapabilityPermissionAction
+import com.google.ai.edge.gallery.tools.ToolAction
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
@@ -27,19 +28,27 @@ import org.junit.Test
 
 class ChannelNativeCapabilityAuthorizerTest {
   @Test
+  fun nonImpactCapabilitySkipsOnlyTheAdditionalGalleryConfirmation() = runBlocking {
+    val channel = Channel<ToolAction>(Channel.UNLIMITED)
+    val authorizer = ChannelNativeCapabilityAuthorizer(channel)
+
+    assertTrue(authorizer.authorize(AndroidCapability.VOLUME_CONTROL, "Set media volume."))
+    assertFalse(channel.tryReceive().isSuccess)
+    channel.close()
+    Unit
+  }
+
+  @Test
   fun approvalUsesExistingActionChannelAndExactOperationSummary() = runBlocking {
-    val channel = Channel<com.google.ai.edge.gallery.tools.ToolAction>(Channel.UNLIMITED)
+    val channel = Channel<ToolAction>(Channel.UNLIMITED)
     val authorizer = ChannelNativeCapabilityAuthorizer(channel)
     val request = async {
-      authorizer.authorize(
-        AndroidCapability.VOLUME_CONTROL,
-        "Set music volume to 7 of 15",
-      )
+      authorizer.authorize(AndroidCapability.FILE_DELETE, "Delete the selected file.")
     }
 
     val action = channel.receive() as AskNativeCapabilityPermissionAction
-    assertEquals("VOLUME_CONTROL", action.capability)
-    assertEquals("Set music volume to 7 of 15", action.summary)
+    assertEquals("FILE_DELETE", action.capability)
+    assertEquals("Delete the selected file.", action.summary)
     action.result.complete(true)
 
     assertTrue(request.await())
@@ -49,14 +58,13 @@ class ChannelNativeCapabilityAuthorizerTest {
 
   @Test
   fun deniedApprovalReturnsFalse() = runBlocking {
-    val channel = Channel<com.google.ai.edge.gallery.tools.ToolAction>(Channel.UNLIMITED)
+    val channel = Channel<ToolAction>(Channel.UNLIMITED)
     val authorizer = ChannelNativeCapabilityAuthorizer(channel)
     val request = async {
-      authorizer.authorize(AndroidCapability.OPEN_URL, "Open https://example.com")
+      authorizer.authorize(AndroidCapability.FILE_CREATE, "Create the requested file.")
     }
 
-    val action = channel.receive() as AskNativeCapabilityPermissionAction
-    action.result.complete(false)
+    (channel.receive() as AskNativeCapabilityPermissionAction).result.complete(false)
 
     assertFalse(request.await())
     channel.close()
@@ -64,25 +72,22 @@ class ChannelNativeCapabilityAuthorizerTest {
   }
 
   @Test
-  fun closedActionChannelFailsClosed() = runBlocking {
-    val channel = Channel<com.google.ai.edge.gallery.tools.ToolAction>(Channel.UNLIMITED)
-    channel.close()
+  fun closedActionChannelFailsImpactfulRequestClosed() = runBlocking {
+    val channel = Channel<ToolAction>(Channel.UNLIMITED).apply { close() }
     val authorizer = ChannelNativeCapabilityAuthorizer(channel, approvalTimeoutMs = 10)
 
-    assertFalse(authorizer.authorize(AndroidCapability.APP_LAUNCH, "Launch app"))
+    assertFalse(authorizer.authorize(AndroidCapability.FILE_MOVE, "Move the selected file."))
   }
 
   @Test
   fun dismissedApprovalReturnsFalse() = runBlocking {
-    val channel = Channel<com.google.ai.edge.gallery.tools.ToolAction>(Channel.UNLIMITED)
+    val channel = Channel<ToolAction>(Channel.UNLIMITED)
     val authorizer = ChannelNativeCapabilityAuthorizer(channel)
     val request = async {
-      authorizer.authorize(AndroidCapability.OPEN_URL, "Open https://example.com")
+      authorizer.authorize(AndroidCapability.FILE_DELETE, "Delete the selected file.")
     }
 
-    val action = channel.receive() as AskNativeCapabilityPermissionAction
-    // Dismissal and explicit denial share the same fail-closed result contract.
-    action.result.complete(false)
+    (channel.receive() as AskNativeCapabilityPermissionAction).result.complete(false)
 
     assertFalse(request.await())
     channel.close()
@@ -91,11 +96,11 @@ class ChannelNativeCapabilityAuthorizerTest {
 
   @Test
   fun approvalTimeoutReturnsFalseAndCompletesPendingAction() = runBlocking {
-    val channel = Channel<com.google.ai.edge.gallery.tools.ToolAction>(Channel.UNLIMITED)
+    val channel = Channel<ToolAction>(Channel.UNLIMITED)
     val authorizer = ChannelNativeCapabilityAuthorizer(channel, approvalTimeoutMs = 20)
 
     val request = async {
-      authorizer.authorize(AndroidCapability.OPEN_URL, "Open https://example.com")
+      authorizer.authorize(AndroidCapability.FILE_CREATE, "Create the requested file.")
     }
     val action = channel.receive() as AskNativeCapabilityPermissionAction
 
@@ -108,11 +113,11 @@ class ChannelNativeCapabilityAuthorizerTest {
 
   @Test
   fun callerCancellationPropagatesAndCompletesPendingApprovalAsDenied() = runBlocking {
-    val channel = Channel<com.google.ai.edge.gallery.tools.ToolAction>(Channel.UNLIMITED)
+    val channel = Channel<ToolAction>(Channel.UNLIMITED)
     val authorizer = ChannelNativeCapabilityAuthorizer(channel, approvalTimeoutMs = 10_000)
 
     val request = async {
-      authorizer.authorize(AndroidCapability.OPEN_URL, "Open https://example.com")
+      authorizer.authorize(AndroidCapability.FILE_MOVE, "Move the selected file.")
     }
     val action = channel.receive() as AskNativeCapabilityPermissionAction
     request.cancel()
@@ -127,5 +132,4 @@ class ChannelNativeCapabilityAuthorizerTest {
     channel.close()
     Unit
   }
-
 }

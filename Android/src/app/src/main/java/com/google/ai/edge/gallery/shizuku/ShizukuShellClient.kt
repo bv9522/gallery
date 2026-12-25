@@ -332,6 +332,21 @@ class ShizukuShellClient(context: Context) : ShizukuShellExecutor, ShizukuBinary
       try {
         withTimeout(CONNECT_TIMEOUT_MS) { deferred.await() }
       } catch (error: TimeoutCancellationException) {
+        val shouldUnbind = synchronized(stateLock) {
+          // Only clear the attempt this caller awaited; a newer concurrent attempt must survive.
+          if (connectionResult === deferred) {
+            connectionResult = null
+            service = null
+            val wasBound = bound
+            bound = false
+            wasBound
+          } else {
+            false
+          }
+        }
+        if (shouldUnbind) {
+          runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, true) }
+        }
         throw IllegalStateException("Timed out waiting for the Shizuku shell service to connect.", error)
       }
     }

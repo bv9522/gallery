@@ -76,6 +76,7 @@ import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.InsertChart
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlipCameraAndroid
@@ -88,6 +89,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -134,6 +136,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.TextFile
 import com.google.ai.edge.gallery.common.convertWavToMonoWithMaxSeconds
@@ -203,6 +208,8 @@ fun MessageInputText(
   onAmplitudeChanged: (Int) -> Unit,
   onSkillsClicked: () -> Unit = {},
   onMcpClicked: () -> Unit = {},
+  showNativeCommandsPicker: Boolean = false,
+  onNativeCommandsClicked: () -> Unit = {},
   onPickedImagesChanged: (List<Bitmap>) -> Unit = {},
   onPickedAudioClipsChanged: (List<AudioClip>) -> Unit = {},
   showPromptTemplatesInMenu: Boolean = false,
@@ -567,11 +574,8 @@ fun MessageInputText(
         when (curInputMode) {
           // Input
           InputMode.TEXT ->
-            Column(
-              modifier =
-                Modifier.padding(horizontal = 12.dp)
-                  .padding(vertical = 8.dp)
-                  .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            SharedChatComposerSurface(
+              modifier = Modifier.padding(horizontal = 12.dp).padding(vertical = 8.dp),
             ) {
               // First row: text field for input.
               Row(
@@ -579,25 +583,12 @@ fun MessageInputText(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 // Text field.
-                val cdPromptInput = stringResource(R.string.cd_prompt_input_text_field)
-                TextField(
+                SharedChatComposerTextField(
                   value = curMessage,
-                  minLines = 1,
-                  maxLines = 3,
                   onValueChange = onValueChanged,
                   enabled = !isResettingSession && !modelInitializing,
-                  colors =
-                    TextFieldDefaults.colors(
-                      unfocusedContainerColor = Color.Transparent,
-                      focusedContainerColor = Color.Transparent,
-                      focusedIndicatorColor = Color.Transparent,
-                      unfocusedIndicatorColor = Color.Transparent,
-                      disabledIndicatorColor = Color.Transparent,
-                      disabledContainerColor = Color.Transparent,
-                    ),
-                  textStyle = bodyLargeNarrow,
-                  modifier = Modifier.weight(1f).semantics { contentDescription = cdPromptInput },
-                  placeholder = { Text(stringResource(textFieldPlaceHolderRes)) },
+                  placeholder = stringResource(textFieldPlaceHolderRes),
+                  modifier = Modifier.weight(1f),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
               }
@@ -621,10 +612,8 @@ fun MessageInputText(
                   }
                 }
               }
-              Row(
+              SharedChatComposerActionRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).offset(y = (-8).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Row(
                   modifier = Modifier.weight(1f).horizontalScroll(toolbarScrollState),
@@ -914,6 +903,19 @@ fun MessageInputText(
                     }
                   }
 
+                  if (showNativeCommandsPicker) {
+                    FilledTonalButton(
+                      onClick = onNativeCommandsClicked,
+                      enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      modifier = Modifier.semantics { contentDescription = "Native Commands" },
+                      contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                      Icon(Icons.Outlined.Terminal, contentDescription = null, modifier = Modifier.size(20.dp))
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text("Native Commands")
+                    }
+                  }
+
                   // Skills.
                   if (showSkillsPicker) {
                     OutlinedButton(
@@ -1011,62 +1013,34 @@ fun MessageInputText(
                   }
                 }
 
-                // Stop button.
-                if (inProgress && showStopButtonWhenInProgress) {
-                  if (!modelInitializing && !modelPreparing) {
-                    IconButton(
-                      onClick = onStopButtonClicked,
-                      colors =
-                        IconButtonDefaults.iconButtonColors(
-                          containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                    ) {
-                      Icon(
-                        Icons.Rounded.Stop,
-                        contentDescription = stringResource(R.string.cd_stop_icon),
-                        tint = MaterialTheme.colorScheme.primary,
+                SharedChatComposerPrimaryAction(
+                  inProgress = inProgress,
+                  showStopButtonWhenInProgress = showStopButtonWhenInProgress,
+                  stopEnabled = !modelInitializing && !modelPreparing,
+                  sendEnabled =
+                    !inProgress &&
+                      !isResettingSession &&
+                      !isContextLimitReached &&
+                      (curMessage.isNotEmpty() ||
+                        pickedAudioClips.isNotEmpty() ||
+                        pickedTextFiles.isNotEmpty()),
+                  containerColor = getTaskIconColor(task = task),
+                  onStop = onStopButtonClicked,
+                  onSend = {
+                    val message = curMessage.trim()
+                    onSendMessage(
+                      createMessagesToSend(
+                        pickedImages = pickedImages,
+                        audioClips = pickedAudioClips,
+                        textFiles = pickedTextFiles,
+                        text = message,
                       )
-                    }
-                  }
-                }
-                // Send button.
-                else {
-                  IconButton(
-                    enabled =
-                      !inProgress &&
-                        !isResettingSession &&
-                        !isContextLimitReached &&
-                        (curMessage.isNotEmpty() ||
-                          pickedAudioClips.isNotEmpty() ||
-                          pickedTextFiles.isNotEmpty()),
-                    onClick = {
-                      var message = curMessage.trim()
-                      onSendMessage(
-                        createMessagesToSend(
-                          pickedImages = pickedImages,
-                          audioClips = pickedAudioClips,
-                          textFiles = pickedTextFiles,
-                          text = message,
-                        )
-                      )
-                      pickedImages = emptyList()
-                      pickedAudioClips = emptyList()
-                      pickedTextFiles = emptyList()
-                    },
-                    colors =
-                      IconButtonDefaults.iconButtonColors(
-                        containerColor = getTaskIconColor(task = task),
-                        disabledContainerColor = getTaskIconColor(task = task).copy(alpha = 0.3f),
-                      ),
-                  ) {
-                    Icon(
-                      Icons.AutoMirrored.Rounded.Send,
-                      contentDescription = stringResource(R.string.cd_send_prompt_icon),
-                      modifier = Modifier.offset(x = 2.dp),
-                      tint = Color.White,
                     )
-                  }
-                }
+                    pickedImages = emptyList()
+                    pickedAudioClips = emptyList()
+                    pickedTextFiles = emptyList()
+                  },
+                )
               }
             }
 

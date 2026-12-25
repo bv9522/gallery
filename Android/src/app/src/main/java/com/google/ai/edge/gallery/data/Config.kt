@@ -63,6 +63,9 @@ object ConfigKeys {
   val TOPK = ConfigKey("topk", "TopK", R.string.config_label_topk)
   val TOPP = ConfigKey("topp", "TopP", R.string.config_label_topp)
   val TEMPERATURE = ConfigKey("temperature", "Temperature", R.string.config_label_temperature)
+  val CLOUD_THINKING_LEVEL = ConfigKey(
+    "cloud_thinking_level", "Thinking level", R.string.config_label_cloud_thinking_level,
+  )
   val DEFAULT_MAX_TOKENS =
     ConfigKey("default_max_tokens", "Default max tokens", R.string.config_label_default_max_tokens)
   val DEFAULT_TOPK = ConfigKey("default_topk", "Default TopK", R.string.config_label_default_topk)

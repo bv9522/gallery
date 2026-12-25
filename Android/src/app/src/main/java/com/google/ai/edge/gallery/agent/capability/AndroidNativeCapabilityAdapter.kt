@@ -247,8 +247,8 @@ class ChannelNativePhotoCaptureRequester(
 }
 
 /**
- * The caller must connect this to the app's existing user-approval boundary. There is deliberately
- * no permissive default: device mutations fail closed unless the caller supplies authorization.
+ * The caller connects trusted capability identities to Gallery's centralized impact policy.
+ * There is deliberately no permissive default authorizer; platform/provider checks remain separate.
  */
 fun interface NativeCapabilityAuthorizer {
   suspend fun authorize(capability: AndroidCapability, summary: String): Boolean
@@ -284,11 +284,12 @@ fun interface NativeBiometricAuthenticator {
 }
 
 /**
- * Typed Android framework operations. Discovery is observational; mutating methods require an
- * injected authorizer and validate their inputs before touching Android system services.
+ * Typed Android framework operations. Discovery is observational; methods use an injected
+ * impact-policy authorizer and validate inputs before touching Android system services.
  *
  * Runtime permissions are requested only through the injected UI permission requester, and only
- * after the operation's scoped approval. Provider inspection never requests permissions.
+ * after the shared impact policy approves any required Gallery confirmation. Provider inspection
+ * never requests permissions; Android/provider safeguards remain enforced.
  */
 class AndroidNativeCapabilityAdapter(
   context: Context,

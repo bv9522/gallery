@@ -21,7 +21,6 @@ import com.google.ai.edge.gallery.agent.coordinator.AgentTool
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolResult
 import com.google.ai.edge.gallery.data.AgentDownloadOperations
 import com.google.ai.edge.gallery.data.AgentDownloadSnapshot
-import com.google.ai.edge.gallery.tools.AskNativeCapabilityPermissionAction
 import com.google.ai.edge.gallery.tools.AuthenticateBiometricToolAction
 import com.google.ai.edge.gallery.tools.SpeakTextToolAction
 import com.google.ai.edge.gallery.tools.PlayMediaToolAction
@@ -63,32 +62,26 @@ class ChannelNativeBiometricAuthenticator(
 }
 
 class ChannelNativeCapabilityAuthorizer(
-  private val actionChannel: SendChannel<ToolAction>,
-  private val approvalTimeoutMs: Long = 120_000L,
+  actionChannel: SendChannel<ToolAction>,
+  approvalTimeoutMs: Long = ChannelGalleryOperationApprovalRequester.DEFAULT_APPROVAL_TIMEOUT_MS,
 ) : NativeCapabilityAuthorizer {
-  override suspend fun authorize(capability: AndroidCapability, summary: String): Boolean {
-    val action = AskNativeCapabilityPermissionAction(capability.name, summary)
-    return try {
-      withTimeoutOrNull(approvalTimeoutMs) {
-        actionChannel.send(action)
-        action.result.await()
-      } ?: false
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (_: Exception) {
-      false
-    } finally {
-      if (!action.result.isCompleted) action.result.complete(false)
-    }
-  }
+  private val approvalRequester = ChannelGalleryOperationApprovalRequester(actionChannel, approvalTimeoutMs)
+
+  override suspend fun authorize(capability: AndroidCapability, summary: String): Boolean =
+    approvalRequester.requestApproval(
+      impact = GalleryOperationApprovalPolicy.impactFor(capability),
+      actionLabel = capability.name,
+      summary = summary,
+    )
 }
 
 /**
  * Compact model-facing interface for native Android capabilities.
  *
- * Ordinary state reads do not prompt. Privacy-sensitive device discovery and mutations require
- * one-time approval; runtime Android permissions are requested only when needed. Every operation
- * is routed through the capability registry; this tool does not fall back to a shell provider.
+ * Gallery's additional confirmation is centralized and limited to registered impact classes.
+ * Android runtime/special permissions, user-granted SAF access, provider routing, and dedicated
+ * platform interactions remain enforced. Every operation is routed through the capability registry;
+ * this tool does not fall back to a shell provider.
  */
 fun interface NativeSpeechPlaybackRequester {
   suspend fun speak(text: String): Boolean
@@ -177,13 +170,13 @@ class AndroidNativeCapabilityTool internal constructor(
   override val name: String = toolName
   override val description: String = when (toolName) {
     "android_device_info" -> "Read-only Android device, battery, audio, display, app, and provider information."
-    "android_system_controls" -> "Supported Android system controls. Mutations require scoped approval; never executes shell commands."
-    "android_connectivity" -> "Bluetooth, BLE/GATT, and USB device inspection. Sensitive operations require scoped approval; USB storage uses SAF."
-    "android_communications" -> "Contacts, calls, SMS, and notifications. Read sensitive records only on explicit request; calls and SMS open system UI and are never sent silently."
-    "android_security" -> "Biometric authentication and app-scoped Android Keystore operations. Require scoped approval and preserve key protections."
-    "android_media" -> "Gallery media search/index/playback and bounded capture/recording. Use fresh handles; playback and capture require scoped approval."
-    "android_downloads" -> "Inspect active Gallery downloads and request cancellation using a fresh one-time handle and explicit approval."
-    else -> "Native Android operations. Use the operation enum and matching arguments. Sensitive reads and mutations require scoped approval. Never executes shell commands."
+    "android_system_controls" -> "Supported Android system controls using platform APIs and safeguards; never executes shell commands."
+    "android_connectivity" -> "Bluetooth, BLE/GATT, and USB device inspection using Android/provider controls; USB storage uses SAF."
+    "android_communications" -> "Contacts, calls, SMS, and notifications. Calls and SMS open system UI and are never sent silently."
+    "android_security" -> "Biometric authentication and app-scoped Android Keystore operations; preserve Android biometric and key protections."
+    "android_media" -> "Gallery media search/index/playback and bounded capture/recording. Use fresh handles and preserve Android permission and media-provider controls."
+    "android_downloads" -> "Inspect active Gallery downloads and request cancellation using a fresh one-time handle."
+    else -> "Native Android operations. Use the operation enum and matching arguments. Android runtime/special permissions and provider safeguards remain enforced. Never executes shell commands."
   }
 
   override val parametersSchema: JsonObject
@@ -664,7 +657,7 @@ class AndroidNativeCapabilityTool internal constructor(
           if (timeout !in MIN_GATT_TIMEOUT_MS..MAX_GATT_TIMEOUT_MS) {
             return failure("Bluetooth GATT timeout must be between $MIN_GATT_TIMEOUT_MS and $MAX_GATT_TIMEOUT_MS milliseconds.")
           }
-          // The adapter requests BLUETOOTH_CONNECT only after the scoped approval.
+          // The adapter requests BLUETOOTH_CONNECT through Android's runtime permission flow.
           AgentToolResult(Gson().toJson(adapter.inspectBluetoothGatt(address, timeout)))
         }
         "bluetooth_gatt_read" -> {

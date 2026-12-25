@@ -51,6 +51,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -59,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -141,6 +145,8 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.LogMessage
 import com.google.ai.edge.gallery.ui.common.chat.LogMessageLevel
 import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
+import com.google.ai.edge.gallery.ui.common.chat.NativeCommandSuggestions
+import com.google.ai.edge.gallery.ui.common.chat.NativeCommandsPromptButton
 import com.google.ai.edge.gallery.ui.common.chat.convertToLitertMessage
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatScreen
 import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
@@ -157,7 +163,7 @@ import org.json.JSONObject
 private const val TAG = "AGAgentChatScreen"
 private val chatViewJavascriptInterface = ChatWebViewJavascriptInterface()
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AgentChatScreen(
   task: Task,
@@ -178,9 +184,13 @@ fun AgentChatScreen(
   agentTools.mcpManagerViewModel = mcpManagerViewModel
   agentTools.modelManagerViewModel = modelManagerViewModel
   agentTools.taskId = task.id
+  DisposableEffect(agentTools, mcpManagerViewModel) {
+    onDispose { agentTools.clearMcpManagerViewModel(mcpManagerViewModel) }
+  }
   val density = LocalDensity.current
   val windowInfo = LocalWindowInfo.current
   val screenWidthDp = remember { with(density) { windowInfo.containerSize.width.toDp() } }
+  var showNativeCommandsSheet by remember { mutableStateOf(false) }
   var showSkillManagerBottomSheet by remember { mutableStateOf(false) }
   var showMcpManagerBottomSheet by remember { mutableStateOf(false) }
   var showAskInfoDialog by remember { mutableStateOf(false) }
@@ -282,6 +292,8 @@ fun AgentChatScreen(
     skillCount = skillCount,
     mcpCount = mcpCount,
     mcpToolsCount = mcpToolsCount,
+    showNativeCommandsPicker = true,
+    onNativeCommandsClicked = { showNativeCommandsSheet = true },
     onFirstToken = { model ->
       scope.launch(Dispatchers.Main) {
         updateProgressPanel(viewModel = viewModel, model = model, agentTools = agentTools)
@@ -744,6 +756,10 @@ fun AgentChatScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          NativeCommandsPromptButton(
+            enabled = initStatus is Model.InitializationStatus.Initialized && !uiState.isResettingSession,
+            onClick = { showNativeCommandsSheet = true },
+          )
           for (promptChip in getTryOutChips(LocalContext.current)) {
             if (
               promptChip.skillName == "learn-something-new" &&
@@ -789,6 +805,22 @@ fun AgentChatScreen(
     },
     sendMessageTrigger = sendMessageTrigger,
   )
+
+  if (showNativeCommandsSheet) {
+    ModalBottomSheet(onDismissRequest = { showNativeCommandsSheet = false }) {
+      NativeCommandSuggestions(
+        enabled = modelInitStatus is Model.InitializationStatus.Initialized &&
+          !llmChatUiState.isResettingSession,
+        onCommandSelected = { prompt ->
+          sendMessageTrigger = SendMessageTrigger(
+            model = selectedModel,
+            messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
+          )
+          showNativeCommandsSheet = false
+        },
+      )
+    }
+  }
 
   if (showAskInfoDialog && currentAskInfoAction != null) {
     val action = currentAskInfoAction!!
@@ -1105,7 +1137,7 @@ private tailrec fun Context.findFragmentActivity(): FragmentActivity? =
     else -> null
   }
 @Composable
-private fun AgentMediaPlaybackDialog(
+internal fun AgentMediaPlaybackDialog(
   action: PlayMediaToolAction,
   onDismiss: () -> Unit,
 ) {

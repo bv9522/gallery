@@ -1,0 +1,126 @@
+/*
+ * Copyright 2026 Google LLC
+ * Licensed under the Apache License, Version 2.0.
+ */
+package com.google.ai.edge.gallery.ui.llmchat
+
+import com.google.ai.edge.gallery.data.cloud.ModelModality
+import com.google.ai.edge.gallery.agent.Attachment
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+
+class CloudChatScreenCapabilityTest {
+  @Test
+  fun deterministicNativeCommandsDependOnRuntimeAvailabilityNotModelFunctionCalling() {
+    assertTrue(isCloudNativeCommandsEnabled(initialized = true, inProgress = false, isResettingSession = false))
+    assertFalse(isCloudNativeCommandsEnabled(initialized = false, inProgress = false, isResettingSession = false))
+    assertFalse(isCloudNativeCommandsEnabled(initialized = true, inProgress = true, isResettingSession = false))
+    assertFalse(isCloudNativeCommandsEnabled(initialized = true, inProgress = false, isResettingSession = true))
+  }
+
+  @Test
+  fun terminalGateAllowsOnlyTheFirstTerminalOutcome() {
+    val gate = CloudTurnTerminalGate()
+
+    assertFalse(gate.isTerminal)
+    assertTrue(gate.complete(CloudTurnOutcome.FAILED))
+    assertTrue(gate.isTerminal)
+    assertFalse(gate.complete(CloudTurnOutcome.COMPLETED))
+    assertFalse(gate.complete(CloudTurnOutcome.UNCERTAIN))
+  }
+
+  @Test
+  fun competingTerminalCallbacksHaveOneWinner() {
+    val gate = CloudTurnTerminalGate()
+    val ready = CountDownLatch(2)
+    val start = CountDownLatch(1)
+    val winners = AtomicInteger()
+    val outcomes = listOf(CloudTurnOutcome.FAILED, CloudTurnOutcome.COMPLETED).map { outcome ->
+      Thread {
+        ready.countDown()
+        start.await()
+        if (gate.complete(outcome)) winners.incrementAndGet()
+      }.apply { start()
+      }
+    }
+
+    ready.await()
+    start.countDown()
+    outcomes.forEach(Thread::join)
+
+    assertEquals(1, winners.get())
+    assertTrue(gate.isTerminal)
+  }
+
+  @Test
+  fun failedTurnCanRetryWithoutAppendingDuplicateUserMessageOrDroppingAttachments() {
+    val attachment = CloudPendingAttachment(
+      attachment = Attachment.File("content://test/report.pdf", "application/pdf"),
+      displayName = "report.pdf",
+      mimeType = "application/pdf",
+      id = "attachment-1",
+    )
+    val staged = "Summarize this" to listOf(attachment.id)
+
+    val transcribed = setOf(staged)
+    assertTrue(isCloudTurnRetry(transcribed, staged))
+    assertFalse(shouldAppendCloudUserMessage("Summarize this", alreadyInTranscript = true))
+    assertTrue(shouldAppendCloudUserMessage("Summarize this", alreadyInTranscript = false))
+
+    val failed = updateCloudAttachmentStates(
+      listOf(attachment),
+      setOf(attachment.id),
+      CloudAttachmentSubmissionState.FAILED,
+    )
+    val preparingRetry = updateCloudAttachmentStates(
+      failed,
+      setOf(attachment.id),
+      CloudAttachmentSubmissionState.PREPARING,
+    )
+
+    assertEquals(1, preparingRetry.size)
+    assertEquals(attachment.attachment, preparingRetry.single().attachment)
+    assertEquals(CloudAttachmentSubmissionState.PREPARING, preparingRetry.single().submissionState)
+  }
+
+  @Test
+  fun attachmentStateUpdatesDoNotChangePreviouslyCompletedAttachments() {
+    val completed = CloudPendingAttachment(
+      attachment = Attachment.File("content://test/done.pdf", "application/pdf"),
+      displayName = "done.pdf",
+      mimeType = "application/pdf",
+      submissionState = CloudAttachmentSubmissionState.COMPLETED,
+      id = "done",
+    )
+    val selected = CloudPendingAttachment(
+      attachment = Attachment.File("content://test/next.pdf", "application/pdf"),
+      displayName = "next.pdf",
+      mimeType = "application/pdf",
+      id = "next",
+    )
+
+    val updated = updateCloudAttachmentStates(
+      listOf(completed, selected),
+      setOf(selected.id),
+      CloudAttachmentSubmissionState.PREPARING,
+    )
+
+    assertEquals(CloudAttachmentSubmissionState.COMPLETED, updated[0].submissionState)
+    assertEquals(CloudAttachmentSubmissionState.PREPARING, updated[1].submissionState)
+  }
+
+  @Test
+  fun cloudAttachmentValidationRequiresKnownSupportedModality() {
+    assertTrue(cloudAttachmentMimeTypeIsSupported("image/jpeg", setOf(ModelModality.IMAGE)))
+    assertTrue(cloudAttachmentMimeTypeIsSupported("audio/wav", setOf(ModelModality.AUDIO)))
+    assertTrue(cloudAttachmentMimeTypeIsSupported("video/mp4", setOf(ModelModality.VIDEO)))
+    assertTrue(cloudAttachmentMimeTypeIsSupported("application/pdf", setOf(ModelModality.FILE)))
+    assertFalse(cloudAttachmentMimeTypeIsSupported("image/jpeg", setOf(ModelModality.TEXT)))
+    assertFalse(cloudAttachmentMimeTypeIsSupported("application/zip", setOf(ModelModality.FILE)))
+    assertFalse(cloudAttachmentMimeTypeIsSupported("image/jpeg", emptySet()))
+  }
+}

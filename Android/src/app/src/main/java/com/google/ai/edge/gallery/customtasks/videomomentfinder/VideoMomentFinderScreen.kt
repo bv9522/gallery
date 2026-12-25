@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -38,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +84,7 @@ fun VideoMomentFinderScreen(
   setCustomNavigateUpCallback: ((() -> Unit)?) -> Unit,
   viewModel: VideoMomentFinderViewModel = hiltViewModel(),
   showOnboarding: Boolean = true,
+  navigateToCloudModels: (() -> Unit)? = null,
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -134,6 +137,18 @@ fun VideoMomentFinderScreen(
       Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
           modifier = Modifier.fillMaxSize(),
+          topBar = {
+            if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End,
+              ) {
+                OutlinedButton(onClick = navigateToCloudModels) {
+                  Text("Cloud video analysis")
+                }
+              }
+            }
+          },
           bottomBar = {
             // Bottom navigation bar to switch between two tabs.
             NavigationBar {

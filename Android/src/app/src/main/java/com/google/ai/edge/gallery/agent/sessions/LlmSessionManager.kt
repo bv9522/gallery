@@ -20,6 +20,8 @@ import android.graphics.Bitmap
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.proto.ChatMessageProto
 import com.google.ai.edge.gallery.proto.ChatSessionProto
+import com.google.ai.edge.gallery.proto.CloudConversationMessageProto
+import com.google.ai.edge.gallery.proto.CloudAgentSessionConfigurationProto
 import com.google.ai.edge.gallery.runtime.CleanUpListener
 import com.google.ai.edge.gallery.runtime.ResultListener
 import com.google.ai.edge.litertlm.Message
@@ -142,6 +144,10 @@ interface LlmSessionManager {
     messages: List<ChatMessageProto>,
     originalModel: String? = null,
     taskId: String? = null,
+    modelProvider: String? = null,
+    modelId: String? = null,
+    cloudConversation: List<CloudConversationMessageProto>? = null,
+    cloudAgentSessionConfiguration: CloudAgentSessionConfigurationProto? = null,
   )
 
   /**
