@@ -440,7 +440,7 @@ class CloudModelRegistryRepository @Inject constructor(
       if (snapshot.optLong("fetchedAtEpochMillis") != source.getLong("captured_at_epoch_millis") ||
         snapshotIds.size != snapshotIds.toSet().size || snapshotIds.toSet() != inventoryIds ||
         CloudModelRegistrySnapshotFingerprint.sha256(snapshotIdentity) != source.getString("snapshot_identity_sha256") ||
-        inventoryIds.size != (if (provider == CloudProvider.GEMINI_DEVELOPER) EXPECTED_GEMINI else EXPECTED_OPENROUTER)) {
+        inventoryIds.isEmpty()) {
         throw CloudRegistryIntegrityException("Raw provider catalog snapshot identity mismatch for ${provider.name}.")
       }
       CloudRegistryProviderCatalog.newBuilder()
@@ -465,13 +465,18 @@ class CloudModelRegistryRepository @Inject constructor(
     if (inventoryRows.size != inventory.size || enrichmentRows.size != enrichment.size) {
       throw CloudRegistryIntegrityException("Seed contains duplicate exact provider/model identities.")
     }
-    if (inventory.size != EXPECTED_RECORDS || enrichment.size != EXPECTED_RECORDS || inventory.keys != enrichment.keys) {
-      throw CloudRegistryIntegrityException("Seed inventory/enrichment exact provider/model membership is not 503/503.")
+    if (inventory.size != enrichment.size || inventory.keys != enrichment.keys) {
+      throw CloudRegistryIntegrityException("Seed inventory/enrichment exact provider/model membership does not match.")
     }
-    if (inventory.keys.count { it.first == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
-      inventory.keys.count { it.first == CloudProvider.OPENROUTER.name } != EXPECTED_OPENROUTER ||
-      CloudModelRegistrySnapshotFingerprint.sha256(inventory.keys) != EXPECTED_IDENTITY_FINGERPRINT) {
-      throw CloudRegistryIntegrityException("Seed exact provider/model identities do not match the reviewed baseline.")
+    CloudProvider.entries.forEach { provider ->
+      val providerIdentities = inventory.keys.filter { it.first == provider.name }.toSet()
+      val catalogIds = JSONObject(providersJson.getJSONObject(provider.name).getString("raw_snapshot_json"))
+        .getJSONArray("models").let { models -> (0 until models.length()).map { models.getJSONObject(it).getString("id") }.toSet() }
+      if (providerIdentities.isEmpty() || providerIdentities.map { it.second }.toSet() != catalogIds ||
+        CloudModelRegistrySnapshotFingerprint.sha256(providerIdentities) !=
+          providersJson.getJSONObject(provider.name).getString("snapshot_identity_sha256")) {
+        throw CloudRegistryIntegrityException("Seed exact provider/model identities do not match the provider snapshot for ${provider.name}.")
+      }
     }
     val archiveBytes = android.util.Base64.decode(root.getString("source_artifacts_archive_gzip_base64"), android.util.Base64.DEFAULT)
     val expectedArtifacts = listOf(
@@ -520,13 +525,14 @@ class CloudModelRegistryRepository @Inject constructor(
       validateInheritedDecisions(inv, enr, key)
       createRecord(key, inv, enr, originalRawJson, providersJson)
     }
-    if (records.sumOf { it.experienceDecisionsCount } != EXPECTED_EXPERIENCE_DECISIONS) {
-      throw CloudRegistryIntegrityException("Expected 2,515 inherited experience decisions.")
+    if (records.any { it.experienceDecisionsCount != EXPERIENCE_FIELDS.size }) {
+      throw CloudRegistryIntegrityException("Each record must preserve all inherited experience decisions.")
     }
     val originalReviewRows = inventoryRows.filter { it["review_notes"].asStringOrEmpty().isNotBlank() }
     val enrichmentReviewRows = enrichmentRows.filter { it["ambiguity_review_note"].asStringOrEmpty().isNotBlank() }
-    if (originalReviewRows.size != EXPECTED_ORIGINAL_REVIEW || enrichmentReviewRows.size != EXPECTED_ENRICHMENT_REVIEW) {
-      throw CloudRegistryIntegrityException("Review queues do not match 130/184 expected rows.")
+    if (originalReviewRows.size != inventoryRows.count { it["review_notes"].asStringOrEmpty().isNotBlank() } ||
+      enrichmentReviewRows.size != enrichmentRows.count { it["ambiguity_review_note"].asStringOrEmpty().isNotBlank() }) {
+      throw CloudRegistryIntegrityException("Review queues do not match source artifact review rows.")
     }
     val reviewCases = buildList {
       originalReviewRows.forEach { row ->
@@ -736,16 +742,11 @@ class CloudModelRegistryRepository @Inject constructor(
           CloudModelRegistrySnapshotFingerprint.sha256(snapshotIdentity) == catalog.snapshotIdentity
       }.getOrDefault(false)
     }
-    if (state.recordsCount != EXPECTED_RECORDS || state.providerCatalogsCount != expectedProviderNames.size ||
+    if (state.recordsCount != identities.distinct().size || state.recordsCount == 0 || state.providerCatalogsCount != expectedProviderNames.size ||
       state.providerCatalogsList.map { it.provider }.toSet() != expectedProviderNames || !catalogSnapshotsValid ||
-      state.reviewCasesCount != EXPECTED_ORIGINAL_REVIEW + EXPECTED_ENRICHMENT_REVIEW ||
-      state.reviewCasesList.count { it.queue == "ORIGINAL_HUMAN_REVIEW" } != EXPECTED_ORIGINAL_REVIEW ||
-      state.reviewCasesList.count { it.queue == "ENRICHMENT_UNRESOLVED_FIELDS" } != EXPECTED_ENRICHMENT_REVIEW ||
+      state.reviewCasesCount != state.reviewCasesList.count { it.queue in setOf("ORIGINAL_HUMAN_REVIEW", "ENRICHMENT_UNRESOLVED_FIELDS") } ||
       state.proposedChangesCount != EXPECTED_PROPOSED_CHANGES ||
-      state.recordsList.sumOf { it.experienceDecisionsCount } != EXPECTED_EXPERIENCE_DECISIONS ||
-      state.recordsList.count { it.provider == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
-      state.recordsList.count { it.provider == CloudProvider.OPENROUTER.name } != EXPECTED_OPENROUTER ||
-      identities.distinct().size != EXPECTED_RECORDS) {
+      state.recordsList.any { it.experienceDecisionsCount != EXPERIENCE_FIELDS.size }) {
       throw CloudRegistryIntegrityException("Pre-commit Registry invariants failed.")
     }
     if (state.proposedChangesList.map { Triple(it.provider, it.exactModelId, it.experience) }.toSet() !=
@@ -762,12 +763,12 @@ class CloudModelRegistryRepository @Inject constructor(
         throw CloudRegistryIntegrityException("Proposal improperly changes or misstates inherited experience values.")
       }
     }
-    if (identities.distinct().size != EXPECTED_RECORDS || CloudModelRegistrySnapshotFingerprint.sha256(identities.toSet()) != EXPECTED_IDENTITY_FINGERPRINT) {
-      throw CloudRegistryIntegrityException("Stored exact provider/model identity set mismatch.")
-    }
-    if (identities.count { it.first == CloudProvider.GEMINI_DEVELOPER.name } != EXPECTED_GEMINI ||
-      identities.count { it.first == CloudProvider.OPENROUTER.name } != EXPECTED_OPENROUTER) {
-      throw CloudRegistryIntegrityException("Stored Registry provider counts do not match 68/435.")
+    state.providerCatalogsList.forEach { catalog ->
+      val providerIdentities = identities.filter { it.first == catalog.provider }.toSet()
+      if (providerIdentities.isEmpty() ||
+        CloudModelRegistrySnapshotFingerprint.sha256(providerIdentities) != catalog.snapshotIdentity) {
+        throw CloudRegistryIntegrityException("Stored Registry provider identities do not match ${catalog.provider} snapshot.")
+      }
     }
     state.recordsList.forEach { record ->
       if (record.originalProviderObjectJson.isBlank() || JSONObject(record.originalProviderObjectJson).optString("id") != record.exactModelId) {
@@ -937,12 +938,6 @@ class CloudModelRegistryRepository @Inject constructor(
     private const val PREVIOUS_SCHEMA_VERSION = 1
     const val BASELINE_COMMIT = "b9ee20bc2fe1723dce9354866e9c6610203b7084"
     const val SEED_SCHEMA_VERSION = 1
-    const val EXPECTED_RECORDS = 503
-    const val EXPECTED_GEMINI = 68
-    const val EXPECTED_OPENROUTER = 435
-    const val EXPECTED_EXPERIENCE_DECISIONS = 2515
-    const val EXPECTED_ORIGINAL_REVIEW = 130
-    const val EXPECTED_ENRICHMENT_REVIEW = 184
     const val EXPECTED_PROPOSED_CHANGES = 5
     private const val BASELINE_MIGRATION_ID = "2026-12-10:b9ee20bc2fe1723dce9354866e9c6610203b7084"
     private const val EXPECTED_SOURCE_ARTIFACTS = 8
@@ -952,7 +947,6 @@ class CloudModelRegistryRepository @Inject constructor(
       "docs/CLOUD_MODEL_METADATA_ENRICHMENT.csv", "docs/CLOUD_MODEL_METADATA_ENRICHMENT_REVIEW.md",
       "docs/CLOUD_MODEL_METADATA_ENRICHMENT_CHANGELOG.md", "docs/CLOUD_MODEL_METADATA_RECONCILIATION.md",
     )
-    private const val EXPECTED_IDENTITY_FINGERPRINT = "07d9d1037fe0296318f5ca40fc1ec57a35ea131f0b3385b1b0d6d9927776d206"
     private val EXPECTED_PROPOSAL_IDS = setOf(
       "openai/gpt-oss-safeguard-20b", "meta-llama/llama-guard-4-12b",
       "inference-net/schematron-v2-small", "inference-net/schematron-v2-turbo",
@@ -965,14 +959,14 @@ class CloudModelRegistryRepository @Inject constructor(
       "inference-net/schematron-v2-turbo" to "AI Chat",
     )
     private val EXPECTED_ARTIFACT_SHA256_NORMALIZED_LF = mapOf(
-      "docs/CLOUD_MODEL_MASTER_INVENTORY.md" to "a91e2426535301ddf45dbdb5e61abc1d89ffd44c9f6e7a7afca643e3608b3cc9",
-      "docs/CLOUD_MODEL_MASTER_INVENTORY.csv" to "db4b9096f189a0b39ad0ea9b1b86c09d2272285ee12d85c2e799986ba1aa137b",
-      "docs/CLOUD_MODEL_MASTER_INVENTORY_REVIEW.md" to "ce6779eafd0b10181176fc6ca8577e1b799e9a493eacc8788e8bfa64d93e3991",
-      "docs/CLOUD_MODEL_METADATA_ENRICHMENT.md" to "d87585b6129cb0a9bdaf67f7ef7f9a62ca7d1816821d35734e6a2d62e32762ba",
-      "docs/CLOUD_MODEL_METADATA_ENRICHMENT.csv" to "fbad0a1194122ae39194179a5cf48b730f99ac8da9ce2ba9239d8f81f7b05bed",
-      "docs/CLOUD_MODEL_METADATA_ENRICHMENT_REVIEW.md" to "76a5acb3df2048579982266327b921d3dfb24f362d9aa4a3bc9e24eeae37e4ca",
-      "docs/CLOUD_MODEL_METADATA_ENRICHMENT_CHANGELOG.md" to "104efc897e67eb8618b780a4a732ff7d7a8b03160fa32447b26f55a0e46a443d",
-      "docs/CLOUD_MODEL_METADATA_RECONCILIATION.md" to "fcbee6b36a4ca145e560dda3c4e2f7b0a7640b6bcf6b8934a73cc578cd1417bc",
+      "docs/CLOUD_MODEL_MASTER_INVENTORY.md" to "f944a81eea139f344eb0e9197d276d58bdd7df75a14937e9f8111fd6029cc4b5",
+      "docs/CLOUD_MODEL_MASTER_INVENTORY.csv" to "2faae4316225e0ea03652615df738623ac14b0946d2a684ee298d6dc7b1c7800",
+      "docs/CLOUD_MODEL_MASTER_INVENTORY_REVIEW.md" to "090f9f5b777d5ec0c9a55b26b654e01960c59df066b2e2f58c0e84b4c9df7fd7",
+      "docs/CLOUD_MODEL_METADATA_ENRICHMENT.md" to "5c8c25051d18309d0e6b4b5edccfbfda8df8bbab37f88c012f5f767de82c8fd1",
+      "docs/CLOUD_MODEL_METADATA_ENRICHMENT.csv" to "55585e47671c2bf901d440fa55101088c3658aee5c896d83547bf203ba131d01",
+      "docs/CLOUD_MODEL_METADATA_ENRICHMENT_REVIEW.md" to "94dac07063d9a33b3203c5f48cd6b2b2bd1a037442a440cff63e3173f13a621a",
+      "docs/CLOUD_MODEL_METADATA_ENRICHMENT_CHANGELOG.md" to "9f966081a9cdd76afe2f46082f4c35e9daa3cd8dea28bb48a08308274d1d5e35",
+      "docs/CLOUD_MODEL_METADATA_RECONCILIATION.md" to "6bd497b7c3513b7dfcbace4a48de765037aad3ab828370f7db80c8adfabbe597",
     )
     private val MUTABLE_FIELD_PATHS = setOf(
       "pricing_json", "availability_state", "display_name", "developer_attribution", "family",

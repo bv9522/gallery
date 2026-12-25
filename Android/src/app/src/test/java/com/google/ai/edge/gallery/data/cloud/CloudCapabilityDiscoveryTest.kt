@@ -51,7 +51,7 @@ class CloudCapabilityDiscoveryTest {
 
   @Test
   fun unknownMissingAndStaleExactIdentityFailClosed() {
-    val noSource = model(capabilitySource = null)
+    val noSource = model(capabilitySource = null, metadata = metadata())
     assertEquals(
       CloudEvidenceStatus.UNKNOWN,
       engine.discover(noSource, CloudOperation.TEXT_CONVERSATION).modelCapability.status,
@@ -119,7 +119,12 @@ class CloudCapabilityDiscoveryTest {
 
   @Test
   fun accountEligibilityIsNotInferredFromListingOrAdapterSupport() {
-    val withoutAccessEvidence = model().copy(registryMetadata = metadata())
+    val withoutAccessEvidence = model().copy(registryMetadata = metadata(
+      mapOf(
+        "input_modalities" to verifiedField("https://example.invalid/input"),
+        "output_modalities" to verifiedField("https://example.invalid/output"),
+      ),
+    ))
     val result = engine.discover(withoutAccessEvidence, CloudOperation.TEXT_CONVERSATION)
     val projected = CloudOperationProjection.project(withoutAccessEvidence)
 
@@ -128,11 +133,79 @@ class CloudCapabilityDiscoveryTest {
     assertFalse(projected.operationSupport.getValue(CloudOperation.TEXT_CONVERSATION).executable)
   }
 
+  @Test
+  fun staticRegistryEntitlementClaimsNeverEstablishCurrentAccountAccess() {
+    val metadataClaim = metadata(
+      mapOf(
+        "input_modalities" to verifiedField("https://example.invalid/input"),
+        "output_modalities" to verifiedField("https://example.invalid/output"),
+        "function_calling_support" to verifiedField("https://example.invalid/function-calling"),
+        "account_access" to field("HIGH", "https://example.invalid/account"),
+      ),
+      accountAccess = "SUPPORTED",
+    )
+    val model = model().copy(registryMetadata = metadataClaim)
+
+    val result = engine.discover(model, CloudOperation.TEXT_CONVERSATION)
+
+    assertTrue(result.eligible)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, result.accountAccess.status)
+    assertTrue(result.accountAccess.explanation.contains("this user's current entitlement"))
+    assertFalse(CloudOperationProjection.project(model).operationSupport
+      .getValue(CloudOperation.TEXT_CONVERSATION).executable)
+  }
+
+  @Test
+  fun sourceUrlAndGenericEvidenceCannotVerifyExactCapabilityFields() {
+    val urlOnly = model(capabilitySource = "https://example.invalid/catalog", metadata = metadata())
+    val result = engine.discover(urlOnly, CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, result.modelCapability.status)
+    assertTrue(result.modelCapability.sources.isEmpty())
+
+    val generic = model(
+      capabilitySource = null,
+      metadata = metadata(mapOf(
+        "modalities_context_api_methods" to field("HIGH", "https://example.invalid/generic"),
+      )),
+    )
+    val genericResult = engine.discover(generic, CloudOperation.TEXT_CONVERSATION)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, genericResult.modelCapability.status)
+    assertTrue(genericResult.modelCapability.sources.isEmpty())
+  }
+
+  @Test
+  fun testCoverageRequiresExactKnownOperationCasesAndUnimplementedOperationsFailClosed() {
+    val textAdapter = GalleryAdapterRegistry.default.contract(
+      CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION,
+    )!!
+    assertTrue(textAdapter.completeAndTested)
+    assertFalse(textAdapter.copy(testCoverage = setOf(GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM)).completeAndTested)
+    val declaredCoverage = GalleryAdapterRegistry.default.all().flatMap { it.testCoverage }.toSet()
+    declaredCoverage.forEach { testCase ->
+      val testClass = Class.forName("com.google.ai.edge.gallery.data.cloud.${testCase.testClassSimpleName}")
+      val testMethod = testClass.declaredMethods.singleOrNull { it.name == testCase.testMethodName }
+      assertTrue("Missing ${testCase.testClassSimpleName}.${testCase.testMethodName}", testMethod != null)
+      assertTrue("Not a JUnit test: ${testCase.testClassSimpleName}.${testCase.testMethodName}",
+        testMethod!!.isAnnotationPresent(org.junit.Test::class.java))
+    }
+
+    val unsupported = GalleryAdapterRegistry.default.contract(
+      CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS,
+    )
+    assertEquals(null, unsupported)
+    assertFalse(engine.discover(model(), CloudOperation.EMBEDDINGS).eligible)
+  }
+
   private fun model(
     modalities: Set<ModelModality> = setOf(ModelModality.TEXT, ModelModality.IMAGE),
     capabilitySource: String? = "https://openrouter.ai/api/v1/models",
     metadata: CloudRegistryPickerMetadata = metadata(
-      mapOf("account_access" to field("HIGH", "https://example.invalid/account")),
+      mapOf(
+        "input_modalities" to verifiedField("https://example.invalid/input"),
+        "output_modalities" to verifiedField("https://example.invalid/output"),
+        "function_calling_support" to verifiedField("https://example.invalid/function-calling"),
+        "account_access" to field("HIGH", "https://example.invalid/account"),
+      ),
       accountAccess = "SUPPORTED",
     ),
     functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
@@ -165,6 +238,13 @@ class CloudCapabilityDiscoveryTest {
     observedAtEpochMillis = 1L,
     fieldEvidence = fields,
     unresolvedFields = emptySet(),
+  )
+
+  private fun verifiedField(source: String) = CloudRegistryFieldEvidence(
+    status = "VERIFIED",
+    confidence = "HIGH",
+    sources = listOf(source),
+    note = "Synthetic exact-field verification for an offline discovery test.",
   )
 
   private fun field(confidence: String, source: String) = CloudRegistryFieldEvidence(

@@ -81,12 +81,21 @@ class GeminiParallelRoundTripTransportTest {
               galleryAdapterSupport = "TEST_ONLY",
               accountAccess = "SUPPORTED",
               observedAtEpochMillis = 1L,
-              fieldEvidence = mapOf("account_access" to CloudRegistryFieldEvidence(
-                status = "VERIFIED",
-                confidence = "HIGH",
-                sources = listOf("https://example.invalid/test-account-access"),
-                note = "Synthetic access evidence for this offline transport test.",
-              )),
+              fieldEvidence = mapOf(
+                "input_modalities" to CloudRegistryFieldEvidence(
+                  status = "VERIFIED", confidence = "HIGH",
+                  sources = listOf("https://example.invalid/test-input"), note = "Exact-model transport-test evidence.",
+                ),
+                "output_modalities" to CloudRegistryFieldEvidence(
+                  status = "VERIFIED", confidence = "HIGH",
+                  sources = listOf("https://example.invalid/test-output"), note = "Exact-model transport-test evidence.",
+                ),
+                "account_access" to CloudRegistryFieldEvidence(
+                  status = "VERIFIED", confidence = "HIGH",
+                  sources = listOf("https://example.invalid/test-account-access"),
+                  note = "Synthetic access evidence for this offline transport test.",
+                ),
+              ),
               unresolvedFields = emptySet(),
             ),
           )),

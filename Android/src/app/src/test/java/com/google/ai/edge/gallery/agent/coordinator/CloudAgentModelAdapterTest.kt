@@ -30,6 +30,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudProviderException
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryFieldEvidence
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
@@ -606,5 +608,30 @@ class CloudAgentModelAdapterTest {
       functionCalling = CapabilitySupport.SUPPORTED,
     ),
     capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
+    registryMetadata = CloudRegistryPickerMetadata(
+      stableRecordId = "cloud-agent-adapter-test",
+      confidence = "HIGH",
+      reviewStatus = "ACCEPTED",
+      catalogListingState = "LISTED",
+      providerApiCapabilitiesJson = "{}",
+      galleryAdapterSupport = "TEST_ONLY",
+      accountAccess = "UNKNOWN",
+      observedAtEpochMillis = 1L,
+      fieldEvidence = mapOf(
+        "input_modalities" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH",
+          sources = listOf("https://example.invalid/test-input"), note = "Exact-model test evidence.",
+        ),
+        "output_modalities" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH",
+          sources = listOf("https://example.invalid/test-output"), note = "Exact-model test evidence.",
+        ),
+        "function_calling_support" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH",
+          sources = listOf("https://example.invalid/test-function-calling"), note = "Exact-model test evidence.",
+        ),
+      ),
+      unresolvedFields = emptySet(),
+    ),
   )
 }

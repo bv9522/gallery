@@ -210,8 +210,8 @@ object CloudOperationResolver {
       access.credential != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Configure a valid ${model.provider} credential before using ${operation.label()}. No request was sent.",
       )
-      access.accountEligibility != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
-        "Account access for ${model.displayName} is not verified as eligible for ${operation.label()}. No request was sent.",
+      access.accountEligibility == CapabilitySupport.UNSUPPORTED -> return CloudOperationResolution.Rejected(
+        "The current provider account cannot access ${model.displayName} for ${operation.label()}. No request was sent.",
       )
       access.consent != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Required consent is not available for ${operation.label()}. No request was sent.",
@@ -231,11 +231,13 @@ internal fun cloudOperationEndpoint(
   operation: CloudOperation,
   modelId: String,
   streaming: Boolean,
+  adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
+  providerOperations: ProviderOperationRegistry = ProviderOperationRegistry.default,
 ): String? {
-  val adapter = GalleryAdapterRegistry.default.contract(provider, operation)
+  val adapter = adapters.contract(provider, operation)
     ?: return null
-  if (adapter.implementationStatus != GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED) return null
-  val providerOperation = ProviderOperationRegistry.default.definition(provider, operation)
+  if (!adapter.completeAndTested) return null
+  val providerOperation = providerOperations.definition(provider, operation)
     ?: return null
   val template = (if (streaming) providerOperation.streamingEndpointTemplate else providerOperation.endpointTemplate)
     ?: return null

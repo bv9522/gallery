@@ -18,3 +18,8 @@
 - Original cached values: full source model objects are JSON-encoded in every CSV row.
 - Per-field evidence JSON records source, status, value, confidence, and notes; unresolved cases are itemized in the review file.
 - Existing inventory/snapshot files remain outside the generated changes.
+
+
+## OpenRouter public catalog refresh — 2026-12-25
+
+Added 392 OpenRouter provider-reported-only records, retained 418 exact-ID overlaps, and removed 17 absent IDs. Gemini remains on its prior snapshot due unauthenticated HTTP 403. New records remain low-confidence and unresolved pending independent research.

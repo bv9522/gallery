@@ -68,6 +68,82 @@ class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinit
   }
 }
 
+enum class GalleryAdapterTestCase(
+  val testClassSimpleName: String,
+  val testMethodName: String,
+) {
+  GEMINI_TEXT_STREAM("CloudInferenceTransportTest", "geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState"),
+  GEMINI_TEXT_JSON("CloudInferenceTransportTest", "geminiTextOperationsCompleteJsonRoundTrip"),
+  GEMINI_ATTACHMENT_STREAM("CloudInferenceTransportTest", "geminiAttachmentOperationsCompleteStreamingRoundTrip"),
+  GEMINI_IMAGE_JSON("CloudInferenceTransportTest", "geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"),
+  GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
+  GEMINI_VIDEO_JSON("CloudInferenceTransportTest", "geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText"),
+  GEMINI_DOCUMENT_JSON("CloudInferenceTransportTest", "geminiSerializesPdfAsInlineDataWithoutProviderRequest"),
+  OPENROUTER_TEXT_STREAM("CloudInferenceTransportTest", "openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage"),
+  OPENROUTER_TEXT_JSON("CloudInferenceTransportTest", "openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults"),
+  OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterAttachmentOperationsCompleteStreamingRoundTrip"),
+  OPENROUTER_IMAGE_JSON("CloudInferenceTransportTest", "openRouterImageUnderstandingSerializesImageAndParsesText"),
+  OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
+  OPENROUTER_VIDEO_JSON("CloudInferenceTransportTest", "openRouterVideoAnalysisSerializesVideoAndParsesText"),
+  OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
+  GEMINI_AUTH_FAILURE("CloudInferenceTransportTest", "geminiHttpAuthenticationFailureIsNormalizedWithoutRetrying"),
+  GEMINI_TRANSIENT_FAILURE("CloudInferenceTransportTest", "gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody"),
+  GEMINI_TOOL_CALLS("CloudInferenceTransportTest", "geminiStreamingReturnsStructuredFunctionCallsWithoutExecutingThem"),
+  OPENROUTER_ACCESS_FAILURE("CloudInferenceTransportTest", "openRouterForbiddenFailureIncludesProviderReasonWithoutRetryClassification"),
+  OPENROUTER_STREAM_TERMINATION("CloudInferenceTransportTest", "openRouterRejectsStreamThatEndsWithoutDoneMarker"),
+  OPENROUTER_TOOL_STREAM("CloudInferenceTransportTest", "openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage"),
+  OPENROUTER_TOOL_JSON("CloudInferenceTransportTest", "openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults"),
+  GEMINI_RETRY_BOUNDARY("CloudInferenceRetryTest", "streamRetriesServerFailureBeforeAnyEvent"),
+  OPENROUTER_RETRY_BOUNDARY("CloudInferenceRetryTest", "streamRetriesTransientRateLimitBeforeAnyEvent"),
+  CANCELLATION_BOUNDARY("CloudInferenceRetryTest", "cancellationIsNeverRetried"),
+}
+
+private fun requiredGalleryAdapterTestCoverage(
+  provider: CloudProvider,
+  operation: CloudOperation,
+): Set<GalleryAdapterTestCase> {
+  val lifecycle = when (provider) {
+    CloudProvider.GEMINI_DEVELOPER -> setOf(
+      GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
+      GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
+      GalleryAdapterTestCase.GEMINI_RETRY_BOUNDARY,
+    )
+    CloudProvider.OPENROUTER -> setOf(
+      GalleryAdapterTestCase.OPENROUTER_ACCESS_FAILURE,
+      GalleryAdapterTestCase.OPENROUTER_STREAM_TERMINATION,
+      GalleryAdapterTestCase.OPENROUTER_RETRY_BOUNDARY,
+    )
+  } + GalleryAdapterTestCase.CANCELLATION_BOUNDARY
+  val operationCoverage = when (provider) {
+    CloudProvider.GEMINI_DEVELOPER -> when (operation) {
+      CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
+        GalleryAdapterTestCase.GEMINI_TEXT_STREAM,
+        GalleryAdapterTestCase.GEMINI_TEXT_JSON,
+        GalleryAdapterTestCase.GEMINI_TOOL_CALLS,
+      )
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON)
+      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
+      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
+      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
+      else -> emptySet()
+    }
+    CloudProvider.OPENROUTER -> when (operation) {
+      CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
+        GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM,
+        GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
+        GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM,
+        GalleryAdapterTestCase.OPENROUTER_TOOL_JSON,
+      )
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON)
+      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
+      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
+      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
+      else -> emptySet()
+    }
+  }
+  return if (operationCoverage.isEmpty()) emptySet() else lifecycle + operationCoverage
+}
+
 data class GalleryAdapterContract(
   val provider: CloudProvider,
   val operation: CloudOperation,
@@ -88,14 +164,15 @@ data class GalleryAdapterContract(
   val consentRequirement: String,
   val costRequirement: String,
   val implementationStatus: GalleryAdapterImplementationStatus,
-  /** Test identifiers that exercise the complete adapter contract, not just request construction. */
-  val testCoverage: Set<String>,
+  /** Typed references to required operation and lifecycle tests, not free-form test labels. */
+  val testCoverage: Set<GalleryAdapterTestCase>,
   val evidenceSources: List<String>,
 ) {
   /** A status flag alone cannot turn an incomplete or untested descriptor into an adapter. */
   val completeAndTested: Boolean
     get() = implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED &&
-      testCoverage.isNotEmpty() && evidenceSources.isNotEmpty() &&
+      requiredGalleryAdapterTestCoverage(provider, operation).isNotEmpty() &&
+      testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, operation)) && evidenceSources.isNotEmpty() &&
       modelMatchingRule.isNotBlank() && endpointSelection.isNotBlank() && httpMethod.isNotBlank() &&
       requiredHeaders.isNotEmpty() && requestSerialization.isNotBlank() && inputRequirements.isNotEmpty() &&
       contentFormatting.isNotBlank() && responseParsing.isNotBlank() && resultDelivery.isNotBlank() &&
@@ -388,25 +465,12 @@ class CloudCapabilityDiscoveryEngine(
       }
 
   private fun accountAccessEvidence(model: CloudModel, identity: String?): CloudCapabilityEvidence {
-    val registry = model.registryMetadata
-    val field = registry?.fieldEvidence?.get("account_access")
-    val status = when {
-      identity == null -> CloudEvidenceStatus.UNKNOWN
-      registry?.accountAccess?.uppercase() in setOf("SUPPORTED", "ELIGIBLE", "AUTHORIZED", "ACCOUNT_ACCESS_SUPPORTED") &&
-        field != null && field.confidence.equals("HIGH", ignoreCase = true) && field.sources.isNotEmpty() -> CloudEvidenceStatus.VERIFIED
-      registry?.accountAccess?.uppercase() in setOf("UNSUPPORTED", "INELIGIBLE", "DENIED", "ACCOUNT_ACCESS_UNSUPPORTED") &&
-        field != null && field.confidence.equals("HIGH", ignoreCase = true) && field.sources.isNotEmpty() -> CloudEvidenceStatus.UNSUPPORTED
-      else -> CloudEvidenceStatus.UNKNOWN
-    }
+    val registryField = model.registryMetadata?.fieldEvidence?.get("account_access")
     return evidence(
-      status,
+      CloudEvidenceStatus.UNKNOWN,
       identity,
-      field?.sources.orEmpty(),
-      when (status) {
-        CloudEvidenceStatus.VERIFIED -> "Registry evidence verifies account access for this exact model; credentials and cost authorization remain runtime checks."
-        CloudEvidenceStatus.UNSUPPORTED -> "Registry evidence indicates account access is unavailable for this exact model."
-        else -> "Account entitlement is unknown and must not be inferred from catalog listing or Gallery adapter support."
-      },
+      registryField?.sources.orEmpty(),
+      "Registry account-access metadata is not evidence of this user's current entitlement; entitlement is checked by the provider at request time.",
     )
   }
 
@@ -414,32 +478,23 @@ class CloudCapabilityDiscoveryEngine(
     model: CloudModel,
     requiredFields: Set<String>,
   ): CloudEvidenceStatus {
-    if (!model.capabilitySourceUrl.isNullOrBlank()) return CloudEvidenceStatus.VERIFIED
     if (requiredFields.isEmpty()) return CloudEvidenceStatus.UNKNOWN
     val registryFields = requiredFields.map { field ->
-      model.registryMetadata?.fieldEvidence?.get(field)
-        ?.takeIf { it.sources.isNotEmpty() }
-        ?: model.registryMetadata?.fieldEvidence?.get("modalities_context_api_methods")
-          ?.takeIf { it.sources.isNotEmpty() }
+      model.registryMetadata?.fieldEvidence?.get(field)?.takeIf { it.sources.isNotEmpty() }
     }
     if (registryFields.any { it == null }) return CloudEvidenceStatus.UNKNOWN
-    return if (registryFields.all { it?.confidence.equals("HIGH", ignoreCase = true) }) {
-      CloudEvidenceStatus.VERIFIED
-    } else {
-      CloudEvidenceStatus.INFERRED
+    val fields = registryFields.filterNotNull()
+    val independentlyVerified = fields.all {
+      it.confidence.equals("HIGH", ignoreCase = true) &&
+        it.status.uppercase() in setOf("VERIFIED", "INDEPENDENTLY_VERIFIED", "EXACT_MODEL_DOCUMENTATION")
     }
+    return if (independentlyVerified) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.INFERRED
   }
 
-  private fun capabilitySources(model: CloudModel, requiredFields: Set<String>): List<String> = buildList {
-    model.capabilitySourceUrl?.takeIf(String::isNotBlank)?.let(::add)
-    requiredFields.forEach { field ->
-      val evidence = model.registryMetadata?.fieldEvidence?.get(field)
-        ?.takeIf { it.sources.isNotEmpty() }
-        ?: model.registryMetadata?.fieldEvidence?.get("modalities_context_api_methods")
-          ?.takeIf { it.sources.isNotEmpty() }
-      evidence?.sources?.forEach(::add)
-    }
-  }.distinct()
+  private fun capabilitySources(model: CloudModel, requiredFields: Set<String>): List<String> =
+    requiredFields.flatMap { field ->
+      model.registryMetadata?.fieldEvidence?.get(field)?.sources.orEmpty()
+    }.distinct()
 
   private fun requiredModalities(operation: CloudOperation): Pair<Set<ModelModality>, Set<ModelModality>> = when (operation) {
     CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION ->
@@ -594,7 +649,7 @@ class CloudCapabilityDiscoveryEngine(
         format: String,
         serializer: String,
         parser: String,
-        tests: Set<String>,
+        tests: Set<GalleryAdapterTestCase>,
         sources: List<String>,
       ) {
         add(GalleryAdapterContract(
@@ -630,44 +685,40 @@ class CloudCapabilityDiscoveryEngine(
         ))
       }
       val textOps = listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION)
-      val textTests = setOf(
-        "CloudInferenceTransportTest.geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState",
-        "CloudInferenceTransportTest.openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage",
-        "CloudInferenceTransportTest.openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults",
-      )
       val image = setOf(ModelModality.IMAGE)
       val audio = setOf(ModelModality.AUDIO)
       val video = setOf(ModelModality.VIDEO)
       val document = setOf(ModelModality.FILE)
       listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
         textOps.forEach { operation -> adapter(provider, operation, setOf(ModelModality.TEXT), "UTF-8 text messages; provider-native role and tool syntax",
-          "Provider-specific text/tool serializer", "Text, usage, finish reason, and validated function/tool calls", textTests,
+          "Provider-specific text/tool serializer", "Text, usage, finish reason, and validated function/tool calls",
+          requiredGalleryAdapterTestCoverage(provider, operation),
           listOf(if (provider == CloudProvider.GEMINI_DEVELOPER) GEMINI_CONTENT_DOC else OPENROUTER_CHAT_DOC)) }
       }
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_UNDERSTANDING, image,
         "Gemini Content Part inline image data", "geminiContents image inlineData serializer", "GenerateContent text parts and terminal response",
-        setOf("CloudInferenceTransportTest.geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"), listOf(GEMINI_CONTENT_DOC))
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_UNDERSTANDING), listOf(GEMINI_CONTENT_DOC))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.AUDIO_TRANSCRIPTION, audio,
         "Gemini Content Part inline audio data; text response requested", "geminiContents audio inlineData serializer",
-        "GenerateContent transcription/analysis text parts", setOf("CloudInferenceTransportTest.geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"), listOf(GEMINI_CONTENT_DOC))
+        "GenerateContent transcription/analysis text parts", requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.AUDIO_TRANSCRIPTION), listOf(GEMINI_CONTENT_DOC))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_ANALYSIS, video,
         "Gemini Content Part inline video data; text response requested", "geminiContents video inlineData serializer",
-        "GenerateContent video-understanding text parts", setOf("CloudInferenceTransportTest.geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText"), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/video-understanding"))
+        "GenerateContent video-understanding text parts", requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_ANALYSIS), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/video-understanding"))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "Gemini Content Part inline PDF data", "geminiContents PDF inlineData serializer", "GenerateContent text response",
-        setOf("CloudInferenceTransportTest.geminiSerializesPdfAsInlineDataWithoutProviderRequest"), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/document-processing"))
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.DOCUMENT_ANALYSIS), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/document-processing"))
       adapter(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING, image,
         "OpenRouter Chat Completions image_url content part", "OpenRouter image_url/data-URL serializer", "Chat Completions text/tool response parser",
-        setOf("CloudInferenceTransportTest.openRouterImageUnderstandingSerializesImageAndParsesText"), listOf(OPENROUTER_CHAT_DOC, OPENROUTER_MULTIMODAL_DOC))
+        requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING), listOf(OPENROUTER_CHAT_DOC, OPENROUTER_MULTIMODAL_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION, audio,
         "OpenRouter Chat Completions input_audio content part with MIME-derived format", "OpenRouter input_audio serializer",
-        "Chat Completions text/tool response parser", setOf("CloudInferenceTransportTest.openRouterAudioTranscriptionSerializesAudioAndParsesText"), listOf(OPENROUTER_MULTIMODAL_DOC))
+        "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION), listOf(OPENROUTER_MULTIMODAL_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS, video,
         "OpenRouter Chat Completions video_url content part", "OpenRouter video_url/data-URL serializer",
-        "Chat Completions text/tool response parser", setOf("CloudInferenceTransportTest.openRouterVideoAnalysisSerializesVideoAndParsesText"), listOf(OPENROUTER_MULTIMODAL_DOC))
+        "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS), listOf(OPENROUTER_MULTIMODAL_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "OpenRouter Chat Completions file content part carrying base64 PDF", "OpenRouter PDF file-part serializer",
-        "Chat Completions text/tool response parser", setOf("CloudInferenceTransportTest.openRouterSerializesPdfUsingDocumentedFileContentPart"), listOf(OPENROUTER_PDF_DOC))
+        "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS), listOf(OPENROUTER_PDF_DOC))
     }
   }
 }

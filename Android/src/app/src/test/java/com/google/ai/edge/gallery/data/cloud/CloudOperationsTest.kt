@@ -116,7 +116,7 @@ class CloudOperationsTest {
   }
 
   @Test
-  fun resolverRejectsUnknownEvidenceProviderMismatchAndUnverifiedAccess() {
+  fun resolverRejectsUnknownEvidenceProviderMismatchAndExplicitlyDeniedAccess() {
     val known = projected(model(
       id = "known-chat",
       inputs = setOf(ModelModality.TEXT),
@@ -133,6 +133,10 @@ class CloudOperationsTest {
     assertTrue(resolve(known, access = CloudOperationAccess(
       credential = CapabilitySupport.SUPPORTED,
       accountEligibility = CapabilitySupport.UNKNOWN,
+    )) is CloudOperationResolution.Resolved)
+    assertTrue(resolve(known, access = CloudOperationAccess(
+      credential = CapabilitySupport.SUPPORTED,
+      accountEligibility = CapabilitySupport.UNSUPPORTED,
     )) is CloudOperationResolution.Rejected)
   }
 
@@ -172,6 +176,24 @@ class CloudOperationsTest {
     )
     // The route is shared with text chat, but the exact model record does not report audio input.
     assertTrue(resolve(router, CloudOperation.AUDIO_TRANSCRIPTION) is CloudOperationResolution.Rejected)
+  }
+
+  @Test
+  fun endpointSelectionRejectsDeclaredTestStatusWithoutRequiredCoverage() {
+    val defaultContracts = GalleryAdapterRegistry.default.all().map { contract ->
+      if (contract.provider == CloudProvider.OPENROUTER && contract.operation == CloudOperation.TEXT_CONVERSATION) {
+        contract.copy(testCoverage = emptySet())
+      } else contract
+    }
+    val incompleteAdapters = GalleryAdapterRegistry(defaultContracts)
+
+    assertEquals(null, cloudOperationEndpoint(
+      CloudProvider.OPENROUTER,
+      CloudOperation.TEXT_CONVERSATION,
+      "vendor/model",
+      streaming = true,
+      adapters = incompleteAdapters,
+    ))
   }
 
   @Test
@@ -231,5 +253,26 @@ class CloudOperationsTest {
     } else {
       "https://openrouter.ai/api/v1/models"
     },
+    registryMetadata = CloudRegistryPickerMetadata(
+      stableRecordId = "operation-test-$id",
+      confidence = "HIGH",
+      reviewStatus = "ACCEPTED",
+      catalogListingState = "LISTED",
+      providerApiCapabilitiesJson = "{}",
+      galleryAdapterSupport = "TEST_ONLY",
+      accountAccess = "NOT_TESTED_ACCOUNT_ACCESS",
+      observedAtEpochMillis = 1L,
+      fieldEvidence = mapOf(
+        "input_modalities" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/input"),
+          note = "Synthetic exact model evidence for offline resolver test.",
+        ),
+        "output_modalities" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/output"),
+          note = "Synthetic exact model evidence for offline resolver test.",
+        ),
+      ),
+      unresolvedFields = emptySet(),
+    ),
   )
 }

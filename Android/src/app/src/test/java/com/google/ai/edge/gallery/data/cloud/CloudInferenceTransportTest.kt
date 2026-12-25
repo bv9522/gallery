@@ -109,6 +109,134 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiTextOperationsCompleteJsonRoundTrip() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Gemini reply."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION).forEach { operation ->
+        val result = source.generate(request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          operation = operation,
+        ))
+        assertEquals("Gemini reply.", result.text)
+      }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterTextOperationsCompleteJsonRoundTrip() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"choices":[{"message":{"content":"OpenRouter reply."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION).forEach { operation ->
+        val result = source.generate(request(CloudProvider.OPENROUTER).copy(
+          stream = false,
+          operation = operation,
+        ))
+        assertEquals("OpenRouter reply.", result.text)
+      }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiAttachmentOperationsCompleteStreamingRoundTrip() = runBlocking {
+    val capturedBodies = mutableListOf<String>()
+    val client = HttpClient(MockEngine { request ->
+      capturedBodies += (request.body as TextContent).text
+      respond(
+        """data: {"candidates":[{"content":{"parts":[{"text":"Gemini media reply."}]},"finishReason":"STOP"}]}
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      listOf(
+        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2)),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
+        CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment("notes.pdf", "application/pdf", byteArrayOf(1, 2)),
+      ).forEach { (operation, attachment) ->
+        val events = source.stream(attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment).copy(stream = true)).toList()
+        assertEquals("Gemini media reply.", events.filterIsInstance<CloudStreamEvent.Completed>().single().result.text)
+      }
+      assertEquals(4, capturedBodies.size)
+      assertTrue(capturedBodies.any { it.contains("image/png") })
+      assertTrue(capturedBodies.any { it.contains("audio/wav") })
+      assertTrue(capturedBodies.any { it.contains("video/mp4") })
+      assertTrue(capturedBodies.any { it.contains("application/pdf") })
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterAttachmentOperationsCompleteStreamingRoundTrip() = runBlocking {
+    val capturedBodies = mutableListOf<String>()
+    val client = HttpClient(MockEngine { request ->
+      capturedBodies += (request.body as TextContent).text
+      respond(
+        """data: {"choices":[{"delta":{"content":"OpenRouter media reply."},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      listOf(
+        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2)),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
+        CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment("notes.pdf", "application/pdf", byteArrayOf(1, 2)),
+      ).forEach { (operation, attachment) ->
+        val events = source.stream(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment).copy(stream = true)).toList()
+        assertEquals("OpenRouter media reply.", events.filterIsInstance<CloudStreamEvent.Completed>().single().result.text)
+      }
+      assertEquals(4, capturedBodies.size)
+      assertTrue(capturedBodies.any { it.contains("image_url") })
+      assertTrue(capturedBodies.any { it.contains("input_audio") })
+      assertTrue(capturedBodies.any { it.contains("video_url") })
+      assertTrue(capturedBodies.any { it.contains("\"type\":\"file\"") })
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiFunctionDeclarationOmitsUnsupportedAdditionalPropertiesWithoutChangingLocalSchema() = runBlocking {
     val localSchema = """{"type":"object","properties":{"additionalProperties":{"type":"string"},"options":{"type":"object","properties":{"mode":{"type":"string","enum":["fast","safe"]}},"additionalProperties":false}},"required":["options"],"additionalProperties":false}"""
     var capturedBody = ""
@@ -847,12 +975,24 @@ class CloudInferenceTransportTest {
     galleryAdapterSupport = "TEST_ONLY",
     accountAccess = "SUPPORTED",
     observedAtEpochMillis = 1L,
-    fieldEvidence = mapOf("account_access" to CloudRegistryFieldEvidence(
-      status = "VERIFIED",
-      confidence = "HIGH",
-      sources = listOf("https://example.invalid/test-account-access"),
-      note = "Synthetic access proof for an offline transport test.",
-    )),
+    fieldEvidence = mapOf(
+      "input_modalities" to CloudRegistryFieldEvidence(
+        status = "VERIFIED", confidence = "HIGH",
+        sources = listOf("https://example.invalid/test-input-modalities"),
+        note = "Synthetic exact-model capability proof for an offline transport test.",
+      ),
+      "output_modalities" to CloudRegistryFieldEvidence(
+        status = "VERIFIED", confidence = "HIGH",
+        sources = listOf("https://example.invalid/test-output-modalities"),
+        note = "Synthetic exact-model capability proof for an offline transport test.",
+      ),
+      "account_access" to CloudRegistryFieldEvidence(
+        status = "VERIFIED",
+        confidence = "HIGH",
+        sources = listOf("https://example.invalid/test-account-access"),
+        note = "Synthetic access claim for an offline transport test; discovery must not infer current entitlement.",
+      ),
+    ),
     unresolvedFields = emptySet(),
   )
 
