@@ -240,6 +240,183 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText() = runBlocking {
+    var capturedBody = ""
+    var capturedKey: String? = null
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      capturedKey = request.headers["x-goog-api-key"]
+      assertTrue(request.url.toString().endsWith(":generateContent"))
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"A blue square."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val result = source.generate(attachmentRequest(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_UNDERSTANDING,
+        CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+      ))
+      assertEquals("A blue square.", result.text)
+      assertEquals("gemini-test-key", capturedKey)
+      assertTrue(capturedBody.contains("\"mimeType\":\"image/png\""))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Hello there."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val result = source.generate(attachmentRequest(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.AUDIO_TRANSCRIPTION,
+        CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2)),
+      ))
+      assertEquals("Hello there.", result.text)
+      assertTrue(capturedBody.contains("\"mimeType\":\"audio/wav\""))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"A person walks into frame."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = GeminiDeveloperInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val result = source.generate(attachmentRequest(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_ANALYSIS,
+        CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
+      ))
+      assertEquals("A person walks into frame.", result.text)
+      assertTrue(capturedBody.contains("\"mimeType\":\"video/mp4\""))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterImageUnderstandingSerializesImageAndParsesText() = runBlocking {
+    var capturedBody = ""
+    var authorization: String? = null
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      authorization = request.headers[HttpHeaders.Authorization]
+      assertTrue(request.url.toString().endsWith("/api/v1/chat/completions"))
+      respond(
+        """{"choices":[{"message":{"content":"A blue square."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val result = source.generate(attachmentRequest(
+        CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING,
+        CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+      ))
+      assertEquals("A blue square.", result.text)
+      assertEquals("Bearer openrouter-test-key", authorization)
+      assertTrue(capturedBody.contains("\"type\":\"image_url\""))
+      assertTrue(capturedBody.contains("data:image/png;base64,AQI="))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterAudioTranscriptionSerializesAudioAndParsesText() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"Hello there."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val result = source.generate(attachmentRequest(
+        CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION,
+        CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2)),
+      ))
+      assertEquals("Hello there.", result.text)
+      assertTrue(capturedBody.contains("\"type\":\"input_audio\""))
+      assertTrue(capturedBody.contains("\"format\":\"wav\""))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterVideoAnalysisSerializesVideoAndParsesText() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"A person walks into frame."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = OpenRouterInferenceSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val result = source.generate(attachmentRequest(
+        CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS,
+        CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
+      ))
+      assertEquals("A person walks into frame.", result.text)
+      assertTrue(capturedBody.contains("\"type\":\"video_url\""))
+      assertTrue(capturedBody.contains("data:video/mp4;base64,AQI="))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiSerializesPdfAsInlineDataWithoutProviderRequest() = runBlocking {
     var capturedBody = ""
     val client = HttpClient(MockEngine { request ->
@@ -581,7 +758,7 @@ class CloudInferenceTransportTest {
   }
 
   @Test
-  fun unsupportedOpenRouterAudioOperationFailsBeforeHttpDispatch() = runBlocking {
+  fun unsupportedOpenRouterVideoGenerationFailsBeforeHttpDispatch() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine {
       attempts++
@@ -591,8 +768,8 @@ class CloudInferenceTransportTest {
       val base = request(CloudProvider.OPENROUTER)
       val audioModel = CloudOperationProjection.project(base.model.copy(
         capabilities = CloudModelCapabilities(
-          inputModalities = setOf(ModelModality.AUDIO),
-          outputModalities = setOf(ModelModality.TEXT),
+          inputModalities = setOf(ModelModality.TEXT, ModelModality.VIDEO),
+          outputModalities = setOf(ModelModality.VIDEO),
         ),
       ))
       val source = OpenRouterInferenceSource(
@@ -600,12 +777,12 @@ class CloudInferenceTransportTest {
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
       val failure = runCatching {
-        source.generate(base.copy(model = audioModel, operation = CloudOperation.AUDIO_TRANSCRIPTION, stream = false))
+        source.generate(base.copy(model = audioModel, operation = CloudOperation.VIDEO_GENERATION, stream = false))
       }.exceptionOrNull() as CloudProviderException
 
       assertEquals(0, attempts)
       assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
-      assertTrue(failure.message.orEmpty().contains("no executable OPENROUTER adapter"))
+      assertTrue(failure.message.orEmpty().contains("does not establish support for video generation"))
     } finally {
       client.close()
     }
@@ -629,6 +806,12 @@ class CloudInferenceTransportTest {
       chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
       supportedGenerationMethods = setOf("generateContent"),
       generationMethodsReported = true,
+      capabilitySourceUrl = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+        "https://ai.google.dev/gemini-api/docs/models"
+      } else {
+        "https://openrouter.ai/api/v1/models"
+      },
+      registryMetadata = testAccountAccessMetadata(),
     )
     return CloudInferenceRequest(
     model = CloudOperationProjection.project(model),
@@ -636,6 +819,42 @@ class CloudInferenceTransportTest {
     stream = true,
     )
   }
+
+  private fun attachmentRequest(
+    provider: CloudProvider,
+    operation: CloudOperation,
+    attachment: CloudChatAttachment,
+  ): CloudInferenceRequest {
+    val base = request(provider).copy(stream = false)
+    val modality = requireNotNull(attachmentModalityForMimeType(attachment.mimeType))
+    val model = base.model.copy(capabilities = base.model.capabilities.copy(
+      inputModalities = setOf(ModelModality.TEXT, modality),
+      outputModalities = setOf(ModelModality.TEXT),
+    ))
+    return base.copy(
+      model = model,
+      operation = operation,
+      messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Describe this.", attachments = listOf(attachment))),
+    )
+  }
+
+  private fun testAccountAccessMetadata() = CloudRegistryPickerMetadata(
+    stableRecordId = "transport-test-model",
+    confidence = "HIGH",
+    reviewStatus = "ACCEPTED",
+    catalogListingState = "LISTED",
+    providerApiCapabilitiesJson = "{}",
+    galleryAdapterSupport = "TEST_ONLY",
+    accountAccess = "SUPPORTED",
+    observedAtEpochMillis = 1L,
+    fieldEvidence = mapOf("account_access" to CloudRegistryFieldEvidence(
+      status = "VERIFIED",
+      confidence = "HIGH",
+      sources = listOf("https://example.invalid/test-account-access"),
+      note = "Synthetic access proof for an offline transport test.",
+    )),
+    unresolvedFields = emptySet(),
+  )
 
   private class FakeCloudCredentialStore(
     private val keys: Map<CloudProvider, String>,

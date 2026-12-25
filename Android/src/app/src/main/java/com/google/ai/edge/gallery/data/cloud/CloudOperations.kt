@@ -44,7 +44,7 @@ enum class CloudOperation(
   EMBEDDINGS(emptySet(), ModelModality.EMBEDDING),
 }
 
-/** Four independent facts; provider catalog claims do not imply Gallery execution. */
+/** Provider, exact-model, Gallery adapter, and account evidence remain independently inspectable. */
 data class CloudOperationSupport(
   val providerAdvertises: CapabilitySupport = CapabilitySupport.UNKNOWN,
   val modelEvidence: CapabilitySupport = CapabilitySupport.UNKNOWN,
@@ -55,215 +55,106 @@ data class CloudOperationSupport(
   val galleryAdapterEvidence: String? = null,
   val accountAccessEvidenceSources: List<String> = emptyList(),
   val evidenceNote: String? = null,
+  val modelEvidenceStatus: CloudEvidenceStatus = CloudEvidenceStatus.UNKNOWN,
+  val providerOperationStatus: CloudEvidenceStatus = CloudEvidenceStatus.UNKNOWN,
+  val galleryAdapterStatus: GalleryAdapterImplementationStatus = GalleryAdapterImplementationStatus.NOT_IMPLEMENTED,
+  val eligibilityReasons: List<String> = emptyList(),
 ) {
-  /** Capability discovery depends on verified model evidence and a complete Gallery adapter. */
+  /** A capability is Gallery-supported only after all three independent technical gates pass. */
   val gallerySupported: Boolean
     get() = providerAdvertises == CapabilitySupport.SUPPORTED &&
       modelEvidence == CapabilitySupport.SUPPORTED &&
-      galleryAdapter == CapabilitySupport.SUPPORTED
+      galleryAdapter == CapabilitySupport.SUPPORTED &&
+      modelEvidenceStatus == CloudEvidenceStatus.VERIFIED &&
+      providerOperationStatus == CloudEvidenceStatus.VERIFIED &&
+      galleryAdapterStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
 
-  /** Runtime execution additionally requires account eligibility. */
+  /** Runtime execution additionally requires independently established account eligibility. */
   val executable: Boolean
     get() = gallerySupported && accountAccess == CapabilitySupport.SUPPORTED
 }
 
-/** Projects normalized operations from the existing exact-model CloudModel record. */
+/** Projects operation decisions from the existing exact-model CloudModel record. */
 internal object CloudOperationProjection {
-  fun project(model: CloudModel): CloudModel = model.copy(
-    operationSupport = CloudOperation.entries.associateWith { operation -> support(model, operation) },
-    operationEvidenceModelIdentity = "${model.provider}:${model.id}",
-  )
+  private val discovery = CloudCapabilityDiscoveryEngine()
 
-  private fun support(model: CloudModel, operation: CloudOperation): CloudOperationSupport {
-    val adapter = galleryAdapterSupport(model.provider, operation)
-    val advertised = providerAdvertisement(model.provider, operation)
-    val modelEvidence = modelEvidence(model, operation)
-    val modelEvidenceSources = buildList {
-      model.capabilitySourceUrl?.let(::add)
-      model.registryMetadata?.fieldEvidence?.get("modalities_context_api_methods")
-        ?.sources.orEmpty().forEach(::add)
-      model.registryMetadata?.fieldEvidence?.get("primary_task_and_experiences")
-        ?.sources.orEmpty().forEach(::add)
-    }.distinct()
-    return CloudOperationSupport(
-      providerAdvertises = advertised.support,
-      modelEvidence = modelEvidence,
-      galleryAdapter = adapter,
-      accountAccess = registryAccountAccess(model.registryMetadata?.accountAccess),
-      providerEvidenceSources = advertised.sources,
-      modelEvidenceSources = modelEvidenceSources,
-      galleryAdapterEvidence = galleryAdapterEvidence(model.provider, operation).takeIf { adapter == CapabilitySupport.SUPPORTED },
-      accountAccessEvidenceSources = model.registryMetadata?.fieldEvidence?.get("account_access")?.sources.orEmpty(),
-      evidenceNote = when {
-        modelEvidence == CapabilitySupport.UNKNOWN -> "Exact-model operation evidence is unknown."
-        adapter == CapabilitySupport.UNSUPPORTED -> "Gallery has no complete adapter for this operation."
-        modelEvidence == CapabilitySupport.UNSUPPORTED -> "Exact-model evidence does not establish the required modalities."
-        else -> null
+  fun project(model: CloudModel): CloudModel {
+    val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
+    val currentOwner = model.operationEvidenceModelIdentity
+    if (currentOwner != null && currentOwner != identity) {
+      val stale = CloudOperation.entries.associateWith { operation ->
+        CloudOperationSupport(
+          evidenceNote = "Operation evidence belongs to $currentOwner, not ${identity ?: "an exact model"}.",
+          eligibilityReasons = listOf("Stale exact-model evidence was rejected; refresh the canonical model record."),
+        )
+      }
+      return model.copy(operationSupport = stale)
+    }
+    return model.copy(
+      operationSupport = CloudOperation.entries.associateWith { operation ->
+        toSupport(discovery.discover(model, operation))
       },
+      operationEvidenceModelIdentity = identity,
     )
   }
 
-  private fun modelEvidence(model: CloudModel, operation: CloudOperation): CapabilitySupport {
-    val input = model.capabilities.inputModalities
-    val output = model.capabilities.outputModalities
-    return when (operation) {
-      CloudOperation.TEXT_CONVERSATION,
-      CloudOperation.TEXT_ANALYSIS,
-      CloudOperation.TEXT_GENERATION -> textToTextEvidence(model)
-      CloudOperation.IMAGE_UNDERSTANDING -> inputToTextEvidence(model, ModelModality.IMAGE)
-      CloudOperation.AUDIO_TRANSCRIPTION -> inputToTextEvidence(model, ModelModality.AUDIO)
-      CloudOperation.VIDEO_ANALYSIS -> inputToTextEvidence(model, ModelModality.VIDEO)
-      CloudOperation.DOCUMENT_ANALYSIS -> inputToTextEvidence(model, ModelModality.FILE)
-      CloudOperation.IMAGE_EDITING -> inputToOutputEvidence(input, output, ModelModality.IMAGE)
-      CloudOperation.AUDIO_EDITING -> inputToOutputEvidence(input, output, ModelModality.AUDIO)
-      CloudOperation.VIDEO_EDITING -> inputToOutputEvidence(input, output, ModelModality.VIDEO)
-      CloudOperation.IMAGE_GENERATION -> inputToOutputEvidence(input, output, ModelModality.IMAGE, allowTextInput = true)
-      CloudOperation.AUDIO_GENERATION -> inputToOutputEvidence(input, output, ModelModality.AUDIO, allowTextInput = true)
-      CloudOperation.VIDEO_GENERATION -> inputToOutputEvidence(input, output, ModelModality.VIDEO, allowTextInput = true)
-      CloudOperation.EMBEDDINGS -> when {
-        ModelModality.EMBEDDING in output && ModelModality.TEXT in input -> CapabilitySupport.SUPPORTED
-        input.isEmpty() && output.isEmpty() -> CapabilitySupport.UNKNOWN
-        else -> CapabilitySupport.UNSUPPORTED
-      }
+  private fun toSupport(result: CloudOperationDiscovery): CloudOperationSupport {
+    val providerSupport = result.providerOperation.status.toCapabilitySupport()
+    val modelSupport = result.modelCapability.status.toCapabilitySupport()
+    val adapterSupport = when (result.adapterStatus) {
+      GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED -> CapabilitySupport.SUPPORTED
+      GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED,
+      GalleryAdapterImplementationStatus.NOT_IMPLEMENTED -> CapabilitySupport.UNSUPPORTED
+      GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED -> CapabilitySupport.UNKNOWN
     }
-  }
-
-  private fun textToTextEvidence(model: CloudModel): CapabilitySupport {
-    val input = model.capabilities.inputModalities
-    val output = model.capabilities.outputModalities
-    if (input.isEmpty() || output.isEmpty()) return CapabilitySupport.UNKNOWN
-    if (ModelModality.TEXT !in input || ModelModality.TEXT !in output) return CapabilitySupport.UNSUPPORTED
-    return when (model.provider) {
-      CloudProvider.GEMINI_DEVELOPER -> when {
-        !model.generationMethodsReported -> CapabilitySupport.UNKNOWN
-        "generateContent" in model.supportedGenerationMethods -> CapabilitySupport.SUPPORTED
-        else -> CapabilitySupport.UNSUPPORTED
-      }
-      // OpenRouter's exact model catalog supplies modalities and routes listed text models
-      // through its documented Chat Completions adapter.
-      CloudProvider.OPENROUTER -> CapabilitySupport.SUPPORTED
-    }
-  }
-
-  private fun inputToTextEvidence(model: CloudModel, modality: ModelModality): CapabilitySupport {
-    val input = model.capabilities.inputModalities
-    val output = model.capabilities.outputModalities
-    if (input.isEmpty() || output.isEmpty()) return CapabilitySupport.UNKNOWN
-    if (modality !in input || ModelModality.TEXT !in output) return CapabilitySupport.UNSUPPORTED
-    return when (model.provider) {
-      CloudProvider.GEMINI_DEVELOPER -> when {
-        !model.generationMethodsReported -> CapabilitySupport.UNKNOWN
-        "generateContent" in model.supportedGenerationMethods -> CapabilitySupport.SUPPORTED
-        else -> CapabilitySupport.UNSUPPORTED
-      }
-      CloudProvider.OPENROUTER -> CapabilitySupport.SUPPORTED
-    }
-  }
-
-  private fun inputToOutputEvidence(
-    input: Set<ModelModality>,
-    output: Set<ModelModality>,
-    modality: ModelModality,
-    allowTextInput: Boolean = false,
-  ): CapabilitySupport {
-    if (input.isEmpty() || output.isEmpty()) return CapabilitySupport.UNKNOWN
-    val acceptsInput = modality in input || (allowTextInput && ModelModality.TEXT in input)
-    return if (acceptsInput && modality in output) CapabilitySupport.SUPPORTED else CapabilitySupport.UNSUPPORTED
-  }
-
-  private data class ProviderAdvertisement(
-    val support: CapabilitySupport,
-    val sources: List<String>,
-  )
-
-  private fun providerAdvertisement(provider: CloudProvider, operation: CloudOperation): ProviderAdvertisement {
-    val (support, sources) = when (provider) {
-      CloudProvider.GEMINI_DEVELOPER -> when (operation) {
-        CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-        CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.VIDEO_ANALYSIS,
-        CloudOperation.DOCUMENT_ANALYSIS -> CapabilitySupport.SUPPORTED to listOf(GEMINI_GENERATE_CONTENT_DOC)
-        CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION ->
-          CapabilitySupport.SUPPORTED to listOf(GEMINI_IMAGE_GENERATION_DOC)
-        CloudOperation.AUDIO_GENERATION -> CapabilitySupport.SUPPORTED to listOf(GEMINI_SPEECH_GENERATION_DOC)
-        CloudOperation.VIDEO_GENERATION -> CapabilitySupport.SUPPORTED to listOf(GEMINI_VIDEO_GENERATION_DOC)
-        CloudOperation.AUDIO_EDITING, CloudOperation.VIDEO_EDITING -> CapabilitySupport.UNKNOWN to emptyList()
-        CloudOperation.EMBEDDINGS -> CapabilitySupport.SUPPORTED to listOf(GEMINI_EMBEDDINGS_DOC)
-      }
-      CloudProvider.OPENROUTER -> when (operation) {
-        CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-        CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.IMAGE_GENERATION, CloudOperation.DOCUMENT_ANALYSIS ->
-          CapabilitySupport.SUPPORTED to listOf(OPENROUTER_CHAT_COMPLETION_DOC)
-        CloudOperation.IMAGE_EDITING -> CapabilitySupport.UNKNOWN to emptyList()
-        CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.AUDIO_GENERATION ->
-          CapabilitySupport.SUPPORTED to listOf(OPENROUTER_MULTIMODAL_DOC)
-        CloudOperation.AUDIO_EDITING -> CapabilitySupport.UNKNOWN to emptyList()
-        CloudOperation.VIDEO_ANALYSIS -> CapabilitySupport.SUPPORTED to listOf(OPENROUTER_MULTIMODAL_DOC)
-        CloudOperation.VIDEO_EDITING, CloudOperation.VIDEO_GENERATION, CloudOperation.EMBEDDINGS ->
-          CapabilitySupport.UNKNOWN to emptyList()
-      }
-    }
-    return ProviderAdvertisement(support, sources)
-  }
-
-  private fun galleryAdapterEvidence(provider: CloudProvider, operation: CloudOperation): String =
-    when (provider) {
-      CloudProvider.GEMINI_DEVELOPER ->
-        "Gemini GenerateContent request serializer, transport, and text/tool response parser are implemented."
-      CloudProvider.OPENROUTER -> when (operation) {
-        CloudOperation.DOCUMENT_ANALYSIS ->
-          "OpenRouter Chat Completions file-part serializer, transport, and text response parser are implemented."
-        CloudOperation.IMAGE_UNDERSTANDING ->
-          "OpenRouter Chat Completions image-part serializer, transport, and text response parser are implemented."
-        else -> "OpenRouter Chat Completions text request, transport, and text/tool response parser are implemented."
-      }
-    }
-
-  private const val GEMINI_GENERATE_CONTENT_DOC = "https://ai.google.dev/api/generate-content"
-  private const val GEMINI_IMAGE_GENERATION_DOC = "https://ai.google.dev/gemini-api/docs/image-generation"
-  private const val GEMINI_SPEECH_GENERATION_DOC = "https://ai.google.dev/gemini-api/docs/speech-generation"
-  private const val GEMINI_VIDEO_GENERATION_DOC = "https://ai.google.dev/gemini-api/docs/video"
-  private const val GEMINI_EMBEDDINGS_DOC = "https://ai.google.dev/api/embeddings"
-  private const val OPENROUTER_CHAT_COMPLETION_DOC = "https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion"
-  private const val OPENROUTER_MULTIMODAL_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/overview"
-
-  /** Gallery adapter support reflects implemented serialization, transport, response and rendering. */
-  private fun galleryAdapterSupport(provider: CloudProvider, operation: CloudOperation): CapabilitySupport =
-    when (provider) {
-      CloudProvider.GEMINI_DEVELOPER -> when (operation) {
-        CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-        CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.VIDEO_ANALYSIS,
-        CloudOperation.DOCUMENT_ANALYSIS -> CapabilitySupport.SUPPORTED
-        else -> CapabilitySupport.UNSUPPORTED
-      }
-      CloudProvider.OPENROUTER -> when (operation) {
-        CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-        CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.DOCUMENT_ANALYSIS -> CapabilitySupport.SUPPORTED
-        else -> CapabilitySupport.UNSUPPORTED
-      }
-    }
-
-  private fun registryAccountAccess(value: String?): CapabilitySupport = when (value?.uppercase()) {
-    "SUPPORTED", "ELIGIBLE", "AUTHORIZED", "ACCOUNT_ACCESS_SUPPORTED" -> CapabilitySupport.SUPPORTED
-    "UNSUPPORTED", "INELIGIBLE", "DENIED", "ACCOUNT_ACCESS_UNSUPPORTED" -> CapabilitySupport.UNSUPPORTED
-    else -> CapabilitySupport.UNKNOWN
+    val accountSupport = result.accountAccess.status.toCapabilitySupport()
+    return CloudOperationSupport(
+      providerAdvertises = providerSupport,
+      modelEvidence = modelSupport,
+      galleryAdapter = adapterSupport,
+      accountAccess = accountSupport,
+      providerEvidenceSources = result.providerOperation.sources,
+      modelEvidenceSources = result.modelCapability.sources,
+      galleryAdapterEvidence = result.adapter?.let {
+        "${it.requestSerialization}; ${it.responseParsing}; ${it.streamingOrAsyncLifecycle}"
+      },
+      accountAccessEvidenceSources = result.accountAccess.sources,
+      evidenceNote = result.reasons.takeUnless { result.eligible }?.joinToString(" "),
+      modelEvidenceStatus = result.modelCapability.status,
+      providerOperationStatus = result.providerOperation.status,
+      galleryAdapterStatus = result.adapterStatus,
+      eligibilityReasons = result.reasons,
+    )
   }
 }
 
-/** Capability Picker groups expose only operations with positive exact-model and adapter evidence. */
+private fun CloudEvidenceStatus.toCapabilitySupport(): CapabilitySupport = when (this) {
+  CloudEvidenceStatus.VERIFIED -> CapabilitySupport.SUPPORTED
+  CloudEvidenceStatus.UNSUPPORTED -> CapabilitySupport.UNSUPPORTED
+  CloudEvidenceStatus.INFERRED, CloudEvidenceStatus.UNKNOWN -> CapabilitySupport.UNKNOWN
+}
+
+/** Capability Picker groups expose only operations with exact-model and complete tested adapters. */
 fun CloudModel.supportsCapabilityGroup(group: CloudCapabilityGroup): Boolean {
-  val identity = "$provider:$id"
-  if (operationEvidenceModelIdentity != null && operationEvidenceModelIdentity != identity) return false
-  // Re-derive from current exact-model metadata rather than trusting a copied/stale projection.
-  val evidence = CloudOperationProjection.project(this).operationSupport
+  val expectedIdentity = "$provider:$id"
+  if (operationEvidenceModelIdentity != null && operationEvidenceModelIdentity != expectedIdentity) return false
+  val projected = CloudOperationProjection.project(this)
   return CloudOperation.entries.any { operation ->
-    group in operation.capabilityGroups && evidence[operation]?.gallerySupported == true
+    group in operation.capabilityGroups && projected.operationSupport[operation]?.gallerySupported == true
   }
 }
 
 fun CloudModel.supportsAnyCapability(groups: Set<CloudCapabilityGroup>): Boolean =
   groups.isEmpty() || groups.any(::supportsCapabilityGroup)
 
-/** Account and consent checks are supplied by the execution path, not inferred from model type. */
+/** True only when discovery verifies this exact provider/model operation and Gallery adapter. */
+fun CloudModel.supportsGalleryOperation(operation: CloudOperation): Boolean {
+  val expectedIdentity = "$provider:$id"
+  if (operationEvidenceModelIdentity != null && operationEvidenceModelIdentity != expectedIdentity) return false
+  return CloudCapabilityDiscoveryEngine().discover(this, operation).eligible
+}
+
+/** Account, credential, consent, and cost gates are separate from technical model eligibility. */
 data class CloudOperationAccess(
   val credential: CapabilitySupport,
   val accountEligibility: CapabilitySupport,
@@ -301,15 +192,21 @@ object CloudOperationResolver {
     val support = CloudOperationProjection.project(model).operationSupport[operation]
       ?: CloudOperationSupport(evidenceNote = "No normalized operation evidence is available for this exact model.")
     when {
-      support.providerAdvertises != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
-        "The ${model.provider} API does not establish support for ${operation.label()} on this model.",
-      )
-      support.modelEvidence != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
-        "${model.displayName} has no verified model-specific evidence for ${operation.label()}; choose a verified operation or another model.",
-      )
-      support.galleryAdapter != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
-        "Gallery has no executable ${model.provider} adapter for ${operation.label()} yet. No request was sent.",
-      )
+      support.providerAdvertises != CapabilitySupport.SUPPORTED ||
+        support.providerOperationStatus != CloudEvidenceStatus.VERIFIED ->
+        return CloudOperationResolution.Rejected(
+          "The ${model.provider} API does not establish support for ${operation.label()} on this exact model.",
+        )
+      support.modelEvidence != CapabilitySupport.SUPPORTED ||
+        support.modelEvidenceStatus != CloudEvidenceStatus.VERIFIED ->
+        return CloudOperationResolution.Rejected(
+          "${model.displayName} has no verified model-specific evidence for ${operation.label()}; choose a verified operation or another model.",
+        )
+      support.galleryAdapter != CapabilitySupport.SUPPORTED ||
+        support.galleryAdapterStatus != GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED ->
+        return CloudOperationResolution.Rejected(
+          "Gallery has no complete, tested ${model.provider} adapter for ${operation.label()} yet. No request was sent.",
+        )
       access.credential != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Configure a valid ${model.provider} credential before using ${operation.label()}. No request was sent.",
       )
@@ -328,27 +225,21 @@ object CloudOperationResolver {
   }
 }
 
-/** Provider-specific endpoint mapping. Only operations with a complete current Gallery adapter map. */
+/** Provider endpoint is selected only when an end-to-end tested Gallery adapter is registered. */
 internal fun cloudOperationEndpoint(
   provider: CloudProvider,
   operation: CloudOperation,
   modelId: String,
   streaming: Boolean,
-): String? = when (provider) {
-  CloudProvider.GEMINI_DEVELOPER -> when (operation) {
-    CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-    CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.VIDEO_ANALYSIS,
-    CloudOperation.DOCUMENT_ANALYSIS ->
-      "https://generativelanguage.googleapis.com/v1beta/models/$modelId:" +
-        if (streaming) "streamGenerateContent?alt=sse" else "generateContent"
-    else -> null
-  }
-  CloudProvider.OPENROUTER -> when (operation) {
-    CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-    CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.DOCUMENT_ANALYSIS ->
-      "https://openrouter.ai/api/v1/chat/completions"
-    else -> null
-  }
+): String? {
+  val adapter = GalleryAdapterRegistry.default.contract(provider, operation)
+    ?: return null
+  if (adapter.implementationStatus != GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED) return null
+  val providerOperation = ProviderOperationRegistry.default.definition(provider, operation)
+    ?: return null
+  val template = (if (streaming) providerOperation.streamingEndpointTemplate else providerOperation.endpointTemplate)
+    ?: return null
+  return template.replace("{model}", modelId)
 }
 
 internal fun CloudOperation.label(): String = when (this) {

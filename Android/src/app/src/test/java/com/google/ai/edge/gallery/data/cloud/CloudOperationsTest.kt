@@ -44,7 +44,7 @@ class CloudOperationsTest {
     assertTrue(imageSupport.gallerySupported)
     assertFalse(imageSupport.executable)
     assertTrue(imageSupport.providerEvidenceSources.isNotEmpty())
-    assertTrue(imageSupport.galleryAdapterEvidence.orEmpty().contains("OpenRouter Chat Completions"))
+    assertTrue(imageSupport.galleryAdapterEvidence.orEmpty().contains("image_url/data-URL"))
     assertTrue(verified.supportsAnyCapability(setOf(CloudCapabilityGroup.ANALYSIS)))
     assertEquals(CapabilitySupport.UNKNOWN,
       projected.getValue("neighbor/model").operationSupport.getValue(CloudOperation.TEXT_CONVERSATION).modelEvidence)
@@ -166,7 +166,11 @@ class CloudOperationsTest {
       "https://openrouter.ai/api/v1/chat/completions",
       cloudOperationEndpoint(router.provider, CloudOperation.IMAGE_UNDERSTANDING, router.id, streaming = false),
     )
-    assertEquals(null, cloudOperationEndpoint(router.provider, CloudOperation.AUDIO_TRANSCRIPTION, router.id, streaming = false))
+    assertEquals(
+      "https://openrouter.ai/api/v1/chat/completions",
+      cloudOperationEndpoint(router.provider, CloudOperation.AUDIO_TRANSCRIPTION, router.id, streaming = false),
+    )
+    // The route is shared with text chat, but the exact model record does not report audio input.
     assertTrue(resolve(router, CloudOperation.AUDIO_TRANSCRIPTION) is CloudOperationResolution.Rejected)
   }
 
@@ -222,5 +226,10 @@ class CloudOperationsTest {
     supportedGenerationMethods = setOf("generateContent"),
     generationMethodsReported = true,
     chatCompatibility = chat,
+    capabilitySourceUrl = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+      "https://ai.google.dev/gemini-api/docs/models"
+    } else {
+      "https://openrouter.ai/api/v1/models"
+    },
   )
 }

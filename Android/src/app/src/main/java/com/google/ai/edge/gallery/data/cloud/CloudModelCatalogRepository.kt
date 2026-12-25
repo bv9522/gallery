@@ -145,6 +145,7 @@ private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudM
         availability = CloudModelAvailability.AVAILABLE,
         availabilityNotes = "Listed in OpenRouter's catalog; account access can still vary by provider and account.",
         availabilitySourceUrl = "https://openrouter.ai/models",
+        capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
         modelSeries = openRouterModelSeries(id, item.string("name") ?: id),
         modelType = openRouterModelType(id, inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(id, inputModalities, outputModalities),
@@ -820,12 +821,13 @@ internal fun geminiFunctionCallingSupport(modelId: String): CapabilitySupport = 
  * bidirectional WebSocket transport. Live-only models therefore cannot expose Agent tools here.
  */
 internal fun CloudModel.supportsGalleryGenerateContentAdapter(): Boolean =
-  !(provider == CloudProvider.GEMINI_DEVELOPER && id.lowercase() in geminiLiveModelIds)
+  CloudCapabilityDiscoveryEngine().discover(this, CloudOperation.TEXT_CONVERSATION).eligible
 
-/** Function calling requires both documented model support and a compatible Gallery transport. */
+/** Function calling requires exact-model evidence plus a complete tested Gallery tool adapter. */
 internal fun CloudModel.supportsGalleryFunctionCallingAdapter(): Boolean =
-  capabilities.functionCalling == CapabilitySupport.SUPPORTED &&
-    supportsGalleryGenerateContentAdapter()
+  CloudCapabilityDiscoveryEngine()
+    .discoverInterface(this, CloudGalleryInterface.AGENT_CHAT)
+    .eligible
 
 /** Stable documented structured-output subset; unsupported is not inferred for other IDs. */
 internal fun geminiStructuredOutputSupport(modelId: String): CapabilitySupport = when (modelId.lowercase()) {

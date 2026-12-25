@@ -159,6 +159,8 @@ import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
+import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
+import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType
 import com.google.ai.edge.gallery.data.cloud.label
 import com.google.ai.edge.gallery.data.cloud.identity
@@ -369,8 +371,16 @@ fun CloudChatScreen(
   val cloudThinkingOptions = selection.model.capabilities.thinkingLevels
   val cloudThinkingProviderDefault = stringResource(R.string.cloud_thinking_level_provider_default)
   var cloudThinkingLevel by remember(selection) { mutableStateOf<CloudThinkingLevel?>(null) }
-  val cloudAgentToolsSupported =
-    selection.model.capabilities.functionCalling == com.google.ai.edge.gallery.data.cloud.CapabilitySupport.SUPPORTED
+  val cloudDiscovery = CloudCapabilityDiscoveryEngine()
+  val cloudChatInterface = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
+    CloudGalleryInterface.AGENT_CHAT
+  } else {
+    CloudGalleryInterface.AI_CHAT
+  }
+  val cloudConversationSupported = cloudDiscovery.discoverInterface(selection.model, cloudChatInterface).eligible
+  val cloudAgentToolsSupported = cloudDiscovery
+    .discoverInterface(selection.model, CloudGalleryInterface.AGENT_CHAT)
+    .eligible
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
   var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
   var cloudSettingsError by remember(selection) { mutableStateOf<String?>(null) }
@@ -467,12 +477,12 @@ fun CloudChatScreen(
           )
         }
         val mimeType = context.contentResolver.getType(uri).orEmpty()
-        if (!cloudAttachmentMimeTypeIsSupported(mimeType, selection.model.capabilities.inputModalities)) {
+        if (!cloudAttachmentMimeTypeIsSupported(mimeType, supportedAttachmentModalities)) {
           val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
           cloudAttachmentError = if (modality == null) {
             "That file type is not supported. Choose a supported image, audio, video, or PDF file."
           } else {
-            "${selection.model.displayName} does not report support for ${modality.name.lowercase()} input."
+            "Gallery has no verified, tested ${modality.name.lowercase()} operation for ${selection.model.displayName}."
           }
           return@launch
         }
@@ -1400,6 +1410,14 @@ fun CloudChatScreen(
                   Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(vertical = 8.dp)
                 },
               ) {
+                if (!cloudConversationSupported) {
+                  Text(
+                    text = "Gallery has no verified complete adapter for this chat interface.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                  )
+                }
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   verticalAlignment = Alignment.CenterVertically,
@@ -1407,7 +1425,7 @@ fun CloudChatScreen(
                   SharedChatComposerTextField(
                     value = input,
                     onValueChange = { input = it },
-                    enabled = initialized && !uiState.isResettingSession,
+                    enabled = initialized && !uiState.isResettingSession && cloudConversationSupported,
                     onImeSend = {
                       softwareKeyboardController?.hide()
                       sendCloudPrompt(input, false, true)
@@ -1436,7 +1454,7 @@ fun CloudChatScreen(
                     if (attachmentMimeTypes.isNotEmpty() || (task.id == BuiltInTaskId.LLM_AGENT_CHAT && modelManagerViewModel != null)) {
                       Box {
                         OutlinedIconButton(
-                          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudConversationSupported,
                           onClick = { showCloudAttachmentMenu = true },
                         ) {
                           Icon(
@@ -1449,7 +1467,7 @@ fun CloudChatScreen(
                           expanded = showCloudAttachmentMenu,
                           onDismissRequest = { showCloudAttachmentMenu = false },
                         ) {
-                          if (com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE in selection.model.capabilities.inputModalities) {
+                          if (com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE in supportedAttachmentModalities) {
                             DropdownMenuItem(
                               text = { Text("Take a Picture") },
                               leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) },
@@ -1475,7 +1493,7 @@ fun CloudChatScreen(
                               },
                             )
                           }
-                          if (com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO in selection.model.capabilities.inputModalities) {
+                          if (com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO in supportedAttachmentModalities) {
                             DropdownMenuItem(
                               text = { Text("Record Audio Clip") },
                               leadingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
@@ -1579,7 +1597,7 @@ fun CloudChatScreen(
                     inProgress = uiState.inProgress,
                     showStopButtonWhenInProgress = true,
                     stopEnabled = initialized,
-                    sendEnabled = initialized && (input.isNotBlank() || pendingCloudAttachments.any { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }) && !uiState.inProgress && !uiState.isResettingSession && !cloudTurnUncertain && !cloudSubmissionInProgress,
+                    sendEnabled = initialized && cloudConversationSupported && (input.isNotBlank() || pendingCloudAttachments.any { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }) && !uiState.inProgress && !uiState.isResettingSession && !cloudTurnUncertain && !cloudSubmissionInProgress,
                     containerColor = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
                       getTaskIconColor(task)
                     } else {

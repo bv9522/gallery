@@ -23,9 +23,9 @@ import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsAnyCapability
 
 internal enum class CloudPickerFilterCategory {
-  CAPABILITIES,
   AVAILABILITY,
   PRICING,
+  CAPABILITIES,
 }
 
 internal enum class CloudPickerSortOrder { A_TO_Z, Z_TO_A }
@@ -49,14 +49,14 @@ internal fun defaultCloudPickerFilterState() = CloudPickerFilterState()
 /** These are shared operation groups, independent of the interface that opened the Picker. */
 internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPickerFilterCategory, List<CloudPickerFilter>> =
   linkedMapOf(
-    CloudPickerFilterCategory.CAPABILITIES to CloudCapabilityGroup.entries.map { group ->
-      filter(CloudPickerFilterCategory.CAPABILITIES, group.name, group.label())
-    },
     CloudPickerFilterCategory.AVAILABILITY to CloudModelAvailability.entries.map { availability ->
       filter(CloudPickerFilterCategory.AVAILABILITY, availability.name, availability.label())
     },
     CloudPickerFilterCategory.PRICING to PricingClass.entries.map { pricing ->
       filter(CloudPickerFilterCategory.PRICING, pricing.name, pricing.label())
+    },
+    CloudPickerFilterCategory.CAPABILITIES to CloudCapabilityGroup.entries.map { group ->
+      filter(CloudPickerFilterCategory.CAPABILITIES, group.name, group.label())
     },
   )
 
@@ -109,9 +109,9 @@ private fun PricingClass.label() = when (this) {
 }
 
 internal fun CloudPickerFilterCategory.label() = when (this) {
-  CloudPickerFilterCategory.CAPABILITIES -> "Capabilities"
   CloudPickerFilterCategory.AVAILABILITY -> "Availability"
   CloudPickerFilterCategory.PRICING -> "Pricing"
+  CloudPickerFilterCategory.CAPABILITIES -> "Capabilities"
 }
 
 /** Pricing options are a union; Free and Paid are mutually exclusive selections. */

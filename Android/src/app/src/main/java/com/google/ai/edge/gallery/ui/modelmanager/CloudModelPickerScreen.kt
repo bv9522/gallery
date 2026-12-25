@@ -549,33 +549,32 @@ private fun ModelMetadataDetails(model: CloudModel) {
   ) {
     MetadataGroup("Provider & identity") {
       MetadataLine("Provider", model.provider.displayLabel())
-      MetadataLine("Provider attribution", model.providerAttribution ?: "Not reported")
+      model.providerAttribution?.let { MetadataLine("Provider attribution", it) }
       MetadataLine("Exact model ID", model.id)
-      MetadataLine("Description", model.description ?: "Not reported")
+      model.description?.let { MetadataLine("Description", it) }
     }
     MetadataGroup("Family & type") {
       MetadataLine("Family", model.family ?: "Unknown")
-      MetadataLine("Series", model.modelSeries ?: "Unknown")
       MetadataLine("Model type", model.modelType.displayLabel())
       MetadataLine("Gallery chat compatibility", model.chatCompatibility.displayLabel())
       MetadataLine("Provider catalog availability", model.availability.displayLabel())
     }
     MetadataGroup("Capabilities") {
       MetadataLine("Input modalities", capabilities.inputModalities.sortedBy { it.ordinal }
-        .joinToString { it.displayLabel() }.ifEmpty { "Not reported" })
+        .joinToString { it.displayLabel() }.ifEmpty { "Unknown" })
       MetadataLine("Output modalities", capabilities.outputModalities.sortedBy { it.ordinal }
-        .joinToString { it.displayLabel() }.ifEmpty { "Not reported" })
+        .joinToString { it.displayLabel() }.ifEmpty { "Unknown" })
       MetadataLine("Streaming support", capabilities.streaming.label())
       MetadataLine("Function calling support", capabilities.functionCalling.label())
       MetadataLine("Structured output support", capabilities.structuredOutput.label())
       MetadataLine("Thinking levels", capabilities.thinkingLevels.sortedBy { it.name }
-        .joinToString { it.name.lowercase().replaceFirstChar(Char::uppercase) }.ifEmpty { "Not reported" })
+        .joinToString { it.name.lowercase().replaceFirstChar(Char::uppercase) }.ifEmpty { "Unknown" })
       MetadataLine("Context window", capabilities.contextWindowTokens?.let { "$it tokens" } ?: "Unknown")
       MetadataLine("Maximum output", capabilities.maxOutputTokens?.let { "$it tokens" } ?: "Unknown")
       MetadataLine("Supported generation methods", when {
         model.supportedGenerationMethods.isNotEmpty() -> model.supportedGenerationMethods.sorted().joinToString()
         model.generationMethodsReported -> "None reported"
-        else -> "Not reported"
+        else -> "Unknown"
       })
     }
     MetadataGroup("Gallery operation evidence") {
@@ -608,20 +607,20 @@ private fun ModelMetadataDetails(model: CloudModel) {
     }
     MetadataGroup("Pricing") {
       MetadataLine("Pricing classification", model.pricing.classification.displayLabel())
-      MetadataLine("Input price", model.pricing.inputUsdPerMillionTokens?.let { "${formatUsd(it)} per 1M tokens" } ?: "Not reported")
-      MetadataLine("Output price", model.pricing.outputUsdPerMillionTokens?.let { "${formatUsd(it)} per 1M tokens" } ?: "Not reported")
+      model.pricing.inputUsdPerMillionTokens?.let { MetadataLine("Input price", "${formatUsd(it)} per 1M tokens") }
+      model.pricing.outputUsdPerMillionTokens?.let { MetadataLine("Output price", "${formatUsd(it)} per 1M tokens") }
       MetadataLine("Funded account requirement", when (model.pricing.requiresFundedAccount) {
         true -> "Required"
         false -> "Not required"
         null -> "Unknown"
       })
-      MetadataLine("Pricing note", model.pricing.notes ?: "Not reported")
-      MetadataLine("Pricing source", model.pricing.sourceUrl ?: "Not reported")
+      model.pricing.notes?.let { MetadataLine("Pricing note", it) }
+      model.pricing.sourceUrl?.let { MetadataLine("Pricing source", it) }
     }
     MetadataGroup("Availability & sources") {
-      MetadataLine("Availability note", model.availabilityNotes ?: "Not reported")
-      MetadataLine("Availability source", model.availabilitySourceUrl ?: "Not reported")
-      MetadataLine("Capability documentation", model.capabilitySourceUrl ?: "Not reported; no exact-model capability source is registered")
+      model.availabilityNotes?.let { MetadataLine("Availability note", it) }
+      model.availabilitySourceUrl?.let { MetadataLine("Availability source", it) }
+      model.capabilitySourceUrl?.let { MetadataLine("Capability documentation", it) }
     }
     model.registryMetadata?.let { registry ->
       MetadataGroup("Registry evidence (separate from access/runtime)") {

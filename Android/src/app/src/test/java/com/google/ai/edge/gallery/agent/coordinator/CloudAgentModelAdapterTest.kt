@@ -137,7 +137,7 @@ class CloudAgentModelAdapterTest {
       override suspend fun execute(arguments: JsonObject) = AgentToolResult("ready")
     }))
     val model = freeToolModel().copy(
-      capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.UNKNOWN),
+      capabilities = freeToolModel().capabilities.copy(functionCalling = CapabilitySupport.UNKNOWN),
     )
     val adapter = CloudAgentModelAdapter(
       model = model,
@@ -322,7 +322,7 @@ class CloudAgentModelAdapterTest {
       }
     }
     val model = freeToolModel().copy(
-      capabilities = CloudModelCapabilities(streaming = CapabilitySupport.UNKNOWN)
+      capabilities = freeToolModel().capabilities.copy(streaming = CapabilitySupport.UNKNOWN)
     )
     val adapter = CloudAgentModelAdapter(
       model = model,
@@ -377,7 +377,10 @@ class CloudAgentModelAdapterTest {
     val liveModel = freeToolModel().copy(
       provider = CloudProvider.GEMINI_DEVELOPER,
       id = "gemini-3.8-live",
-      capabilities = CloudModelCapabilities(functionCalling = CapabilitySupport.SUPPORTED),
+      capabilities = freeToolModel().capabilities.copy(functionCalling = CapabilitySupport.SUPPORTED),
+      capabilitySourceUrl = "https://ai.google.dev/gemini-api/docs/models",
+      supportedGenerationMethods = setOf("bidiGenerateContent"),
+      generationMethodsReported = true,
     )
     listOf(
       "gemini-3.1-flash-live-preview",
@@ -488,6 +491,7 @@ class CloudAgentModelAdapterTest {
       capabilities = CloudModelCapabilities(
         inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
           com.google.ai.edge.gallery.data.cloud.ModelModality.FILE),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
       ),
     )
     val adapter = CloudAgentModelAdapter(
@@ -508,7 +512,10 @@ class CloudAgentModelAdapterTest {
     assertEquals(CloudOperation.DOCUMENT_ANALYSIS, capturedRequest!!.operation)
 
     val unsupported = CloudAgentModelAdapter(
-      model = model.copy(capabilities = CloudModelCapabilities()),
+      model = model.copy(capabilities = CloudModelCapabilities(
+        inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+      )),
       inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "unused") },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
@@ -518,7 +525,7 @@ class CloudAgentModelAdapterTest {
       unsupported.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Read this PDF.")))
     }.exceptionOrNull()
     assertTrue(failure is IllegalArgumentException)
-    assertTrue(failure?.message.orEmpty().contains("does not report support for file input"))
+    assertTrue(failure?.message.orEmpty().contains("no verified Gallery adapter for file input"))
   }
 
   @Test
@@ -591,8 +598,13 @@ class CloudAgentModelAdapterTest {
     displayName = "Test model",
     pricing = CloudModelPricing(PricingClass.FREE),
     capabilities = CloudModelCapabilities(
-      inputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE),
+      inputModalities = setOf(
+        com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+        com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE,
+      ),
+      outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
       functionCalling = CapabilitySupport.SUPPORTED,
     ),
+    capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
   )
 }

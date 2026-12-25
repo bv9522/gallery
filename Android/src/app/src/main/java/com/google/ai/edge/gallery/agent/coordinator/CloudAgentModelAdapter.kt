@@ -32,6 +32,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryGenerateContentAdapter
+import com.google.ai.edge.gallery.data.cloud.supportsGalleryOperation
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.concurrent.atomic.AtomicLong
@@ -427,8 +428,15 @@ class CloudAgentModelAdapter(
             val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(
               attachment.mimeType,
             ) ?: error("Unsupported cloud attachment MIME type: ${attachment.mimeType}")
-            require(modality in model.capabilities.inputModalities) {
-              "${model.displayName} does not report support for ${modality.name.lowercase()} input."
+            val requiredOperation = when (modality) {
+              com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE -> CloudOperation.IMAGE_UNDERSTANDING
+              com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO -> CloudOperation.AUDIO_TRANSCRIPTION
+              com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO -> CloudOperation.VIDEO_ANALYSIS
+              com.google.ai.edge.gallery.data.cloud.ModelModality.FILE -> CloudOperation.DOCUMENT_ANALYSIS
+              else -> error("Unsupported cloud attachment modality: ${modality.name.lowercase()}.")
+            }
+            require(requiredOperation == activeTurnOperation && model.supportsGalleryOperation(requiredOperation)) {
+              "Select an explicit supported operation; ${model.displayName} has no verified Gallery adapter for ${modality.name.lowercase()} input."
             }
           }
           output += CloudChatMessage(

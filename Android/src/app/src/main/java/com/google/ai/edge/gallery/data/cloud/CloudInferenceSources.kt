@@ -748,11 +748,8 @@ private fun preflightCloudRequest(
   val accountEligibility = when (projectedSupport?.accountAccess) {
     CapabilitySupport.UNSUPPORTED -> CapabilitySupport.UNSUPPORTED
     CapabilitySupport.SUPPORTED -> if (apiKey != null) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN
-    else -> when (request.model.availability) {
-      CloudModelAvailability.AVAILABLE -> if (apiKey != null) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN
-      CloudModelAvailability.UNAVAILABLE -> CapabilitySupport.UNSUPPORTED
-      CloudModelAvailability.UNKNOWN -> CapabilitySupport.UNKNOWN
-    }
+    // Public listing/availability is not account entitlement. Missing exact Registry evidence fails closed.
+    CapabilitySupport.UNKNOWN, null -> CapabilitySupport.UNKNOWN
   }
   val decision = CloudOperationResolver.resolve(
     model = request.model,

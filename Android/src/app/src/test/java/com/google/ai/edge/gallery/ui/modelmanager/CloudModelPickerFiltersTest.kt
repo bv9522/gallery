@@ -43,6 +43,11 @@ class CloudModelPickerFiltersTest {
     capabilities = CloudModelCapabilities(inputModalities = input, outputModalities = output),
     supportedGenerationMethods = setOf("generateContent"),
     generationMethodsReported = true,
+    capabilitySourceUrl = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+      "https://ai.google.dev/gemini-api/docs/models"
+    } else {
+      "https://openrouter.ai/api/v1/models"
+    },
   ))
 
   private fun selected(vararg filters: CloudPickerFilter) = CloudPickerFilterState(selected = filters.toSet())
@@ -64,7 +69,7 @@ class CloudModelPickerFiltersTest {
     val options = cloudPickerFilterOptions(catalog)
 
     assertEquals(
-      listOf("Capabilities", "Availability", "Pricing"),
+      listOf("Availability", "Pricing", "Capabilities"),
       options.keys.map { it.label() },
     )
     assertEquals(listOf("Analysis", "Editing", "Generation"),

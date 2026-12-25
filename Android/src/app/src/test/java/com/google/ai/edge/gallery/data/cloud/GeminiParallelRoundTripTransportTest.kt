@@ -71,6 +71,24 @@ class GeminiParallelRoundTripTransportTest {
             chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
             supportedGenerationMethods = setOf("generateContent"),
             generationMethodsReported = true,
+            capabilitySourceUrl = "https://example.invalid/gemini-3-test-model",
+            registryMetadata = CloudRegistryPickerMetadata(
+              stableRecordId = "gemini-round-trip-test",
+              confidence = "HIGH",
+              reviewStatus = "ACCEPTED",
+              catalogListingState = "LISTED",
+              providerApiCapabilitiesJson = "{}",
+              galleryAdapterSupport = "TEST_ONLY",
+              accountAccess = "SUPPORTED",
+              observedAtEpochMillis = 1L,
+              fieldEvidence = mapOf("account_access" to CloudRegistryFieldEvidence(
+                status = "VERIFIED",
+                confidence = "HIGH",
+                sources = listOf("https://example.invalid/test-account-access"),
+                note = "Synthetic access evidence for this offline transport test.",
+              )),
+              unresolvedFields = emptySet(),
+            ),
           )),
           messages = listOf(
             CloudChatMessage(
