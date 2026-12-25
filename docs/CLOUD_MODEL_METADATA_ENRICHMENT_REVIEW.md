@@ -215,3 +215,12 @@
 3. Reconcile OpenRouter supported-parameter/endpoint changes with the existing Agent Chat and Chat Compatibility decisions; update the master inventory only under a separate request.
 4. Re-check announced future price/deprecation cutovers after their effective dates.
 5. If the required acceptance criterion is an upstream official model card for every OpenRouter entry, add that source research separately; the current coverage is comprehensive for OpenRouter catalog facts, not independently upstream-verified developer claims.
+
+
+## OpenRouter catalog refresh — 2026-12-25
+
+The OpenRouter public list response was requested using `output_modalities=all&limit=1000`. It reported `total_count=810`, returned 810 entries, had no next page, and all 810 exact IDs were nonblank and unique. The inventory now contains 392 newly listed IDs, retains 418 overlapping IDs, and removes 17 IDs absent from the refreshed response. All OpenRouter enrichment raw-object references are rebound to the exact current provider response; prior human research conclusions on overlapping IDs are retained and remain separately attributed. The exact raw provider records and capture timestamp are embedded in `cloud_model_registry_seed.bin`; CSV rows are derived from those records.
+
+New records are marked `PROVIDER_REPORTED_ONLY` with LOW research confidence. Provider-reported modalities, supported parameters, context limits, pricing, and listing status are not independent capability verification, account-entitlement evidence, or proof of Gallery adapter compatibility. New experience eligibility remains REVIEW; undocumented capabilities remain UNKNOWN. No inference or paid request was made.
+
+Gemini Developer API catalog refresh was not possible: unauthenticated `models.list` returned HTTP 403 PERMISSION_DENIED. The previous Gemini snapshot is retained unchanged. This is an OpenRouter-only catalog refresh, not a complete two-provider refresh.

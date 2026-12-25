@@ -253,3 +253,12 @@ All records below have cached pricing classification UNKNOWN. This is not a zero
 3. Resolve the flagged Gemini `bidiGenerateContent`/streaming combinations and confirm workflow availability for the nine non-AVAILABLE entries. Do not equate an empty or unreported methods list with an explicit unsupported result.
 4. Confirm account-specific Gemini pricing separately from the snapshot before any chargeable use. Preserve FREE/PAID/UNKNOWN distinctions and obtain user acknowledgement before spending.
 5. Resolve which cached Pro/Ultra labels represent actual product series rather than quality/compute tiers. The raw cache values remain available for audit.
+
+
+## OpenRouter catalog refresh — 2026-12-25
+
+The OpenRouter public list response was requested using `output_modalities=all&limit=1000`. It reported `total_count=810`, returned 810 entries, had no next page, and all 810 exact IDs were nonblank and unique. The inventory now contains 392 newly listed IDs, retains 418 overlapping IDs, and removes 17 IDs absent from the refreshed response. All OpenRouter enrichment raw-object references are rebound to the exact current provider response; prior human research conclusions on overlapping IDs are retained and remain separately attributed. The exact raw provider records and capture timestamp are embedded in `cloud_model_registry_seed.bin`; CSV rows are derived from those records.
+
+New records are marked `PROVIDER_REPORTED_ONLY` with LOW research confidence. Provider-reported modalities, supported parameters, context limits, pricing, and listing status are not independent capability verification, account-entitlement evidence, or proof of Gallery adapter compatibility. New experience eligibility remains REVIEW; undocumented capabilities remain UNKNOWN. No inference or paid request was made.
+
+Gemini Developer API catalog refresh was not possible: unauthenticated `models.list` returned HTTP 403 PERMISSION_DENIED. The previous Gemini snapshot is retained unchanged. This is an OpenRouter-only catalog refresh, not a complete two-provider refresh.

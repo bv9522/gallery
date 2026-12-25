@@ -555,3 +555,12 @@ Each CSV row contains the decision and its existing evidence for all five experi
 - Google price JSON uses official Standard paid rates and preserves modality, per-image/per-minute/per-request billing, free-tier eligibility, and announced future rates separately. Empty/unknown standard rates mean the reviewed source did not establish the exact model’s price.
 - The CSV `field_evidence_json` records each claim’s evidence tier, confidence, value and source URLs. `evidence_urls` are clickable primary references. `original_snapshot_json` is the canonical recovery path for the original record.
 - OpenRouter `expiration_date=null` means no expiration date is listed; it is not proof of no deprecation. A current listing is not a per-user access check.
+
+
+## OpenRouter catalog refresh — 2026-12-25
+
+The OpenRouter public list response was requested using `output_modalities=all&limit=1000`. It reported `total_count=810`, returned 810 entries, had no next page, and all 810 exact IDs were nonblank and unique. The inventory now contains 392 newly listed IDs, retains 418 overlapping IDs, and removes 17 IDs absent from the refreshed response. All OpenRouter enrichment raw-object references are rebound to the exact current provider response; prior human research conclusions on overlapping IDs are retained and remain separately attributed. The exact raw provider records and capture timestamp are embedded in `cloud_model_registry_seed.bin`; CSV rows are derived from those records.
+
+New records are marked `PROVIDER_REPORTED_ONLY` with LOW research confidence. Provider-reported modalities, supported parameters, context limits, pricing, and listing status are not independent capability verification, account-entitlement evidence, or proof of Gallery adapter compatibility. New experience eligibility remains REVIEW; undocumented capabilities remain UNKNOWN. No inference or paid request was made.
+
+Gemini Developer API catalog refresh was not possible: unauthenticated `models.list` returned HTTP 403 PERMISSION_DENIED. The previous Gemini snapshot is retained unchanged. This is an OpenRouter-only catalog refresh, not a complete two-provider refresh.

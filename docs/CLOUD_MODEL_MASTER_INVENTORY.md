@@ -1,6 +1,8 @@
 # Cloud Model Master Inventory
 
-> Snapshot-only inventory built from the repository-root `gemini_catalog.json` and `openrouter_catalog.json` (UTF-8 BOM handled). Membership and cached facts are not refreshed. This is a classification reference, not a runtime/provider change.
+> Registry baseline combines the retained Gemini research snapshot with the complete OpenRouter public catalog snapshot captured 2026-12-25T03:23:21Z. New OpenRouter rows are explicitly provider-reported and unresolved pending independent review. This is a classification reference, not a runtime/provider change.
+
+> **Historical table notice:** The dated classification tables below contain the prior reviewed 503-record baseline and are not aggregate counts for the refreshed 878-record inventory. The accompanying CSVs and embedded seed are the current, exact membership and provider-reported data; newly added records are not independently classified.
 
 ## Scope and rules
 
@@ -17,11 +19,11 @@
 | Provider | Snapshot records | Inventory records |
 |---|---:|---:|
 | GEMINI_DEVELOPER | 68 | 68 |
-| OPENROUTER | 435 | 435 |
-| **Total** | **503** | **503** |
+| OPENROUTER | 810 | 810 |
+| **Total** | **878** | **878** |
 
 - Gemini snapshot `fetchedAtEpochMillis`: 1796877330083.
-- OpenRouter snapshot `fetchedAtEpochMillis`: 1796877330653.
+- OpenRouter snapshot `fetchedAtEpochMillis`: 1798169001000.
 
 ### Model Type
 
@@ -183,7 +185,7 @@
 | Provider | Source count | Inventory count | Missing IDs | Duplicate IDs | Unexplained records |
 |---|---:|---:|---:|---:|---:|
 | GEMINI_DEVELOPER | 68 | 68 | 0 | 0 | 0 |
-| OPENROUTER | 435 | 435 | 0 | 0 | 0 |
+| OPENROUTER | 810 | 810 | 0 | 0 | 0 |
 
 ## Gemini Developer API
 
@@ -27869,3 +27871,12 @@
 ## Review worklist
 
 Models requiring human review: **130**. See [`CLOUD_MODEL_MASTER_INVENTORY_REVIEW.md`](CLOUD_MODEL_MASTER_INVENTORY_REVIEW.md) for grouped reasons and exact model IDs.
+
+
+## OpenRouter catalog refresh — 2026-12-25
+
+The OpenRouter public list response was requested using `output_modalities=all&limit=1000`. It reported `total_count=810`, returned 810 entries, had no next page, and all 810 exact IDs were nonblank and unique. The inventory now contains 392 newly listed IDs, retains 418 overlapping IDs, and removes 17 IDs absent from the refreshed response. All OpenRouter enrichment raw-object references are rebound to the exact current provider response; prior human research conclusions on overlapping IDs are retained and remain separately attributed. The exact raw provider records and capture timestamp are embedded in `cloud_model_registry_seed.bin`; CSV rows are derived from those records.
+
+New records are marked `PROVIDER_REPORTED_ONLY` with LOW research confidence. Provider-reported modalities, supported parameters, context limits, pricing, and listing status are not independent capability verification, account-entitlement evidence, or proof of Gallery adapter compatibility. New experience eligibility remains REVIEW; undocumented capabilities remain UNKNOWN. No inference or paid request was made.
+
+Gemini Developer API catalog refresh was not possible: unauthenticated `models.list` returned HTTP 403 PERMISSION_DENIED. The previous Gemini snapshot is retained unchanged. This is an OpenRouter-only catalog refresh, not a complete two-provider refresh.

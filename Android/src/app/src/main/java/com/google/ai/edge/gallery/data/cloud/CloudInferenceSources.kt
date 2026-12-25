@@ -744,23 +744,14 @@ private fun preflightCloudRequest(
   credentials: CloudCredentialStore,
 ): String {
   val apiKey = credentials.getApiKey(adapterProvider)
-  val projectedSupport = CloudOperationProjection.project(request.model).operationSupport[request.operation]
-  val accountEligibility = when (projectedSupport?.accountAccess) {
-    CapabilitySupport.UNSUPPORTED -> CapabilitySupport.UNSUPPORTED
-    CapabilitySupport.SUPPORTED -> if (apiKey != null) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN
-    else -> when (request.model.availability) {
-      CloudModelAvailability.AVAILABLE -> if (apiKey != null) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN
-      CloudModelAvailability.UNAVAILABLE -> CapabilitySupport.UNSUPPORTED
-      CloudModelAvailability.UNKNOWN -> CapabilitySupport.UNKNOWN
-    }
-  }
   val decision = CloudOperationResolver.resolve(
     model = request.model,
     operation = request.operation,
     adapterProvider = adapterProvider,
     access = CloudOperationAccess(
       credential = if (apiKey == null) CapabilitySupport.UNKNOWN else CapabilitySupport.SUPPORTED,
-      accountEligibility = accountEligibility,
+      // Registry accountAccess describes catalog metadata, not this user's live provider entitlement.
+      accountEligibility = CapabilitySupport.UNKNOWN,
     ),
     paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
   )

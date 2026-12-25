@@ -13,6 +13,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
 import com.google.ai.edge.gallery.data.cloud.CloudModelType
 import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryFieldEvidence
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import org.junit.Assert.assertEquals
@@ -43,6 +45,32 @@ class CloudModelPickerFiltersTest {
     capabilities = CloudModelCapabilities(inputModalities = input, outputModalities = output),
     supportedGenerationMethods = setOf("generateContent"),
     generationMethodsReported = true,
+    capabilitySourceUrl = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+      "https://ai.google.dev/gemini-api/docs/models"
+    } else {
+      "https://openrouter.ai/api/v1/models"
+    },
+    registryMetadata = CloudRegistryPickerMetadata(
+      stableRecordId = "picker-filter-$id",
+      confidence = "HIGH",
+      reviewStatus = "ACCEPTED",
+      catalogListingState = "LISTED",
+      providerApiCapabilitiesJson = "{}",
+      galleryAdapterSupport = "TEST_ONLY",
+      accountAccess = "UNKNOWN",
+      observedAtEpochMillis = 1L,
+      fieldEvidence = mapOf(
+        "input_modalities" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH",
+          sources = listOf("https://example.invalid/$id/input"), note = "Exact-model filter-test evidence.",
+        ),
+        "output_modalities" to CloudRegistryFieldEvidence(
+          status = "VERIFIED", confidence = "HIGH",
+          sources = listOf("https://example.invalid/$id/output"), note = "Exact-model filter-test evidence.",
+        ),
+      ),
+      unresolvedFields = emptySet(),
+    ),
   ))
 
   private fun selected(vararg filters: CloudPickerFilter) = CloudPickerFilterState(selected = filters.toSet())
@@ -64,7 +92,7 @@ class CloudModelPickerFiltersTest {
     val options = cloudPickerFilterOptions(catalog)
 
     assertEquals(
-      listOf("Capabilities", "Availability", "Pricing"),
+      listOf("Availability", "Pricing", "Capabilities"),
       options.keys.map { it.label() },
     )
     assertEquals(listOf("Analysis", "Editing", "Generation"),
