@@ -32,7 +32,8 @@ jobs:
         run: |
           set -euo pipefail
           bash -n scripts/ci/gradle_retry.sh
-          echo "scripts/ci/gradle_retry.sh syntax is valid." | tee ci-diagnostics/shell-syntax.log
+          bash -n scripts/ci/run_android_memory_experiments.sh
+          echo "CI shell helper syntax is valid." | tee ci-diagnostics/shell-syntax.log
       - name: Check CI Python helper syntax
         run: |
           set -euo pipefail
@@ -221,7 +222,7 @@ jobs:
           disable-animations: true
           # Keep this on one shell command line; the action passes it through sh -c.
           # Capture logcat/memory before the action tears down the emulator, even on test failure.
-          script: cd Android/src && { if bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-tests.log" ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info; then status=0; else status=$?; fi; adb logcat -d -t 20000 -v threadtime > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" 2>&1 || true; if [ "$status" -ne 0 ]; then adb shell dumpsys meminfo > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" 2>&1 || true; fi; exit "$status"; }
+          script: cd Android/src && { if bash "$GITHUB_WORKSPACE/scripts/ci/run_android_memory_experiments.sh"; then status=0; else status=$?; fi; adb logcat -d -t 40000 -v threadtime > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" 2>&1 || true; grep 'CloudRegistryMemory' "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" > "$GITHUB_WORKSPACE/ci-diagnostics/memory-experiments-logcat.txt" || true; if [ "$status" -ne 0 ]; then adb shell dumpsys meminfo > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" 2>&1 || true; fi; exit "$status"; }
       - name: Upload instrumentation test results and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -229,6 +230,9 @@ jobs:
           name: android-instrumentation-tests-${{ github.run_id }}
           path: |
             ci-diagnostics/instrumentation-tests.log
+            ci-diagnostics/memory-experiment-*.log
+            ci-diagnostics/memory-experiments-summary.txt
+            ci-diagnostics/memory-experiments-logcat.txt
             ci-diagnostics/emulator-logcat.txt
             ci-diagnostics/emulator-meminfo.txt
             Android/src/app/build/reports/androidTests/connected/
@@ -650,7 +654,7 @@ jobs:
             printf '%s\n' "- Shizuku debug APK: ${DEBUG_APK_RESULT}"
             printf '%s\n' "- Shizuku release APK: ${RELEASE_APK_RESULT}"
             printf '%s\n' "- APK certificate/checksum verification: ${APK_VERIFY_RESULT}"
-            printf '%s\n' "- API 35 instrumentation: ${INSTRUMENTATION_RESULT}"
+            printf '%s\n' "- API 35 instrumentation (four memory experiments + full suite): ${INSTRUMENTATION_RESULT}"
             printf '%s\n' "- APK Actions artifact: ${APK_ARTIFACT_RESULT}"
             printf '%s\n' "- GitHub Release: ${RELEASE_RESULT}"
             echo "- Diagnostics are uploaded regardless of the validation result."
