@@ -7,75 +7,58 @@ permissions:
   contents: write
 
 jobs:
-  instrumentation_tests:
-    name: Run Android instrumentation tests (emulator)
+  static_checks:
+    name: Fast static checks
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: '21'
-      # Reuse Gradle's dependency and wrapper caches across CI runs. This
-      # prevents every fresh runner from re-downloading the full dependency
-      # graph from Maven Central and triggering avoidable HTTP 429 responses.
-      - name: Cache Gradle dependencies
-        uses: gradle/actions/setup-gradle@v4
-      - name: Install Android SDK Platform 37
-        run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
-      # The Shizuku app is arm64-v8a-only. API 35's x86_64 emulator supports
-      # ARM native-library translation, allowing the production ABI to be tested
-      # without changing the app's distribution ABI filters.
-      # GitHub-hosted 2-vCPU Linux runners support KVM, but the runner user
-      # needs permission before android-emulator-runner probes hardware acceleration.
-      - name: Enable KVM group permissions
+          fetch-depth: 2
+      - name: Initialize static-check diagnostics
+        run: mkdir -p ci-diagnostics
+      - name: Check latest commit whitespace
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Run Shizuku instrumentation tests on Android 15 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-          disable-animations: true
-          # Keep the pipeline on one shell command line; this action passes the
-          # script through sh -c, where a newline after "|" ends the command.
-          script: cd Android/src && bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/instrumentation-tests.log" ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info
-      - name: Upload instrumentation test results and logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-instrumentation-tests-${{ github.run_id }}
-          path: |
-            instrumentation-tests.log
-            Android/src/app/build/reports/androidTests/connected/
-            Android/src/app/build/outputs/androidTest-results/connected/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Summarize instrumentation test outcome
+          git diff --check HEAD^ HEAD 2>&1 | tee ci-diagnostics/diff-check.log
+          echo "git diff --check HEAD^ HEAD passed." | tee -a ci-diagnostics/diff-check.log
+      - name: Parse workflow YAML
+        run: |
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build_android.yaml"); puts "Workflow YAML syntax is valid."' 2>&1 | tee ci-diagnostics/workflow-yaml.log
+      - name: Check CI shell helper syntax
+        run: |
+          bash -n scripts/ci/gradle_retry.sh
+          echo "scripts/ci/gradle_retry.sh syntax is valid." | tee ci-diagnostics/shell-syntax.log
+      - name: Check CI Python helper syntax
+        run: |
+          python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/ci/enrich_diagnostics.py").read_text(encoding="utf-8"))'
+          echo "scripts/ci/enrich_diagnostics.py syntax is valid." | tee ci-diagnostics/python-syntax.log
+      - name: Summarize static checks
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
         run: |
           {
-            echo "## Android instrumentation tests"
+            echo "## Fast static checks"
             echo ""
             printf '%s\n' "- Result: **${JOB_STATUS}**"
-            printf '%s\n' "- Diagnostic artifact: android-instrumentation-tests-${GITHUB_RUN_ID}"
-            echo "- The APK build job runs only when these tests succeed."
+            echo "- Checks: latest-commit whitespace, workflow YAML syntax, Gradle retry shell syntax, and diagnostics Python syntax."
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload static-check diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-static-checks-${{ github.run_id }}
+          path: ci-diagnostics/
+          if-no-files-found: error
+          retention-days: 14
 
   build_apk:
-    name: Test and build Android APKs
-    needs: instrumentation_tests
+    name: Validate, build, and test Android APKs
+    needs: static_checks
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: ./Android/src
@@ -106,12 +89,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Install Android SDK Platform 37
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
-      - name: Run Shizuku debug unit tests
+      - name: Run focused Cloud JVM tests
+        id: focused_cloud_tests
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/focused-cloud-unit-tests.log" \
+            ./gradlew :app:testShizukuDebugUnitTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudFieldEvidenceFreshnessTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerProjectionTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudPricingAcknowledgementTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudOperationsTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudCatalogCapabilityNormalizationTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudRuntimeAccountEligibilityTest \
+            --tests com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerFiltersTest \
+            --tests com.google.ai.edge.gallery.data.cloud.CloudInferenceTransportTest \
+            --tests com.google.ai.edge.gallery.data.cloud.GeminiParallelRoundTripTransportTest \
+            --tests com.google.ai.edge.gallery.ui.llmchat.CloudChatCompletionPersistenceTest \
+            --tests com.google.ai.edge.gallery.ui.llmchat.CloudChatScreenCapabilityTest \
+            --stacktrace --info
+      - name: Run complete Shizuku debug unit suite
+        id: full_unit_tests
         run: |
           bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/unit-tests.log" ./gradlew :app:testShizukuDebugUnitTest --stacktrace --info
-      - name: Compile Shizuku debug instrumentation tests
-        run: |
-          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-compile.log" ./gradlew :app:assembleShizukuDebugAndroidTest --stacktrace --info
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
@@ -131,7 +130,17 @@ jobs:
           printf '%s' "$ANDROID_CI_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/gallery-debug.keystore"
           test -s "$RUNNER_TEMP/gallery-debug.keystore"
           chmod 600 "$RUNNER_TEMP/gallery-debug.keystore"
+      - name: Compile Shizuku debug instrumentation tests
+        id: assemble_android_test
+        env:
+          ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
+          ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
+          ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
+          ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-compile.log" ./gradlew :app:assembleShizukuDebugAndroidTest --stacktrace --info
       - name: Build Shizuku debug APK
+        id: build_debug_apk
         env:
           ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
           ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
@@ -140,6 +149,7 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/shizuku-debug-build.log" ./gradlew :app:assembleShizukuDebug --stacktrace --info
       - name: Build release APK
+        id: build_release_apk
         env:
           ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
           ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
@@ -149,6 +159,7 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/release-build.log" ./gradlew :app:assembleRelease --stacktrace --info
       # Verify both APKs before staging either one for public release.
       - name: Verify APK certificates and generate SHA-256 manifests
+        id: verify_apks
         run: |
           set -euo pipefail
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
@@ -172,15 +183,80 @@ jobs:
             sha256sum app-shizuku-debug.apk app-shizuku-release.apk > SHA256SUMS.txt
             printf '%s\n' "$expected" > SIGNING-CERT-SHA256.txt
           )
-      # Keep the existing Actions artifact for Script 04 and as a fallback.
-      - name: Upload APK artifacts
+      # Retain compiled outputs on disk, but release the idle build daemon before
+      # starting the emulator. The connected task reuses these outputs in-place.
+      - name: Stop Gradle daemons before emulator startup
+        run: |
+          ./gradlew --stop 2>&1 | tee "$GITHUB_WORKSPACE/ci-diagnostics/gradle-daemon-stop.log"
+      # The Shizuku app is arm64-v8a-only. API 35's x86_64 emulator supports
+      # ARM native-library translation, allowing the production ABI to be tested
+      # without changing the app's distribution ABI filters.
+      # GitHub-hosted 2-vCPU Linux runners support KVM, but the runner user
+      # needs permission before android-emulator-runner probes hardware acceleration.
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Shizuku instrumentation tests on Android 15 emulator
+        id: instrumentation_tests
+        timeout-minutes: 45
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
+          ANDROID_CI_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_STORE_PASSWORD }}
+          ANDROID_CI_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_CI_SIGNING_KEY_ALIAS }}
+          ANDROID_CI_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_CI_SIGNING_KEY_PASSWORD }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          # Keep this on one shell command line; the action passes it through sh -c.
+          # Capture logcat/memory before the action tears down the emulator, even on test failure.
+          script: cd Android/src && { if bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/instrumentation-tests.log" ./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info; then status=0; else status=$?; fi; adb logcat -d -t 20000 -v threadtime > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" 2>&1 || true; if [ "$status" -ne 0 ]; then adb shell dumpsys meminfo > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" 2>&1 || true; fi; exit "$status"; }
+      - name: Upload instrumentation test results and logs
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-mcp-apks
+          name: android-instrumentation-tests-${{ github.run_id }}
           path: |
-            Android/src/app/build/outputs/apk/shizuku/debug/*.apk
-            Android/src/app/build/outputs/apk/shizuku/release/*.apk
-          if-no-files-found: error
+            ci-diagnostics/instrumentation-tests.log
+            ci-diagnostics/emulator-logcat.txt
+            ci-diagnostics/emulator-meminfo.txt
+            Android/src/app/build/reports/androidTests/connected/
+            Android/src/app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Collect runner and fallback emulator diagnostics
+        if: always()
+        env:
+          INSTRUMENTATION_OUTCOME: ${{ steps.instrumentation_tests.outcome }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/ci-diagnostics"
+          {
+            echo "Instrumentation outcome: ${INSTRUMENTATION_OUTCOME:-not-run}"
+            echo ""
+            echo "--- Host memory ---"
+            free -h
+            echo ""
+            echo "--- Workspace filesystem ---"
+            df -h "$GITHUB_WORKSPACE"
+            echo ""
+            echo "--- Largest resident processes ---"
+            ps -eo pid,ppid,rss,comm --sort=-rss | head -n 20 || true
+          } > "$GITHUB_WORKSPACE/ci-diagnostics/runner-resources.txt" 2>&1
+          if [ "${INSTRUMENTATION_OUTCOME:-}" != "success" ] && command -v adb >/dev/null 2>&1; then
+            adb devices -l > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-devices.txt" 2>&1 || true
+            if [ ! -s "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" ]; then
+              adb logcat -d -t 20000 -v threadtime > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" 2>&1 || true
+            fi
+            if [ ! -s "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" ]; then
+              adb shell dumpsys meminfo > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" 2>&1 || true
+            fi
+          fi
       - name: Enrich diagnostics with test XML and source context
         if: always() && steps.checkout.outcome == 'success'
         shell: bash
@@ -500,10 +576,31 @@ jobs:
           PY
           zip -qr "$GITHUB_WORKSPACE/android-ci-diagnostics.zip" ci-diagnostics
           test -s "$GITHUB_WORKSPACE/android-ci-diagnostics.zip"
-      - name: Publish Android build and diagnostics to GitHub Release
-        # Never publish installable APKs unless emulator instrumentation tests passed.
-        # The diagnostics artifact is still uploaded independently on every outcome.
-        if: always() && needs.instrumentation_tests.result == 'success'
+      - name: Upload Android troubleshooting diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ci-diagnostics-${{ github.run_id }}
+          # Upload the directory directly: Actions already packages artifacts as ZIPs.
+          # This avoids nesting android-ci-diagnostics.zip inside another ZIP.
+          path: ci-diagnostics/
+          if-no-files-found: error
+          retention-days: 14
+      # Keep the existing Actions artifact for Script 04 and as a fallback.
+      # It appears only after tests, signing, and checksum validation all pass.
+      - name: Upload validated APK artifacts
+        id: upload_apk_artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-mcp-apks
+          path: |
+            Android/src/app/build/outputs/apk/shizuku/debug/*.apk
+            Android/src/app/build/outputs/apk/shizuku/release/*.apk
+          if-no-files-found: error
+      - name: Publish validated APKs and diagnostics to GitHub Release
+        id: publish_release
+        if: success()
         uses: softprops/action-gh-release@v3
         with:
           tag_name: android-ci-${{ github.run_number }}-${{ github.run_attempt }}
@@ -515,21 +612,41 @@ jobs:
             Commit: ${{ github.sha }}
             Workflow run: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            Successful runs include certificate-verified APKs and SHA-256 manifests.
-            Failed runs include one sanitized troubleshooting ZIP containing the summary, original test XML, source context, runner metadata, and full text logs. The debug APK is the normal install/update build for device testing.
+            This successful run includes certificate-verified Shizuku APKs, SHA-256 manifests, and sanitized diagnostics. The debug APK is the normal install/update build for device testing.
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: false
           files: |
             release-assets/*
             android-ci-diagnostics.zip
-      - name: Upload Android troubleshooting diagnostics
+      - name: Summarize Android validation stages
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-ci-diagnostics-${{ github.run_id }}
-          # Upload the directory directly: Actions already packages artifacts as ZIPs.
-          # This avoids nesting android-ci-diagnostics.zip inside another ZIP.
-          path: ci-diagnostics/
-          if-no-files-found: error
-          retention-days: 14
+        env:
+          JOB_STATUS: ${{ job.status }}
+          STATIC_CHECKS_RESULT: ${{ needs.static_checks.result }}
+          FOCUSED_TESTS_RESULT: ${{ steps.focused_cloud_tests.outcome }}
+          FULL_UNIT_TESTS_RESULT: ${{ steps.full_unit_tests.outcome }}
+          TEST_APK_RESULT: ${{ steps.assemble_android_test.outcome }}
+          DEBUG_APK_RESULT: ${{ steps.build_debug_apk.outcome }}
+          RELEASE_APK_RESULT: ${{ steps.build_release_apk.outcome }}
+          APK_VERIFY_RESULT: ${{ steps.verify_apks.outcome }}
+          INSTRUMENTATION_RESULT: ${{ steps.instrumentation_tests.outcome }}
+          APK_ARTIFACT_RESULT: ${{ steps.upload_apk_artifacts.outcome }}
+          RELEASE_RESULT: ${{ steps.publish_release.outcome }}
+        run: |
+          {
+            echo "## Android CI validation stages"
+            echo ""
+            printf '%s\n' "- Workflow result: **${JOB_STATUS}**"
+            printf '%s\n' "- Fast static checks: ${STATIC_CHECKS_RESULT}"
+            printf '%s\n' "- Focused Cloud JVM tests: ${FOCUSED_TESTS_RESULT}"
+            printf '%s\n' "- Complete JVM suite: ${FULL_UNIT_TESTS_RESULT}"
+            printf '%s\n' "- Shizuku androidTest APK: ${TEST_APK_RESULT}"
+            printf '%s\n' "- Shizuku debug APK: ${DEBUG_APK_RESULT}"
+            printf '%s\n' "- Shizuku release APK: ${RELEASE_APK_RESULT}"
+            printf '%s\n' "- APK certificate/checksum verification: ${APK_VERIFY_RESULT}"
+            printf '%s\n' "- API 35 instrumentation: ${INSTRUMENTATION_RESULT}"
+            printf '%s\n' "- APK Actions artifact: ${APK_ARTIFACT_RESULT}"
+            printf '%s\n' "- GitHub Release: ${RELEASE_RESULT}"
+            echo "- Diagnostics are uploaded regardless of the validation result."
+          } >> "$GITHUB_STEP_SUMMARY"
