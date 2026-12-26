@@ -127,7 +127,7 @@ internal fun buildAgentSystemInstruction(existing: String?): String = buildStrin
     RESULTS
     Treat tool results as authoritative. Preserve numeric values exactly; never round, rescale, duplicate, or infer units. Keep JSON numbers, strings, booleans, and null distinct. Use display_brightness to read; set_display_brightness only for explicit change requests.
     APPROVAL
-    fail closed on denial, dismissal, timeout, cancellation, stale handles, or provider errors. Exact scoped one-time approval only for file creation/writing/copying, deletion, moving/renaming, background-memory cleanup, and app-cache trimming. Trusted operation metadata—not arguments—sets this policy. Other Android/provider checks remain mandatory.
+    fail closed on denial, dismissal, timeout, cancellation, stale handles, or provider errors. Exact scoped one-time approval only for file creation/writing/copying, deletion, moving/renaming, background-memory cleanup, and app-cache trimming. Trusted operation metadata—not arguments—sets this policy. Android/provider checks remain mandatory.
     ACTIONS
     Claim completion only with this turn's successful authoritative result for that operation. Otherwise state not completed; never infer success or rely on earlier turns. Never claim denied/failed actions succeeded.
     ROUTING
