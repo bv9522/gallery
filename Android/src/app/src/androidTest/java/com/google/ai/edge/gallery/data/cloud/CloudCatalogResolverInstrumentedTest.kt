@@ -572,7 +572,10 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "manifest-write-${UUID.randomUUID()}.pb")
     val backing = DataStoreFactory.create(
-      scope = newTestDataStoreScope(),serializer = CloudModelRegistrySerializer, produceFile = { file })
+      scope = newTestDataStoreScope(),
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
     var rejectWrites = false
     val store = object : DataStore<CloudModelRegistryData> by backing {
       override suspend fun updateData(transform: suspend (CloudModelRegistryData) -> CloudModelRegistryData): CloudModelRegistryData {
@@ -644,7 +647,10 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-picker-${UUID.randomUUID()}.pb")
     val store = DataStoreFactory.create(
-      scope = newTestDataStoreScope(),serializer = CloudModelRegistrySerializer, produceFile = { file })
+      scope = newTestDataStoreScope(),
+      serializer = CloudModelRegistrySerializer,
+      produceFile = { file },
+    )
     val registry = CloudModelRegistryRepository(store, CloudModelRegistrySeedSource {
       context.assets.open("cloud_model_registry_seed.bin")
     })
