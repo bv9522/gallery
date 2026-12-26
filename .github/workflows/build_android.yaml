@@ -231,6 +231,7 @@ jobs:
           path: |
             ci-diagnostics/instrumentation-tests.log
             ci-diagnostics/memory-experiment-*.log
+            ci-diagnostics/memory-experiment-*-meminfo.txt
             ci-diagnostics/memory-experiments-summary.txt
             ci-diagnostics/memory-experiments-logcat.txt
             ci-diagnostics/emulator-logcat.txt
