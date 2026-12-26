@@ -95,6 +95,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-storage-dedup-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -144,6 +145,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-version-revert-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -197,6 +199,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-test-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -284,6 +287,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-partial-time-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -328,6 +332,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-partial-retention-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -379,6 +384,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-resume-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -428,6 +434,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-first-live-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -564,7 +571,8 @@ class CloudCatalogResolverInstrumentedTest {
   fun rejectedManifestWriteDoesNotReturnSuccessAndRetryIsIdempotent(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "manifest-write-${UUID.randomUUID()}.pb")
-    val backing = DataStoreFactory.create(serializer = CloudModelRegistrySerializer, produceFile = { file })
+    val backing = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),serializer = CloudModelRegistrySerializer, produceFile = { file })
     var rejectWrites = false
     val store = object : DataStore<CloudModelRegistryData> by backing {
       override suspend fun updateData(transform: suspend (CloudModelRegistryData) -> CloudModelRegistryData): CloudModelRegistryData {
@@ -602,6 +610,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-provider-scope-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -634,7 +643,8 @@ class CloudCatalogResolverInstrumentedTest {
   fun pickerRefreshCommitsOneSharedResultAndKeepsBothCachesOnIncompleteRetrieval(): Unit = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-picker-${UUID.randomUUID()}.pb")
-    val store = DataStoreFactory.create(serializer = CloudModelRegistrySerializer, produceFile = { file })
+    val store = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),serializer = CloudModelRegistrySerializer, produceFile = { file })
     val registry = CloudModelRegistryRepository(store, CloudModelRegistrySeedSource {
       context.assets.open("cloud_model_registry_seed.bin")
     })
@@ -693,6 +703,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-incomplete-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )

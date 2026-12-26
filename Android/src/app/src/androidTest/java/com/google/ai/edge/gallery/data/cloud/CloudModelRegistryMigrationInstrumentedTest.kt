@@ -22,7 +22,6 @@ import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -324,6 +323,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val dataStoreFile = File(context.cacheDir, "registry-test-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { dataStoreFile },
     )
@@ -467,6 +467,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
   ): RegistryFixture {
     val dataStoreFile = File(context.cacheDir, "registry-test-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { dataStoreFile },
     )
