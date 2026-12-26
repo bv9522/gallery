@@ -32,10 +32,9 @@ class CloudFieldEvidenceFreshnessTest {
     assertTrue(cloudEvidenceObservationIsFresh(now, now, CloudEvidenceField.RUNTIME_ACCOUNT))
     assertFalse(cloudEvidenceObservationIsFresh(now - 1L, now, CloudEvidenceField.RUNTIME_ACCOUNT))
 
-    listOf(null, 0L, -1L, now + 5L * 60L * 1_000L + 1L).forEach { invalid ->
+    listOf(null, 0L, -1L, now + 1L, now + 5L * 60L * 1_000L, now + 5L * 60L * 1_000L + 1L).forEach { invalid ->
       assertFalse(cloudEvidenceObservationIsFresh(invalid, now, CloudEvidenceField.PRICING))
     }
-    assertTrue(cloudEvidenceObservationIsFresh(now + 5L * 60L * 1_000L, now, CloudEvidenceField.PRICING))
 
     assertEquals(CloudEvidenceField.IDENTITY_AND_DOCUMENTATION, cloudEvidenceFieldPolicy("family"))
     assertEquals(CloudEvidenceField.IDENTITY_AND_DOCUMENTATION, cloudEvidenceFieldPolicy("input_modalities"))
