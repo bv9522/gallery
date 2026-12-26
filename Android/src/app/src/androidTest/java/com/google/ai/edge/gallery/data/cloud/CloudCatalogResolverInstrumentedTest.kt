@@ -9,9 +9,9 @@
  */
 package com.google.ai.edge.gallery.data.cloud
 
+import android.os.Debug
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
-import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.ai.edge.gallery.CloudModelRegistrySerializer
