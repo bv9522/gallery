@@ -212,6 +212,8 @@ class CloudModelRegistryRepository @Inject constructor(
       throw CloudRegistryIntegrityException("Found non-empty unversioned Registry data; refusing to overwrite it.")
     }
     val imported = loadAndValidateSeed()
+    // Keep the expensive archive validation separate from the decoded seed JSON's lifetime.
+    validateRegistryProto(imported)
     val now = System.currentTimeMillis()
     val complete = imported.copy {
       schemaVersion = CURRENT_SCHEMA_VERSION
@@ -263,6 +265,8 @@ class CloudModelRegistryRepository @Inject constructor(
       // have become inconsistent. Do not run initialize()/validateRegistryProto(current) here:
       // those checks would reject the very state this explicit reset is meant to repair.
       val seed = loadAndValidateSeed()
+      // Validate the completed Proto only after the large decoded seed JSON has gone out of scope.
+      validateRegistryProto(seed)
       var result: CloudRegistryRebuildResult? = null
       val committed = dataStore.updateData { current ->
         when {
@@ -414,8 +418,10 @@ class CloudModelRegistryRepository @Inject constructor(
   }
 
   private suspend fun loadAndValidateSeed(): CloudModelRegistryData {
-    val rawSeed = seedSource.openSeed().use(::gzipToString)
+    var rawSeed = seedSource.openSeed().use(::gzipToString)
     val root = JSONObject(rawSeed)
+    // JSONObject owns the parsed values; release the full decompressed JSON before large Base64 allocations.
+    rawSeed = ""
     if (root.optInt("seed_schema_version") != SEED_SCHEMA_VERSION) {
       throw CloudRegistryIntegrityException("Unsupported registry seed schema.")
     }
@@ -478,7 +484,10 @@ class CloudModelRegistryRepository @Inject constructor(
         throw CloudRegistryIntegrityException("Seed exact provider/model identities do not match the provider snapshot for ${provider.name}.")
       }
     }
-    val archiveBytes = android.util.Base64.decode(root.getString("source_artifacts_archive_gzip_base64"), android.util.Base64.DEFAULT)
+    var archiveBase64 = root.getString("source_artifacts_archive_gzip_base64")
+    root.remove("source_artifacts_archive_gzip_base64")
+    val archiveBytes = android.util.Base64.decode(archiveBase64, android.util.Base64.DEFAULT)
+    archiveBase64 = ""
     val expectedArtifacts = listOf(
       "docs/CLOUD_MODEL_MASTER_INVENTORY.md", "docs/CLOUD_MODEL_MASTER_INVENTORY.csv",
       "docs/CLOUD_MODEL_MASTER_INVENTORY_REVIEW.md", "docs/CLOUD_MODEL_METADATA_ENRICHMENT.md",
@@ -567,7 +576,6 @@ class CloudModelRegistryRepository @Inject constructor(
       .setSourceArtifactsArchiveGzip(ByteString.copyFrom(archiveBytes))
       .setSourceArtifactsManifestJson(manifest.toString())
       .build()
-    validateRegistryProto(state)
     return state
   }
 
