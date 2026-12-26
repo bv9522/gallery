@@ -34,7 +34,11 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
     fetchedAtEpochMillis = 100,
   )
 
-  private fun registryRecord(series: String, observedAt: Long = 200) = CloudRegistryRecordInput(
+  private fun registryRecord(
+    series: String,
+    observedAt: Long = System.currentTimeMillis(),
+    capabilityObservedAt: Long? = null,
+  ) = CloudRegistryRecordInput(
     provider = CloudProvider.GEMINI_DEVELOPER,
     exactModelId = "models/cache-test",
     developerAttribution = "Curated developer",
@@ -61,9 +65,9 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
       accountAccess = "NOT_TESTED_ACCOUNT_ACCESS",
       observedAtEpochMillis = observedAt,
       fieldEvidence = mapOf(
-        "developer" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://example.test"), ""),
-        "primary_task_and_experiences" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://example.test"), ""),
-        "modalities_context_api_methods" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://example.test"), ""),
+        "developer" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://example.test"), "", observedAt),
+        "primary_task_and_experiences" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://example.test"), "", observedAt),
+        "modalities_context_api_methods" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://example.test"), "", capabilityObservedAt ?: observedAt),
       ),
       unresolvedFields = emptySet(),
     ),
@@ -149,7 +153,7 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
 
     val unavailable = projectCloudCatalogWithRegistryFallback(snapshot, registryInputs = null)
     val stale = projectCloudCatalogWithRegistryFallback(
-      snapshot, listOf(registryRecord("Stale", observedAt = 99)),
+      snapshot, listOf(registryRecord("Stale", capabilityObservedAt = 99)),
     )
 
     assertEquals("models/cache-test", unavailable.models.single().id)
