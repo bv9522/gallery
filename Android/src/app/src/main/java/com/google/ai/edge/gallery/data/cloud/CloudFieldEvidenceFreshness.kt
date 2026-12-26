@@ -20,15 +20,13 @@ internal enum class CloudEvidenceField(val maxAgeMillis: Long) {
   RUNTIME_ACCOUNT(0L),
 }
 
-internal const val CLOUD_EVIDENCE_MAX_FUTURE_CLOCK_SKEW_MILLIS = 5L * 60L * 1_000L
-
 internal fun cloudEvidenceObservationIsFresh(
   observedAtEpochMillis: Long?,
   nowEpochMillis: Long,
   field: CloudEvidenceField,
 ): Boolean {
   if (observedAtEpochMillis == null || observedAtEpochMillis <= 0L) return false
-  if (observedAtEpochMillis > nowEpochMillis + CLOUD_EVIDENCE_MAX_FUTURE_CLOCK_SKEW_MILLIS) return false
+  if (observedAtEpochMillis > nowEpochMillis) return false
   return nowEpochMillis - observedAtEpochMillis <= field.maxAgeMillis
 }
 
