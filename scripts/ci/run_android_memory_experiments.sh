@@ -14,6 +14,7 @@ run_instrumentation() {
   local label="$1"
   local log_name="$2"
   local test_filter="${3:-}"
+  local meminfo_name="${log_name%.log}-meminfo.txt"
   local -a command=(./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info)
 
   if [[ -n "$test_filter" ]]; then
@@ -34,8 +35,12 @@ run_instrumentation() {
   else
     local result="$?"
     overall_status=1
-    echo "RESULT: FAIL (exit $result") — $label" | tee -a "$summary"
+    echo "RESULT: FAIL (exit $result) — $label" | tee -a "$summary"
   fi
+
+  # Preserve the target app's process memory immediately after each isolated run.
+  adb shell dumpsys meminfo com.google.aiedge.gallery.shizuku \
+    > "$diagnostics/$meminfo_name" 2>&1 || true
 }
 
 : > "$summary"
@@ -69,7 +74,7 @@ run_instrumentation   "EXPERIMENT 4 — Complete Android instrumentation suite" 
   echo
   echo "Overall diagnostic result: $([[ $overall_status -eq 0 ]] && echo PASS || echo FAIL)"
   echo "Resolver tests isolated: ${#resolver_tests[@]}"
-  echo "Registry initialization repeats: $REPEATED_LOAD_COUNT"
+  echo "Registry initialization repeats: 3"
   echo "Memory samples are in emulator logcat under tag CloudRegistryMemory."
 } | tee -a "$summary"
 
