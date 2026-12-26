@@ -28,6 +28,7 @@ object AgentNativeToolInventory {
     "discover_capability_groups",
     "activate_capability_group",
     "android_device_info",
+    "android_device_inspection",
     "android_system_controls",
     "android_connectivity",
     "android_communications",

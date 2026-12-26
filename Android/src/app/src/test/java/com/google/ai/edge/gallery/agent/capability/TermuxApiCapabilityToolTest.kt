@@ -209,13 +209,13 @@ class TermuxApiCapabilityToolTest {
   }
 
   @Test
-  fun nonImpactOperationUsesProviderEvenWhenGalleryActionChannelIsClosed() = runBlocking {
+  fun nonImpactOperationUsesDefaultNetworkProviderEvenWhenGalleryActionChannelIsClosed() = runBlocking {
     val actions = Channel<ToolAction>(Channel.UNLIMITED).apply { close() }
     val executor = FakeExecutor { TermuxShellResult("{\"latitude\":1.0}", "", 0) }
     val result = tool(executor, actions).execute(arguments("location"))
 
     assertTrue(result.isSuccessful)
-    assertEquals("termux-location -p gps -r once", executor.calls.single().command)
+    assertEquals("termux-location -p network -r once", executor.calls.single().command)
   }
 
   @Test
