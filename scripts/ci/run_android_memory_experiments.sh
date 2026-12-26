@@ -71,7 +71,7 @@ run_instrumentation   "EXPERIMENT 4 — Complete Android instrumentation suite" 
   echo "Overall diagnostic result: $([[ $overall_status -eq 0 ]] && echo PASS || echo FAIL)"
   echo "Resolver tests isolated: ${#resolver_tests[@]}"
   echo "Registry initialization repeats: 3"
-  echo "Memory samples are in emulator logcat under tag CloudRegistryMemory."
+  echo "Memory samples are emitted as EXPERIMENT_1/2 and RESOLVER_MEMORY lines in the per-experiment logs."
 } | tee -a "$summary"
 
 exit "$overall_status"
