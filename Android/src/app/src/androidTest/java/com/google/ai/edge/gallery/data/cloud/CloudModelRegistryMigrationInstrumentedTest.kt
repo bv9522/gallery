@@ -23,10 +23,15 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -38,11 +43,23 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CloudModelRegistryMigrationInstrumentedTest {
+  private val testDataStoreScopes = mutableListOf<CoroutineScope>()
+
+  private fun newTestDataStoreScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    .also(testDataStoreScopes::add)
+
+  @After
+  fun cancelTestDataStoreScopes() {
+    testDataStoreScopes.forEach { it.cancel() }
+    testDataStoreScopes.clear()
+  }
+
   @Test
   fun seedMigrationPreservesCanonicalRecordsReviewsProposalsAndRawEvidence() = runBlocking<Unit> {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val dataStoreFile = File(context.cacheDir, "registry-test-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { dataStoreFile },
     )
@@ -54,10 +71,10 @@ class CloudModelRegistryMigrationInstrumentedTest {
     val first = repository.initialize()
     assertTrue(first.migratedNow)
     assertEquals(CloudModelRegistryRepository.CURRENT_SCHEMA_VERSION, first.schemaVersion)
-    assertEquals(503, first.records)
+    assertEquals(878, first.records)
     assertEquals(68, first.geminiRecords)
-    assertEquals(435, first.openRouterRecords)
-    assertEquals(2_515, first.inheritedExperienceDecisions)
+    assertEquals(810, first.openRouterRecords)
+    assertEquals(4_390, first.inheritedExperienceDecisions)
     assertEquals(130, first.originalReviewCases)
     assertEquals(184, first.enrichmentReviewCases)
     assertEquals(5, first.proposals)
@@ -67,15 +84,15 @@ class CloudModelRegistryMigrationInstrumentedTest {
     assertEquals(68, org.json.JSONObject(storedState.providerCatalogsList.single {
       it.provider == CloudProvider.GEMINI_DEVELOPER.name
     }.rawSnapshotJson).getJSONArray("models").length())
-    assertEquals(435, org.json.JSONObject(storedState.providerCatalogsList.single {
+    assertEquals(810, org.json.JSONObject(storedState.providerCatalogsList.single {
       it.provider == CloudProvider.OPENROUTER.name
     }.rawSnapshotJson).getJSONArray("models").length())
 
     val overview = repository.overview()
-    assertEquals(503, overview.records.size)
+    assertEquals(878, overview.records.size)
     assertEquals(8, overview.sourceArtifactCount)
     assertEquals(314, overview.reviewCases.size)
-    assertEquals(2_515, overview.records.sumOf { it.experienceDecisions.size })
+    assertEquals(4_390, overview.records.sumOf { it.experienceDecisions.size })
     assertEquals(CloudModelRegistryRepository.BASELINE_COMMIT, overview.baselineCommit)
 
     val gemini = repository.find(CloudProvider.GEMINI_DEVELOPER, "gemini-flash-latest")
@@ -147,7 +164,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
     assertFalse(result.migratedNow)
     assertEquals(CloudModelRegistryRepository.CURRENT_SCHEMA_VERSION, result.schemaVersion)
     assertEquals(oldState.toBuilder().setSchemaVersion(CloudModelRegistryRepository.CURRENT_SCHEMA_VERSION).build(), upgraded)
-    assertEquals(503, result.records)
+    assertEquals(878, result.records)
     fixture.dataStoreFile.delete()
   }
 
@@ -297,7 +314,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
 
     assertEquals(1, results.count { it.migratedNow })
     assertEquals(1, results.count { !it.migratedNow })
-    assertEquals(503, fixture.dataStore.data.first().recordsCount)
+    assertEquals(878, fixture.dataStore.data.first().recordsCount)
     assertEquals(0, fixture.dataStore.data.first().historyCount)
     fixture.dataStoreFile.delete()
   }
@@ -327,7 +344,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
 
     assertEquals(1, results.count { it.migratedNow })
     assertEquals(1, results.count { !it.migratedNow })
-    assertEquals(503, dataStore.data.first().recordsCount)
+    assertEquals(878, dataStore.data.first().recordsCount)
     dataStoreFile.delete()
   }
 

@@ -18,11 +18,16 @@ import com.google.ai.edge.gallery.proto.CloudModelRegistryData
 import java.io.File
 import java.util.ArrayDeque
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -33,6 +38,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CloudCatalogResolverInstrumentedTest {
+  private val testDataStoreScopes = mutableListOf<CoroutineScope>()
+
+  private fun newTestDataStoreScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    .also(testDataStoreScopes::add)
+
+  @After
+  fun cancelTestDataStoreScopes() {
+    testDataStoreScopes.forEach { it.cancel() }
+    testDataStoreScopes.clear()
+  }
+
   private val noCredentials = object : CloudCredentialStore {
     override fun getApiKey(provider: CloudProvider): String? = null
     override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
@@ -44,6 +60,7 @@ class CloudCatalogResolverInstrumentedTest {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val file = File(context.cacheDir, "resolver-live-storage-${UUID.randomUUID()}.pb")
     val dataStore: DataStore<CloudModelRegistryData> = DataStoreFactory.create(
+      scope = newTestDataStoreScope(),
       serializer = CloudModelRegistrySerializer,
       produceFile = { file },
     )
@@ -258,7 +275,7 @@ class CloudCatalogResolverInstrumentedTest {
     assertNotEquals(descriptionChange.eventId, repeatedTransition.eventId)
     assertFalse(descriptionChange.eventId == repeatedTransition.eventId)
     assertEquals(originalReviewedRecord, registry.find(CloudProvider.OPENROUTER, "openai/gpt-oss-safeguard-20b"))
-    assertEquals(503, registry.overview().records.size)
+    assertEquals(originalRegistryModelCount, registry.overview().records.size)
     file.delete()
   }
 
@@ -447,7 +464,7 @@ class CloudCatalogResolverInstrumentedTest {
         CloudProvider.OPENROUTER,
         "openai/gpt-oss-safeguard-20b",
         "fixture://openrouter/models",
-        """{"id":"openai/gpt-oss-safeguard-20b","name":"OpenAI: gpt-oss-safeguard-20b","description":"$description","architecture":{"provider":"openai","input_modalities":["text"],"output_modalities":["text"]},"context_length":131072,"top_provider":{"max_completion_tokens":65536},"pricing":{"prompt":"0.00000017","completion":"0.00000036"}${if (includeSupportedParameters) ",\"supported_parameters\":[\"tools\"]" else ""}}""",
+        """{"id":"openai/gpt-oss-safeguard-20b","name":"OpenAI: gpt-oss-safeguard-20b","description":"$description","architecture":{"provider":"openai","input_modalities":["text"],"output_modalities":["text"]},"context_length":131072,"top_provider":{"max_completion_tokens":65536}${if (includeSupportedParameters) ",\"supported_parameters\":[\"tools\"]" else ""}}""",
         buildJsonObject {
           put("displayName", "OpenAI: gpt-oss-safeguard-20b")
           put("description", description)
@@ -456,7 +473,6 @@ class CloudCatalogResolverInstrumentedTest {
           put("output_modalities", kotlinx.serialization.json.Json.parseToJsonElement("[\"text\"]"))
           put("context_length", 131072)
           put("max_completion_tokens", 65536)
-          put("pricing", kotlinx.serialization.json.Json.parseToJsonElement("{\"prompt\":0.17,\"completion\":0.36}"))
           if (includeSupportedParameters) put("supported_parameters", kotlinx.serialization.json.Json.parseToJsonElement("[\"tools\"]"))
         },
       )),
