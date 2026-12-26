@@ -128,7 +128,7 @@ class CloudCatalogResolverRepository @Inject constructor(
     pickerApiKey: String? = null,
     prepareCatalog: (CloudCatalogFetchResult) -> Unit = {},
   ): CloudCatalogResolverRunReport = runMutex.withLock {
-    registry.initialize()
+    registry.awaitInitialized()
     val id = UUID.randomUUID().toString()
     val now = System.currentTimeMillis()
     val run = CloudResolverRun.newBuilder()
@@ -156,7 +156,7 @@ class CloudCatalogResolverRepository @Inject constructor(
 
   /** Resume an existing run. Providers already checkpointed as complete are never fetched again. */
   suspend fun resume(runId: String): CloudCatalogResolverRunReport = runMutex.withLock {
-    registry.initialize()
+    registry.awaitInitialized()
     executeRun(runId)
   }
 
