@@ -150,6 +150,7 @@ internal object CloudRegistryPickerProjection {
   fun project(
     snapshot: CloudCatalogSnapshot,
     records: List<CloudRegistryRecordInput>,
+    nowEpochMillis: Long = System.currentTimeMillis(),
   ): CloudCatalogSnapshot {
     val exactRecords = records.asSequence()
       .filter { it.provider == snapshot.provider }
@@ -166,11 +167,23 @@ internal object CloudRegistryPickerProjection {
         record.reviewStatus != "REVIEW_REQUIRED" && freshEnough
       val curated = record.confidence.equals("HIGH", ignoreCase = true) &&
         record.reviewStatus != "REVIEW_REQUIRED"
+      fun evidenceIsCurrent(
+        evidenceKey: String,
+        evidence: CloudRegistryFieldEvidence,
+        policy: CloudEvidenceField,
+      ): Boolean {
+        if (!record.evidenceAllows(evidenceKey)) return false
+        val observedAt = evidence.observedAtEpochMillis ?: record.observedAtEpochMillis.takeIf { it > 0L }
+        return cloudEvidenceObservationIsFresh(observedAt, nowEpochMillis, policy)
+      }
       fun allows(field: String, group: String, groupAllowed: Boolean): Boolean {
+        if (field in record.metadata.unresolvedFields || group in record.metadata.unresolvedFields) return false
         val exact = record.metadata.fieldEvidence[field]
-        if (exact?.status == "ACCEPTED_CORRECTION") return record.evidenceAllows(field)
-        return groupAllowed && record.evidenceAllows(if (exact == null) group else field) &&
-          field !in record.metadata.unresolvedFields && group !in record.metadata.unresolvedFields
+        val policy = cloudEvidenceFieldPolicy(field)
+        if (exact?.status == "ACCEPTED_CORRECTION") return evidenceIsCurrent(field, exact, policy)
+        val evidenceKey = if (exact == null) group else field
+        val evidence = record.metadata.fieldEvidence[evidenceKey] ?: return false
+        return groupAllowed && evidenceIsCurrent(evidenceKey, evidence, policy)
       }
       fun classification(field: String) = allows(field, "primary_task_and_experiences", curated)
       fun capability(field: String) = allows(field, "modalities_context_api_methods", accepted)
@@ -185,7 +198,7 @@ internal object CloudRegistryPickerProjection {
         ?: record.evidenceBackedPricing()?.takeIf {
           record.metadata.fieldEvidence["pricing"]?.isUsableCurrentEvidence(
             record.observedAtEpochMillis,
-            System.currentTimeMillis(),
+            nowEpochMillis,
             CloudEvidenceField.PRICING,
           ) == true
         }
@@ -195,6 +208,18 @@ internal object CloudRegistryPickerProjection {
           ?: CloudPricingEvidenceSource.PROVIDER_CATALOG
         registryPricing != null -> CloudPricingEvidenceSource.REGISTRY
         else -> live.pricingEvidenceSource
+      }
+      val projectedPricingObservedAt = when {
+        livePricingKnown -> live.pricingEvidenceObservedAtEpochMillis().let { observedAt ->
+          if (projectedPricingSource == CloudPricingEvidenceSource.REGISTRY) observedAt
+          else observedAt ?: live.providerCatalogObservedAtEpochMillis
+        }
+        registryPricing != null -> registryPricing.observedAtEpochMillis
+        else -> if (projectedPricingSource == CloudPricingEvidenceSource.REGISTRY) {
+          live.pricingEvidenceObservedAtEpochMillis()
+        } else {
+          live.pricingObservedAtEpochMillis ?: live.providerCatalogObservedAtEpochMillis
+        }
       }
       val enriched = live.copy(
         providerAttribution = live.providerAttribution ?: record.developerAttribution.takeIf {
@@ -208,9 +233,7 @@ internal object CloudRegistryPickerProjection {
           ?: CloudModelType.UNKNOWN,
         pricing = projectedPricing,
         pricingEvidenceSource = projectedPricingSource,
-        pricingObservedAtEpochMillis = live.pricingObservedAtEpochMillis
-          ?: live.pricing.observedAtEpochMillis.takeIf { live.pricingEvidenceSource != CloudPricingEvidenceSource.REGISTRY }
-          ?: live.providerCatalogObservedAtEpochMillis,
+        pricingObservedAtEpochMillis = projectedPricingObservedAt,
         availabilityObservedAtEpochMillis = live.availabilityObservedAtEpochMillis
           ?: live.providerCatalogObservedAtEpochMillis
           ?: snapshot.fetchedAtEpochMillis.takeIf { it > 0L },
@@ -383,8 +406,8 @@ private fun CloudRegistryRecordInput.evidenceAllows(field: String): Boolean {
     listOf("UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "NOT_REFRESHED", "SNAPSHOT_LISTED_ONLY", "EXISTING_AUDIT_BASELINE", "STALE", "SUPERSEDED")
       .any { evidence.status.contains(it, ignoreCase = true) }
   ) return false
-  // The Picker preserves curated classification and pricing for inspection; execution discovery
-  // independently downgrades stale field evidence before any operation can be selected.
+  // Status and confidence only; projection and discovery each enforce their own field freshness
+  // policy before an evidence-backed claim can be populated or used.
   return true
 }
 

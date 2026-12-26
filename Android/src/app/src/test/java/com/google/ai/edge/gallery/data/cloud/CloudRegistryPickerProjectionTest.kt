@@ -6,8 +6,9 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CloudRegistryPickerProjectionTest {
@@ -182,12 +183,13 @@ class CloudRegistryPickerProjectionTest {
       availabilityObservedAtEpochMillis = now,
     )))
     val curated = record(pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
-    val projected = CloudRegistryPickerProjection.project(live, listOf(curated)).models.single()
+    val projected = CloudRegistryPickerProjection.project(live, listOf(curated), now).models.single()
 
     assertEquals(PricingClass.PAID, projected.pricing.classification)
     assertEquals(CloudPricingEvidenceSource.REGISTRY, projected.pricingEvidenceSource)
-    assertEquals(now - 3L * DAY, projected.pricingObservedAtEpochMillis)
+    assertEquals(now, projected.pricingObservedAtEpochMillis)
     assertEquals(now, projected.pricing.observedAtEpochMillis)
+    assertNotEquals(now - 3L * DAY, projected.pricingObservedAtEpochMillis)
 
     val afterEightDays = projected.currentAt(now + 8L * DAY)
     assertEquals(PricingClass.PAID, afterEightDays.pricing.classification)
@@ -196,6 +198,223 @@ class CloudRegistryPickerProjectionTest {
     val afterThirtyOneDays = projected.currentAt(now + 31L * DAY)
     assertEquals(PricingClass.UNKNOWN, afterThirtyOneDays.pricing.classification)
     assertNull(afterThirtyOneDays.pricing.inputUsdPerMillionTokens)
+  }
+
+  @Test
+  fun registryPricingOlderThanThirtyDaysWithFreshProviderCatalogIsUnknownNotFree() {
+    val staleRegistryObservedAt = now - 31L * DAY
+    val staleMetadata = metadata().let {
+      it.copy(
+        observedAtEpochMillis = staleRegistryObservedAt,
+        fieldEvidence = it.fieldEvidence + ("pricing" to it.fieldEvidence.getValue("pricing").copy(
+          observedAtEpochMillis = staleRegistryObservedAt,
+        )),
+      )
+    }
+    val live = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/exact-id",
+      displayName = "Fresh provider catalog",
+      providerCatalogObservedAtEpochMillis = now,
+      pricing = CloudModelPricing(PricingClass.UNKNOWN),
+      pricingObservedAtEpochMillis = now,
+      pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+      availability = CloudModelAvailability.AVAILABLE,
+      availabilityObservedAtEpochMillis = now,
+    )
+    val staleRegistryPricedModel = live.copy(
+      pricing = CloudModelPricing(
+        PricingClass.FREE,
+        inputUsdPerMillionTokens = 0.0,
+        outputUsdPerMillionTokens = 0.0,
+        observedAtEpochMillis = staleRegistryObservedAt,
+      ),
+      pricingObservedAtEpochMillis = now,
+      pricingEvidenceSource = CloudPricingEvidenceSource.REGISTRY,
+      registryMetadata = staleMetadata,
+    )
+
+    val current = staleRegistryPricedModel.currentAt(now)
+    assertEquals(PricingClass.UNKNOWN, current.pricing.classification)
+    assertNotEquals(PricingClass.FREE, current.pricing.classification)
+    assertNull(current.pricing.inputUsdPerMillionTokens)
+    assertEquals(staleRegistryObservedAt, current.pricingObservedAtEpochMillis)
+
+    val curated = record(observedAt = staleRegistryObservedAt, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
+      .copy(metadata = staleMetadata)
+    val projected = CloudRegistryPickerProjection.project(
+      snapshot(fetchedAt = now, models = listOf(live)),
+      listOf(curated),
+      now,
+    ).models.single()
+    assertEquals(PricingClass.UNKNOWN, projected.pricing.classification)
+    assertNotEquals(PricingClass.FREE, projected.pricing.classification)
+  }
+
+  @Test
+  fun registryPricingCrossesThirtyDayBoundaryWithoutInheritingFreshProviderTimestamp() {
+    val registryObservedAt = now - 29L * DAY
+    val metadata = metadata().let {
+      it.copy(
+        observedAtEpochMillis = registryObservedAt,
+        fieldEvidence = it.fieldEvidence + ("pricing" to it.fieldEvidence.getValue("pricing").copy(
+          observedAtEpochMillis = registryObservedAt,
+        )),
+      )
+    }
+    val live = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/exact-id",
+      displayName = "Fresh provider catalog",
+      providerCatalogObservedAtEpochMillis = now,
+      pricing = CloudModelPricing(PricingClass.UNKNOWN),
+      pricingObservedAtEpochMillis = now,
+      pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+      availability = CloudModelAvailability.AVAILABLE,
+      availabilityObservedAtEpochMillis = now,
+    )
+    val curated = record(observedAt = registryObservedAt, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
+      .copy(metadata = metadata)
+
+    val projected = CloudRegistryPickerProjection.project(
+      snapshot(fetchedAt = now, models = listOf(live)),
+      listOf(curated),
+      now,
+    ).models.single()
+    assertEquals(PricingClass.PAID, projected.pricing.classification)
+    assertEquals(CloudPricingEvidenceSource.REGISTRY, projected.pricingEvidenceSource)
+    assertEquals(registryObservedAt, projected.pricingObservedAtEpochMillis)
+    assertEquals(registryObservedAt, projected.pricing.observedAtEpochMillis)
+    assertNotEquals(now, projected.pricingObservedAtEpochMillis)
+
+    val atThirtyDays = projected.currentAt(now + 1L * DAY)
+    assertEquals(PricingClass.PAID, atThirtyDays.pricing.classification)
+    assertEquals(registryObservedAt, atThirtyDays.pricingObservedAtEpochMillis)
+
+    val atThirtyOneDays = projected.currentAt(now + 2L * DAY)
+    assertEquals(PricingClass.UNKNOWN, atThirtyOneDays.pricing.classification)
+    assertNotEquals(PricingClass.FREE, atThirtyOneDays.pricing.classification)
+    assertNull(atThirtyOneDays.pricing.inputUsdPerMillionTokens)
+    assertEquals(registryObservedAt, atThirtyOneDays.pricingObservedAtEpochMillis)
+  }
+
+  @Test
+  fun providerAndRegistryPricingKeepDistinctObservationTimestamps() {
+    val providerObservedAt = now - 10L * DAY
+    val providerLive = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/exact-id",
+      displayName = "Provider priced",
+      providerCatalogObservedAtEpochMillis = now,
+      pricing = CloudModelPricing(
+        PricingClass.PAID,
+        inputUsdPerMillionTokens = 1.0,
+        outputUsdPerMillionTokens = 2.0,
+        observedAtEpochMillis = providerObservedAt,
+      ),
+      pricingObservedAtEpochMillis = providerObservedAt,
+      pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+    )
+    val providerCurated = record(pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
+    val providerProjected = CloudRegistryPickerProjection.project(
+      snapshot(fetchedAt = now, models = listOf(providerLive)),
+      listOf(providerCurated),
+      now,
+    ).models.single()
+    assertEquals(CloudPricingEvidenceSource.PROVIDER_CATALOG, providerProjected.pricingEvidenceSource)
+    assertEquals(providerObservedAt, providerProjected.pricingObservedAtEpochMillis)
+    assertEquals(providerObservedAt, providerProjected.pricing.observedAtEpochMillis)
+    assertEquals(1.0, providerProjected.pricing.inputUsdPerMillionTokens!!, 0.0)
+    assertNotEquals(now, providerProjected.pricingObservedAtEpochMillis)
+
+    val registryObservedAt = now - 20L * DAY
+    val registryMetadata = metadata().let {
+      it.copy(
+        observedAtEpochMillis = registryObservedAt,
+        fieldEvidence = it.fieldEvidence + ("pricing" to it.fieldEvidence.getValue("pricing").copy(
+          observedAtEpochMillis = registryObservedAt,
+        )),
+      )
+    }
+    val unknownProviderLive = providerLive.copy(
+      pricing = CloudModelPricing(PricingClass.UNKNOWN),
+      pricingObservedAtEpochMillis = now,
+      pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+      registryMetadata = null,
+    )
+    val registryCurated = record(observedAt = registryObservedAt, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
+      .copy(metadata = registryMetadata)
+    val registryProjected = CloudRegistryPickerProjection.project(
+      snapshot(fetchedAt = now, models = listOf(unknownProviderLive)),
+      listOf(registryCurated),
+      now,
+    ).models.single()
+    assertEquals(CloudPricingEvidenceSource.REGISTRY, registryProjected.pricingEvidenceSource)
+    assertEquals(registryObservedAt, registryProjected.pricingObservedAtEpochMillis)
+    assertEquals(registryObservedAt, registryProjected.pricing.observedAtEpochMillis)
+    assertEquals(now, registryProjected.providerCatalogObservedAtEpochMillis)
+    assertNotEquals(registryProjected.providerCatalogObservedAtEpochMillis, registryProjected.pricingObservedAtEpochMillis)
+  }
+
+  @Test
+  fun projectionEnforcesDocumentationFreshnessFieldByField() {
+    fun projectionFor(
+      documentation: CloudRegistryFieldEvidence,
+      recordObservedAt: Long = now,
+      metadataObservedAt: Long = now,
+      status: String = documentation.status,
+    ): CloudModel {
+      val baseMetadata = metadata()
+      val evidence = documentation.copy(status = status)
+      val recordMetadata = baseMetadata.copy(
+        observedAtEpochMillis = metadataObservedAt,
+        fieldEvidence = baseMetadata.fieldEvidence + ("primary_task_and_experiences" to evidence),
+      )
+      val curated = record(observedAt = recordObservedAt, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{}}""")
+        .copy(metadata = recordMetadata)
+      return CloudRegistryPickerProjection.project(
+        snapshot(fetchedAt = now, models = listOf(CloudModel(CloudProvider.GEMINI_DEVELOPER, "models/exact-id", "Live"))),
+        listOf(curated),
+        now,
+      ).models.single()
+    }
+
+    val freshDocumentation = CloudRegistryFieldEvidence(
+      "MODEL_DOC_AND_PRICE", "HIGH", listOf("https://example.test/model"), "verified", now - 179L * DAY,
+    )
+    val fresh = projectionFor(freshDocumentation)
+    assertEquals("Curated family", fresh.family)
+    assertEquals("Curated series", fresh.modelSeries)
+    assertEquals(CloudModelType.MULTIMODAL, fresh.modelType)
+
+    val stale = projectionFor(freshDocumentation.copy(observedAtEpochMillis = now - 181L * DAY))
+    assertNull(stale.family)
+    assertNull(stale.modelSeries)
+    assertEquals(CloudModelType.UNKNOWN, stale.modelType)
+    assertEquals(PricingClass.PAID, stale.pricing.classification)
+    assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE), stale.capabilities.inputModalities)
+    assertEquals(32_000L, stale.capabilities.contextWindowTokens)
+    assertEquals("Curated developer", stale.providerAttribution)
+
+    val missingTimestamp = projectionFor(
+      freshDocumentation.copy(observedAtEpochMillis = null),
+      recordObservedAt = 0L,
+      metadataObservedAt = 0L,
+    )
+    assertNull(missingTimestamp.family)
+    assertNull(missingTimestamp.modelSeries)
+
+    val futureDated = projectionFor(
+      freshDocumentation.copy(observedAtEpochMillis = now + 6L * MINUTE),
+    )
+    assertNull(futureDated.family)
+    assertNull(futureDated.modelSeries)
+
+    val conflicting = projectionFor(freshDocumentation, status = "CONFLICTING")
+    assertNull(conflicting.family)
+    assertNull(conflicting.modelSeries)
+    assertEquals(PricingClass.PAID, conflicting.pricing.classification)
+    assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE), conflicting.capabilities.inputModalities)
   }
 
   @Test

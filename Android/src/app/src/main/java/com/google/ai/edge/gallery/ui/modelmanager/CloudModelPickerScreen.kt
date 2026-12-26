@@ -68,6 +68,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudPricingEvidenceSource
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.cloudEvidenceObservationIsFresh
 import com.google.ai.edge.gallery.data.cloud.cloudRegistryEvidenceFreshnessLabel
+import com.google.ai.edge.gallery.data.cloud.pricingEvidenceObservedAtEpochMillis
 
 /**
  * Provider-native cloud model picker shown before chat launch. Cached catalogs are shown on
@@ -642,7 +643,7 @@ private fun ModelMetadataDetails(model: CloudModel) {
         CloudPricingEvidenceSource.REGISTRY -> "Registry exact-model evidence"
         CloudPricingEvidenceSource.NONE -> "Not established"
       })
-      val pricingObservedAt = model.pricing.observedAtEpochMillis ?: model.pricingObservedAtEpochMillis
+      val pricingObservedAt = model.pricingEvidenceObservedAtEpochMillis()
       pricingObservedAt?.let { observedAt ->
         MetadataLine("Pricing evidence observed", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(observedAt)))
       }

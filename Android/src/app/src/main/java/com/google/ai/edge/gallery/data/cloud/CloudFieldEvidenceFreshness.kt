@@ -37,15 +37,44 @@ internal fun CloudRegistryFieldEvidence.isUsableCurrentEvidence(
   nowEpochMillis: Long,
   field: CloudEvidenceField,
 ): Boolean {
-  if (!confidence.equals("HIGH", ignoreCase = true)) return false
-  if (status.uppercase() !in setOf(
-      "VERIFIED", "INDEPENDENTLY_VERIFIED", "EXACT_MODEL_DOCUMENTATION", "EXACT_MODEL_DOC",
-      "OPENROUTER_CURRENT_CATALOG", "FIRST_PARTY_PRICE_EXACT_ID", "FIRST_PARTY_MODEL_PAGE_EXACT_ID",
-      "EXACT_ID_JOIN", "EXACT_SNAPSHOT_ID", "ACCEPTED_CORRECTION",
-    )
+  if (!confidence.equals("HIGH", ignoreCase = true) || status.isBlank()) return false
+  if (status.contains("CONFLICT", ignoreCase = true) ||
+    listOf(
+      "UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "NOT_REFRESHED",
+      "SNAPSHOT_LISTED_ONLY", "EXISTING_AUDIT_BASELINE", "STALE", "SUPERSEDED",
+    ).any { status.contains(it, ignoreCase = true) }
   ) return false
   val observedAt = observedAtEpochMillis ?: fallbackObservedAtEpochMillis
   return cloudEvidenceObservationIsFresh(observedAt, nowEpochMillis, field)
+}
+
+/** Field-specific policy matching discovery; capability documentation uses the 180-day window. */
+internal fun cloudEvidenceFieldPolicy(field: String): CloudEvidenceField = when (field.lowercase()) {
+  "pricing" -> CloudEvidenceField.PRICING
+  "availability", "lifecycle", "catalog_listing", "catalog_listing_state" -> CloudEvidenceField.LIFECYCLE
+  "supported_parameters_and_endpoints", "provider_api_capabilities", "api_methods", "supported_parameters" ->
+    CloudEvidenceField.PROVIDER_ENDPOINT
+  "account_access", "runtime_entitlement" -> CloudEvidenceField.RUNTIME_ACCOUNT
+  "input_modalities", "output_modalities", "context_window_tokens", "maximum_output_tokens",
+  "streaming_support", "function_calling_support", "structured_output_support" ->
+    CloudEvidenceField.IDENTITY_AND_DOCUMENTATION
+  else -> CloudEvidenceField.IDENTITY_AND_DOCUMENTATION
+}
+
+/**
+ * Observation time for the active pricing evidence source. Registry pricing never inherits a
+ * provider-catalog timestamp; it uses only Registry pricing evidence timestamps. Provider pricing
+ * may use the catalog fallback when its own per-field timestamp is absent in legacy data.
+ */
+internal fun CloudModel.pricingEvidenceObservedAtEpochMillis(
+  catalogObservedAtEpochMillis: Long? = null,
+): Long? = when (pricingEvidenceSource) {
+  CloudPricingEvidenceSource.REGISTRY -> pricing.observedAtEpochMillis
+    ?: registryMetadata?.fieldEvidence?.get("pricing")?.observedAtEpochMillis?.takeIf { it > 0L }
+    ?: registryMetadata?.observedAtEpochMillis?.takeIf { it > 0L }
+  else -> pricing.observedAtEpochMillis
+    ?: pricingObservedAtEpochMillis
+    ?: catalogObservedAtEpochMillis
 }
 
 internal fun CloudModelPricing.currentAt(
@@ -75,16 +104,14 @@ internal fun CloudModel.currentAt(
 ): CloudModel {
   val pricingEvidence = registryMetadata?.fieldEvidence?.get("pricing")
   val pricingConflict = pricingEvidence?.status?.contains("CONFLICT", ignoreCase = true) == true
+  val activePricingObservedAt = pricingEvidenceObservedAtEpochMillis(catalogObservedAtEpochMillis)
   val pricing = if (pricingConflict) {
     CloudModelPricing(
       PricingClass.UNKNOWN,
       notes = "Conflicting pricing evidence was rejected; pricing is unknown.",
     )
   } else {
-    pricing.currentAt(
-      nowEpochMillis,
-      pricingObservedAtEpochMillis ?: pricing.observedAtEpochMillis ?: catalogObservedAtEpochMillis,
-    )
+    pricing.currentAt(nowEpochMillis, activePricingObservedAt)
   }
   val availabilityEvidence = registryMetadata?.fieldEvidence?.let { fields ->
     fields["availability"] ?: fields["lifecycle"] ?: fields["catalog_listing"] ?: fields["catalog_listing_state"]
@@ -105,7 +132,7 @@ internal fun CloudModel.currentAt(
   } else availabilityNotes
   return copy(
     pricing = pricing,
-    pricingObservedAtEpochMillis = pricingObservedAtEpochMillis ?: catalogObservedAtEpochMillis,
+    pricingObservedAtEpochMillis = activePricingObservedAt,
     availability = availability,
     availabilityObservedAtEpochMillis = lifecycleObservedAt,
     availabilityNotes = effectiveAvailabilityNotes,
@@ -127,14 +154,8 @@ internal fun cloudRegistryEvidenceFreshnessLabel(
   nowEpochMillis: Long,
 ): String {
   if (evidence.status.contains("CONFLICT", ignoreCase = true)) return "CONFLICTING"
-  val policy = when (field.lowercase()) {
-    "account_access", "runtime_entitlement" -> return "RUNTIME CHECK REQUIRED"
-    "pricing" -> CloudEvidenceField.PRICING
-    "availability", "lifecycle", "catalog_listing", "catalog_listing_state" -> CloudEvidenceField.LIFECYCLE
-    "supported_parameters_and_endpoints", "provider_api_capabilities", "api_methods", "supported_parameters" ->
-      CloudEvidenceField.PROVIDER_ENDPOINT
-    else -> CloudEvidenceField.IDENTITY_AND_DOCUMENTATION
-  }
+  val policy = cloudEvidenceFieldPolicy(field)
+  if (policy == CloudEvidenceField.RUNTIME_ACCOUNT) return "RUNTIME CHECK REQUIRED"
   return if (evidence.isUsableCurrentEvidence(fallbackObservedAtEpochMillis, nowEpochMillis, policy)) {
     "CURRENT"
   } else {

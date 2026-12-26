@@ -270,54 +270,63 @@ private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
   )
 }
 
-internal fun CloudCatalogSnapshot.toCacheJson(): String {
-  val root = JSONObject().put("cacheSchemaVersion", 3)
-    .put("fetchedAtEpochMillis", fetchedAtEpochMillis)
-    .put("changeManifestId", changeManifestId ?: JSONObject.NULL)
-  val modelsJson = JSONArray()
-  models.forEach { model ->
-    val pricing = JSONObject()
-      .put("classification", model.pricing.classification.name)
-      .put("inputUsdPerMillionTokens", model.pricing.inputUsdPerMillionTokens ?: JSONObject.NULL)
-      .put("outputUsdPerMillionTokens", model.pricing.outputUsdPerMillionTokens ?: JSONObject.NULL)
-      .put("notes", model.pricing.notes ?: JSONObject.NULL)
-      .put("sourceUrl", model.pricing.sourceUrl ?: JSONObject.NULL)
-      .put("requiresFundedAccount", model.pricing.requiresFundedAccount ?: JSONObject.NULL)
-      .put("observedAtEpochMillis", model.pricing.observedAtEpochMillis ?: JSONObject.NULL)
-    val capabilities = JSONObject()
-      .put("inputModalities", JSONArray(model.capabilities.inputModalities.map { it.name }))
-      .put("outputModalities", JSONArray(model.capabilities.outputModalities.map { it.name }))
-      .put("streaming", model.capabilities.streaming.name)
-      .put("functionCalling", model.capabilities.functionCalling.name)
-      .put("structuredOutput", model.capabilities.structuredOutput.name)
-      .put("thinkingLevels", JSONArray(model.capabilities.thinkingLevels.map { it.name }.sorted()))
-      .put("contextWindowTokens", model.capabilities.contextWindowTokens ?: JSONObject.NULL)
-      .put("maxOutputTokens", model.capabilities.maxOutputTokens ?: JSONObject.NULL)
-    modelsJson.put(JSONObject()
-      .put("id", model.id)
-      .put("displayName", model.displayName)
-      .put("description", model.description ?: JSONObject.NULL)
-      .put("providerAttribution", model.providerAttribution ?: JSONObject.NULL)
-      .put("pricing", pricing)
-      .put("pricingObservedAtEpochMillis", model.pricingObservedAtEpochMillis ?: JSONObject.NULL)
-      .put("pricingEvidenceSource", model.pricingEvidenceSource.name)
-      .put("capabilities", capabilities)
-      .put("availability", model.availability.name)
-      .put("availabilityObservedAtEpochMillis", model.availabilityObservedAtEpochMillis ?: JSONObject.NULL)
-      .put("providerCatalogObservedAtEpochMillis", model.providerCatalogObservedAtEpochMillis ?: JSONObject.NULL)
-      .put("supportedGenerationMethods", JSONArray(model.supportedGenerationMethods.sorted()))
-      .put("generationMethodsReported", model.generationMethodsReported)
-      .put("capabilitySourceUrl", model.capabilitySourceUrl ?: JSONObject.NULL)
-      .put("availabilitySourceUrl", model.availabilitySourceUrl ?: JSONObject.NULL)
-      .put("availabilityNotes", model.availabilityNotes ?: JSONObject.NULL)
-      .put("registryMetadata", model.registryMetadata?.toCacheJsonObject(model.id)?.let { JSONObject(it.toString()) } ?: JSONObject.NULL)
-      .put("family", model.family ?: JSONObject.NULL)
-      .put("modelSeries", model.modelSeries ?: JSONObject.NULL)
-      .put("modelType", model.modelType.name)
-      .put("chatCompatibility", model.chatCompatibility.name))
+internal fun CloudCatalogSnapshot.toCacheJson(): String = buildJsonObject {
+  put("cacheSchemaVersion", 3)
+  put("fetchedAtEpochMillis", fetchedAtEpochMillis)
+  put("changeManifestId", changeManifestId?.let(::JsonPrimitive) ?: JsonNull)
+  putJsonArray("models") {
+    models.forEach { model ->
+      add(buildJsonObject {
+        put("id", model.id)
+        put("displayName", model.displayName)
+        put("description", model.description?.let(::JsonPrimitive) ?: JsonNull)
+        put("providerAttribution", model.providerAttribution?.let(::JsonPrimitive) ?: JsonNull)
+        put("pricing", buildJsonObject {
+          put("classification", model.pricing.classification.name)
+          put("inputUsdPerMillionTokens", model.pricing.inputUsdPerMillionTokens?.let(::JsonPrimitive) ?: JsonNull)
+          put("outputUsdPerMillionTokens", model.pricing.outputUsdPerMillionTokens?.let(::JsonPrimitive) ?: JsonNull)
+          put("notes", model.pricing.notes?.let(::JsonPrimitive) ?: JsonNull)
+          put("sourceUrl", model.pricing.sourceUrl?.let(::JsonPrimitive) ?: JsonNull)
+          put("requiresFundedAccount", model.pricing.requiresFundedAccount?.let(::JsonPrimitive) ?: JsonNull)
+          put("observedAtEpochMillis", model.pricing.observedAtEpochMillis?.let(::JsonPrimitive) ?: JsonNull)
+        })
+        put("pricingObservedAtEpochMillis", model.pricingEvidenceObservedAtEpochMillis()?.let(::JsonPrimitive) ?: JsonNull)
+        put("pricingEvidenceSource", model.pricingEvidenceSource.name)
+        put("capabilities", buildJsonObject {
+          putJsonArray("inputModalities") {
+            model.capabilities.inputModalities.map { it.name }.sorted().forEach { add(JsonPrimitive(it)) }
+          }
+          putJsonArray("outputModalities") {
+            model.capabilities.outputModalities.map { it.name }.sorted().forEach { add(JsonPrimitive(it)) }
+          }
+          put("streaming", model.capabilities.streaming.name)
+          put("functionCalling", model.capabilities.functionCalling.name)
+          put("structuredOutput", model.capabilities.structuredOutput.name)
+          putJsonArray("thinkingLevels") {
+            model.capabilities.thinkingLevels.map { it.name }.sorted().forEach { add(JsonPrimitive(it)) }
+          }
+          put("contextWindowTokens", model.capabilities.contextWindowTokens?.let(::JsonPrimitive) ?: JsonNull)
+          put("maxOutputTokens", model.capabilities.maxOutputTokens?.let(::JsonPrimitive) ?: JsonNull)
+        })
+        put("availability", model.availability.name)
+        put("availabilityObservedAtEpochMillis", model.availabilityObservedAtEpochMillis?.let(::JsonPrimitive) ?: JsonNull)
+        put("providerCatalogObservedAtEpochMillis", model.providerCatalogObservedAtEpochMillis?.let(::JsonPrimitive) ?: JsonNull)
+        putJsonArray("supportedGenerationMethods") {
+          model.supportedGenerationMethods.sorted().forEach { add(JsonPrimitive(it)) }
+        }
+        put("generationMethodsReported", model.generationMethodsReported)
+        put("capabilitySourceUrl", model.capabilitySourceUrl?.let(::JsonPrimitive) ?: JsonNull)
+        put("availabilitySourceUrl", model.availabilitySourceUrl?.let(::JsonPrimitive) ?: JsonNull)
+        put("availabilityNotes", model.availabilityNotes?.let(::JsonPrimitive) ?: JsonNull)
+        put("registryMetadata", model.registryMetadata?.toCacheJsonObject(model.id) ?: JsonNull)
+        put("family", model.family?.let(::JsonPrimitive) ?: JsonNull)
+        put("modelSeries", model.modelSeries?.let(::JsonPrimitive) ?: JsonNull)
+        put("modelType", model.modelType.name)
+        put("chatCompatibility", model.chatCompatibility.name)
+      })
+    }
   }
-  return root.put("models", modelsJson).toString()
-}
+}.toString()
 
 internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalogSnapshot {
   // Cached catalog decoding is pure data work and must also run in local JVM unit tests.
@@ -338,6 +347,16 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
 
       val id = item.string("id")?.takeIf { it.isNotBlank() } ?: continue
       val hasLegacyProjection = cacheSchemaVersion < 2 && item["registryMetadata"] is JsonObject
+      val pricingEvidenceSource = item.enumValue(
+        "pricingEvidenceSource",
+        CloudPricingEvidenceSource.PROVIDER_CATALOG,
+      )
+      val pricingObservedAt = when (pricingEvidenceSource) {
+        CloudPricingEvidenceSource.REGISTRY -> pricing.long("observedAtEpochMillis")
+        else -> item.long("pricingObservedAtEpochMillis")
+          ?: pricing.long("observedAtEpochMillis")
+          ?: root.long("fetchedAtEpochMillis")
+      }
       val supportedMethods = item["supportedGenerationMethods"].stringSet()
       add(CloudModel(
         provider = provider,
@@ -356,13 +375,8 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           requiresFundedAccount = pricing.boolean("requiresFundedAccount"),
           observedAtEpochMillis = pricing.long("observedAtEpochMillis"),
         ),
-        pricingObservedAtEpochMillis = item.long("pricingObservedAtEpochMillis")
-          ?: pricing.long("observedAtEpochMillis")
-          ?: root.long("fetchedAtEpochMillis"),
-        pricingEvidenceSource = item.enumValue(
-          "pricingEvidenceSource",
-          CloudPricingEvidenceSource.PROVIDER_CATALOG,
-        ),
+        pricingObservedAtEpochMillis = pricingObservedAt,
+        pricingEvidenceSource = pricingEvidenceSource,
         capabilities = CloudModelCapabilities(
           inputModalities = modalities("inputModalities"),
           outputModalities = modalities("outputModalities"),

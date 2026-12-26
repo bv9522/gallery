@@ -99,7 +99,7 @@ data class CloudModelPricing(
   val sourceUrl: String? = null,
   /** Null means the provider did not disclose whether a funded account is required. */
   val requiresFundedAccount: Boolean? = null,
-  /** Observation time for this provider-published pricing, not Registry review time. */
+  /** Observation time for this pricing evidence from its actual source, not another source. */
   val observedAtEpochMillis: Long? = null,
 )
 
@@ -140,7 +140,7 @@ data class CloudModel(
   val description: String? = null,
   val providerAttribution: String? = null,
   val pricing: CloudModelPricing = CloudModelPricing(PricingClass.UNKNOWN),
-  /** Provider catalog observation time for the normalized price, independent of Registry evidence. */
+  /** Observation time for the active pricing evidence source; never inherited across sources. */
   val pricingObservedAtEpochMillis: Long? = null,
   /** Whether the projected price came from the provider catalog or exact-model Registry evidence. */
   val pricingEvidenceSource: CloudPricingEvidenceSource = CloudPricingEvidenceSource.NONE,

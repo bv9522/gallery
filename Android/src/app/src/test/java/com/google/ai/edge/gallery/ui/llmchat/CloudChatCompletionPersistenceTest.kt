@@ -94,7 +94,11 @@ class CloudChatCompletionPersistenceTest {
         AgentEvent.Error("Late failure", AgentEvent.FailureOutcome.FAILED),
       ),
     )
-    val viewModel = TestLlmChatViewModel(executor, session, persistenceOverride = { false })
+    val persistenceAttempts = AtomicInteger()
+    val viewModel = TestLlmChatViewModel(executor, session, persistenceOverride = {
+      persistenceAttempts.incrementAndGet()
+      false
+    })
     val callbacks = CompletionCallbacks()
     viewModel.addMessage(identity, ChatMessageText("Question", side = ChatSide.USER))
 
@@ -118,6 +122,7 @@ class CloudChatCompletionPersistenceTest {
       assertFalse(messages.any { it.type == ChatMessageType.LOADING })
       assertFalse(viewModel.uiState.value.inProgress)
       assertFalse(viewModel.uiState.value.preparing)
+      assertEquals(1, persistenceAttempts.get())
       assertEquals(1, executor.executeStreamCalls)
       assertEquals(1, callbacks.submittedCount.get())
       assertEquals(1, callbacks.firstTokenCount.get())
@@ -140,10 +145,14 @@ class CloudChatCompletionPersistenceTest {
         AgentEvent.LoopTerminated("Final answer"),
       ),
     )
+    val persistenceAttempts = AtomicInteger()
     val viewModel = TestLlmChatViewModel(
       executor,
       session,
-      persistenceOverride = { throw IllegalStateException("disk unavailable") },
+      persistenceOverride = {
+        persistenceAttempts.incrementAndGet()
+        throw IllegalStateException("disk unavailable")
+      },
     )
     val callbacks = CompletionCallbacks()
     viewModel.addMessage(identity, ChatMessageText("Question", side = ChatSide.USER))
@@ -165,6 +174,7 @@ class CloudChatCompletionPersistenceTest {
       assertFalse(messages.any { it.type == ChatMessageType.LOADING })
       assertFalse(viewModel.uiState.value.inProgress)
       assertFalse(viewModel.uiState.value.preparing)
+      assertEquals(1, persistenceAttempts.get())
       assertEquals(1, executor.executeStreamCalls)
       assertEquals(1, callbacks.submittedCount.get())
       assertEquals(1, callbacks.doneCount.get())

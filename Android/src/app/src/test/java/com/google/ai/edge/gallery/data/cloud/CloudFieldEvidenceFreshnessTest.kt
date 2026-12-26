@@ -36,6 +36,13 @@ class CloudFieldEvidenceFreshnessTest {
       assertFalse(cloudEvidenceObservationIsFresh(invalid, now, CloudEvidenceField.PRICING))
     }
     assertTrue(cloudEvidenceObservationIsFresh(now + 5L * 60L * 1_000L, now, CloudEvidenceField.PRICING))
+
+    assertEquals(CloudEvidenceField.IDENTITY_AND_DOCUMENTATION, cloudEvidenceFieldPolicy("family"))
+    assertEquals(CloudEvidenceField.IDENTITY_AND_DOCUMENTATION, cloudEvidenceFieldPolicy("input_modalities"))
+    assertEquals(CloudEvidenceField.PRICING, cloudEvidenceFieldPolicy("pricing"))
+    assertEquals(CloudEvidenceField.LIFECYCLE, cloudEvidenceFieldPolicy("availability"))
+    assertEquals(CloudEvidenceField.PROVIDER_ENDPOINT, cloudEvidenceFieldPolicy("supported_parameters_and_endpoints"))
+    assertEquals(CloudEvidenceField.RUNTIME_ACCOUNT, cloudEvidenceFieldPolicy("account_access"))
   }
 
   @Test
@@ -235,18 +242,93 @@ class CloudFieldEvidenceFreshnessTest {
   }
 
   @Test
+  fun projectedRegistryPricingCacheRoundTripPreservesSourceAndTimestampAndMigratesOldData() {
+    val registryObservedAt = now - 29L * day
+    val metadata = CloudRegistryPickerMetadata(
+      stableRecordId = "registry-cache",
+      exactModelId = "models/exact-id",
+      confidence = "HIGH",
+      reviewStatus = "ACCEPTED",
+      catalogListingState = "PRESENT",
+      providerApiCapabilitiesJson = "{}",
+      galleryAdapterSupport = "NOT_TESTED",
+      accountAccess = "NOT_TESTED",
+      observedAtEpochMillis = registryObservedAt,
+      fieldEvidence = mapOf(
+        "pricing" to CloudRegistryFieldEvidence(
+          "FIRST_PARTY_PRICE_EXACT_ID", "HIGH", listOf("https://example.test/pricing"), "registry", registryObservedAt,
+        ),
+      ),
+      unresolvedFields = emptySet(),
+    )
+    val projected = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/exact-id",
+      displayName = "Registry priced",
+      providerCatalogObservedAtEpochMillis = now,
+      pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = registryObservedAt),
+      pricingObservedAtEpochMillis = registryObservedAt,
+      pricingEvidenceSource = CloudPricingEvidenceSource.REGISTRY,
+      availability = CloudModelAvailability.AVAILABLE,
+      availabilityObservedAtEpochMillis = now,
+      registryMetadata = metadata,
+    )
+    val encoded = CloudCatalogSnapshot(CloudProvider.GEMINI_DEVELOPER, listOf(projected), now).toCacheJson()
+    val decoded = encoded.toCloudCatalogSnapshot(CloudProvider.GEMINI_DEVELOPER).models.single()
+
+    assertEquals(CloudPricingEvidenceSource.REGISTRY, decoded.pricingEvidenceSource)
+    assertEquals(registryObservedAt, decoded.pricingObservedAtEpochMillis)
+    assertEquals(registryObservedAt, decoded.pricing.observedAtEpochMillis)
+    assertEquals(now, decoded.providerCatalogObservedAtEpochMillis)
+    assertEquals(PricingClass.FREE, decoded.currentAt(now).pricing.classification)
+    val afterThirtyOneDays = decoded.currentAt(now + 2L * day)
+    assertEquals(PricingClass.UNKNOWN, afterThirtyOneDays.pricing.classification)
+    assertNotEquals(PricingClass.FREE, afterThirtyOneDays.pricing.classification)
+
+    // Schema 3 data written before this fix could carry a newer provider timestamp beside older
+    // Registry pricing. Decoding must prefer the pricing evidence's own timestamp.
+    val legacySchema3 = """
+      {
+        "cacheSchemaVersion": 3,
+        "fetchedAtEpochMillis": $now,
+        "models": [
+          {
+            "id": "vendor/migrated",
+            "displayName": "Migrated Registry priced",
+            "providerCatalogObservedAtEpochMillis": $now,
+            "pricing": {"classification": "FREE", "observedAtEpochMillis": $registryObservedAt},
+            "pricingObservedAtEpochMillis": $now,
+            "pricingEvidenceSource": "REGISTRY",
+            "availability": "AVAILABLE",
+            "availabilityObservedAtEpochMillis": $now,
+            "capabilities": {"inputModalities": ["TEXT"], "outputModalities": ["TEXT"]}
+          }
+        ]
+      }
+    """.trimIndent()
+    val migrated = legacySchema3.toCloudCatalogSnapshot(CloudProvider.GEMINI_DEVELOPER).models.single()
+    assertEquals(CloudPricingEvidenceSource.REGISTRY, migrated.pricingEvidenceSource)
+    assertEquals(registryObservedAt, migrated.pricingObservedAtEpochMillis)
+    assertEquals(registryObservedAt, migrated.pricing.observedAtEpochMillis)
+    assertEquals(PricingClass.UNKNOWN, migrated.currentAt(now + 2L * day).pricing.classification)
+  }
+
+  @Test
   fun registryFreshnessLabelsUseFieldSpecificPolicies() {
     val freshPricing = CloudRegistryFieldEvidence("FIRST_PARTY_PRICE_EXACT_ID", "HIGH", emptyList(), "", now)
     val stalePricing = freshPricing.copy(observedAtEpochMillis = now - 31L * day)
     val staleLifecycle = CloudRegistryFieldEvidence("VERIFIED", "HIGH", emptyList(), "", now - 8L * day)
     val freshIdentity = CloudRegistryFieldEvidence("EXACT_MODEL_DOCUMENTATION", "HIGH", emptyList(), "", now - 100L * day)
+    val staleIdentity = freshIdentity.copy(observedAtEpochMillis = now - 181L * day)
     val conflict = freshPricing.copy(status = "CONFLICTING")
 
     assertEquals("CURRENT", cloudRegistryEvidenceFreshnessLabel("pricing", freshPricing, now, now))
     assertEquals("STALE OR UNVERIFIED", cloudRegistryEvidenceFreshnessLabel("pricing", stalePricing, now, now))
     assertEquals("STALE OR UNVERIFIED", cloudRegistryEvidenceFreshnessLabel("lifecycle", staleLifecycle, now, now))
     assertEquals("CURRENT", cloudRegistryEvidenceFreshnessLabel("canonical_model_id", freshIdentity, now, now))
+    assertEquals("STALE OR UNVERIFIED", cloudRegistryEvidenceFreshnessLabel("canonical_model_id", staleIdentity, now, now))
     assertEquals("CONFLICTING", cloudRegistryEvidenceFreshnessLabel("pricing", conflict, now, now))
+    assertEquals("CONFLICTING", cloudRegistryEvidenceFreshnessLabel("canonical_model_id", conflict, now, now))
     assertEquals("RUNTIME CHECK REQUIRED", cloudRegistryEvidenceFreshnessLabel("account_access", freshPricing, now, now))
   }
 }
