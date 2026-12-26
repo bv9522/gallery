@@ -161,7 +161,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
     )
     val expectedFingerprints = mapOf(
       CloudProvider.GEMINI_DEVELOPER.name to "d2729f15233400f68c10d9bc237f5ec858a2ece5a95997056070acad5918fbc2",
-      CloudProvider.OPENROUTER.name to "1ca9988d5a9dce93d72585a9d2efc85f134745238c583865ca584ad5b228cb7c",
+      CloudProvider.OPENROUTER.name to "d73b6634d569ec6f051ba1a13f184e809c016f7066000c81a9da466dcf94b406",
     )
 
     expectedFingerprints.forEach { (provider, expectedFingerprint) ->
