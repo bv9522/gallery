@@ -187,10 +187,8 @@ class CloudModelRegistryRepository @Inject constructor(
   suspend fun initialize(): CloudRegistryMigrationResult = migrationMutex.withLock {
     val state = dataStore.data.first()
     if (state.migrationComplete && state.schemaVersion == CURRENT_SCHEMA_VERSION) {
-      if (!validatedCurrentStateInProcess) {
-        validateRegistryProto(state)
-        validatedCurrentStateInProcess = true
-      }
+      validateRegistryProto(state)
+      validatedCurrentStateInProcess = true
       return@withLock state.toMigrationResult(migratedNow = false)
     }
     if (state.migrationComplete && state.schemaVersion == PREVIOUS_SCHEMA_VERSION) {
@@ -257,6 +255,22 @@ class CloudModelRegistryRepository @Inject constructor(
     }
     validatedCurrentStateInProcess = true
     committed.toMigrationResult(migratedNow = migratedNow)
+  }
+
+  /**
+   * Await the startup integrity check without repeating the full Registry scan on every resolver
+   * refresh. Explicit initialize() calls always perform deep validation.
+   */
+  suspend fun awaitInitialized(): CloudRegistryMigrationResult {
+    val state = dataStore.data.first()
+    if (validatedCurrentStateInProcess &&
+      state.migrationComplete &&
+      state.schemaVersion == CURRENT_SCHEMA_VERSION
+    ) {
+      requireInitialized(state)
+      return state.toMigrationResult(migratedNow = false)
+    }
+    return initialize()
   }
 
   /**
