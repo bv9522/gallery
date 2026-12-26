@@ -39,10 +39,17 @@ internal fun CloudCatalogFetchResult.toPickerCatalog(): CloudCatalogSnapshot {
   require(isComplete)
   return CloudCatalogSnapshot(provider, observations.map { observation ->
     val item = Json.parseToJsonElement(observation.rawModelJson) as JsonObject
-    when (provider) {
+    val normalized = when (provider) {
       CloudProvider.GEMINI_DEVELOPER -> normalizeGeminiPickerModel(observation.exactModelId, item)
       CloudProvider.OPENROUTER -> normalizeOpenRouterPickerModel(observation.exactModelId, item)
     }
+    normalized.copy(
+      providerCatalogObservedAtEpochMillis = retrievedAtEpochMillis,
+      pricing = normalized.pricing.copy(observedAtEpochMillis = retrievedAtEpochMillis),
+      pricingObservedAtEpochMillis = retrievedAtEpochMillis,
+      pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+      availabilityObservedAtEpochMillis = retrievedAtEpochMillis,
+    )
   }, retrievedAtEpochMillis)
 }
 
@@ -188,6 +195,7 @@ class CloudModelCatalogRepository @Inject constructor(
     requireCurrentCredential()
     currentCoroutineContext().ensureActive()
     val providerSnapshot = checkNotNull(catalogSnapshot).copy(changeManifestId = refreshManifestId)
+      .currentAt(System.currentTimeMillis())
     // Persist only provider-derived catalog facts. Registry projection is recalculated from the
     // canonical Registry on every read so Registry corrections cannot be mistaken for live facts.
     dataStoreRepository.saveCloudCatalogSnapshot(provider.name, providerSnapshot.toCacheJson())
@@ -199,7 +207,7 @@ class CloudModelCatalogRepository @Inject constructor(
     val cached = dataStoreRepository.readCloudCatalogSnapshot(provider.name) ?: return null
     val snapshot = runCatching { cached.toCloudCatalogSnapshot(provider) }.getOrNull() ?: return null
     val inputs = runCatching { registry.pickerProjectionInputs() }.getOrNull()
-    return projectCloudCatalogWithRegistryFallback(snapshot, inputs)
+    return projectCloudCatalogWithRegistryFallback(snapshot, inputs).currentAt(System.currentTimeMillis())
   }
 
   suspend fun clearCached(provider: CloudProvider) {
@@ -263,7 +271,7 @@ private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
 }
 
 internal fun CloudCatalogSnapshot.toCacheJson(): String {
-  val root = JSONObject().put("cacheSchemaVersion", 2)
+  val root = JSONObject().put("cacheSchemaVersion", 3)
     .put("fetchedAtEpochMillis", fetchedAtEpochMillis)
     .put("changeManifestId", changeManifestId ?: JSONObject.NULL)
   val modelsJson = JSONArray()
@@ -275,6 +283,7 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("notes", model.pricing.notes ?: JSONObject.NULL)
       .put("sourceUrl", model.pricing.sourceUrl ?: JSONObject.NULL)
       .put("requiresFundedAccount", model.pricing.requiresFundedAccount ?: JSONObject.NULL)
+      .put("observedAtEpochMillis", model.pricing.observedAtEpochMillis ?: JSONObject.NULL)
     val capabilities = JSONObject()
       .put("inputModalities", JSONArray(model.capabilities.inputModalities.map { it.name }))
       .put("outputModalities", JSONArray(model.capabilities.outputModalities.map { it.name }))
@@ -290,8 +299,12 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String {
       .put("description", model.description ?: JSONObject.NULL)
       .put("providerAttribution", model.providerAttribution ?: JSONObject.NULL)
       .put("pricing", pricing)
+      .put("pricingObservedAtEpochMillis", model.pricingObservedAtEpochMillis ?: JSONObject.NULL)
+      .put("pricingEvidenceSource", model.pricingEvidenceSource.name)
       .put("capabilities", capabilities)
       .put("availability", model.availability.name)
+      .put("availabilityObservedAtEpochMillis", model.availabilityObservedAtEpochMillis ?: JSONObject.NULL)
+      .put("providerCatalogObservedAtEpochMillis", model.providerCatalogObservedAtEpochMillis ?: JSONObject.NULL)
       .put("supportedGenerationMethods", JSONArray(model.supportedGenerationMethods.sorted()))
       .put("generationMethodsReported", model.generationMethodsReported)
       .put("capabilitySourceUrl", model.capabilitySourceUrl ?: JSONObject.NULL)
@@ -330,6 +343,8 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
         provider = provider,
         id = id,
         displayName = item.string("displayName") ?: id,
+        providerCatalogObservedAtEpochMillis = item.long("providerCatalogObservedAtEpochMillis")
+          ?: root.long("fetchedAtEpochMillis"),
         description = item.nullableString("description"),
         providerAttribution = item.nullableString("providerAttribution"),
         pricing = CloudModelPricing(
@@ -339,6 +354,14 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           notes = pricing.nullableString("notes"),
           sourceUrl = pricing.nullableString("sourceUrl"),
           requiresFundedAccount = pricing.boolean("requiresFundedAccount"),
+          observedAtEpochMillis = pricing.long("observedAtEpochMillis"),
+        ),
+        pricingObservedAtEpochMillis = item.long("pricingObservedAtEpochMillis")
+          ?: pricing.long("observedAtEpochMillis")
+          ?: root.long("fetchedAtEpochMillis"),
+        pricingEvidenceSource = item.enumValue(
+          "pricingEvidenceSource",
+          CloudPricingEvidenceSource.PROVIDER_CATALOG,
         ),
         capabilities = CloudModelCapabilities(
           inputModalities = modalities("inputModalities"),
@@ -353,6 +376,8 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           maxOutputTokens = capabilities.long("maxOutputTokens"),
         ),
         availability = item.enumValue("availability", CloudModelAvailability.UNKNOWN),
+        availabilityObservedAtEpochMillis = item.long("availabilityObservedAtEpochMillis")
+          ?: root.long("fetchedAtEpochMillis"),
         supportedGenerationMethods = supportedMethods,
         generationMethodsReported = item.boolean("generationMethodsReported")
           ?: supportedMethods.isNotEmpty(),

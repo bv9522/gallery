@@ -53,8 +53,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
+import com.google.ai.edge.gallery.data.cloud.CloudEvidenceField
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
+import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
 import com.google.ai.edge.gallery.data.cloud.CloudPickerManifestEntry
@@ -62,7 +64,10 @@ import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
 import com.google.ai.edge.gallery.data.cloud.CloudOperationSupport
+import com.google.ai.edge.gallery.data.cloud.CloudPricingEvidenceSource
 import com.google.ai.edge.gallery.data.cloud.PricingClass
+import com.google.ai.edge.gallery.data.cloud.cloudEvidenceObservationIsFresh
+import com.google.ai.edge.gallery.data.cloud.cloudRegistryEvidenceFreshnessLabel
 
 /**
  * Provider-native cloud model picker shown before chat launch. Cached catalogs are shown on
@@ -362,8 +367,11 @@ internal fun CloudModelPickerModelList(
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
   var expandedMetadata by remember { mutableStateOf(emptySet<String>()) }
   val pickerState = stateHolder.state
-  val filterOptions = remember(models) { cloudPickerFilterOptions(models) }
-  val visibleModels = remember(models, pickerState.filterState) { filterAndSortCloudModels(models, pickerState.filterState) }
+  val currentModels = currentCloudPickerModels(models)
+  val filterOptions = remember(currentModels) { cloudPickerFilterOptions(currentModels) }
+  val visibleModels = remember(currentModels, pickerState.filterState) {
+    filterAndSortCloudModels(currentModels, pickerState.filterState)
+  }
   val filtersActive = pickerState.filterState.selected.isNotEmpty()
 
   LazyColumn(
@@ -546,6 +554,7 @@ internal fun CloudModelPickerModelList(
 @Composable
 private fun ModelMetadataDetails(model: CloudModel) {
   val capabilities = model.capabilities
+  val freshnessNowEpochMillis = remember(model.provider, model.id) { System.currentTimeMillis() }
   Column(
     modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, end = 8.dp, bottom = 8.dp)
       .testTag("model_metadata_${model.id}"),
@@ -562,6 +571,22 @@ private fun ModelMetadataDetails(model: CloudModel) {
       MetadataLine("Model type", model.modelType.displayLabel())
       MetadataLine("Gallery chat compatibility", model.chatCompatibility.displayLabel())
       MetadataLine("Provider catalog availability", model.availability.displayLabel())
+      model.availabilityObservedAtEpochMillis?.let { observedAt ->
+        MetadataLine("Provider lifecycle observed", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(observedAt)))
+      }
+      val lifecycleFresh = cloudEvidenceObservationIsFresh(
+        model.availabilityObservedAtEpochMillis,
+        freshnessNowEpochMillis,
+        CloudEvidenceField.LIFECYCLE,
+      )
+      val lifecycleConflict = model.availabilityNotes
+        ?.contains("Conflicting Registry lifecycle evidence", ignoreCase = true) == true
+      MetadataLine("Lifecycle freshness", when {
+        lifecycleConflict -> "CONFLICTING"
+        !lifecycleFresh -> "STALE OR UNVERIFIED"
+        model.availability == CloudModelAvailability.UNKNOWN -> "NOT ESTABLISHED"
+        else -> "CURRENT"
+      })
     }
     MetadataGroup("Capabilities") {
       capabilities.inputModalities.sortedBy { it.ordinal }.takeIf { it.isNotEmpty() }?.let { modalities ->
@@ -612,6 +637,29 @@ private fun ModelMetadataDetails(model: CloudModel) {
     }
     MetadataGroup("Pricing") {
       MetadataLine("Pricing classification", model.pricing.classification.displayLabel())
+      MetadataLine("Pricing evidence source", when (model.pricingEvidenceSource) {
+        CloudPricingEvidenceSource.PROVIDER_CATALOG -> "Provider catalog"
+        CloudPricingEvidenceSource.REGISTRY -> "Registry exact-model evidence"
+        CloudPricingEvidenceSource.NONE -> "Not established"
+      })
+      val pricingObservedAt = model.pricing.observedAtEpochMillis ?: model.pricingObservedAtEpochMillis
+      pricingObservedAt?.let { observedAt ->
+        MetadataLine("Pricing evidence observed", java.text.DateFormat.getDateTimeInstance().format(java.util.Date(observedAt)))
+      }
+      val pricingFresh = cloudEvidenceObservationIsFresh(
+        pricingObservedAt,
+        freshnessNowEpochMillis,
+        CloudEvidenceField.PRICING,
+      )
+      val pricingConflict = model.pricing.notes
+        ?.contains("Conflicting pricing evidence", ignoreCase = true) == true
+      MetadataLine("Pricing freshness", when {
+        pricingConflict -> "CONFLICTING"
+        model.pricing.classification == PricingClass.UNKNOWN && !pricingFresh -> "STALE OR UNVERIFIED"
+        model.pricing.classification == PricingClass.UNKNOWN -> "NOT ESTABLISHED"
+        pricingFresh -> "CURRENT"
+        else -> "STALE OR UNVERIFIED"
+      })
       model.pricing.inputUsdPerMillionTokens?.let { MetadataLine("Input price", "${formatUsd(it)} per 1M tokens") }
       model.pricing.outputUsdPerMillionTokens?.let { MetadataLine("Output price", "${formatUsd(it)} per 1M tokens") }
       model.pricing.requiresFundedAccount?.let { required ->
@@ -636,7 +684,16 @@ private fun ModelMetadataDetails(model: CloudModel) {
         MetadataLine("Account access", registry.accountAccess)
         MetadataLine("Unresolved Registry fields", registry.unresolvedFields.sorted().joinToString().ifEmpty { "None recorded" })
         registry.fieldEvidence.toSortedMap().forEach { (field, evidence) ->
-          MetadataLine("$field evidence", "${evidence.status} (${evidence.confidence}): ${evidence.note}")
+          val freshness = cloudRegistryEvidenceFreshnessLabel(
+            field,
+            evidence,
+            registry.observedAtEpochMillis,
+            freshnessNowEpochMillis,
+          )
+          val observation = evidence.observedAtEpochMillis?.let { observedAt ->
+            " · observed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(observedAt))}"
+          }.orEmpty()
+          MetadataLine("$field evidence", "$freshness$observation · ${evidence.status} (${evidence.confidence}): ${evidence.note}")
           evidence.sources.filter(String::isNotBlank).forEach { source -> MetadataLine("$field source", source) }
         }
         registry.fieldEvidence["__registry_sources"]?.sources?.forEach { source ->

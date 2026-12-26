@@ -116,6 +116,38 @@ class CloudOperationsTest {
   }
 
   @Test
+  fun resolverTreatsStaleFreePricingAsUnknownAndRequiresAcknowledgement() {
+    val now = System.currentTimeMillis()
+    val staleFree = projected(model(
+      id = "stale-free-chat",
+      inputs = setOf(ModelModality.TEXT),
+      outputs = setOf(ModelModality.TEXT),
+    ).copy(
+      pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = now - 31L * DAY),
+      pricingObservedAtEpochMillis = now - 31L * DAY,
+    ))
+
+    val unacknowledged = CloudOperationResolver.resolve(
+      model = staleFree,
+      operation = CloudOperation.TEXT_CONVERSATION,
+      adapterProvider = staleFree.provider,
+      access = verifiedAccess,
+      paidOrUnknownAcknowledged = false,
+    )
+    assertTrue(unacknowledged is CloudOperationResolution.Rejected)
+    assertTrue((unacknowledged as CloudOperationResolution.Rejected).explanation.contains("cost acknowledgement"))
+
+    val acknowledged = CloudOperationResolver.resolve(
+      model = staleFree,
+      operation = CloudOperation.TEXT_CONVERSATION,
+      adapterProvider = staleFree.provider,
+      access = verifiedAccess,
+      paidOrUnknownAcknowledged = true,
+    )
+    assertTrue(acknowledged is CloudOperationResolution.Resolved)
+  }
+
+  @Test
   fun resolverRejectsUnknownEvidenceProviderMismatchAndExplicitlyDeniedAccess() {
     val known = projected(model(
       id = "known-chat",
@@ -234,6 +266,10 @@ class CloudOperationsTest {
 
   private fun projected(model: CloudModel) = CloudOperationProjection.project(model)
 
+  private companion object {
+    const val DAY = 24L * 60L * 60L * 1_000L
+  }
+
   private fun model(
     provider: CloudProvider = CloudProvider.OPENROUTER,
     id: String,
@@ -248,8 +284,10 @@ class CloudOperationsTest {
     provider = provider,
     id = id,
     displayName = id,
-    pricing = CloudModelPricing(PricingClass.FREE),
+    pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = System.currentTimeMillis()),
+    pricingObservedAtEpochMillis = System.currentTimeMillis(),
     availability = CloudModelAvailability.AVAILABLE,
+    availabilityObservedAtEpochMillis = System.currentTimeMillis(),
     capabilities = CloudModelCapabilities(inputModalities = inputs, outputModalities = outputs),
     supportedGenerationMethods = setOf("generateContent"),
     generationMethodsReported = true,

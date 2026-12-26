@@ -37,21 +37,6 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
-  fun completedCloudTurnPersistenceFailureDoesNotThrowOrRequireResending() = runBlocking {
-    var saveCalls = 0
-    val saved = persistCompletedCloudTurn {
-      saveCalls++
-      throw IllegalStateException("disk unavailable")
-    }
-
-    assertEquals(1, saveCalls)
-    assertFalse(saved)
-    // The UI adds the completion message before invoking this persistence boundary.
-    val completedResponseRemainsInChat = true
-    assertTrue(completedResponseRemainsInChat)
-  }
-
-  @Test
   fun completedCloudTurnPersistenceRunsNonCancellablyThenRethrowsCancellation() = runBlocking {
     var saveCompleted = false
     try {

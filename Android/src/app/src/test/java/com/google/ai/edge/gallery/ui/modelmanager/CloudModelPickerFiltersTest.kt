@@ -23,6 +23,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudModelPickerFiltersTest {
+  private companion object {
+    const val DAY = 24L * 60L * 60L * 1_000L
+  }
+
   private fun model(
     id: String,
     name: String = id,
@@ -92,6 +96,40 @@ class CloudModelPickerFiltersTest {
 
   private fun option(models: List<CloudModel>, category: CloudPickerFilterCategory, value: String) =
     cloudPickerFilterOptions(models).getValue(category).single { it.value == value }
+
+  @Test
+  fun presentationAgesPricingAndLifecycleAndNeverShowsStalePriceAsFree() {
+    val now = System.currentTimeMillis()
+    val fresh = model("fresh", pricingClass = PricingClass.FREE).copy(
+      pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = now),
+      pricingObservedAtEpochMillis = now,
+      availability = CloudModelAvailability.AVAILABLE,
+      availabilityObservedAtEpochMillis = now,
+    )
+    val stale = model(
+      "stale",
+      pricingClass = PricingClass.FREE,
+      availability = CloudModelAvailability.AVAILABLE,
+    ).copy(
+      pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = now - 31L * DAY),
+      pricingObservedAtEpochMillis = now - 31L * DAY,
+      availability = CloudModelAvailability.AVAILABLE,
+      availabilityObservedAtEpochMillis = now - 8L * DAY,
+    )
+
+    val presented = currentCloudPickerModels(listOf(fresh, stale), now).associateBy { it.id }
+    assertEquals(PricingClass.FREE, presented.getValue("fresh").pricing.classification)
+    assertEquals(CloudModelAvailability.AVAILABLE, presented.getValue("fresh").availability)
+    assertEquals(PricingClass.UNKNOWN, presented.getValue("stale").pricing.classification)
+    assertEquals(CloudModelAvailability.UNKNOWN, presented.getValue("stale").availability)
+    assertEquals(
+      listOf("stale"),
+      filterAndSortCloudModels(
+        presented.values.toList(),
+        selected(option(presented.values.toList(), CloudPickerFilterCategory.PRICING, "UNKNOWN")),
+      ).map { it.id },
+    )
+  }
 
   @Test
   fun sharedPickerHasExactlyThreeCapabilityGroupsAndKeepsFullCatalogueByDefault() {

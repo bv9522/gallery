@@ -83,6 +83,13 @@ enum class CloudModelType {
   UNKNOWN,
 }
 
+/** Provenance of the currently projected pricing observation. */
+enum class CloudPricingEvidenceSource {
+  NONE,
+  PROVIDER_CATALOG,
+  REGISTRY,
+}
+
 /** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
 data class CloudModelPricing(
   val classification: PricingClass,
@@ -92,6 +99,8 @@ data class CloudModelPricing(
   val sourceUrl: String? = null,
   /** Null means the provider did not disclose whether a funded account is required. */
   val requiresFundedAccount: Boolean? = null,
+  /** Observation time for this provider-published pricing, not Registry review time. */
+  val observedAtEpochMillis: Long? = null,
 )
 
 /** Capabilities used to decide whether a model can handle a particular chat operation. */
@@ -126,11 +135,19 @@ data class CloudModel(
   val provider: CloudProvider,
   val id: String,
   val displayName: String,
+  /** Timestamp of the provider-catalog response underlying normalized model facts. */
+  val providerCatalogObservedAtEpochMillis: Long? = null,
   val description: String? = null,
   val providerAttribution: String? = null,
   val pricing: CloudModelPricing = CloudModelPricing(PricingClass.UNKNOWN),
+  /** Provider catalog observation time for the normalized price, independent of Registry evidence. */
+  val pricingObservedAtEpochMillis: Long? = null,
+  /** Whether the projected price came from the provider catalog or exact-model Registry evidence. */
+  val pricingEvidenceSource: CloudPricingEvidenceSource = CloudPricingEvidenceSource.NONE,
   val capabilities: CloudModelCapabilities = CloudModelCapabilities(),
   val availability: CloudModelAvailability = CloudModelAvailability.UNKNOWN,
+  /** Provider catalog observation time for availability/lifecycle, not account entitlement. */
+  val availabilityObservedAtEpochMillis: Long? = null,
   /** Provider-reported generation methods; absent catalog metadata remains empty. */
   val supportedGenerationMethods: Set<String> = emptySet(),
   /** Distinguishes an omitted methods field from an explicitly reported empty list. */

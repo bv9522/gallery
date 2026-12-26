@@ -830,12 +830,16 @@ private fun unsupportedCloudOperation(
   errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
 )
 
-internal fun requirePricingAcknowledgement(request: CloudInferenceRequest) {
-  if (request.model.pricing.classification != PricingClass.FREE &&
+internal fun requirePricingAcknowledgement(
+  request: CloudInferenceRequest,
+  nowEpochMillis: Long = System.currentTimeMillis(),
+) {
+  val currentPricing = request.model.currentAt(nowEpochMillis).pricing
+  if (currentPricing.classification != PricingClass.FREE &&
     !request.paidOrUnknownAcknowledged
   ) {
     throw IllegalStateException(
-      "First-use cost acknowledgement is required for ${request.model.pricing.classification} models."
+      "First-use cost acknowledgement is required for ${currentPricing.classification} models."
     )
   }
 }

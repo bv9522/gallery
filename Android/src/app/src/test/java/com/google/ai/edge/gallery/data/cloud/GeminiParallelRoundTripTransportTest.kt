@@ -62,8 +62,10 @@ class GeminiParallelRoundTripTransportTest {
             provider = CloudProvider.GEMINI_DEVELOPER,
             id = "gemini-3.8-flash",
             displayName = "Gemini 3 test model",
-            pricing = CloudModelPricing(PricingClass.FREE),
+            pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = System.currentTimeMillis()),
+            pricingObservedAtEpochMillis = System.currentTimeMillis(),
             availability = CloudModelAvailability.AVAILABLE,
+            availabilityObservedAtEpochMillis = System.currentTimeMillis(),
             capabilities = CloudModelCapabilities(
               inputModalities = setOf(ModelModality.TEXT),
               outputModalities = setOf(ModelModality.TEXT),

@@ -20,6 +20,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudCapabilityGroup
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.PricingClass
+import com.google.ai.edge.gallery.data.cloud.currentAt
 import com.google.ai.edge.gallery.data.cloud.supportsAnyCapability
 
 internal enum class CloudPickerFilterCategory {
@@ -45,6 +46,12 @@ internal data class CloudPickerFilterState(
 )
 
 internal fun defaultCloudPickerFilterState() = CloudPickerFilterState()
+
+/** Age field-specific evidence at the presentation boundary; never present stale price as Free. */
+internal fun currentCloudPickerModels(
+  models: List<CloudModel>,
+  nowEpochMillis: Long = System.currentTimeMillis(),
+): List<CloudModel> = models.map { it.currentAt(nowEpochMillis) }
 
 /** These are shared operation groups, independent of the interface that opened the Picker. */
 internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPickerFilterCategory, List<CloudPickerFilter>> =

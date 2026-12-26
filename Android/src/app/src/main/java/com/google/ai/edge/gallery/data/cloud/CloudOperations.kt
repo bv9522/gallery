@@ -189,7 +189,8 @@ object CloudOperationResolver {
         "Operation evidence belongs to a different exact provider/model identity. Refresh the catalog before dispatch.",
       )
     }
-    val support = CloudOperationProjection.project(model).operationSupport[operation]
+    val currentModel = model.currentAt(System.currentTimeMillis())
+    val support = CloudOperationProjection.project(currentModel).operationSupport[operation]
       ?: CloudOperationSupport(evidenceNote = "No normalized operation evidence is available for this exact model.")
     when {
       support.providerAdvertises != CapabilitySupport.SUPPORTED ||
@@ -220,7 +221,7 @@ object CloudOperationResolver {
       access.consent != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Required consent is not available for ${operation.label()}. No request was sent.",
       )
-      model.pricing.classification != PricingClass.FREE && !paidOrUnknownAcknowledged ->
+      currentModel.pricing.classification != PricingClass.FREE && !paidOrUnknownAcknowledged ->
         return CloudOperationResolution.Rejected(
           "First-use cost acknowledgement is required before using ${model.displayName}. No request was sent.",
         )

@@ -23,12 +23,16 @@ class CloudPricingAcknowledgementTest {
   private fun request(
     pricingClass: PricingClass,
     acknowledged: Boolean = false,
+    observedAtEpochMillis: Long? = System.currentTimeMillis(),
   ) = CloudInferenceRequest(
     model = CloudModel(
       provider = CloudProvider.OPENROUTER,
       id = "provider/test-model",
       displayName = "Test model",
-      pricing = CloudModelPricing(classification = pricingClass),
+      pricing = CloudModelPricing(
+        classification = pricingClass,
+        observedAtEpochMillis = observedAtEpochMillis,
+      ),
     ),
     messages = emptyList(),
     paidOrUnknownAcknowledged = acknowledged,
@@ -53,5 +57,31 @@ class CloudPricingAcknowledgementTest {
       requirePricingAcknowledgement(request(PricingClass.UNKNOWN))
     }
     requirePricingAcknowledgement(request(PricingClass.UNKNOWN, acknowledged = true))
+  }
+
+  @Test
+  fun missingStaleOrFutureDatedPricingNeverBypassesAcknowledgementAsFree() {
+    val now = System.currentTimeMillis()
+    val invalidObservations = listOf(
+      null,
+      now - 31L * 24L * 60L * 60L * 1_000L,
+      now + 6L * 60L * 1_000L,
+    )
+    invalidObservations.forEach { observedAt ->
+      val staleFree = request(PricingClass.FREE, observedAtEpochMillis = observedAt)
+      assertThrows(IllegalStateException::class.java) {
+        requirePricingAcknowledgement(staleFree, nowEpochMillis = now)
+      }
+      requirePricingAcknowledgement(
+        staleFree.copy(paidOrUnknownAcknowledged = true),
+        nowEpochMillis = now,
+      )
+      assertThrows(IllegalStateException::class.java) {
+        requirePricingAcknowledgement(
+          request(PricingClass.PAID, observedAtEpochMillis = observedAt),
+          nowEpochMillis = now,
+        )
+      }
+    }
   }
 }

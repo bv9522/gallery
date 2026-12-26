@@ -180,6 +180,22 @@ internal object CloudRegistryPickerProjection {
       val outputModalities = live.capabilities.outputModalities.ifEmpty {
         if (capability("output_modalities")) record.outputModalities.toModelModalities() else emptySet()
       }
+      val livePricingKnown = live.pricing.classification != PricingClass.UNKNOWN
+      val registryPricing = live.pricing.takeIf { livePricingKnown }
+        ?: record.evidenceBackedPricing()?.takeIf {
+          record.metadata.fieldEvidence["pricing"]?.isUsableCurrentEvidence(
+            record.observedAtEpochMillis,
+            System.currentTimeMillis(),
+            CloudEvidenceField.PRICING,
+          ) == true
+        }
+      val projectedPricing = if (livePricingKnown) live.pricing else registryPricing ?: live.pricing
+      val projectedPricingSource = when {
+        livePricingKnown -> live.pricingEvidenceSource.takeUnless { it == CloudPricingEvidenceSource.NONE }
+          ?: CloudPricingEvidenceSource.PROVIDER_CATALOG
+        registryPricing != null -> CloudPricingEvidenceSource.REGISTRY
+        else -> live.pricingEvidenceSource
+      }
       val enriched = live.copy(
         providerAttribution = live.providerAttribution ?: record.developerAttribution.takeIf {
           allows("developer_attribution", "developer", curated) && it.isNotBlank()
@@ -190,9 +206,14 @@ internal object CloudRegistryPickerProjection {
           ?: record.modelType.toCloudModelType(inputModalities, outputModalities)
             .takeIf { classification("model_type") }
           ?: CloudModelType.UNKNOWN,
-        pricing = live.pricing.takeUnless { it.classification == PricingClass.UNKNOWN }
-          ?: record.evidenceBackedPricing()
-          ?: live.pricing,
+        pricing = projectedPricing,
+        pricingEvidenceSource = projectedPricingSource,
+        pricingObservedAtEpochMillis = live.pricingObservedAtEpochMillis
+          ?: live.pricing.observedAtEpochMillis.takeIf { live.pricingEvidenceSource != CloudPricingEvidenceSource.REGISTRY }
+          ?: live.providerCatalogObservedAtEpochMillis,
+        availabilityObservedAtEpochMillis = live.availabilityObservedAtEpochMillis
+          ?: live.providerCatalogObservedAtEpochMillis
+          ?: snapshot.fetchedAtEpochMillis.takeIf { it > 0L },
         capabilities = live.capabilities.copy(
           inputModalities = inputModalities,
           outputModalities = outputModalities,
@@ -343,6 +364,8 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
   }.joinToString(" ").ifBlank { null }
   return CloudModelPricing(
     classification = PricingClass.PAID,
+    observedAtEpochMillis = metadata.fieldEvidence.getValue("pricing").observedAtEpochMillis
+      ?: observedAtEpochMillis.takeIf { it > 0L },
     inputUsdPerMillionTokens = input,
     outputUsdPerMillionTokens = output,
     notes = notes,

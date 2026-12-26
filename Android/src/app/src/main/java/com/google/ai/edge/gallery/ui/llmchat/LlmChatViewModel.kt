@@ -49,6 +49,7 @@ import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
@@ -146,6 +147,10 @@ open class LlmChatViewModelBase(
   fun clearCloudInferenceMetrics() {
     _cloudInferenceMetrics.value = null
   }
+
+  /** Narrow override point for exercising the completion persistence boundary without disk I/O. */
+  protected open suspend fun persistCloudTurnSession(identity: ChatModelIdentity, taskId: String): Boolean =
+    persistCurrentSession(identity, taskId)
   private var liveMetricsJob: Job? = null
   private var observedLiveMetricsModel: Model? = null
   // Map to track if the session was stopped by the model for a given model name.
@@ -533,7 +538,7 @@ open class LlmChatViewModelBase(
               }
               try {
                 val persisted = persistCompletedCloudTurn {
-                  persistCurrentSession(identity, currentTaskId)
+                  persistCloudTurnSession(identity, currentTaskId)
                 }
                 if (!persisted) {
                   addMessage(

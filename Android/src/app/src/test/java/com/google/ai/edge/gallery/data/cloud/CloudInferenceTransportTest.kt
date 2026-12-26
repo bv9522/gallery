@@ -1068,12 +1068,15 @@ data: [DONE]
 
   private fun request(provider: CloudProvider, modelId: String? = null): CloudInferenceRequest {
     val effectiveModelId = modelId ?: if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test" else "openrouter-test"
+    val now = System.currentTimeMillis()
     val model = CloudModel(
       provider = provider,
       id = effectiveModelId,
       displayName = "Deterministic test model",
-      pricing = CloudModelPricing(PricingClass.FREE),
+      pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = now),
+      pricingObservedAtEpochMillis = now,
       availability = CloudModelAvailability.AVAILABLE,
+      availabilityObservedAtEpochMillis = now,
       capabilities = CloudModelCapabilities(
         inputModalities = if (provider == CloudProvider.GEMINI_DEVELOPER) {
           setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE)
