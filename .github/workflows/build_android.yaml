@@ -21,17 +21,21 @@ jobs:
         run: mkdir -p ci-diagnostics
       - name: Check latest commit whitespace
         run: |
+          set -euo pipefail
           git diff --check HEAD^ HEAD 2>&1 | tee ci-diagnostics/diff-check.log
           echo "git diff --check HEAD^ HEAD passed." | tee -a ci-diagnostics/diff-check.log
       - name: Parse workflow YAML
         run: |
+          set -euo pipefail
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build_android.yaml"); puts "Workflow YAML syntax is valid."' 2>&1 | tee ci-diagnostics/workflow-yaml.log
       - name: Check CI shell helper syntax
         run: |
+          set -euo pipefail
           bash -n scripts/ci/gradle_retry.sh
           echo "scripts/ci/gradle_retry.sh syntax is valid." | tee ci-diagnostics/shell-syntax.log
       - name: Check CI Python helper syntax
         run: |
+          set -euo pipefail
           python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/ci/enrich_diagnostics.py").read_text(encoding="utf-8"))'
           echo "scripts/ci/enrich_diagnostics.py syntax is valid." | tee ci-diagnostics/python-syntax.log
       - name: Summarize static checks
@@ -187,6 +191,7 @@ jobs:
       # starting the emulator. The connected task reuses these outputs in-place.
       - name: Stop Gradle daemons before emulator startup
         run: |
+          set -euo pipefail
           ./gradlew --stop 2>&1 | tee "$GITHUB_WORKSPACE/ci-diagnostics/gradle-daemon-stop.log"
       # The Shizuku app is arm64-v8a-only. API 35's x86_64 emulator supports
       # ARM native-library translation, allowing the production ABI to be tested
