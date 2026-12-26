@@ -174,6 +174,9 @@ class CloudModelRegistryRepository @Inject constructor(
   private val seedSource: CloudModelRegistrySeedSource,
 ) {
   private val migrationMutex = Mutex()
+  // Deep validation parses the full Registry and source archive. Run it once per repository
+  // instance; ordinary resolver refreshes must not repeat that allocation-heavy scan.
+  private var validatedCurrentStateInProcess = false
   private val gson = GsonBuilder().serializeNulls().create()
 
   /**
@@ -184,7 +187,10 @@ class CloudModelRegistryRepository @Inject constructor(
   suspend fun initialize(): CloudRegistryMigrationResult = migrationMutex.withLock {
     val state = dataStore.data.first()
     if (state.migrationComplete && state.schemaVersion == CURRENT_SCHEMA_VERSION) {
-      validateRegistryProto(state)
+      if (!validatedCurrentStateInProcess) {
+        validateRegistryProto(state)
+        validatedCurrentStateInProcess = true
+      }
       return@withLock state.toMigrationResult(migratedNow = false)
     }
     if (state.migrationComplete && state.schemaVersion == PREVIOUS_SCHEMA_VERSION) {
@@ -196,6 +202,7 @@ class CloudModelRegistryRepository @Inject constructor(
         current.toBuilder().setSchemaVersion(CURRENT_SCHEMA_VERSION).build()
       }
       validateRegistryProto(upgraded)
+      validatedCurrentStateInProcess = true
       return@withLock upgraded.toMigrationResult(migratedNow = false)
     }
     if (state.migrationComplete && state.schemaVersion > CURRENT_SCHEMA_VERSION) {
@@ -248,6 +255,7 @@ class CloudModelRegistryRepository @Inject constructor(
           throw CloudRegistryIntegrityException("Found non-empty unversioned Registry data; refusing to overwrite it.")
       }
     }
+    validatedCurrentStateInProcess = true
     committed.toMigrationResult(migratedNow = migratedNow)
   }
 
@@ -297,7 +305,10 @@ class CloudModelRegistryRepository @Inject constructor(
         )
         rebuilt
       }
-      checkNotNull(result).also { validateRegistryProto(committed) }
+      checkNotNull(result).also {
+        validateRegistryProto(committed)
+        validatedCurrentStateInProcess = true
+      }
   }
 
   suspend fun overview(): CloudRegistryOverview {

@@ -8,7 +8,6 @@ package com.google.ai.edge.gallery.data.cloud
 import android.os.Debug
 import android.os.Process
 import android.os.SystemClock
-import android.util.Log
 import androidx.datastore.core.DataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -38,7 +37,7 @@ class CloudRegistryMemoryDiagnosticsInstrumentedTest {
   fun experiment1MeasuresSingleRegistryInitializationPeakAndRetainedMemory() {
     val result = kotlinx.coroutines.runBlocking { initializeFreshRegistry(iteration = 1) }
     assertTrue("Bundled Registry should contain records", result.recordCount > 0)
-    Log.i(TAG, "EXPERIMENT_1_SINGLE_LOAD ${result.describe()}")
+    println("EXPERIMENT_1_SINGLE_LOAD ${result.describe()}")
   }
 
   @Test
@@ -50,8 +49,7 @@ class CloudRegistryMemoryDiagnosticsInstrumentedTest {
       System.gc()
       Thread.sleep(GC_SETTLE_MILLIS)
       val afterGc = captureMemory()
-      Log.i(
-        TAG,
+      println(
         "EXPERIMENT_2_REPEATED_LOAD iteration=${index + 1} " +
           "peakHeapMB=${toMb(result.peakHeapBytes)} " +
           "afterInit=${result.afterInitialize.describe()} " +
@@ -161,7 +159,6 @@ class CloudRegistryMemoryDiagnosticsInstrumentedTest {
   }
 
   private companion object {
-    const val TAG = "CloudRegistryMemory"
     const val REPEATED_LOAD_COUNT = 3
     const val SAMPLE_INTERVAL_MILLIS = 10L
     const val SAMPLER_JOIN_MILLIS = 1_000L

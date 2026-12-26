@@ -11,6 +11,7 @@ package com.google.ai.edge.gallery.data.cloud
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
+import android.os.Debug
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.ai.edge.gallery.CloudModelRegistrySerializer
@@ -39,6 +40,17 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class CloudCatalogResolverInstrumentedTest {
   private val testDataStoreScopes = mutableListOf<CoroutineScope>()
+
+  private fun logResolverMemory(label: String) {
+    val runtime = Runtime.getRuntime()
+    val used = runtime.totalMemory() - runtime.freeMemory()
+    println(
+      "RESOLVER_MEMORY label=$label usedHeapMB=${used / (1024L * 1024L)} " +
+        "maxHeapMB=${runtime.maxMemory() / (1024L * 1024L)} " +
+        "nativeHeapMB=${Debug.getNativeHeapAllocatedSize() / (1024L * 1024L)} " +
+        "pssMB=${Debug.getPss() / 1024}"
+    )
+  }
 
   private fun newTestDataStoreScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     .also(testDataStoreScopes::add)
@@ -104,13 +116,20 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    logResolverMemory("identical-catalog-after-registry-init")
     println("REGISTRY_STORAGE_BASELINE " + storageBreakdown(dataStore.data.first()))
     val geminiResult = geminiCatalog("storage-gemini", "Storage Gemini")
     val routerResult = openRouterCatalog("Storage Router")
     val gemini = RepeatSource(geminiResult)
     val router = RepeatSource(routerResult)
     val resolver = CloudCatalogResolverRepository(dataStore, registry, gemini, router)
-    val reports = List(5) { resolver.runAll() }
+    val reports = buildList {
+      repeat(5) { index ->
+        logResolverMemory("identical-catalog-initial-run-${index + 1}-before")
+        add(resolver.runAll())
+        logResolverMemory("identical-catalog-initial-run-${index + 1}-after")
+      }
+    }
     val state = dataStore.data.first()
 
     assertEquals(5, state.resolverRunsCount)
@@ -122,9 +141,17 @@ class CloudCatalogResolverInstrumentedTest {
     })
     assertTrue(state.resolverSnapshotsList.all { it.observationsJson.isEmpty() })
     assertTrue(state.resolverSnapshotsList.all { it.contentFingerprint.isNotBlank() })
-    repeat(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER) { resolver.runAll() }
+    repeat(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER) { index ->
+      logResolverMemory("identical-catalog-checkpoint-run-${index + 1}-before")
+      resolver.runAll()
+      logResolverMemory("identical-catalog-checkpoint-run-${index + 1}-after")
+    }
     val before = dataStore.data.first()
-    repeat(5) { resolver.runAll() }
+    repeat(5) { index ->
+      logResolverMemory("identical-catalog-retention-run-${index + 1}-before")
+      resolver.runAll()
+      logResolverMemory("identical-catalog-retention-run-${index + 1}-after")
+    }
     val after = dataStore.data.first()
     assertEquals(RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER + 1, after.resolverRunsCount)
     assertEquals(before.resolverRunsCount, after.resolverRunsCount)
@@ -443,6 +470,10 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    val seededSafeguard = checkNotNull(
+      registry.find(CloudProvider.OPENROUTER, "openai/gpt-oss-safeguard-20b")
+    )
+    val seededSafeguardPricing = kotlinx.serialization.json.Json.parseToJsonElement(seededSafeguard.pricingJson)
 
     fun geminiLive(description: String = "Latest release of Gemini Flash") = fetch(
       CloudProvider.GEMINI_DEVELOPER,
@@ -480,6 +511,7 @@ class CloudCatalogResolverInstrumentedTest {
           put("output_modalities", kotlinx.serialization.json.Json.parseToJsonElement("[\"text\"]"))
           put("context_length", 131072)
           put("max_completion_tokens", 65536)
+          put("pricing", seededSafeguardPricing)
           if (includeSupportedParameters) put("supported_parameters", kotlinx.serialization.json.Json.parseToJsonElement("[\"tools\"]"))
         },
       )),

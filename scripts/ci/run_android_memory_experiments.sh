@@ -14,7 +14,6 @@ run_instrumentation() {
   local label="$1"
   local log_name="$2"
   local test_filter="${3:-}"
-  local meminfo_name="${log_name%.log}-meminfo.txt"
   local -a command=(./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info)
 
   if [[ -n "$test_filter" ]]; then
@@ -38,9 +37,6 @@ run_instrumentation() {
     echo "RESULT: FAIL (exit $result) — $label" | tee -a "$summary"
   fi
 
-  # Preserve the target app's process memory immediately after each isolated run.
-  adb shell dumpsys meminfo com.google.aiedge.gallery.shizuku \
-    > "$diagnostics/$meminfo_name" 2>&1 || true
 }
 
 : > "$summary"

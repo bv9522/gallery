@@ -222,7 +222,7 @@ jobs:
           disable-animations: true
           # Keep this on one shell command line; the action passes it through sh -c.
           # Capture logcat/memory before the action tears down the emulator, even on test failure.
-          script: cd Android/src && { if bash "$GITHUB_WORKSPACE/scripts/ci/run_android_memory_experiments.sh"; then status=0; else status=$?; fi; adb logcat -d -t 40000 -v threadtime > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" 2>&1 || true; grep 'CloudRegistryMemory' "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" > "$GITHUB_WORKSPACE/ci-diagnostics/memory-experiments-logcat.txt" || true; if [ "$status" -ne 0 ]; then adb shell dumpsys meminfo > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" 2>&1 || true; fi; exit "$status"; }
+          script: cd Android/src && { if bash "$GITHUB_WORKSPACE/scripts/ci/run_android_memory_experiments.sh"; then status=0; else status=$?; fi; adb logcat -d -t 40000 -v threadtime > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" 2>&1 || true; grep -E 'EXPERIMENT_[12]_|RESOLVER_MEMORY' "$GITHUB_WORKSPACE/ci-diagnostics/emulator-logcat.txt" > "$GITHUB_WORKSPACE/ci-diagnostics/memory-experiments-logcat.txt" || true; if [ "$status" -ne 0 ]; then adb shell dumpsys meminfo > "$GITHUB_WORKSPACE/ci-diagnostics/emulator-meminfo.txt" 2>&1 || true; fi; exit "$status"; }
       - name: Upload instrumentation test results and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -231,7 +231,6 @@ jobs:
           path: |
             ci-diagnostics/instrumentation-tests.log
             ci-diagnostics/memory-experiment-*.log
-            ci-diagnostics/memory-experiment-*-meminfo.txt
             ci-diagnostics/memory-experiments-summary.txt
             ci-diagnostics/memory-experiments-logcat.txt
             ci-diagnostics/emulator-logcat.txt
