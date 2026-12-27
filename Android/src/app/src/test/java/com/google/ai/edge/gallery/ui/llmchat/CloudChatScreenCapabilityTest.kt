@@ -37,6 +37,26 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
+  fun mediaInterfacesOfferAllThreeIndependentOperationFamilies() {
+    assertEquals(
+      listOf(CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION),
+      cloudOperationsForInterface(CloudGalleryInterface.ASK_IMAGE),
+    )
+    assertEquals(
+      listOf(CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.AUDIO_EDITING, CloudOperation.AUDIO_GENERATION),
+      cloudOperationsForInterface(CloudGalleryInterface.AUDIO_SCRIBE),
+    )
+    assertEquals(
+      listOf(CloudOperation.VIDEO_ANALYSIS, CloudOperation.VIDEO_EDITING, CloudOperation.VIDEO_GENERATION),
+      cloudOperationsForInterface(CloudGalleryInterface.VIDEO_MOMENT),
+    )
+    assertEquals(
+      listOf(CloudOperation.TEXT_CONVERSATION),
+      cloudOperationsForInterface(CloudGalleryInterface.AI_CHAT),
+    )
+  }
+
+  @Test
   fun deterministicNativeCommandsDependOnRuntimeAvailabilityNotModelFunctionCalling() {
     assertTrue(isCloudNativeCommandsEnabled(initialized = true, inProgress = false, isResettingSession = false))
     assertFalse(isCloudNativeCommandsEnabled(initialized = false, inProgress = false, isResettingSession = false))
