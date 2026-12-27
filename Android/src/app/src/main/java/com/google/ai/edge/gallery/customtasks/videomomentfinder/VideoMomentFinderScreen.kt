@@ -121,7 +121,7 @@ fun VideoMomentFinderScreen(
     label = "ModelInitializationTransition",
   ) { initialized ->
     if (!initialized) {
-      // Local Gemma powers the on-device video index, but Cloud video analysis is an independent
+      // Local Gemma powers the on-device video index, but Cloud Models is an independent
       // provider-native workflow and must remain reachable while the local model initializes.
       Column(
         modifier = Modifier.fillMaxSize(),
@@ -138,7 +138,7 @@ fun VideoMomentFinderScreen(
             onClick = navigateToCloudModels,
             modifier = Modifier.padding(top = 20.dp),
           ) {
-            Text("Cloud video analysis")
+            Text("Cloud Models")
           }
         }
       }
@@ -154,7 +154,7 @@ fun VideoMomentFinderScreen(
                 horizontalArrangement = Arrangement.End,
               ) {
                 OutlinedButton(onClick = navigateToCloudModels) {
-                  Text("Cloud video analysis")
+                  Text("Cloud Models")
                 }
               }
             }
