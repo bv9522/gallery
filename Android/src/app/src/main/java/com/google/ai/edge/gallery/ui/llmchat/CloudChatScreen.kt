@@ -398,6 +398,10 @@ fun CloudChatScreen(
     cloudDiscovery.discoverInterface(selection.model, it)
   }
   val cloudConversationSupported = cloudInterfaceEligibility?.eligible == true
+  val cloudInterfaceIneligibilityReason = cloudInterfaceEligibility?.reasons
+    ?.take(2)
+    ?.joinToString(" ")
+    ?.takeIf(String::isNotBlank)
   val cloudAgentToolsSupported = cloudDiscovery
     .discoverInterface(selection.model, CloudGalleryInterface.AGENT_CHAT)
     .eligible
@@ -1444,7 +1448,9 @@ fun CloudChatScreen(
               ) {
                 if (!cloudConversationSupported) {
                   Text(
-                    text = "This model is not verified for this interface. Return to the Cloud model picker and choose a compatible model.",
+                    text = cloudInterfaceIneligibilityReason?.let {
+                      "This model cannot be used here: $it"
+                    } ?: "This model is not verified for this interface. Return to the Cloud model picker and choose a compatible model.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
