@@ -569,6 +569,7 @@ private fun ModelMetadataDetails(model: CloudModel) {
     }
     MetadataGroup("Family & type") {
       model.family?.let { MetadataLine("Family", it) }
+      model.modelSeries?.let { MetadataLine("Model series", it) }
       MetadataLine("Model type", model.modelType.displayLabel())
       MetadataLine("Gallery chat compatibility", model.chatCompatibility.displayLabel())
       MetadataLine("Provider catalog availability", model.availability.displayLabel())

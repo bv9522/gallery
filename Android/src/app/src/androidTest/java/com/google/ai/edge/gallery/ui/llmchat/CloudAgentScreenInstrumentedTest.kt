@@ -419,7 +419,7 @@ class CloudAgentScreenInstrumentedTest {
     compose.onNodeWithText("Native Commands").performClick()
     compose.onNodeWithText("Choose a native command. These are routed deterministically without model interpretation.")
       .assertIsDisplayed()
-    compose.onNodeWithText("Launch app by package").assertExists()
+    compose.onNodeWithText("Launch App by Package").assertExists()
   }
 }
 

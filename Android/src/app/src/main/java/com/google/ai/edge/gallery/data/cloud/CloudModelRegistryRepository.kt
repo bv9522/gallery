@@ -1122,19 +1122,30 @@ internal object CloudModelRegistrySnapshotFingerprint {
     val canonical = identities.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
       .joinToString(separator = "", postfix = "") { "${it.first}\u0000${it.second}\n" }
     return java.security.MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
-      .joinToString("") { "%02x".format(it) }
+      .toLowercaseHexString()
   }
 }
 
 private fun catalogRecordFingerprint(provider: String, rawJson: String): String {
   val fingerprintInput = "$provider\u0000$rawJson"
   return java.security.MessageDigest.getInstance("SHA-256").digest(fingerprintInput.toByteArray())
-    .joinToString("") { "%02x".format(it) }
+    .toLowercaseHexString()
 }
 
 private fun stableRecordId(provider: String, modelId: String): String =
   java.security.MessageDigest.getInstance("SHA-256").digest("$provider\u0000$modelId".toByteArray())
-    .joinToString("") { "%02x".format(it) }
+    .toLowercaseHexString()
+
+private val LOWERCASE_HEX_DIGITS = "0123456789abcdef".toCharArray()
+
+/** Avoid Formatter allocation for every digest byte; seed migration hashes thousands of records. */
+private fun ByteArray.toLowercaseHexString(): String = buildString(size * 2) {
+  for (byte in this@toLowercaseHexString) {
+    val value = byte.toInt() and 0xff
+    append(LOWERCASE_HEX_DIGITS[value ushr 4])
+    append(LOWERCASE_HEX_DIGITS[value and 0x0f])
+  }
+}
 
 
 private fun gzipToString(input: InputStream): String = GZIPInputStream(input).use(::readFullyUtf8)

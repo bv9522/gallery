@@ -312,6 +312,9 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(composeRule.onAllNodesWithText("Unknown Capability").fetchSemanticsNodes().isEmpty())
     composeRule.onNodeWithTag("model_details_image-analysis").performClick()
     composeRule.onNodeWithText("Image Understanding: Gallery supported", substring = true).assertExists()
+    // Collapse this card before checking the unknown model so identical metadata labels
+    // from two expanded cards do not make the semantics assertion ambiguous.
+    composeRule.onNodeWithTag("model_details_image-analysis").performClick()
 
     scrollPickerTo("cloud_picker_result_count")
     composeRule.onNodeWithTag("filter_option_CAPABILITIES_ANALYSIS").performClick()
