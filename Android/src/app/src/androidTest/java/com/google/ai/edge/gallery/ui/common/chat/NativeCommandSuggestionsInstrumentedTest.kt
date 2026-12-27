@@ -48,8 +48,8 @@ class NativeCommandSuggestionsInstrumentedTest {
     composeRule.onNodeWithText(
       "Choose a native command. These are routed deterministically without model interpretation."
     ).assertExists()
-    composeRule.onNodeWithText("Battery status").assertExists()
-    composeRule.onNodeWithText("Device information").assertExists()
+    composeRule.onNodeWithText("Battery Status").assertExists()
+    composeRule.onNodeWithText("Device Information").assertExists()
     assertEquals(36, NativeCommandCatalog.suggestions.size)
   }
 
@@ -62,7 +62,7 @@ class NativeCommandSuggestionsInstrumentedTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("Battery status").assertIsNotEnabled()
-    composeRule.onNodeWithText("Device information").assertIsNotEnabled()
+    composeRule.onNodeWithText("Battery Status").assertIsNotEnabled()
+    composeRule.onNodeWithText("Device Information").assertIsNotEnabled()
   }
 }
