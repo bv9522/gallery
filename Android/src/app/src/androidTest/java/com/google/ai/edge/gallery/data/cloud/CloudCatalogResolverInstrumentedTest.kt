@@ -139,6 +139,7 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    compactResolverFixture(dataStore)
     logResolverMemory("identical-catalog-after-registry-init")
     println("REGISTRY_STORAGE_BASELINE " + storageBreakdown(dataStore.data.first()))
     val geminiResult = geminiCatalog("storage-gemini", "Storage Gemini")
