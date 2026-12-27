@@ -63,6 +63,7 @@ class CloudCapabilityDiscoveryTest {
 
     assertTrue("Ordinary text conversation remains eligible without function calling", result.eligible)
     assertEquals(CloudEvidenceStatus.UNSUPPORTED, result.functionCallingEvidence?.status)
+    assertFalse("Model-directed tools remain disabled without function calling", engine.supportsFunctionCalling(textModel))
   }
 
   @Test
