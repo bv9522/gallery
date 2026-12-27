@@ -35,6 +35,24 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun eachInterfaceRequiresItsOwnVerifiedInputModality() {
+    val textOnly = model(
+      modalities = setOf(ModelModality.TEXT),
+      functionCalling = CapabilitySupport.SUPPORTED,
+    )
+    assertTrue(engine.discoverInterface(textOnly, CloudGalleryInterface.AI_CHAT).eligible)
+    assertTrue(engine.discoverInterface(textOnly, CloudGalleryInterface.AGENT_CHAT).eligible)
+    assertFalse(engine.discoverInterface(textOnly, CloudGalleryInterface.ASK_IMAGE).eligible)
+    assertFalse(engine.discoverInterface(textOnly, CloudGalleryInterface.AUDIO_SCRIBE).eligible)
+    assertFalse(engine.discoverInterface(textOnly, CloudGalleryInterface.VIDEO_MOMENT).eligible)
+
+    val imageCapable = model(modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE))
+    assertTrue(engine.discoverInterface(imageCapable, CloudGalleryInterface.ASK_IMAGE).eligible)
+    assertFalse(engine.discoverInterface(imageCapable, CloudGalleryInterface.AUDIO_SCRIBE).eligible)
+    assertFalse(engine.discoverInterface(imageCapable, CloudGalleryInterface.VIDEO_MOMENT).eligible)
+  }
+
+  @Test
   fun openRouterRequiresExactInteractiveEndpointAndCompatibleParameters() {
     val valid = openRouterChatModel(
       """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
