@@ -354,19 +354,46 @@ class CloudCapabilityDiscoveryEngine(
       )
     }
     val operationResults = required.map { discover(model, it) }
-    // Function calling is an optional Agent Chat enhancement, not a prerequisite for conversation.
-    val functionEvidence = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
-      functionCallingEvidence(model)
-    } else null
-    val eligible = operationResults.any { it.eligible }
-    val reasons = operationResults.filterNot { it.eligible }.flatMap { it.reasons }.distinct()
+    // Agent Chat is the model-directed Skills/MCP interface: it requires both verified
+    // ordinary text conversation and independently verified, tested function calling.
+    // AI Chat remains ordinary text-only conversation; Native Commands use their own runtime
+    // and permission gates and are deliberately not part of this model eligibility predicate.
+    val isAgentChat = interfaceId == CloudGalleryInterface.AGENT_CHAT
+    val functionEvidence = if (isAgentChat) functionCallingEvidence(model) else null
+    val functionAdapterStatus = if (isAgentChat) functionCallingAdapterStatus(model.provider) else null
+    val functionCallingReady = isAgentChat &&
+      functionEvidence?.status == CloudEvidenceStatus.VERIFIED &&
+      functionAdapterStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
+    val textConversationReady = operationResults.any { it.eligible }
+    val eligible = textConversationReady && (!isAgentChat || functionCallingReady)
+    val reasons = buildList {
+      if (!textConversationReady) {
+        addAll(operationResults.filterNot { it.eligible }.flatMap { it.reasons })
+      }
+      if (isAgentChat && !functionCallingReady) {
+        add(functionEvidence?.explanation ?: "Exact-model function/tool-calling evidence is unavailable.")
+        when (functionAdapterStatus) {
+          GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED -> Unit
+          GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED ->
+            add("Gallery function-calling adapter is implemented but its required tests are incomplete.")
+          GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED ->
+            add("Gallery function-calling adapter is only partially implemented.")
+          GalleryAdapterImplementationStatus.NOT_IMPLEMENTED, null ->
+            add("Gallery has no fully tested function-calling adapter for this provider.")
+        }
+      }
+    }.distinct()
     return CloudInterfaceEligibility(
       interfaceId = interfaceId,
       eligible = eligible,
       operationResults = operationResults,
       functionCallingEvidence = functionEvidence,
       reasons = if (eligible) {
-        listOf("At least one relevant interface operation has verified model, provider, and Gallery adapter support.")
+        if (isAgentChat) {
+          listOf("Verified text conversation and tested function calling are available for Agent Chat.")
+        } else {
+          listOf("At least one relevant interface operation has verified model, provider, and Gallery adapter support.")
+        }
       } else reasons,
     )
   }
