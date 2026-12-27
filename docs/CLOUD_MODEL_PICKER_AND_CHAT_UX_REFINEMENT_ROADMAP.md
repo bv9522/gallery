@@ -562,3 +562,24 @@ References:
 7. Review all affected UI and source diffs. Run focused tests and the established CI workflow only when separately requested; do not launch workflows or device operations automatically.
 
 **Approval:** Brian clarified and approved this interface-scoped policy on 2026-12-27. This amendment supersedes conflicting Picker-scope language in the 2026-12-23 Chunk 9 amendment.
+
+---
+
+## Policy amendment — Agent Chat requires tested Function Calling (2026-12-27)
+
+This amendment supersedes any earlier roadmap statement that Function Calling is optional for Agent Chat or that Agent Chat shares the unrestricted AI Chat text-model pool.
+
+- **One shared Picker:** Keep the same interface-agnostic Picker UI in all five chat interfaces. Do not add interface-specific Picker implementations or embed interface policy in the Picker.
+- **Filter before the Picker:** The active chat interface determines which models are exposed to the shared Picker. Agent Chat exposes only models that have both (1) verified, Gallery-executable ordinary text conversation and (2) exact-model verified Function Calling support backed by the provider's fully implemented and tested Gallery text/tool adapter.
+- **AI Chat remains broader:** AI Chat requires verified ordinary text conversation only. Function Calling is not an AI Chat eligibility requirement.
+- **Skills/MCP:** Agent Chat's Function Calling requirement ensures the selected model can invoke model-directed Skills and MCP tools. The existing runtime authorization/approval flow remains mandatory.
+- **Ordinary conversation remains available:** An eligible Agent Chat model supports normal text conversation as well as tool invocation in the same conversation.
+- **Native Commands remain independent:** Native Commands bypass model inference and Function Calling. Their availability is governed by their own runtime availability, permissions, and security checks; do not use Function Calling as a Native Commands eligibility gate.
+- **Fail closed:** Missing, inferred, unsupported, stale, or conflicting exact-model Function Calling evidence, or incomplete provider adapter test coverage, excludes the model from Agent Chat without excluding it from AI Chat when its text adapter is otherwise eligible.
+
+**Acceptance criteria**
+- A verified text model without Function Calling is eligible for AI Chat and ineligible for Agent Chat.
+- A model with verified text and Function Calling evidence plus complete provider tool-adapter tests is eligible for both.
+- A model with verified Function Calling metadata but incomplete tool-adapter tests is ineligible for Agent Chat and remains eligible for AI Chat when base text coverage passes.
+- The shared Picker UI and Native Commands runtime/security behavior are unchanged.
+- Tests cover Gemini and OpenRouter provider-specific Function Calling adapter coverage, exact-model evidence, and the separation between Agent Chat, AI Chat, and Native Commands.
