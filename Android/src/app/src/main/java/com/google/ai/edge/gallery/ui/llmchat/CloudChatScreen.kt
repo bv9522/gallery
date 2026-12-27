@@ -689,7 +689,7 @@ fun CloudChatScreen(
   }
 
   val sendCloudPrompt: (String, Boolean, Boolean) -> Unit =
-    remember(selection, identity, viewModel) { send@{ rawPrompt, forceNewTurn, includePendingAttachments ->
+    remember(selection, identity, viewModel, task.id, requiredInterfaceOperation) { send@{ rawPrompt, forceNewTurn, includePendingAttachments ->
     val prompt = rawPrompt.trim()
     val selectedAttachments = if (includePendingAttachments) {
       pendingCloudAttachments
