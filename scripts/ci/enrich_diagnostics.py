@@ -85,7 +85,7 @@ for raw, line in sorted(refs):
 if not refs:
     index.append("No repository-relative source locations could be resolved from available logs/XML.")
 (source_root / "INDEX.txt").write_text("\n".join(index) + "\n", encoding="utf-8")
-\n
+
 # JUnit XML is the authoritative source for test totals. Console progress counters can
 # include skipped-test events differently across Android Test Orchestrator/UTP versions.
 import xml.etree.ElementTree as ET
