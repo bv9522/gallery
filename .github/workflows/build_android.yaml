@@ -206,7 +206,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Run Shizuku instrumentation tests on Android 15 emulator
         id: instrumentation_tests
-        timeout-minutes: 45
+        # The full 75-test suite runs after the two memory probes; avoid truncating it at 45 minutes.
+        timeout-minutes: 60
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_CI_SIGNING_STORE_FILE: ${{ runner.temp }}/gallery-debug.keystore
@@ -654,7 +655,7 @@ jobs:
             printf '%s\n' "- Shizuku debug APK: ${DEBUG_APK_RESULT}"
             printf '%s\n' "- Shizuku release APK: ${RELEASE_APK_RESULT}"
             printf '%s\n' "- APK certificate/checksum verification: ${APK_VERIFY_RESULT}"
-            printf '%s\n' "- API 35 instrumentation (four memory experiments + full suite): ${INSTRUMENTATION_RESULT}"
+            printf '%s\n' "- API 35 instrumentation (two memory probes + full suite): ${INSTRUMENTATION_RESULT}"
             printf '%s\n' "- APK Actions artifact: ${APK_ARTIFACT_RESULT}"
             printf '%s\n' "- GitHub Release: ${RELEASE_RESULT}"
             echo "- Diagnostics are uploaded regardless of the validation result."
