@@ -41,6 +41,8 @@ import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
 import com.google.ai.edge.gallery.ui.llmchat.CloudChatScreen
 import com.google.ai.edge.gallery.ui.llmchat.CloudStandardChatViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
+import com.google.ai.edge.gallery.ui.llmchat.cloudChatEntryPointForTask
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatModelResolution
 import com.google.ai.edge.gallery.data.cloud.resolveCloudChatModel
@@ -337,8 +339,10 @@ fun GalleryNavHost(
     // Provider-native cloud model picker, reached before chat launch.
     composable(route = "$ROUTE_CLOUD_MODEL_PICKER/{taskId}") { entry ->
       val taskId = entry.arguments?.getString("taskId").orEmpty()
+      val interfaceId = cloudChatEntryPointForTask(taskId) ?: CloudGalleryInterface.AI_CHAT
       CloudModelPickerScreen(
         onBack = { navController.navigateUp() },
+        interfaceId = interfaceId,
         onModelSelected = { model, acknowledged ->
           val provider = model.provider.name
           val modelId = Uri.encode(model.id)
