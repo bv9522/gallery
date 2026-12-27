@@ -12,7 +12,7 @@ shift
 mkdir -p "$(dirname "$log_file")"
 : > "$log_file"
 
-max_attempts=5
+max_attempts=3
 for ((attempt = 1; attempt <= max_attempts; attempt++)); do
   attempt_log="$(mktemp)"
   echo "=== Gradle attempt $attempt/$max_attempts ===" | tee -a "$log_file"
