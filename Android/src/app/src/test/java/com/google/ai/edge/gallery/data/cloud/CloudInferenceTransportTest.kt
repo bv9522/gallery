@@ -666,6 +666,46 @@ data: [DONE]
   }
 
   @Test
+  fun openRouterTextStreamingCompletesWithoutToolCalls() = runBlocking {
+    val responseBody = """
+      data: {"id":"openrouter-text-request","choices":[{"delta":{"content":"Plain text reply."},"finish_reason":"stop"}]}
+
+      data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":4,"total_tokens":16}}
+
+      data: [DONE]
+
+    """.trimIndent()
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        responseBody,
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val events = source.stream(request(CloudProvider.OPENROUTER)).toList()
+      val completed = events.filterIsInstance<CloudStreamEvent.Completed>().single().result
+
+      assertTrue(capturedBody.contains("\"model\":\"openrouter-test\""))
+      assertTrue(capturedBody.contains("\"stream\":true"))
+      assertEquals("Plain text reply.", completed.text)
+      assertTrue(completed.toolCalls.isEmpty())
+      assertEquals(CloudFinishReason.STOP, completed.finishReason)
+      assertEquals(12L, completed.usage.inputTokens)
+      assertEquals(4L, completed.usage.outputTokens)
+      assertEquals("openrouter-text-request", completed.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage() = runBlocking {
     val responseBody = """
       data: {"id":"openrouter-test-request","choices":[{"delta":{"content":"Checking. ","tool_calls":[{"index":0,"id":"call_lookup","type":"function","function":{"name":"lookup","arguments":"{\"city\":"}}]},"finish_reason":null}]}
