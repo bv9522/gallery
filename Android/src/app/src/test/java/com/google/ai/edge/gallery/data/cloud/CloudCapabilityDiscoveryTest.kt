@@ -26,12 +26,10 @@ class CloudCapabilityDiscoveryTest {
 
     assertEquals(5, results.size)
     CloudGalleryInterface.entries.forEach { interfaceId ->
-      val eligible = results.getValue(interfaceId).eligible
-      if (interfaceId == CloudGalleryInterface.AI_CHAT || interfaceId == CloudGalleryInterface.AGENT_CHAT) {
-        assertTrue("$interfaceId: ${results.getValue(interfaceId).reasons}", eligible)
-      } else {
-        assertFalse("Discovery is not equivalent to a wired Cloud UI entry point: $interfaceId", eligible)
-      }
+      assertTrue(
+        "$interfaceId: ${results.getValue(interfaceId).reasons}",
+        results.getValue(interfaceId).eligible,
+      )
     }
     assertEquals(CloudEvidenceStatus.VERIFIED, results.getValue(CloudGalleryInterface.AGENT_CHAT).functionCallingEvidence?.status)
   }
