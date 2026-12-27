@@ -129,7 +129,7 @@ for log_path in sorted(diag.rglob("*")):
     if "instrumentation" not in log_path.name.lower() and "test" not in log_path.name.lower():
         continue
     for line in log_text.splitlines():
-        if re.search(r"\\b(?:Starting|Finished)\\s+\\d+\\s+tests?\\s+on\\b", line, re.I):
+        if re.search(r"\b(?:Starting|Finished)\s+\d+\s+tests?\s+on\b", line, re.I):
             instrumentation_console.append((log_path.relative_to(diag).as_posix(), line.strip()))
 
 count_lines = [
@@ -150,7 +150,7 @@ if instrumentation_console:
     expected = test_totals["instrumentation"]["tests"]
     mismatches = []
     for _, line in instrumentation_console:
-        match = re.search(r"\\b(Finished|Starting)\\s+(\\d+)\\s+tests?\\s+on\\b", line, re.I)
+        match = re.search(r"\b(Finished|Starting)\s+(\d+)\s+tests?\s+on\b", line, re.I)
         if match and int(match.group(2)) != expected:
             mismatches.append((match.group(1), int(match.group(2))))
     if mismatches:
@@ -161,7 +161,7 @@ if instrumentation_console:
         ])
 else:
     count_lines.extend(["", "No instrumentation console progress lines were found; XML totals remain authoritative."])
-(diag / "test-counts.txt").write_text("\\n".join(count_lines) + "\\n", encoding="utf-8")
+(diag / "test-counts.txt").write_text("\n".join(count_lines) + "\n", encoding="utf-8")
 
 manifest = ["CI DIAGNOSTICS MANIFEST", "=" * 38,
             f"Repository: {repo.name}",
