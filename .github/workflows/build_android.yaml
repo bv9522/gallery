@@ -98,6 +98,8 @@ jobs:
       # graph from Maven Central and triggering avoidable HTTP 429 responses.
       - name: Cache Gradle dependencies
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Install Android SDK Platform 37
         run: echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0"
       - name: Run complete Shizuku debug unit suite
