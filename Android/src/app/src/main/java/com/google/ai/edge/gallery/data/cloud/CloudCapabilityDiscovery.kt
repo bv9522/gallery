@@ -84,8 +84,8 @@ enum class GalleryAdapterTestCase(
   GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
   GEMINI_VIDEO_JSON("CloudInferenceTransportTest", "geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText"),
   GEMINI_DOCUMENT_JSON("CloudInferenceTransportTest", "geminiSerializesPdfAsInlineDataWithoutProviderRequest"),
-  OPENROUTER_TEXT_STREAM("CloudInferenceTransportTest", "openRouterStreamingReassemblesFragmentedToolArgumentsAndUsage"),
-  OPENROUTER_TEXT_JSON("CloudInferenceTransportTest", "openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults"),
+  OPENROUTER_TEXT_STREAM("CloudInferenceTransportTest", "openRouterAttachmentOperationsCompleteStreamingRoundTrip"),
+  OPENROUTER_TEXT_JSON("CloudInferenceTransportTest", "openRouterTextOperationsCompleteJsonRoundTrip"),
   OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterAttachmentOperationsCompleteStreamingRoundTrip"),
   OPENROUTER_IMAGE_JSON("CloudInferenceTransportTest", "openRouterImageUnderstandingSerializesImageAndParsesText"),
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
@@ -124,7 +124,6 @@ private fun requiredGalleryAdapterTestCoverage(
       CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
         GalleryAdapterTestCase.GEMINI_TEXT_STREAM,
         GalleryAdapterTestCase.GEMINI_TEXT_JSON,
-        GalleryAdapterTestCase.GEMINI_TOOL_CALLS,
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
@@ -136,8 +135,6 @@ private fun requiredGalleryAdapterTestCoverage(
       CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
         GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM,
         GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
-        GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM,
-        GalleryAdapterTestCase.OPENROUTER_TOOL_JSON,
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
@@ -148,6 +145,15 @@ private fun requiredGalleryAdapterTestCoverage(
   }
   return if (operationCoverage.isEmpty()) emptySet() else lifecycle + operationCoverage
 }
+
+private fun requiredFunctionCallingTestCoverage(provider: CloudProvider): Set<GalleryAdapterTestCase> =
+  when (provider) {
+    CloudProvider.GEMINI_DEVELOPER -> setOf(GalleryAdapterTestCase.GEMINI_TOOL_CALLS)
+    CloudProvider.OPENROUTER -> setOf(
+      GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM,
+      GalleryAdapterTestCase.OPENROUTER_TOOL_JSON,
+    )
+  }
 
 data class GalleryAdapterContract(
   val provider: CloudProvider,
@@ -183,6 +189,12 @@ data class GalleryAdapterContract(
       contentFormatting.isNotBlank() && responseParsing.isNotBlank() && resultDelivery.isNotBlank() &&
       streamingOrAsyncLifecycle.isNotBlank() && errorHandling.isNotBlank() && cancellationBehavior.isNotBlank() &&
       authenticationRequirement.isNotBlank() && consentRequirement.isNotBlank() && costRequirement.isNotBlank()
+
+  /** Tool invocation is an optional extension of text chat and has its own required tests. */
+  val toolCallingCompleteAndTested: Boolean
+    get() = operation in setOf(
+      CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
+    ) && completeAndTested && testCoverage.containsAll(requiredFunctionCallingTestCoverage(provider))
 }
 
 /** Runtime registry has no eligibility cache: replacement registrations are visible immediately. */
@@ -488,7 +500,7 @@ class CloudCapabilityDiscoveryEngine(
     adapters.contract(provider, CloudOperation.TEXT_CONVERSATION)
       ?.takeIf { it.responseParsing.contains("tool", ignoreCase = true) }
       ?.let { contract ->
-        if (contract.completeAndTested) GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
+        if (contract.toolCallingCompleteAndTested) GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
         else if (contract.implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED) {
           GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
         } else contract.implementationStatus
