@@ -1354,9 +1354,9 @@ fun CloudChatScreen(
           }
           }
         }
-        if (pendingCloudAttachments.isNotEmpty() || cloudChatInterface in setOf(
+        if (pendingCloudAttachments.isNotEmpty() || (cloudChatInterface != null && cloudChatInterface in setOf(
             CloudGalleryInterface.ASK_IMAGE, CloudGalleryInterface.AUDIO_SCRIBE, CloudGalleryInterface.VIDEO_MOMENT,
-          )) {
+          ))) {
           val modalities = pendingCloudAttachments.mapNotNull {
             attachmentModalityForMimeType(it.mimeType)
           }.toSet()
