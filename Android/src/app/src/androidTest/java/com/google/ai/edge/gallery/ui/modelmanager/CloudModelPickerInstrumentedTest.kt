@@ -82,7 +82,7 @@ class CloudModelPickerInstrumentedTest {
     functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
   ): CloudModel {
     val observedAt = System.currentTimeMillis()
-    fun evidence(status: String = "EXACT_MODEL_DOCUMENTATION", field: String) =
+    fun evidence(status: String = "VERIFIED", field: String) =
       CloudRegistryFieldEvidence(
         status = status,
         confidence = "HIGH",
@@ -91,7 +91,7 @@ class CloudModelPickerInstrumentedTest {
         observedAtEpochMillis = observedAt,
       )
     val fieldEvidence = mapOf(
-      "canonical_model_id" to evidence(status = "EXACT_SNAPSHOT_ID", field = "model-id"),
+      "canonical_model_id" to evidence(status = "VERIFIED", field = "model-id"),
       "input_modalities" to evidence(field = "input-modalities"),
       "output_modalities" to evidence(field = "output-modalities"),
       "function_calling_support" to evidence(field = "function-calling"),
