@@ -376,12 +376,12 @@ fun CloudChatScreen(
   val cloudDiscovery = CloudCapabilityDiscoveryEngine()
   val cloudChatInterface = cloudChatEntryPointForTask(task.id)
   val requiredInterfaceOperation = cloudChatInterface?.let(::cloudOperationForInterface)
+  val requiredMediaModality = requiredInterfaceOperation?.inputModality
   val modelOperationSupport = CloudOperationProjection.project(selection.model).operationSupport
   val supportedAttachmentModalities = CloudOperation.entries
     .filter { operation ->
       modelOperationSupport[operation]?.gallerySupported == true &&
-        (requiredInterfaceOperation?.inputModality == null ||
-          operation.inputModality == requiredInterfaceOperation.inputModality)
+        (requiredMediaModality == null || operation.inputModality == requiredMediaModality)
     }
     .mapNotNull { it.inputModality }
     .toSet()
