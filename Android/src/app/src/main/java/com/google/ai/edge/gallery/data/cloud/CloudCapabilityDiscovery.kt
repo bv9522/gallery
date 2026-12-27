@@ -319,8 +319,6 @@ class CloudCapabilityDiscoveryEngine(
     val required = when (interfaceId) {
       CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(
         CloudOperation.TEXT_CONVERSATION,
-        CloudOperation.TEXT_ANALYSIS,
-        CloudOperation.TEXT_GENERATION,
       )
       CloudGalleryInterface.ASK_IMAGE -> listOf(
         CloudOperation.IMAGE_UNDERSTANDING,
