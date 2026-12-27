@@ -44,32 +44,12 @@ run_instrumentation   "EXPERIMENT 1 — Single Registry initialization"   "memor
 
 run_instrumentation   "EXPERIMENT 2 — Three fresh Registry initializations in one process"   "memory-experiment-2-repeated-load.log"   "com.google.ai.edge.gallery.data.cloud.CloudRegistryMemoryDiagnosticsInstrumentedTest#experiment2MeasuresRepeatedFreshRegistryInitializationAndRetention"
 
-resolver_class="com.google.ai.edge.gallery.data.cloud.CloudCatalogResolverInstrumentedTest"
-resolver_tests=(
-  fiveIdenticalOpenRouterFixtureRefreshesStoreOneSnapshotAndKeepFiveRuns
-  identicalCatalogRefreshesReuseEvidenceAndBoundRedundantRuns
-  metadataReversionReusesHistoricalVersionWithoutMergingProviders
-  providerCheckpointsResumeWithoutRefetchingSuccessAndPreserveReviewedRegistry
-  resumedPartialRunUsesFinalCompletionTimestamp
-  partialRunFinalizationBoundsResumableAttemptsAndPreservesReferencedEvidence
-  resumingAllCompletedProvidersFinalizesInterruptedOverallRunIdempotently
-  firstLiveFetchMatchesSeededGeminiAndOpenRouterMetadataButDetectsRealChanges
-  rejectedManifestWriteDoesNotReturnSuccessAndRetryIsIdempotent
-  providerScopedRunDoesNotRetrieveOrCheckpointOtherProviders
-  pickerRefreshCommitsOneSharedResultAndKeepsBothCachesOnIncompleteRetrieval
-  incompleteProviderCatalogDoesNotRecordDisappearanceOrDiscardOtherProviderSuccess
-)
-
-for test_name in "${resolver_tests[@]}"; do
-  run_instrumentation     "EXPERIMENT 3 — Isolated resolver test: $test_name"     "memory-experiment-3-$test_name.log"     "${resolver_class}#$test_name"
-done
-
 run_instrumentation   "EXPERIMENT 4 — Complete Android instrumentation suite"   "instrumentation-tests.log"
 
 {
   echo
   echo "Overall diagnostic result: $([[ $overall_status -eq 0 ]] && echo PASS || echo FAIL)"
-  echo "Resolver tests isolated: ${#resolver_tests[@]}"
+  echo "Resolver tests are exercised once in the complete instrumentation suite; redundant isolated reruns are omitted."
   echo "Registry initialization repeats: 3"
   echo "Memory samples are emitted as EXPERIMENT_1/2 and RESOLVER_MEMORY lines in the per-experiment logs."
 } | tee -a "$summary"
