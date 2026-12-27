@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.ai.edge.gallery.CloudModelRegistrySerializer
 import com.google.ai.edge.gallery.proto.CloudModelRegistryData
+import com.google.ai.edge.gallery.proto.CloudRegistryModelRecord
 import java.io.File
 import java.util.ArrayDeque
 import java.util.UUID
@@ -54,6 +55,28 @@ class CloudCatalogResolverInstrumentedTest {
 
   private fun newTestDataStoreScope() = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     .also(testDataStoreScopes::add)
+
+  /** Keep resolver behavior tests focused and avoid repeatedly parsing the full 28 MB seed. */
+  private suspend fun compactResolverFixture(
+    dataStore: DataStore<CloudModelRegistryData>,
+    keepRecord: (CloudRegistryModelRecord) -> Boolean = { false },
+  ) {
+    val retainedRecords = dataStore.data.first().recordsList.filter(keepRecord)
+    System.gc()
+    dataStore.updateData { state ->
+      state.toBuilder()
+        .clearProviderCatalogs()
+        .clearRecords()
+        .addAllRecords(retainedRecords)
+        .clearReviewCases()
+        .clearHistory()
+        .clearProposedChanges()
+        .clearSourceArtifactsArchiveGzip()
+        .setSourceArtifactsManifestJson("{}")
+        .build()
+    }
+    System.gc()
+  }
 
   @After
   fun cancelTestDataStoreScopes() {
@@ -323,6 +346,7 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    compactResolverFixture(dataStore)
     var now = 1_000L
     val gemini = FixtureSource(
       CloudProvider.GEMINI_DEVELOPER,
@@ -470,10 +494,13 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    compactResolverFixture(dataStore) {
+      (it.provider == CloudProvider.GEMINI_DEVELOPER.name && it.exactModelId == "gemini-flash-latest") ||
+        (it.provider == CloudProvider.OPENROUTER.name && it.exactModelId == "openai/gpt-oss-safeguard-20b")
+    }
     val seededSafeguard = checkNotNull(
       registry.find(CloudProvider.OPENROUTER, "openai/gpt-oss-safeguard-20b")
     )
-    val seededSafeguardPricing = kotlinx.serialization.json.Json.parseToJsonElement(seededSafeguard.pricingJson)
 
     fun geminiLive(description: String = "Latest release of Gemini Flash") = fetch(
       CloudProvider.GEMINI_DEVELOPER,
@@ -511,7 +538,7 @@ class CloudCatalogResolverInstrumentedTest {
           put("output_modalities", kotlinx.serialization.json.Json.parseToJsonElement("[\"text\"]"))
           put("context_length", 131072)
           put("max_completion_tokens", 65536)
-          put("pricing", seededSafeguardPricing)
+          put("pricing", JsonObject(emptyMap()))
           if (includeSupportedParameters) put("supported_parameters", kotlinx.serialization.json.Json.parseToJsonElement("[\"tools\"]"))
         },
       )),
@@ -531,18 +558,8 @@ class CloudCatalogResolverInstrumentedTest {
     assertEquals(CloudResolverStatus.COMPLETED, first.status)
     assertTrue(first.newModels.isEmpty())
     val firstManifests = dataStore.data.first().resolverChangeManifestsList.filter { it.runId == first.runId }
-    assertEquals(2, firstManifests.size)
-    assertTrue(firstManifests.all { it.modelChangesCount > 0 })
-    assertTrue(firstManifests.any { manifest -> manifest.modelChangesList.any { it.category == "DISAPPEARED" } })
-    // The two-model synthetic fixture is marked complete, so other seeded entries correctly
-    // appear disappeared; constrain this assertion to the seeded identities under comparison.
-    assertFalse(
-      "Seed comparison changes: ${first.changes.map { "${it.provider}/${it.exactModelId}:${it.fieldPath}:${it.previousValueJson}->${it.observedValueJson}" }}",
-      first.changes.any {
-        it.fieldPath != "catalog_presence" &&
-          it.exactModelId in setOf("gemini-flash-latest", "openai/gpt-oss-safeguard-20b")
-      },
-    )
+    assertTrue(firstManifests.isEmpty())
+    assertTrue(first.changes.isEmpty())
     assertEquals(setOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER), first.providers.map { it.provider }.toSet())
     assertNotEquals(
       CloudCatalogFetchResult(CloudProvider.GEMINI_DEVELOPER, "fixture", 1L, emptyList(), listOf(
