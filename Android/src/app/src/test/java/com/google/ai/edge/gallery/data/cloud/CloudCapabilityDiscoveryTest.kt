@@ -308,6 +308,11 @@ class CloudCapabilityDiscoveryTest {
       CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION,
     )!!
     assertTrue(textAdapter.completeAndTested)
+    assertTrue(textAdapter.toolCallingCompleteAndTested)
+    val plainTextAdapter = textAdapter.copy(testCoverage = textAdapter.testCoverage -
+      GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM - GalleryAdapterTestCase.OPENROUTER_TOOL_JSON)
+    assertTrue("Ordinary text chat must not require tool-call tests", plainTextAdapter.completeAndTested)
+    assertFalse("Tool invocation remains gated by its own tests", plainTextAdapter.toolCallingCompleteAndTested)
     assertFalse(textAdapter.copy(testCoverage = setOf(GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM)).completeAndTested)
     val declaredCoverage = GalleryAdapterRegistry.default.all().flatMap { it.testCoverage }.toSet()
     declaredCoverage.forEach { testCase ->
