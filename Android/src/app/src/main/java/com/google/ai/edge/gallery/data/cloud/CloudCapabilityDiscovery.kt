@@ -905,9 +905,10 @@ class CloudCapabilityDiscoveryEngine(
       val video = setOf(ModelModality.VIDEO)
       val document = setOf(ModelModality.FILE)
       listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
-        textOps.forEach { operation -> adapter(provider, operation, setOf(ModelModality.TEXT), "UTF-8 text messages; provider-native role and tool syntax",
-          "Provider-specific text/tool serializer", "Text, usage, finish reason, and validated function/tool calls",
-          requiredGalleryAdapterTestCoverage(provider, operation),
+        textOps.forEach { operation -> adapter(provider, operation, setOf(ModelModality.TEXT), "UTF-8 text messages; provider-native role and optional tool syntax",
+          "Provider-specific text serializer; tool serialization is enabled only after its separate adapter tests pass",
+          "Text, usage, and finish reason; validated function/tool calls when the optional tool adapter is tested",
+          requiredGalleryAdapterTestCoverage(provider, operation) + requiredFunctionCallingTestCoverage(provider),
           listOf(if (provider == CloudProvider.GEMINI_DEVELOPER) GEMINI_CONTENT_DOC else OPENROUTER_CHAT_DOC)) }
       }
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_UNDERSTANDING, image,
