@@ -312,6 +312,11 @@ class CloudCapabilityDiscoveryEngine(
   fun discoverInterfaces(model: CloudModel): Map<CloudGalleryInterface, CloudInterfaceEligibility> =
     CloudGalleryInterface.entries.associateWith { interfaceId -> discoverInterface(model, interfaceId) }
 
+  /** Model-directed Agent tools require verified function calling and its tested text adapter. */
+  fun supportsFunctionCalling(model: CloudModel): Boolean =
+    functionCallingEvidence(model).status == CloudEvidenceStatus.VERIFIED &&
+      functionCallingAdapterStatus(model.provider) == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
+
   fun discoverInterface(model: CloudModel, interfaceId: CloudGalleryInterface): CloudInterfaceEligibility {
     // Interface membership is based on any verified, executable operation in that media domain.
     // Operation choice remains explicit later in the interface; no single analysis operation
