@@ -600,13 +600,12 @@ class CloudCatalogResolverInstrumentedTest {
     assertTrue(dismissedRecord.dismissedAtEpochMillis > 0)
     assertEquals(0L, dismissedRecord.acknowledgedAtEpochMillis)
 
-    // A new repository instance over the same durable DataStore restores both lifecycle markers;
+    // A fresh repository instance reads both lifecycle markers from the same durable DataStore;
     // neither dismissal nor acknowledgement deletes the historical manifest.
     val recreatedRegistry = CloudModelRegistryRepository(
       dataStore,
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
-    recreatedRegistry.initialize()
     val restoredManifests = recreatedRegistry.recentPickerManifests()
     assertEquals(acknowledgedAt, restoredManifests.single { it.manifestId == manifestToAcknowledge.manifestId }.acknowledgedAtEpochMillis)
     assertEquals(dismissedRecord.dismissedAtEpochMillis, restoredManifests.single { it.manifestId == manifestToDismiss.manifestId }.dismissedAtEpochMillis)
