@@ -27,6 +27,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -120,17 +121,26 @@ fun VideoMomentFinderScreen(
     label = "ModelInitializationTransition",
   ) { initialized ->
     if (!initialized) {
-      // Show a loading indicator before the model is initialized.
-      Row(
+      // Local Gemma powers the on-device video index, but Cloud video analysis is an independent
+      // provider-native workflow and must remain reachable while the local model initializes.
+      Column(
         modifier = Modifier.fillMaxSize(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
       ) {
         CircularProgressIndicator(
           trackColor = MaterialTheme.colorScheme.surfaceVariant,
           strokeWidth = 3.dp,
           modifier = Modifier.size(24.dp),
         )
+        if (navigateToCloudModels != null) {
+          OutlinedButton(
+            onClick = navigateToCloudModels,
+            modifier = Modifier.padding(top = 20.dp),
+          ) {
+            Text("Cloud video analysis")
+          }
+        }
       }
     } else {
       // Main screen.
