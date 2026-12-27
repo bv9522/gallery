@@ -222,12 +222,21 @@ internal fun cloudChatEntryPointForTask(taskId: String): CloudGalleryInterface? 
   else -> null
 }
 
-internal fun cloudOperationForInterface(interfaceId: CloudGalleryInterface): CloudOperation = when (interfaceId) {
-  CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> CloudOperation.TEXT_CONVERSATION
-  CloudGalleryInterface.ASK_IMAGE -> CloudOperation.IMAGE_UNDERSTANDING
-  CloudGalleryInterface.AUDIO_SCRIBE -> CloudOperation.AUDIO_TRANSCRIPTION
-  CloudGalleryInterface.VIDEO_MOMENT -> CloudOperation.VIDEO_ANALYSIS
+internal fun cloudOperationsForInterface(interfaceId: CloudGalleryInterface): List<CloudOperation> = when (interfaceId) {
+  CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(CloudOperation.TEXT_CONVERSATION)
+  CloudGalleryInterface.ASK_IMAGE -> listOf(
+    CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION,
+  )
+  CloudGalleryInterface.AUDIO_SCRIBE -> listOf(
+    CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.AUDIO_EDITING, CloudOperation.AUDIO_GENERATION,
+  )
+  CloudGalleryInterface.VIDEO_MOMENT -> listOf(
+    CloudOperation.VIDEO_ANALYSIS, CloudOperation.VIDEO_EDITING, CloudOperation.VIDEO_GENERATION,
+  )
 }
+
+internal fun cloudOperationForInterface(interfaceId: CloudGalleryInterface): CloudOperation =
+  cloudOperationsForInterface(interfaceId).first()
 
 internal fun cloudAttachmentMimeTypeIsSupported(
   mimeType: String,
@@ -704,16 +713,20 @@ fun CloudChatScreen(
       attachmentModalityForMimeType(it.mimeType)
     }.toSet()
     val requestedOperation = if (selectedAttachments.isEmpty()) {
-      if (requiredInterfaceOperation == CloudOperation.TEXT_CONVERSATION) {
-        CloudOperation.TEXT_CONVERSATION
-      } else {
-        cloudAttachmentError = when (requiredInterfaceOperation) {
-          CloudOperation.IMAGE_UNDERSTANDING -> "Attach an image before sending to Ask Image."
-          CloudOperation.AUDIO_TRANSCRIPTION -> "Attach or record audio before sending to Audio Scribe."
-          CloudOperation.VIDEO_ANALYSIS -> "Attach a video before sending to Cloud Video Analysis."
-          else -> "Attach the media required by this Cloud interface before sending."
+      when {
+        requiredInterfaceOperation == CloudOperation.TEXT_CONVERSATION -> CloudOperation.TEXT_CONVERSATION
+        selectedCloudOperation in cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT) &&
+          selectedCloudOperation.inputModality == null &&
+          modelOperationSupport[selectedCloudOperation]?.gallerySupported == true -> selectedCloudOperation
+        else -> {
+          cloudAttachmentError = when (requiredInterfaceOperation) {
+            CloudOperation.IMAGE_UNDERSTANDING -> "Attach an image or select a supported image-generation operation."
+            CloudOperation.AUDIO_TRANSCRIPTION -> "Attach or record audio, or select a supported audio-generation operation."
+            CloudOperation.VIDEO_ANALYSIS -> "Attach a video or select a supported video-generation operation."
+            else -> "Attach the media required by this Cloud interface before sending."
+          }
+          return@send
         }
-        return@send
       }
     } else {
       selectedCloudOperation.takeIf { operation ->
@@ -1341,12 +1354,19 @@ fun CloudChatScreen(
           }
           }
         }
-        if (pendingCloudAttachments.isNotEmpty()) {
+        if (pendingCloudAttachments.isNotEmpty() || cloudChatInterface in setOf(
+            CloudGalleryInterface.ASK_IMAGE, CloudGalleryInterface.AUDIO_SCRIBE, CloudGalleryInterface.VIDEO_MOMENT,
+          )) {
           val modalities = pendingCloudAttachments.mapNotNull {
             attachmentModalityForMimeType(it.mimeType)
           }.toSet()
-          val operationChoices = if (modalities.size == 1) {
-            CloudOperation.entries.filter { operation ->
+          val interfaceOperations = cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT)
+          val operationChoices = if (modalities.isEmpty()) {
+            interfaceOperations.filter { operation ->
+              operation.inputModality == null && modelOperationSupport[operation]?.gallerySupported == true
+            }
+          } else if (modalities.size == 1) {
+            interfaceOperations.filter { operation ->
               operation.inputModality == modalities.single() &&
                 modelOperationSupport[operation]?.gallerySupported == true
             }
