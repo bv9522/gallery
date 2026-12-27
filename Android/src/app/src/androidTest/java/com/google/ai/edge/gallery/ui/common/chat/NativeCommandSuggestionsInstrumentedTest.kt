@@ -32,7 +32,7 @@ class NativeCommandSuggestionsInstrumentedTest {
     }
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithText("Battery status").performClick()
+    composeRule.onNodeWithText("Battery Status").performClick()
     assertEquals(listOf("battery status"), selectedPrompts)
   }
 
@@ -50,7 +50,7 @@ class NativeCommandSuggestionsInstrumentedTest {
     ).assertExists()
     composeRule.onNodeWithText("Battery status").assertExists()
     composeRule.onNodeWithText("Device information").assertExists()
-    assertEquals(33, NativeCommandCatalog.suggestions.size)
+    assertEquals(36, NativeCommandCatalog.suggestions.size)
   }
 
   @Test

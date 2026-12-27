@@ -543,17 +543,25 @@ class CloudModelRegistryRepository @Inject constructor(
         .joinToString("") { "%02x".format(it) }
       manifest.put(path, JSONObject().put("sha256", digest).put("bytes", bytes.size))
     }
+    // Index each provider snapshot once. Re-parsing and rescanning the complete 810-model
+    // OpenRouter snapshot for every Registry record made first-run migration quadratic.
+    val snapshotModelsByProvider = CloudProvider.entries.associate { provider ->
+      val snapshotModels = JSONObject(
+        providersJson.getJSONObject(provider.name).getString("raw_snapshot_json")
+      ).getJSONArray("models")
+      provider.name to (0 until snapshotModels.length()).associate { index ->
+        val model = snapshotModels.getJSONObject(index)
+        model.getString("id") to model
+      }
+    }
     val records = inventory.keys.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second }).map { key ->
       val inv = inventory.getValue(key)
       val enr = enrichment.getValue(key)
       val originalRawJson = enr.required("original_snapshot_json")
       val rawObject = JSONObject(originalRawJson)
-      val snapshotModels = JSONObject(providersJson.getJSONObject(key.first).getString("raw_snapshot_json"))
-        .getJSONArray("models")
-      val matchingSnapshotModels = (0 until snapshotModels.length()).map { snapshotModels.getJSONObject(it) }
-        .filter { it.optString("id") == key.second }
-      if (rawObject.optString("id") != key.second || matchingSnapshotModels.size != 1 ||
-        JsonParser.parseString(originalRawJson) != JsonParser.parseString(matchingSnapshotModels.single().toString())) {
+      val matchingSnapshotModel = snapshotModelsByProvider[key.first]?.get(key.second)
+      if (rawObject.optString("id") != key.second || matchingSnapshotModel == null ||
+        JsonParser.parseString(originalRawJson) != JsonParser.parseString(matchingSnapshotModel.toString())) {
         throw CloudRegistryIntegrityException("Raw provider object mismatch at ${key.first}/${key.second}.")
       }
       validateInheritedDecisions(inv, enr, key)

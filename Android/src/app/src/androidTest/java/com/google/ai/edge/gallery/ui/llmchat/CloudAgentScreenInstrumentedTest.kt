@@ -50,6 +50,10 @@ import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
+import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryFieldEvidence
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.ModelModality
@@ -82,17 +86,7 @@ class CloudAgentScreenInstrumentedTest {
       models = mutableListOf(),
       textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
     )
-    val model = CloudModel(
-      provider = CloudProvider.GEMINI_DEVELOPER,
-      id = "synthetic-agent-model",
-      displayName = "Synthetic Agent Model",
-      pricing = CloudModelPricing(PricingClass.FREE),
-      capabilities = CloudModelCapabilities(
-        inputModalities = setOf(ModelModality.TEXT),
-        functionCalling = CapabilitySupport.SUPPORTED,
-        maxOutputTokens = 128,
-      ),
-    )
+    val model = cloudAgentTestModel()
     val selection = ChatModelSelection.Cloud(model)
     val runtime = ReadyFakeRuntimeExecutor { call ->
       if (call == 1) {
@@ -164,17 +158,7 @@ class CloudAgentScreenInstrumentedTest {
       models = mutableListOf(),
       textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
     )
-    val model = CloudModel(
-      provider = CloudProvider.GEMINI_DEVELOPER,
-      id = "synthetic-agent-model",
-      displayName = "Synthetic Agent Model",
-      pricing = CloudModelPricing(PricingClass.FREE),
-      capabilities = CloudModelCapabilities(
-        inputModalities = setOf(ModelModality.TEXT),
-        functionCalling = CapabilitySupport.SUPPORTED,
-        maxOutputTokens = 128,
-      ),
-    )
+    val model = cloudAgentTestModel()
     val selection = ChatModelSelection.Cloud(model)
     val runtime = ReadyFakeRuntimeExecutor()
     val saveAttempts = AtomicInteger()
@@ -226,17 +210,7 @@ class CloudAgentScreenInstrumentedTest {
       models = mutableListOf(),
       textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
     )
-    val model = CloudModel(
-      provider = CloudProvider.GEMINI_DEVELOPER,
-      id = "synthetic-agent-model",
-      displayName = "Synthetic Agent Model",
-      pricing = CloudModelPricing(PricingClass.FREE),
-      capabilities = CloudModelCapabilities(
-        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
-        functionCalling = CapabilitySupport.SUPPORTED,
-        maxOutputTokens = 128,
-      ),
-    )
+    val model = cloudAgentTestModel()
     val selection = ChatModelSelection.Cloud(model)
     val viewModel = LlmChatViewModelBaseForTest(
       ReadyFakeRuntimeExecutor(), fakeSessionManager(), fakeDataStoreRepository(),
@@ -286,17 +260,7 @@ class CloudAgentScreenInstrumentedTest {
       models = mutableListOf(),
       textInputPlaceHolderRes = R.string.chat_textinput_placeholder,
     )
-    val model = CloudModel(
-      provider = CloudProvider.GEMINI_DEVELOPER,
-      id = "synthetic-agent-model",
-      displayName = "Synthetic Agent Model",
-      pricing = CloudModelPricing(PricingClass.FREE),
-      capabilities = CloudModelCapabilities(
-        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
-        functionCalling = CapabilitySupport.SUPPORTED,
-        maxOutputTokens = 128,
-      ),
-    )
+    val model = cloudAgentTestModel()
     val runtime = ReadyFakeRuntimeExecutor()
     val sessionManager = fakeSessionManager()
     val dataStore = fakeDataStoreRepository()
@@ -457,6 +421,54 @@ class CloudAgentScreenInstrumentedTest {
       .assertIsDisplayed()
     compose.onNodeWithText("Launch app by package").assertExists()
   }
+}
+
+private fun cloudAgentTestModel(): CloudModel {
+  val observedAt = System.currentTimeMillis()
+  fun evidence(status: String = "EXACT_MODEL_DOCUMENTATION", field: String) =
+    CloudRegistryFieldEvidence(
+      status = status,
+      confidence = "HIGH",
+      sources = listOf("https://example.test/$field"),
+      note = "Fresh exact-model test-fixture evidence.",
+      observedAtEpochMillis = observedAt,
+    )
+  return CloudModel(
+    provider = CloudProvider.GEMINI_DEVELOPER,
+    id = "synthetic-agent-model",
+    displayName = "Synthetic Agent Model",
+    pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = observedAt),
+    pricingObservedAtEpochMillis = observedAt,
+    capabilities = CloudModelCapabilities(
+      inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      outputModalities = setOf(ModelModality.TEXT),
+      functionCalling = CapabilitySupport.SUPPORTED,
+      maxOutputTokens = 128,
+    ),
+    availability = CloudModelAvailability.AVAILABLE,
+    availabilityObservedAtEpochMillis = observedAt,
+    supportedGenerationMethods = setOf("generateContent"),
+    generationMethodsReported = true,
+    chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+    registryMetadata = CloudRegistryPickerMetadata(
+      stableRecordId = "test-synthetic-agent-model",
+      exactModelId = "synthetic-agent-model",
+      confidence = "HIGH",
+      reviewStatus = "REVIEWED",
+      catalogListingState = "AVAILABLE",
+      providerApiCapabilitiesJson = "{}",
+      galleryAdapterSupport = "TEST_FIXTURE",
+      accountAccess = "UNKNOWN",
+      observedAtEpochMillis = observedAt,
+      fieldEvidence = mapOf(
+        "canonical_model_id" to evidence(status = "EXACT_SNAPSHOT_ID", field = "model-id"),
+        "input_modalities" to evidence(field = "input-modalities"),
+        "output_modalities" to evidence(field = "output-modalities"),
+        "function_calling_support" to evidence(field = "function-calling"),
+      ),
+      unresolvedFields = emptySet(),
+    ),
+  )
 }
 
 private class LlmChatViewModelBaseForTest(

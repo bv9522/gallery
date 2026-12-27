@@ -74,8 +74,8 @@ class CloudModelRegistryMigrationInstrumentedTest {
     assertEquals(68, first.geminiRecords)
     assertEquals(810, first.openRouterRecords)
     assertEquals(4_390, first.inheritedExperienceDecisions)
-    assertEquals(130, first.originalReviewCases)
-    assertEquals(184, first.enrichmentReviewCases)
+    assertEquals(520, first.originalReviewCases)
+    assertEquals(572, first.enrichmentReviewCases)
     assertEquals(5, first.proposals)
 
     val storedState = dataStore.data.first()
@@ -90,7 +90,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
     val overview = repository.overview()
     assertEquals(878, overview.records.size)
     assertEquals(8, overview.sourceArtifactCount)
-    assertEquals(314, overview.reviewCases.size)
+    assertEquals(1092, overview.reviewCases.size)
     assertEquals(4_390, overview.records.sumOf { it.experienceDecisions.size })
     assertEquals(CloudModelRegistryRepository.BASELINE_COMMIT, overview.baselineCommit)
 
@@ -121,8 +121,8 @@ class CloudModelRegistryMigrationInstrumentedTest {
     assertEquals("PROPOSED_NOT_APPLIED", proposedAgent.status)
     assertNotEquals(proposed.proposedDecision, inheritedAiChat)
 
-    assertEquals(130, overview.reviewCases.count { it.queue == "ORIGINAL_HUMAN_REVIEW" })
-    assertEquals(184, overview.reviewCases.count { it.queue == "ENRICHMENT_UNRESOLVED_FIELDS" })
+    assertEquals(520, overview.reviewCases.count { it.queue == "ORIGINAL_HUMAN_REVIEW" })
+    assertEquals(572, overview.reviewCases.count { it.queue == "ENRICHMENT_UNRESOLVED_FIELDS" })
     assertTrue(overview.reviewCases.all { it.originalRowJson.isNotBlank() && it.reviewReason.isNotBlank() })
 
     repository.recordFieldChange(
@@ -140,7 +140,7 @@ class CloudModelRegistryMigrationInstrumentedTest {
     val second = repository.initialize()
     assertFalse(second.migratedNow)
     assertEquals(first.records, second.records)
-    assertEquals(314, repository.overview().reviewCases.size)
+    assertEquals(1092, repository.overview().reviewCases.size)
     assertEquals(1, repository.overview().historyEvents)
     dataStoreFile.delete()
   }

@@ -29,6 +29,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryFieldEvidence
+import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
 import com.google.ai.edge.gallery.data.cloud.CloudPickerManifestEntry
 import com.google.ai.edge.gallery.data.cloud.CloudPickerFieldChange
@@ -78,22 +80,54 @@ class CloudModelPickerInstrumentedTest {
     series: String? = null,
     imageInput: Boolean = false,
     functionCalling: CapabilitySupport = CapabilitySupport.UNKNOWN,
-  ) = CloudModel(
-    provider = CloudProvider.GEMINI_DEVELOPER,
-    id = id,
-    displayName = name,
-    pricing = CloudModelPricing(classification = pricing),
-    availability = availability,
-    chatCompatibility = compatibility,
-    modelSeries = series,
-    capabilities = CloudModelCapabilities(
-      inputModalities = buildSet { add(ModelModality.TEXT); if (imageInput) add(ModelModality.IMAGE) },
-      outputModalities = setOf(ModelModality.TEXT),
-      functionCalling = functionCalling,
-    ),
-    supportedGenerationMethods = setOf("generateContent"),
-    generationMethodsReported = true,
-  )
+  ): CloudModel {
+    val observedAt = System.currentTimeMillis()
+    fun evidence(status: String = "EXACT_MODEL_DOCUMENTATION", field: String) =
+      CloudRegistryFieldEvidence(
+        status = status,
+        confidence = "HIGH",
+        sources = listOf("https://example.test/$field"),
+        note = "Fresh exact-model test-fixture evidence.",
+        observedAtEpochMillis = observedAt,
+      )
+    val fieldEvidence = mapOf(
+      "canonical_model_id" to evidence(status = "EXACT_SNAPSHOT_ID", field = "model-id"),
+      "input_modalities" to evidence(field = "input-modalities"),
+      "output_modalities" to evidence(field = "output-modalities"),
+      "function_calling_support" to evidence(field = "function-calling"),
+    )
+    return CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = id,
+      displayName = name,
+      pricing = CloudModelPricing(classification = pricing, observedAtEpochMillis = observedAt),
+      pricingObservedAtEpochMillis = observedAt,
+      availability = availability,
+      availabilityObservedAtEpochMillis = observedAt,
+      chatCompatibility = compatibility,
+      modelSeries = series,
+      capabilities = CloudModelCapabilities(
+        inputModalities = buildSet { add(ModelModality.TEXT); if (imageInput) add(ModelModality.IMAGE) },
+        outputModalities = setOf(ModelModality.TEXT),
+        functionCalling = functionCalling,
+      ),
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+      registryMetadata = CloudRegistryPickerMetadata(
+        stableRecordId = "test-$id",
+        exactModelId = id,
+        confidence = "HIGH",
+        reviewStatus = "REVIEWED",
+        catalogListingState = "AVAILABLE",
+        providerApiCapabilitiesJson = "{}",
+        galleryAdapterSupport = "TEST_FIXTURE",
+        accountAccess = "UNKNOWN",
+        observedAtEpochMillis = observedAt,
+        fieldEvidence = fieldEvidence,
+        unresolvedFields = emptySet(),
+      ),
+    )
+  }
 
   @Test
   fun freeModelSelectionLaunchesImmediatelyWithoutCostAcknowledgement() {
@@ -394,7 +428,7 @@ class CloudModelPickerInstrumentedTest {
     listOf(
       "Provider & identity", "Provider: Google Gemini API", "Provider attribution: Google",
       "Exact model ID: first-model", "Description: First model description",
-      "Family: Gemini", "Series: Flash", "Model type: Multimodal",
+      "Family: Gemini", "Model series: Flash", "Model type: Multimodal",
       "Gallery chat compatibility: Chat-compatible", "Provider catalog availability: Available",
       "Input modalities: Text, Image", "Output modalities: Text", "Streaming support: supported",
       "Function calling support: supported", "Structured output support: not supported",
