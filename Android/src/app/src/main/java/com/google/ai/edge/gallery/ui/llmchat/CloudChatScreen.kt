@@ -394,9 +394,10 @@ fun CloudChatScreen(
   val cloudThinkingOptions = selection.model.capabilities.thinkingLevels
   val cloudThinkingProviderDefault = stringResource(R.string.cloud_thinking_level_provider_default)
   var cloudThinkingLevel by remember(selection) { mutableStateOf<CloudThinkingLevel?>(null) }
-  val cloudConversationSupported = cloudChatInterface?.let {
-    cloudDiscovery.discoverInterface(selection.model, it).eligible
-  } == true
+  val cloudInterfaceEligibility = cloudChatInterface?.let {
+    cloudDiscovery.discoverInterface(selection.model, it)
+  }
+  val cloudConversationSupported = cloudInterfaceEligibility?.eligible == true
   val cloudAgentToolsSupported = cloudDiscovery
     .discoverInterface(selection.model, CloudGalleryInterface.AGENT_CHAT)
     .eligible
@@ -1443,7 +1444,7 @@ fun CloudChatScreen(
               ) {
                 if (!cloudConversationSupported) {
                   Text(
-                    text = "Gallery has no verified complete adapter for this chat interface.",
+                    text = "This model is not verified for this interface. Return to the Cloud model picker and choose a compatible model.",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
