@@ -313,14 +313,8 @@ class CloudCapabilityDiscoveryEngine(
     CloudGalleryInterface.entries.associateWith { interfaceId -> discoverInterface(model, interfaceId) }
 
   fun discoverInterface(model: CloudModel, interfaceId: CloudGalleryInterface): CloudInterfaceEligibility {
-    if (interfaceId !in setOf(CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT)) {
-      return CloudInterfaceEligibility(
-        interfaceId = interfaceId,
-        eligible = false,
-        operationResults = emptyList(),
-        reasons = listOf("Gallery has no Cloud ${interfaceId.name} entry point wired yet."),
-      )
-    }
+    // Each Gallery surface has a concrete provider-native operation adapter. Do not reject
+    // specialized interfaces merely because they are not the general text-chat screens.
     val required = when (interfaceId) {
       CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(CloudOperation.TEXT_CONVERSATION)
       CloudGalleryInterface.ASK_IMAGE -> listOf(CloudOperation.IMAGE_UNDERSTANDING)
