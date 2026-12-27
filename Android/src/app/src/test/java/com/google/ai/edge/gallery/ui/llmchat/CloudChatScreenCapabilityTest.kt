@@ -6,6 +6,7 @@ package com.google.ai.edge.gallery.ui.llmchat
 
 import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import org.junit.Assert.assertEquals
@@ -20,12 +21,19 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class CloudChatScreenCapabilityTest {
   @Test
-  fun onlyAiChatAndAgentChatHaveCloudChatScreenEntryPoints() {
+  fun everyCloudCapableTaskRoutesToItsMatchingInterfaceAndOperation() {
     assertEquals(CloudGalleryInterface.AI_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_CHAT))
     assertEquals(CloudGalleryInterface.AGENT_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_AGENT_CHAT))
-    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_IMAGE))
-    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_AUDIO))
-    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.VIDEO_MOMENT_FINDER))
+    assertEquals(CloudGalleryInterface.ASK_IMAGE, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_IMAGE))
+    assertEquals(CloudGalleryInterface.AUDIO_SCRIBE, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_AUDIO))
+    assertEquals(CloudGalleryInterface.VIDEO_MOMENT, cloudChatEntryPointForTask(BuiltInTaskId.VIDEO_MOMENT_FINDER))
+    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_TEST))
+
+    assertEquals(CloudOperation.TEXT_CONVERSATION, cloudOperationForInterface(CloudGalleryInterface.AI_CHAT))
+    assertEquals(CloudOperation.TEXT_CONVERSATION, cloudOperationForInterface(CloudGalleryInterface.AGENT_CHAT))
+    assertEquals(CloudOperation.IMAGE_UNDERSTANDING, cloudOperationForInterface(CloudGalleryInterface.ASK_IMAGE))
+    assertEquals(CloudOperation.AUDIO_TRANSCRIPTION, cloudOperationForInterface(CloudGalleryInterface.AUDIO_SCRIBE))
+    assertEquals(CloudOperation.VIDEO_ANALYSIS, cloudOperationForInterface(CloudGalleryInterface.VIDEO_MOMENT))
   }
 
   @Test
