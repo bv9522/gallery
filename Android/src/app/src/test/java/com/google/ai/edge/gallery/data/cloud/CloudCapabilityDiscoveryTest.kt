@@ -53,6 +53,19 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun agentChatDoesNotRequireFunctionCallingForOrdinaryConversation() {
+    val textModel = model(
+      modalities = setOf(ModelModality.TEXT),
+      functionCalling = CapabilitySupport.UNSUPPORTED,
+    )
+
+    val result = engine.discoverInterface(textModel, CloudGalleryInterface.AGENT_CHAT)
+
+    assertTrue("Ordinary text conversation remains eligible without function calling", result.eligible)
+    assertEquals(CloudEvidenceStatus.UNSUPPORTED, result.functionCallingEvidence?.status)
+  }
+
+  @Test
   fun openRouterRequiresExactInteractiveEndpointAndCompatibleParameters() {
     val valid = openRouterChatModel(
       """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
