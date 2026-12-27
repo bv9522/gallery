@@ -53,17 +53,55 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
-  fun agentChatDoesNotRequireFunctionCallingForOrdinaryConversation() {
-    val textModel = model(
+  fun agentChatRequiresVerifiedFunctionCallingWhileAiChatDoesNot() {
+    val textModelWithoutTools = model(
       modalities = setOf(ModelModality.TEXT),
       functionCalling = CapabilitySupport.UNSUPPORTED,
     )
 
-    val result = engine.discoverInterface(textModel, CloudGalleryInterface.AGENT_CHAT)
+    val agentWithoutTools = engine.discoverInterface(textModelWithoutTools, CloudGalleryInterface.AGENT_CHAT)
+    val aiWithoutTools = engine.discoverInterface(textModelWithoutTools, CloudGalleryInterface.AI_CHAT)
 
-    assertTrue("Ordinary text conversation remains eligible without function calling", result.eligible)
-    assertEquals(CloudEvidenceStatus.UNSUPPORTED, result.functionCallingEvidence?.status)
-    assertFalse("Model-directed tools remain disabled without function calling", engine.supportsFunctionCalling(textModel))
+    assertFalse("Agent Chat requires function calling for Skills/MCP", agentWithoutTools.eligible)
+    assertEquals(CloudEvidenceStatus.UNSUPPORTED, agentWithoutTools.functionCallingEvidence?.status)
+    assertTrue(agentWithoutTools.reasons.any { it.contains("excludes function/tool-calling") })
+    assertFalse(engine.supportsFunctionCalling(textModelWithoutTools))
+    assertTrue("AI Chat remains ordinary text conversation", aiWithoutTools.eligible)
+    assertEquals(null, aiWithoutTools.functionCallingEvidence)
+
+    val verifiedToolModel = model(
+      modalities = setOf(ModelModality.TEXT),
+      functionCalling = CapabilitySupport.SUPPORTED,
+    )
+    val agentWithTools = engine.discoverInterface(verifiedToolModel, CloudGalleryInterface.AGENT_CHAT)
+    assertTrue("Agent Chat requires both text and tested function calling", agentWithTools.eligible)
+    assertEquals(CloudEvidenceStatus.VERIFIED, agentWithTools.functionCallingEvidence?.status)
+    assertTrue(engine.supportsFunctionCalling(verifiedToolModel))
+  }
+
+  @Test
+  fun agentChatFailsClosedWhenProviderFunctionCallingAdapterTestsAreIncomplete() {
+    val contracts = GalleryAdapterRegistry.default.all().map { contract ->
+      if (contract.provider == CloudProvider.OPENROUTER && contract.operation == CloudOperation.TEXT_CONVERSATION) {
+        contract.copy(testCoverage = contract.testCoverage - GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM)
+      } else contract
+    }
+    val incompleteToolEngine = CloudCapabilityDiscoveryEngine(
+      providers = ProviderOperationRegistry.default,
+      adapters = GalleryAdapterRegistry(contracts),
+      nowEpochMillis = { now },
+    )
+    val verifiedToolModel = model(
+      modalities = setOf(ModelModality.TEXT),
+      functionCalling = CapabilitySupport.SUPPORTED,
+    )
+
+    val agent = incompleteToolEngine.discoverInterface(verifiedToolModel, CloudGalleryInterface.AGENT_CHAT)
+    val ai = incompleteToolEngine.discoverInterface(verifiedToolModel, CloudGalleryInterface.AI_CHAT)
+
+    assertFalse("Missing tool adapter coverage must exclude Agent Chat", agent.eligible)
+    assertTrue(agent.reasons.any { it.contains("required tests are incomplete") })
+    assertTrue("Base text adapter remains sufficient for AI Chat", ai.eligible)
   }
 
   @Test
