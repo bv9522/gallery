@@ -313,44 +313,46 @@ class CloudCapabilityDiscoveryEngine(
     CloudGalleryInterface.entries.associateWith { interfaceId -> discoverInterface(model, interfaceId) }
 
   fun discoverInterface(model: CloudModel, interfaceId: CloudGalleryInterface): CloudInterfaceEligibility {
-    // Each Gallery surface has a concrete provider-native operation adapter. Do not reject
-    // specialized interfaces merely because they are not the general text-chat screens.
+    // Interface membership is based on any verified, executable operation in that media domain.
+    // Operation choice remains explicit later in the interface; no single analysis operation
+    // stands in for Editing or Generation.
     val required = when (interfaceId) {
-      CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(CloudOperation.TEXT_CONVERSATION)
-      CloudGalleryInterface.ASK_IMAGE -> listOf(CloudOperation.IMAGE_UNDERSTANDING)
-      CloudGalleryInterface.AUDIO_SCRIBE -> listOf(CloudOperation.AUDIO_TRANSCRIPTION)
-      CloudGalleryInterface.VIDEO_MOMENT -> listOf(CloudOperation.VIDEO_ANALYSIS)
+      CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(
+        CloudOperation.TEXT_CONVERSATION,
+        CloudOperation.TEXT_ANALYSIS,
+        CloudOperation.TEXT_GENERATION,
+      )
+      CloudGalleryInterface.ASK_IMAGE -> listOf(
+        CloudOperation.IMAGE_UNDERSTANDING,
+        CloudOperation.IMAGE_EDITING,
+        CloudOperation.IMAGE_GENERATION,
+      )
+      CloudGalleryInterface.AUDIO_SCRIBE -> listOf(
+        CloudOperation.AUDIO_TRANSCRIPTION,
+        CloudOperation.AUDIO_EDITING,
+        CloudOperation.AUDIO_GENERATION,
+      )
+      CloudGalleryInterface.VIDEO_MOMENT -> listOf(
+        CloudOperation.VIDEO_ANALYSIS,
+        CloudOperation.VIDEO_EDITING,
+        CloudOperation.VIDEO_GENERATION,
+      )
     }
     val operationResults = required.map { discover(model, it) }
+    // Function calling is an optional Agent Chat enhancement, not a prerequisite for conversation.
     val functionEvidence = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
       functionCallingEvidence(model)
     } else null
-    val functionAdapter = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
-      functionCallingAdapterStatus(model.provider)
-    } else null
-    val eligible = operationResults.any { it.eligible } && when (interfaceId) {
-      CloudGalleryInterface.AGENT_CHAT -> functionEvidence?.status == CloudEvidenceStatus.VERIFIED &&
-        functionAdapter == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
-      else -> true
-    }
-    val reasons = buildList {
-      operationResults.filterNot { it.eligible }.forEach { result -> addAll(result.reasons) }
-      if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
-        if (functionEvidence?.status != CloudEvidenceStatus.VERIFIED) {
-          add("Agent Chat requires verified exact-model function/tool-calling evidence.")
-          functionEvidence?.let { add(it.explanation) }
-        }
-        if (functionAdapter != GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED) {
-          add("Agent Chat requires a complete, tested provider tool-call adapter.")
-        }
-      }
-    }.distinct()
+    val eligible = operationResults.any { it.eligible }
+    val reasons = operationResults.filterNot { it.eligible }.flatMap { it.reasons }.distinct()
     return CloudInterfaceEligibility(
       interfaceId = interfaceId,
       eligible = eligible,
       operationResults = operationResults,
       functionCallingEvidence = functionEvidence,
-      reasons = if (eligible) listOf("All interface-specific operation requirements are verified.") else reasons,
+      reasons = if (eligible) {
+        listOf("At least one relevant interface operation has verified model, provider, and Gallery adapter support.")
+      } else reasons,
     )
   }
 
