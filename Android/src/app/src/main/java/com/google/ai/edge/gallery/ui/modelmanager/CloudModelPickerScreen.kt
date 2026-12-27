@@ -55,6 +55,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
 import com.google.ai.edge.gallery.data.cloud.CloudEvidenceField
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
+import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
@@ -79,6 +81,7 @@ import com.google.ai.edge.gallery.data.cloud.pricingEvidenceObservedAtEpochMilli
 fun CloudModelPickerScreen(
   onBack: () -> Unit,
   onModelSelected: (CloudModel, Boolean) -> Unit,
+  interfaceId: CloudGalleryInterface = CloudGalleryInterface.AI_CHAT,
   modifier: Modifier = Modifier,
   viewModel: CloudModelCatalogViewModel = hiltViewModel(),
   pickerStateViewModel: CloudModelPickerUiStateViewModel = hiltViewModel(),
@@ -89,6 +92,12 @@ fun CloudModelPickerScreen(
   var showRebuildConfirmation by remember { mutableStateOf(false) }
 
   val snapshot = state.snapshots[provider]
+  val capabilityDiscovery = remember { CloudCapabilityDiscoveryEngine() }
+  val compatibleModels = remember(snapshot?.models, interfaceId, capabilityDiscovery) {
+    snapshot?.models.orEmpty().filter { model ->
+      capabilityDiscovery.discoverInterface(model, interfaceId).eligible
+    }
+  }
   val configured = provider in state.configuredProviders
   val loading = provider in state.loadingProviders
 
@@ -191,12 +200,20 @@ fun CloudModelPickerScreen(
           color = MaterialTheme.colorScheme.error,
         )
       }
-      Text("${it.models.size} models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
-      CloudModelPickerModelList(
-        models = it.models,
-        onModelSelected = onModelSelected,
-        stateHolder = pickerStateViewModel.stateHolder,
-      )
+      Text("${compatibleModels.size} compatible models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
+      if (compatibleModels.isNotEmpty()) {
+        CloudModelPickerModelList(
+          models = compatibleModels,
+          onModelSelected = onModelSelected,
+          stateHolder = pickerStateViewModel.stateHolder,
+        )
+      } else {
+        Text(
+          "No models in this provider catalog currently meet Gallery's verified ${interfaceId.name.lowercase().replace('_', ' ')} requirements.",
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      }
     } ?: if (loading) {
       CircularProgressIndicator()
     } else if (configured) {
