@@ -530,3 +530,35 @@ References:
 
 
 **Roadmap amendment (2026-12-23):** Brian approved Chunk 9 for broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. The Picker is shared and interface-agnostic, with general Analysis / Editing / Generation capability filters; models may appear in multiple interfaces. Native Commands are model-independent; function calling applies only to model-directed Agent tool invocation. The six excluded Gallery experiences listed in Chunk 9 remain out of scope. This approval authorizes staged implementation and repository changes under the normal review gates; it does not authorize workflow dispatch, live provider requests, credential setup, paid inference, or device operations.
+
+---
+
+## Roadmap amendment (2026-12-27) — interface-scoped Cloud model exposure
+
+**This amendment supersedes the December 23 Chunk 9 statements that the Picker must expose the complete catalogue regardless of the originating interface.** The shared Registry and Picker implementation may remain common, but the model list presented to a chat interface must be scoped to that interface's relevant, verified capabilities.
+
+### Policy
+
+- AI Chat and Agent Chat receive models with a verified, Gallery-executable text-conversation capability.
+- Ask Image receives models with at least one verified, Gallery-executable image capability.
+- Audio Scribe receives models with at least one verified, Gallery-executable audio capability.
+- Video Moment receives models with at least one verified, Gallery-executable video capability.
+- Interface membership is many-to-many. A model appears in every interface for which it has at least one relevant, verified operation; it is not assigned to one exclusive interface.
+- Within an interface, the user chooses the operation: **Analysis, Editing, or Generation**. The operation list and eligible models must reflect exact-model evidence, provider support, a complete Gallery adapter, and the correct operation-specific endpoint/request/response contract.
+- Do not restrict Video Moment to Analysis. The same independent Analysis / Editing / Generation policy applies to Image, Audio, and Video.
+- Do not require function calling merely to enter Agent Chat. Function calling gates only model-directed Skills/MCP/tool invocation; ordinary chat and Native Commands remain independent.
+- Unknown, inferred, unsupported, or adapter-incomplete capability evidence must not be presented as executable. A model may be exposed for one supported operation while other operations remain unavailable.
+- Never infer that an analysis endpoint supports generation or editing, or vice versa. In particular, video generation and video understanding are distinct operations with distinct endpoint and serialization contracts.
+- Preserve the general Capabilities filter (Analysis, Editing, Generation) as a user-controlled filter. The interface first scopes the candidate models to relevant media capabilities; the user's filter then narrows that relevant set. No unrelated modality models should be shown in a media interface merely because they match a global capability filter.
+
+### Required implementation and acceptance
+
+1. Remove the one-operation-per-interface eligibility assumption. Evaluate all operations relevant to the interface's media domain and expose a model when at least one is verified and executable.
+2. Ensure the operation selector can represent all three groups for the current interface, while disabling or omitting operations without a complete provider-specific Gallery adapter.
+3. Keep endpoint selection, request serialization, response parsing, streaming/asynchronous lifecycle, and error handling provider- and operation-specific.
+4. Add regression tests for models supporting different combinations of Analysis, Editing, and Generation; multi-interface exposure; Agent Chat without function calling; and adapter-missing/unknown cases.
+5. Verify the Cloud text composer uses the supported text-conversation adapter and does not display a blanket adapter error for otherwise eligible models.
+6. Ensure Video Moment visibly exposes the Cloud Models entry point and routes to the Video-scoped model list.
+7. Review all affected UI and source diffs. Run focused tests and the established CI workflow only when separately requested; do not launch workflows or device operations automatically.
+
+**Approval:** Brian clarified and approved this interface-scoped policy on 2026-12-27. This amendment supersedes conflicting Picker-scope language in the 2026-12-23 Chunk 9 amendment.
