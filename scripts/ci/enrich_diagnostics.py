@@ -85,6 +85,83 @@ for raw, line in sorted(refs):
 if not refs:
     index.append("No repository-relative source locations could be resolved from available logs/XML.")
 (source_root / "INDEX.txt").write_text("\n".join(index) + "\n", encoding="utf-8")
+\n
+# JUnit XML is the authoritative source for test totals. Console progress counters can
+# include skipped-test events differently across Android Test Orchestrator/UTP versions.
+import xml.etree.ElementTree as ET
+
+test_totals = {
+    "unit": {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "reports": 0},
+    "instrumentation": {"tests": 0, "failures": 0, "errors": 0, "skipped": 0, "reports": 0},
+}
+instrumentation_console = []
+for path in sorted(xml_dir.rglob("*.xml")):
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError):
+        continue
+    relative = path.relative_to(xml_dir).as_posix().lower()
+    kind = "instrumentation" if any(token in relative for token in
+                                    ("androidtest", "connected", "androidtests")) else "unit"
+    cases = [node for node in root.iter()
+             if node.tag.rsplit("}", 1)[-1].lower() in ("testcase", "test-case")]
+    if not cases:
+        continue
+    totals = test_totals[kind]
+    totals["reports"] += 1
+    for case in cases:
+        totals["tests"] += 1
+        child_tags = {child.tag.rsplit("}", 1)[-1].lower() for child in case}
+        if "failure" in child_tags:
+            totals["failures"] += 1
+        if "error" in child_tags:
+            totals["errors"] += 1
+        if "skipped" in child_tags:
+            totals["skipped"] += 1
+
+for log_path in sorted(diag.rglob("*")):
+    if not log_path.is_file() or log_path.suffix.lower() not in {".log", ".txt"}:
+        continue
+    try:
+        log_text = log_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        continue
+    if "instrumentation" not in log_path.name.lower() and "test" not in log_path.name.lower():
+        continue
+    for line in log_text.splitlines():
+        if re.search(r"\\b(?:Starting|Finished)\\s+\\d+\\s+tests?\\s+on\\b", line, re.I):
+            instrumentation_console.append((log_path.relative_to(diag).as_posix(), line.strip()))
+
+count_lines = [
+    "AUTHORITATIVE TEST COUNTS (JUnit XML)",
+    "=" * 38,
+    "Counts are calculated from individual testcase nodes; console progress counters are diagnostic only.",
+    "",
+]
+for kind in ("unit", "instrumentation"):
+    totals = test_totals[kind]
+    count_lines.append(
+        f"{kind.title()}: {totals['tests']} tests across {totals['reports']} reports; "
+        f"{totals['failures']} failures, {totals['errors']} errors, {totals['skipped']} skipped."
+    )
+if instrumentation_console:
+    count_lines.extend(["", "Instrumentation console progress (for comparison only):"])
+    count_lines.extend(f"{name}: {line}" for name, line in instrumentation_console)
+    expected = test_totals["instrumentation"]["tests"]
+    mismatches = []
+    for _, line in instrumentation_console:
+        match = re.search(r"\\b(Finished|Starting)\\s+(\\d+)\\s+tests?\\s+on\\b", line, re.I)
+        if match and int(match.group(2)) != expected:
+            mismatches.append((match.group(1), int(match.group(2))))
+    if mismatches:
+        count_lines.extend([
+            "",
+            f"WARNING: console progress differs from the authoritative instrumentation XML total ({expected}).",
+            "Use the XML testcase total above; the console counter is not used as the test count.",
+        ])
+else:
+    count_lines.extend(["", "No instrumentation console progress lines were found; XML totals remain authoritative."])
+(diag / "test-counts.txt").write_text("\\n".join(count_lines) + "\\n", encoding="utf-8")
 
 manifest = ["CI DIAGNOSTICS MANIFEST", "=" * 38,
             f"Repository: {repo.name}",
