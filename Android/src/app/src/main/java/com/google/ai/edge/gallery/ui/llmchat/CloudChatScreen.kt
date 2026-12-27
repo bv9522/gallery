@@ -411,9 +411,7 @@ fun CloudChatScreen(
     ?.take(2)
     ?.joinToString(" ")
     ?.takeIf(String::isNotBlank)
-  val cloudAgentToolsSupported = cloudDiscovery
-    .discoverInterface(selection.model, CloudGalleryInterface.AGENT_CHAT)
-    .eligible
+  val cloudAgentToolsSupported = cloudDiscovery.supportsFunctionCalling(selection.model)
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
   var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
   var cloudSettingsError by remember(selection) { mutableStateOf<String?>(null) }
