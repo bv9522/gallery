@@ -328,10 +328,9 @@ class CloudModelRegistryMigrationInstrumentedTest {
       produceFile = { dataStoreFile },
     )
     val seedBytes = context.assets.open("cloud_model_registry_seed.bin").use { it.readBytes() }
-    val bothLoading = CountDownLatch(2)
+    val seedOpenCount = java.util.concurrent.atomic.AtomicInteger()
     val seedSource = CloudModelRegistrySeedSource {
-      bothLoading.countDown()
-      check(bothLoading.await(10, TimeUnit.SECONDS)) { "Both repository instances must load concurrently." }
+      seedOpenCount.incrementAndGet()
       seedBytes.inputStream()
     }
     val repositories = List(2) { CloudModelRegistryRepository(dataStore, seedSource) }
@@ -344,6 +343,9 @@ class CloudModelRegistryMigrationInstrumentedTest {
 
     assertEquals(1, results.count { it.migratedNow })
     assertEquals(1, results.count { !it.migratedNow })
+    // Concurrent repository instances must share one in-process seed migration rather than
+    // decoding the full seed independently and doubling peak heap use.
+    assertEquals(1, seedOpenCount.get())
     assertEquals(878, dataStore.data.first().recordsCount)
     dataStoreFile.delete()
   }

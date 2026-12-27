@@ -41,6 +41,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
+// Shared by repository instances, not merely callers of one injected singleton.
+private val cloudRegistryProcessMigrationMutex = Mutex()
+
 /** Versioned canonical record shape stored durably outside the Cloud picker DTO. */
 data class CloudRegistryModel(
   val stableRecordId: String,
@@ -173,7 +176,9 @@ class CloudModelRegistryRepository @Inject constructor(
   private val dataStore: DataStore<CloudModelRegistryData>,
   private val seedSource: CloudModelRegistrySeedSource,
 ) {
-  private val migrationMutex = Mutex()
+  // Repository instances can share one DataStore. Serialize seed migration process-wide so
+  // concurrent first-use callers cannot each decode the multi-megabyte seed into the small app heap.
+  private val migrationMutex = cloudRegistryProcessMigrationMutex
   // Deep validation parses the full Registry and source archive. Run it once per repository
   // instance; ordinary resolver refreshes must not repeat that allocation-heavy scan.
   private var validatedCurrentStateInProcess = false
