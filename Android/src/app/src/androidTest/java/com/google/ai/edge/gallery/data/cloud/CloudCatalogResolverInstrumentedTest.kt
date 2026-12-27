@@ -393,6 +393,10 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    // The retention assertions concern resolver-owned evidence, not the large seeded catalog.
+    // Remove unrelated seed records and its compressed source archive before repeatedly
+    // exercising the checkpoint/finalization path on the constrained emulator heap.
+    compactResolverFixture(dataStore)
     val attemptCount = RESOLVER_RECENT_CHECKPOINTS_PER_PROVIDER + 2
     val stableGemini = geminiCatalog("retention-stable-gemini", "Retention stable Gemini")
     val gemini = FixtureSource(
