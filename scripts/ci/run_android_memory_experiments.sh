@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Run four Android memory experiments without requiring a local machine or emulator.
-set -uo pipefail
+# Run the complete Android instrumentation suite exactly once.
+# Registry memory diagnostics remain part of the full suite; no isolated duplicate runs.
+set -euo pipefail
 
 workspace="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}"
 diagnostics="$workspace/ci-diagnostics"
@@ -8,50 +9,13 @@ gradle_dir="$workspace/Android/src"
 retry="$workspace/scripts/ci/gradle_retry.sh"
 summary="$diagnostics/memory-experiments-summary.txt"
 mkdir -p "$diagnostics"
-overall_status=0
-
-run_instrumentation() {
-  local label="$1"
-  local log_name="$2"
-  local test_filter="${3:-}"
-  local -a command=(./gradlew :app:connectedShizukuDebugAndroidTest --stacktrace --info)
-
-  if [[ -n "$test_filter" ]]; then
-    command+=("-Pandroid.testInstrumentationRunnerArguments.class=$test_filter")
-  fi
-
-  {
-    echo
-    echo "============================================================"
-    echo "$label"
-    echo "Filter: ${test_filter:-FULL SUITE}"
-    echo "Log: $log_name"
-    echo "============================================================"
-  } | tee -a "$summary"
-
-  if (cd "$gradle_dir" && bash "$retry" "$diagnostics/$log_name" "${command[@]}"); then
-    echo "RESULT: PASS — $label" | tee -a "$summary"
-  else
-    local result="$?"
-    overall_status=1
-    echo "RESULT: FAIL (exit $result) — $label" | tee -a "$summary"
-  fi
-
-}
-
-: > "$summary"
-run_instrumentation   "EXPERIMENT 1 — Single Registry initialization"   "memory-experiment-1-single-load.log"   "com.google.ai.edge.gallery.data.cloud.CloudRegistryMemoryDiagnosticsInstrumentedTest#experiment1MeasuresSingleRegistryInitializationPeakAndRetainedMemory"
-
-run_instrumentation   "EXPERIMENT 2 — Three fresh Registry initializations in one process"   "memory-experiment-2-repeated-load.log"   "com.google.ai.edge.gallery.data.cloud.CloudRegistryMemoryDiagnosticsInstrumentedTest#experiment2MeasuresRepeatedFreshRegistryInitializationAndRetention"
-
-run_instrumentation   "EXPERIMENT 4 — Complete Android instrumentation suite"   "instrumentation-tests.log"
 
 {
-  echo
-  echo "Overall diagnostic result: $([[ $overall_status -eq 0 ]] && echo PASS || echo FAIL)"
-  echo "Resolver tests are exercised once in the complete instrumentation suite; redundant isolated reruns are omitted."
-  echo "Registry initialization repeats: 3"
-  echo "Memory samples are emitted as EXPERIMENT_1/2 and RESOLVER_MEMORY lines in the per-experiment logs."
-} | tee -a "$summary"
+  echo "Android instrumentation validation"
+  echo "The complete instrumentation suite runs once."
+  echo "Registry memory diagnostics are exercised within the complete suite."
+} > "$summary"
 
-exit "$overall_status"
+cd "$gradle_dir"
+bash "$retry" "$diagnostics/instrumentation-tests.log" ./gradlew :app:connectedShizukuDebugAndroidTest --build-cache --stacktrace
+echo "RESULT: PASS — complete Android instrumentation suite" | tee -a "$summary"
