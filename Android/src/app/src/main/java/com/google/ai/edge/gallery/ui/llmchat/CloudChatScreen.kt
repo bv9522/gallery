@@ -216,7 +216,17 @@ internal fun isCloudNativeCommandsEnabled(
 internal fun cloudChatEntryPointForTask(taskId: String): CloudGalleryInterface? = when (taskId) {
   BuiltInTaskId.LLM_CHAT -> CloudGalleryInterface.AI_CHAT
   BuiltInTaskId.LLM_AGENT_CHAT -> CloudGalleryInterface.AGENT_CHAT
+  BuiltInTaskId.LLM_ASK_IMAGE -> CloudGalleryInterface.ASK_IMAGE
+  BuiltInTaskId.LLM_ASK_AUDIO -> CloudGalleryInterface.AUDIO_SCRIBE
+  BuiltInTaskId.VIDEO_MOMENT_FINDER -> CloudGalleryInterface.VIDEO_MOMENT
   else -> null
+}
+
+internal fun cloudOperationForInterface(interfaceId: CloudGalleryInterface): CloudOperation = when (interfaceId) {
+  CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> CloudOperation.TEXT_CONVERSATION
+  CloudGalleryInterface.ASK_IMAGE -> CloudOperation.IMAGE_UNDERSTANDING
+  CloudGalleryInterface.AUDIO_SCRIBE -> CloudOperation.AUDIO_TRANSCRIPTION
+  CloudGalleryInterface.VIDEO_MOMENT -> CloudOperation.VIDEO_ANALYSIS
 }
 
 internal fun cloudAttachmentMimeTypeIsSupported(
@@ -363,9 +373,16 @@ fun CloudChatScreen(
     CloudProvider.OPENROUTER -> "OpenRouter"
   }
   val dataStoreRepository = checkNotNull(viewModel.dataStoreRepository)
+  val cloudDiscovery = CloudCapabilityDiscoveryEngine()
+  val cloudChatInterface = cloudChatEntryPointForTask(task.id)
+  val requiredInterfaceOperation = cloudChatInterface?.let(::cloudOperationForInterface)
   val modelOperationSupport = CloudOperationProjection.project(selection.model).operationSupport
   val supportedAttachmentModalities = CloudOperation.entries
-    .filter { modelOperationSupport[it]?.gallerySupported == true }
+    .filter { operation ->
+      modelOperationSupport[operation]?.gallerySupported == true &&
+        (requiredInterfaceOperation?.inputModality == null ||
+          operation.inputModality == requiredInterfaceOperation.inputModality)
+    }
     .mapNotNull { it.inputModality }
     .toSet()
   val attachmentMimeTypes = selection.model.capabilities.attachmentMimeTypes().filter { mimeType ->
@@ -377,8 +394,6 @@ fun CloudChatScreen(
   val cloudThinkingOptions = selection.model.capabilities.thinkingLevels
   val cloudThinkingProviderDefault = stringResource(R.string.cloud_thinking_level_provider_default)
   var cloudThinkingLevel by remember(selection) { mutableStateOf<CloudThinkingLevel?>(null) }
-  val cloudDiscovery = CloudCapabilityDiscoveryEngine()
-  val cloudChatInterface = cloudChatEntryPointForTask(task.id)
   val cloudConversationSupported = cloudChatInterface?.let {
     cloudDiscovery.discoverInterface(selection.model, it).eligible
   } == true
@@ -452,8 +467,10 @@ fun CloudChatScreen(
   val asrDictationUiState = asrDictationViewModel?.uiState?.collectAsState()?.value
   val softwareKeyboardController = LocalSoftwareKeyboardController.current
   val pendingCloudAttachments = remember(selection) { mutableStateListOf<CloudPendingAttachment>() }
-  var selectedCloudOperation by remember(selection) {
-    mutableStateOf(CloudOperation.TEXT_CONVERSATION)
+  var selectedCloudOperation by remember(selection, task.id) {
+    mutableStateOf(
+      requiredInterfaceOperation ?: CloudOperation.TEXT_CONVERSATION,
+    )
   }
   val transcriptedCloudSubmissions = remember(selection) {
     mutableSetOf<Pair<String, List<String>>>()
@@ -682,7 +699,17 @@ fun CloudChatScreen(
       attachmentModalityForMimeType(it.mimeType)
     }.toSet()
     val requestedOperation = if (selectedAttachments.isEmpty()) {
-      CloudOperation.TEXT_CONVERSATION
+      if (requiredInterfaceOperation == CloudOperation.TEXT_CONVERSATION) {
+        CloudOperation.TEXT_CONVERSATION
+      } else {
+        cloudAttachmentError = when (requiredInterfaceOperation) {
+          CloudOperation.IMAGE_UNDERSTANDING -> "Attach an image before sending to Ask Image."
+          CloudOperation.AUDIO_TRANSCRIPTION -> "Attach or record audio before sending to Audio Scribe."
+          CloudOperation.VIDEO_ANALYSIS -> "Attach a video before sending to Cloud Video Analysis."
+          else -> "Attach the media required by this Cloud interface before sending."
+        }
+        return@send
+      }
     } else {
       selectedCloudOperation.takeIf { operation ->
         attachmentModalities.size == 1 &&
