@@ -23,8 +23,10 @@ pluginManagement {
         includeGroupByRegex("androidx.*")
       }
     }
-    mavenCentral()
+    // Google-hosted Maven Central mirror reduces CI exposure to Maven Central 429 responses.
+    maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
     gradlePluginPortal()
+    mavenCentral()
   }
   resolutionStrategy {
     eachPlugin {
@@ -40,6 +42,8 @@ dependencyResolutionManagement {
   repositories {
     //        mavenLocal()
     google()
+    // Prefer Google's Maven Central mirror; retain Maven Central as a fallback.
+    maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
     mavenCentral()
   }
 }
