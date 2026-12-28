@@ -99,11 +99,13 @@ internal fun String.toOpenRouterEmbeddingSnapshot(): OpenRouterEmbeddingCatalogS
     val item = element as? JsonObject
       ?: throw IllegalArgumentException("Embedding catalog cache contains a malformed model.")
     val id = item.stringValue("id").also { require(it.isNotBlank()) }
-    val modalities = (item["inputModalities"] as? JsonArray).orEmpty().map {
-      EmbeddingModality.valueOf((it as JsonPrimitive).content)
+    val inputModalities: JsonArray = item["inputModalities"] as? JsonArray ?: JsonArray(emptyList())
+    val modalities = inputModalities.map { element ->
+      EmbeddingModality.valueOf((element as JsonPrimitive).content)
     }.toSet()
-    val endpoints = (item["endpointPaths"] as? JsonArray).orEmpty().map {
-      (it as JsonPrimitive).content
+    val endpointPaths: JsonArray = item["endpointPaths"] as? JsonArray ?: JsonArray(emptyList())
+    val endpoints = endpointPaths.map { element ->
+      (element as JsonPrimitive).content
     }.toSet()
     OpenRouterEmbeddingModel(
       id = id,
