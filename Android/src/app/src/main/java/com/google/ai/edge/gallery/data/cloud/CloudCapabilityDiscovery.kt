@@ -278,7 +278,8 @@ enum class GalleryAdapterTestCase(
   FILE_TEMPORARY_UPLOAD_CLEANUP("CloudFileTransportContractTest", "temporaryUploadCleanupRunsAfterSuccessFailureAndCancellation"),
   LOCAL_EMBEDDING_TYPED_DISPATCH("LocalEmbeddingProviderTest", "localAdapterPreservesItemOrderAndUsesTypedDispatch"),
   LOCAL_EMBEDDING_CAPABILITY_GATES("LocalEmbeddingProviderTest", "localAdapterRejectsUnsupportedAudioAndMixedModalityRequests"),
-  LOCAL_EMBEDDING_VECTOR_VALIDATION("LocalEmbeddingProviderTest", "localAdapterRejectsDimensionMismatchAndNonFiniteVectors"),\n  OPENROUTER_EMBEDDING_CATALOG("OpenRouterEmbeddingApiTest", "dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination"),\n  OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),\n  OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),\n  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMissingIndicesAndInconsistentVectors"),
+  LOCAL_EMBEDDING_VECTOR_VALIDATION("LocalEmbeddingProviderTest", "localAdapterRejectsDimensionMismatchAndNonFiniteVectors"),
+  OPENROUTER_EMBEDDING_CATALOG("OpenRouterEmbeddingApiTest", "dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination"),\n  OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),\n  OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),\n  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMissingIndicesAndInconsistentVectors"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
