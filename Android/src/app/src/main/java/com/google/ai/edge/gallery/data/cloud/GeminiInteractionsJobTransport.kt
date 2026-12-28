@@ -147,6 +147,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       providerJobId = id,
       modelId = request.modelId,
       createdAtEpochMillis = json.epochMillis("created") ?: System.currentTimeMillis(),
+      expiresAtEpochMillis = (json.epochMillis("created") ?: System.currentTimeMillis()) + INTERACTION_RETENTION_MILLIS,
       providerRequestId = requestId,
     )
     return snapshot(json, handle, requestId)
@@ -229,5 +230,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
     const val INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
     const val API_REVISION = "2026-05-20"
     const val REQUEST_ID_HEADER = "x-goog-request-id"
+    const val INTERACTION_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1_000L
   }
 }
