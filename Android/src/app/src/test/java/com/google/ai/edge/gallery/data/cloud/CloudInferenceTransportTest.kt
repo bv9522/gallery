@@ -436,7 +436,7 @@ data: "candidates":[{"content":{"parts":[{"text":"Gemini framed."}]},"finishReas
         """: keepalive
 
 data: {
-data: "id":"gen-framed","choices":[{"delta":{"content":"OpenRouter framed."},"finish_reason":"stop"}]}
+data: "id":"gen-framed","choices":[{"delta":{"content":"OpenRouter framed."},"finish_reason":"stop"}]
 data: }
 
 data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}
