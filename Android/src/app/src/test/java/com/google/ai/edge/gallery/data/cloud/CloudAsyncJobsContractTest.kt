@@ -102,6 +102,18 @@ class CloudAsyncJobsContractTest {
     assertThrows(IllegalArgumentException::class.java) {
       reference.copy(suggestedFileName = "../unsafe.mp4")
     }
+    val cloudStorageReference = reference.copy(
+      delivery = CloudArtifactDelivery.CLOUD_STORAGE_URI,
+      providerStorageUri = "gs://gallery-output/generated.mp4",
+      byteLength = null,
+    )
+    assertEquals(CloudArtifactDelivery.CLOUD_STORAGE_URI, cloudStorageReference.delivery)
+    assertThrows(IllegalArgumentException::class.java) {
+      reference.copy(
+        delivery = CloudArtifactDelivery.CLOUD_STORAGE_URI,
+        providerStorageUri = "https://example.com/generated.mp4",
+      )
+    }
   }
 
   @Test
