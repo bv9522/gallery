@@ -166,7 +166,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       }
       key to requestBody
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
-      throw cancelled
+      throw CloudJobSubmissionCancelledBeforeDispatchException(cancelled)
     } catch (failure: Exception) {
       throw CloudJobSubmissionNotDispatchedException(
         "Gemini Interactions submission failed before the provider POST was started.", failure,
