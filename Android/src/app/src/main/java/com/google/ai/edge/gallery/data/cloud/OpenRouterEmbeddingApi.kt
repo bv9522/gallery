@@ -67,6 +67,8 @@ data class OpenRouterEmbeddingCatalogSnapshot(
   val totalCount: Int,
   val models: List<OpenRouterEmbeddingModel>,
   val sourceUrl: String = OPENROUTER_EMBEDDING_MODELS_URL,
+  val isStale: Boolean = false,
+  val refreshError: String? = null,
 ) {
   init {
     require(totalCount >= 0)
