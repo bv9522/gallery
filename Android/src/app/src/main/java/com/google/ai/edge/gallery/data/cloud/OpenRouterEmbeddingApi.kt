@@ -61,8 +61,11 @@ data class OpenRouterEmbeddingModel(
   val promptPricePerToken: String?,
   val endpointPaths: Set<String>,
 ) {
+  /** Modalities Gallery can submit through documented URL/text JSON parts (not local media bytes). */
   val galleryExecutableInputModalities: Set<EmbeddingModality>
-    get() = providerInputModalities.intersect(setOf(EmbeddingModality.TEXT))
+    get() = providerInputModalities.intersect(
+      setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+    )
 }
 
 data class OpenRouterEmbeddingCatalogSnapshot(
@@ -312,10 +315,10 @@ private class OpenRouterEmbeddingProvider(
     val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
       ?: throw CloudProviderException(CloudProvider.OPENROUTER, 401,
         "OpenRouter API key is not configured.")
-    val inputs = request.items.map { item -> item.toOpenRouterTextInput() }
+    val inputs = request.items.map { item -> item.toOpenRouterInput() }
     val body = buildJsonObject {
       put("model", model.id)
-      put("input", buildJsonArray { inputs.forEach { add(JsonPrimitive(it)) } })
+      put("input", buildJsonArray { inputs.forEach { add(it) } })
       put("encoding_format", "float")
     }
     val bodyText = body.toString()
@@ -488,12 +491,44 @@ private class OpenRouterEmbeddingProvider(
     )
   }
 
-  private fun EmbeddingItem.toOpenRouterTextInput(): String {
-    require(parts.size == 1 && parts.single() is EmbedPart.Text) {
-      "G5-B OpenRouter embeddings currently accepts one text part per item; image/audio input is not Gallery-executable yet."
+  private fun EmbeddingItem.toOpenRouterInput(): kotlinx.serialization.json.JsonElement {
+    require(parts.all {
+      it is EmbedPart.Text || it is EmbedPart.RemoteImageUrl
+    }) {
+      "OpenRouter embeddings accepts text and documented remote image URLs; local image bytes, audio, and video are not supported by this Gallery adapter."
     }
-    return (parts.single() as EmbedPart.Text).text.also {
-      require(it.isNotBlank()) { "Embedding text input cannot be blank." }
+    require(parts.none { it is EmbedPart.RemoteImageUrl } ||
+      EmbeddingModality.IMAGE in model.galleryExecutableInputModalities) {
+      "The selected OpenRouter embedding model does not advertise image input support."
+    }
+    require(parts.none { it is EmbedPart.Text } ||
+      EmbeddingModality.TEXT in model.galleryExecutableInputModalities) {
+      "The selected OpenRouter embedding model does not advertise text input support."
+    }
+    val textParts = parts.filterIsInstance<EmbedPart.Text>()
+    val imageParts = parts.filterIsInstance<EmbedPart.RemoteImageUrl>()
+    require(textParts.all { it.text.isNotBlank() }) {
+      "Embedding text input cannot be blank."
+    }
+    if (imageParts.isEmpty()) {
+      require(textParts.isNotEmpty()) { "Embedding item must contain text or an image." }
+      return JsonPrimitive(textParts.joinToString("\\n") { it.text })
+    }
+    return buildJsonObject {
+      put("content", buildJsonArray {
+        textParts.forEach { part ->
+          add(buildJsonObject {
+            put("type", "text")
+            put("text", part.text)
+          })
+        }
+        imageParts.forEach { part ->
+          add(buildJsonObject {
+            put("type", "image_url")
+            put("image_url", buildJsonObject { put("url", part.url) })
+          })
+        }
+      })
     }
   }
 }
