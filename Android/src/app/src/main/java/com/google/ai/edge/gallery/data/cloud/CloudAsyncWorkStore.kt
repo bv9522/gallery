@@ -94,7 +94,7 @@ class FileCloudAsyncWorkStore private constructor(
   private val rootDirectory: File,
 ) : CloudJobStore, CloudArtifactStore {
   @Inject
-  constructor(@ApplicationContext context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+  constructor(@ApplicationContext context: Context) : this(File(context.noBackupFilesDir, DIRECTORY_NAME))
 
   internal constructor(rootDirectory: File, testRoot: Unit) : this(rootDirectory)
 
