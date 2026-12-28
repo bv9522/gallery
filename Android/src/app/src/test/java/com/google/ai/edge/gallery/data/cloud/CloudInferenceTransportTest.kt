@@ -335,7 +335,7 @@ data: [DONE]
   @Test
   fun geminiStreamingSendsAuthenticatedRequestAndMapsUsageAndTerminalState() = runBlocking {
     val responseBody = """
-      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15,"cachedContentTokenCount":3,"thoughtsTokenCount":5,"toolUsePromptTokenCount":2}}
+      data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini."}]},"finishReason":"STOP"}],"responseId":"gemini-body-request","usageMetadata":{"promptTokenCount":11,"candidatesTokenCount":4,"totalTokenCount":15,"cachedContentTokenCount":3,"thoughtsTokenCount":5,"toolUsePromptTokenCount":2}}
 
     """.trimIndent()
     var capturedUrl = ""
@@ -383,7 +383,7 @@ data: [DONE]
   fun geminiTextOperationsCompleteJsonRoundTrip() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        """{"candidates":[{"content":{"parts":[{"text":"Gemini reply."}]},"finishReason":"STOP"}]}""",
+        """{"candidates":[{"content":{"parts":[{"text":"Gemini reply."}]},"finishReason":"STOP"}],"responseId":"gemini-json-response-id"}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -399,6 +399,7 @@ data: [DONE]
           operation = operation,
         ))
         assertEquals("Gemini reply.", result.text)
+        assertEquals("gemini-json-response-id", result.providerRequestId)
       }
     } finally {
       client.close()
