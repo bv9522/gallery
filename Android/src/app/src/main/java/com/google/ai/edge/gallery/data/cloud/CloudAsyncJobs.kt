@@ -153,6 +153,9 @@ data class CloudJobSubmission(
 
 enum class CloudArtifactKind { IMAGE, AUDIO, VIDEO }
 
+/** How the provider represents the bytes behind a typed artifact reference. */
+enum class CloudArtifactDelivery { INLINE_BASE64, CLOUD_STORAGE_URI }
+
 data class CloudArtifactReference(
   val provider: CloudProvider,
   val kind: CloudArtifactKind,
@@ -163,6 +166,9 @@ data class CloudArtifactReference(
   val expiresAtEpochMillis: Long? = null,
   val suggestedFileName: String? = null,
   val providerRequestId: String? = null,
+  val delivery: CloudArtifactDelivery = CloudArtifactDelivery.INLINE_BASE64,
+  /** Only gs:// references are accepted; they are never fetched by the API-key transport. */
+  val providerStorageUri: String? = null,
 ) {
   init {
     require(providerArtifactId.isNotBlank())
@@ -175,6 +181,17 @@ data class CloudArtifactReference(
     require(byteLength == null || byteLength >= 0L)
     require(expiresAtEpochMillis == null || expiresAtEpochMillis >= 0L)
     require(suggestedFileName == null || suggestedFileName.none { it == '/' || it == '\\' })
+    when (delivery) {
+      CloudArtifactDelivery.INLINE_BASE64 -> require(providerStorageUri == null) {
+        "Inline artifacts cannot also carry a provider storage URI."
+      }
+      CloudArtifactDelivery.CLOUD_STORAGE_URI -> require(
+        providerStorageUri?.startsWith("gs://") == true &&
+          providerStorageUri.none(Char::isWhitespace) &&
+          !providerStorageUri.contains('?') &&
+          !providerStorageUri.contains('#')
+      ) { "Only an opaque Google Cloud Storage URI is accepted for URI-delivered artifacts." }
+    }
   }
 }
 
