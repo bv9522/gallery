@@ -44,7 +44,7 @@ enum class CloudGalleryInterface {
 }
 
 enum class CloudProviderApiFamily {
-  GEMINI_CONTENT_GENERATION, GEMINI_PREDICT, GEMINI_EMBEDDINGS,
+  GEMINI_CONTENT_GENERATION, GEMINI_EMBEDDINGS,
   OPENROUTER_CHAT_COMPLETIONS, OPENROUTER_EMBEDDINGS, UNKNOWN,
 }
 
@@ -168,8 +168,6 @@ internal fun providerAdapterRouteConsistencyIssues(
   fun inferFamily(template: String?): CloudProviderApiFamily? {
     val value = template ?: return null
     return when (value) {
-      "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict" ->
-        CloudProviderApiFamily.GEMINI_PREDICT
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents" ->
         CloudProviderApiFamily.GEMINI_EMBEDDINGS
