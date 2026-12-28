@@ -1252,16 +1252,23 @@ data: [DONE]
     val capturedBodies = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
       capturedBodies += (request.body as TextContent).text
-      respond(
-        """{"candidates":[{"content":{"parts":[{"text":"Accepted."}]},"finishReason":"STOP"}]}""",
-        HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType to listOf("application/json")),
-      )
+      if (request.headers[HttpHeaders.Accept] == "text/event-stream") {
+        respond(
+          "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Accepted.\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+        )
+      } else {
+        respond(
+          """{"candidates":[{"content":{"parts":[{"text":"Accepted."}]},"finishReason":"STOP"}]}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+      }
     })
     try {
       val source = geminiSource(
-        client,
-        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+        client, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       val attachments = listOf(
         CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment(
@@ -1279,12 +1286,17 @@ data: [DONE]
       )
       attachments.forEach { (operation, attachment) ->
         source.generate(attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment))
+        source.stream(
+          attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment).copy(stream = true),
+        ).toList()
       }
-      assertEquals(4, capturedBodies.size)
-      assertTrue(capturedBodies[0].contains("\"mimeType\":\"image/png\""))
-      assertTrue(capturedBodies[1].contains("\"mimeType\":\"audio/wav\""))
-      assertTrue(capturedBodies[2].contains("\"mimeType\":\"application/pdf\""))
-      assertTrue(capturedBodies[3].contains("\"mimeType\":\"video/quicktime\""))
+      assertEquals(8, capturedBodies.size)
+      val normalizedTypes = listOf("image/png", "audio/wav", "application/pdf", "video/quicktime")
+      for (index in normalizedTypes.indices) {
+        val expected = "\"mimeType\":\"${normalizedTypes[index]}\""
+        assertTrue(capturedBodies[index * 2].contains(expected))
+        assertTrue(capturedBodies[index * 2 + 1].contains(expected))
+      }
     } finally {
       client.close()
     }
