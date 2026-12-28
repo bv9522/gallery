@@ -90,6 +90,8 @@ enum class GalleryAdapterTestCase(
   GEMINI_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "geminiRejectsMalformedStreamedFunctionCalls"),
   OPENROUTER_JSON_RESPONSE_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedNonStreamingResponses"),
   OPENROUTER_TEXT_BLOCKS("CloudInferenceTransportTest", "openRouterParsesTextContentBlocksAndRejectsUnsupportedOutput"),
+  GEMINI_SSE_FRAMING("CloudInferenceTransportTest", "bothProvidersHandleSseCommentsMultilineDataAndUsageChunks"),
+  OPENROUTER_SSE_FRAMING("CloudInferenceTransportTest", "bothProvidersHandleSseCommentsMultilineDataAndUsageChunks"),
   OPENROUTER_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedStreamedToolCallFragments"),
   OPENROUTER_ERROR_EVENT("CloudInferenceTransportTest", "openRouterNormalizesInBandErrorEventsAndGenerationIds"),
   OPENROUTER_ATTACHMENT_MIME_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch"),
@@ -137,6 +139,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_TEXT_JSON,
         GalleryAdapterTestCase.GEMINI_JSON_RESPONSE_VALIDATION,
         GalleryAdapterTestCase.GEMINI_STREAM_TOOL_VALIDATION,
+        GalleryAdapterTestCase.GEMINI_SSE_FRAMING,
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
@@ -150,6 +153,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
         GalleryAdapterTestCase.OPENROUTER_JSON_RESPONSE_VALIDATION,
         GalleryAdapterTestCase.OPENROUTER_TEXT_BLOCKS,
+        GalleryAdapterTestCase.OPENROUTER_SSE_FRAMING,
         GalleryAdapterTestCase.OPENROUTER_STREAM_TOOL_VALIDATION,
         GalleryAdapterTestCase.OPENROUTER_ERROR_EVENT,
       )
