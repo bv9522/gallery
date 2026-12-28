@@ -930,26 +930,34 @@ private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
 
 private fun openRouterAttachmentPart(attachment: CloudChatAttachment): JsonObject {
   val mimeType = normalizedCloudMimeType(attachment.mimeType)
-  val encoded = java.util.Base64.getEncoder().encodeToString(attachment.bytes)
   return when {
-    mimeType.startsWith("image/") -> buildJsonObject {
-      put("type", "image_url")
-      putJsonObject("image_url") {
-        put("url", "data:$mimeType;base64,$encoded")
+    mimeType.startsWith("image/") -> {
+      val encoded = java.util.Base64.getEncoder().encodeToString(attachment.bytes)
+      buildJsonObject {
+        put("type", "image_url")
+        putJsonObject("image_url") {
+          put("url", "data:$mimeType;base64,$encoded")
+        }
       }
     }
-    mimeType.startsWith("video/") -> buildJsonObject {
-      put("type", "video_url")
-      putJsonObject("video_url") {
-        put("url", "data:${openRouterVideoMimeType(mimeType)};base64,$encoded")
+    mimeType.startsWith("video/") -> {
+      val encoded = java.util.Base64.getEncoder().encodeToString(attachment.bytes)
+      buildJsonObject {
+        put("type", "video_url")
+        putJsonObject("video_url") {
+          put("url", "data:${openRouterVideoMimeType(mimeType)};base64,$encoded")
+        }
       }
     }
-    mimeType.startsWith("audio/") -> buildJsonObject {
-      put("type", "input_audio")
-      putJsonObject("input_audio") {
-        put("data", encoded)
-        put("format", openRouterAudioFormat(mimeType)
-          ?: error("OpenRouter audio MIME type passed preflight without a format mapping."))
+    mimeType.startsWith("audio/") -> {
+      val encoded = java.util.Base64.getEncoder().encodeToString(attachment.bytes)
+      buildJsonObject {
+        put("type", "input_audio")
+        putJsonObject("input_audio") {
+          put("data", encoded)
+          put("format", openRouterAudioFormat(mimeType)
+            ?: error("OpenRouter audio MIME type passed preflight without a format mapping."))
+        }
       }
     }
     mimeType == "application/pdf" -> openRouterPdfPart(attachment)
