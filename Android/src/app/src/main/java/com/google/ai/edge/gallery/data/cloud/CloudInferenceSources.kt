@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private fun parseProviderResetDurationMillis(value: String?): Long? {
+internal fun parseProviderResetDurationMillis(value: String?): Long? {
   val raw = value?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
   raw.toLongOrNull()?.let { return it.coerceAtLeast(0L) * 1_000L }
   val matcher = Regex("(\\d+(?:\\.\\d+)?)(ms|s|m|h)").findAll(raw)
@@ -68,7 +68,7 @@ private fun parseProviderResetDurationMillis(value: String?): Long? {
   }
 }
 
-private fun parseOpenRouterRateLimitMetadata(
+internal fun parseOpenRouterRateLimitMetadata(
   headers: Headers,
   errorBody: String? = null,
 ): CloudRateLimitMetadata? {
