@@ -279,7 +279,10 @@ enum class GalleryAdapterTestCase(
   LOCAL_EMBEDDING_TYPED_DISPATCH("LocalEmbeddingProviderTest", "localAdapterPreservesItemOrderAndUsesTypedDispatch"),
   LOCAL_EMBEDDING_CAPABILITY_GATES("LocalEmbeddingProviderTest", "localAdapterRejectsUnsupportedAudioAndMixedModalityRequests"),
   LOCAL_EMBEDDING_VECTOR_VALIDATION("LocalEmbeddingProviderTest", "localAdapterRejectsDimensionMismatchAndNonFiniteVectors"),
-  OPENROUTER_EMBEDDING_CATALOG("OpenRouterEmbeddingApiTest", "dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination"),\n  OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),\n  OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),\n  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMissingIndicesAndInconsistentVectors"),
+  OPENROUTER_EMBEDDING_CATALOG("OpenRouterEmbeddingApiTest", "dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination"),
+  OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),
+  OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),
+  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMissingIndicesAndInconsistentVectors"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
@@ -293,7 +296,8 @@ private fun requiredGalleryAdapterTestCoverage(
       GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,
       GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,
     ) else emptySet()
-  }\n  val lifecycle = when (provider) {
+  }
+  val lifecycle = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> setOf(
       GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
       GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
