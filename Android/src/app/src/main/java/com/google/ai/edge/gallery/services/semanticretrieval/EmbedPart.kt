@@ -45,6 +45,30 @@ sealed interface EmbedPart {
     override fun toString(): String = "Image(${imageData.size} bytes)"
   }
 
+  /** A short encoded video clip with its source MIME type and measured duration. */
+  class Video(
+    val videoData: ByteArray,
+    val mimeType: String,
+    val durationMillis: Long,
+  ) : EmbedPart {
+    init {
+      require(videoData.isNotEmpty()) { "Video part requires encoded video bytes." }
+      require(mimeType.isNotBlank()) { "Video part requires a MIME type." }
+      require(durationMillis > 0L) { "Video duration must be positive." }
+    }
+
+    override fun equals(other: Any?): Boolean =
+      this === other || (other is Video &&
+        mimeType == other.mimeType &&
+        durationMillis == other.durationMillis &&
+        videoData.contentEquals(other.videoData))
+
+    override fun hashCode(): Int =
+      31 * (31 * videoData.contentHashCode() + mimeType.hashCode()) + durationMillis.hashCode()
+
+    override fun toString(): String = "Video($mimeType, ${videoData.size} bytes, ${durationMillis}ms)"
+  }
+
   /**
    * A mono PCM audio clip.
    *
