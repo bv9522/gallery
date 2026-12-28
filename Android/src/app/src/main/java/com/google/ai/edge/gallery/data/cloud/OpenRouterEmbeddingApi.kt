@@ -373,7 +373,13 @@ private class OpenRouterEmbeddingProvider(
         val rateLimit = parseOpenRouterRateLimitMetadata(response.headers, body)
         val retryableStatus = response.status.value == 429 || response.status.value in 500..599
         val retryAfter = rateLimit?.retryAfterSeconds
-        val retryPermitted = rateLimit?.shouldRetry != false && (retryAfter == null || retryAfter <= OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS)
+        val normalizedErrorKind = openRouterProviderErrorKind(
+          response.status.value,
+          openRouterProviderErrorMessage(body),
+        )
+        val retryPermitted = rateLimit?.shouldRetry != false &&
+          normalizedErrorKind != CloudProviderErrorKind.QUOTA_EXHAUSTED &&
+          (retryAfter == null || retryAfter <= OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS)
         if (attempt < OPENROUTER_EMBEDDING_MAX_ATTEMPTS && retryableStatus && retryPermitted) {
           delay((retryAfter ?: 1L).coerceIn(0L, OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS) * 1_000L)
           continue
@@ -384,10 +390,7 @@ private class OpenRouterEmbeddingProvider(
           "OpenRouter embedding request returned HTTP ${response.status.value}.",
           retryAfterSeconds = retryAfter,
           providerRequestId = responseRequestId,
-          errorKindOverride = openRouterProviderErrorKind(
-            response.status.value,
-            openRouterProviderErrorMessage(body),
-          ),
+          errorKindOverride = normalizedErrorKind,
           rateLimit = rateLimit,
           requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
         )
