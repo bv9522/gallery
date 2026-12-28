@@ -462,3 +462,22 @@ Sources:
 
 
 Gemini finish-reason handling now recognizes the documented LANGUAGE block as a content-filter result and PUP_LIMITED_DISABLED as an account-permission failure. Other documented but unsupported terminal outcomes (such as malformed function calls or incomplete continuations) fail closed rather than being reported as successful completions. The official GenerateContent response schema distinguishes prompt-level blocks from candidate finish reasons and exposes responseId for correlation.
+
+## 20. G2 route/contract consistency — source implementation
+
+**Status: source implementation complete; execution validation intentionally deferred.**
+
+G2 binds the provider route catalogue to the executable Gallery adapter contract and fails closed when the two drift.
+
+- Provider routes now declare a typed API family: Gemini GenerateContent, Gemini predict, Gemini embeddings, OpenRouter Chat Completions, or OpenRouter embeddings.
+- Executable adapter metadata is derived from the provider route for HTTP method, required-header policy, API family, request format, response format, and lifecycle. The provider route remains the single source of truth for endpoint templates.
+- Route consistency checks compare provider/operation identity, method, normalized header names, API family, request/response modes, lifecycle, endpoint-family classification, streaming/non-streaming endpoint availability, and evidence metadata.
+- The current concrete Ktor transports implement POST only. A route declaring another method is rejected before dispatch.
+- The current Gallery chat adapters require both streaming and non-streaming endpoints. A route missing either endpoint cannot be exposed as an executable chat adapter.
+- OpenRouter's actual transport sends Authorization, Content-Type, HTTP-Referer, and X-Title; the provider route and adapter metadata now describe the same header set. Gemini uses x-goog-api-key and Content-Type.
+- Capability discovery downgrades a mismatched adapter to implemented-but-not-fully-tested and includes the concrete mismatch in diagnostics. Endpoint resolution independently repeats the check and returns no route on mismatch.
+- Regression cases were added for default registry consistency and deliberate method, header, API-family, endpoint, request-format, response-format, and lifecycle drift.
+
+This increment does not add a new provider, change any live endpoint, enable embeddings, or expand media-generation support. The Gemini predict/embedding and OpenRouter embedding families are catalogued as distinct API families but remain non-executable until dedicated adapter contracts and complete lifecycles exist.
+
+No tests, builds, APK generation, live provider calls, or GitHub Actions workflows were run. G0/G1/G2 validation remains deferred to the single comprehensive validation pass after adapter implementation is complete and explicitly approved.
