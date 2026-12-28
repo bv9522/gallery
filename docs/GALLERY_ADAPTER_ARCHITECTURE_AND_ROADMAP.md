@@ -927,3 +927,18 @@ This narrows the process-death gap: if Android terminates Gallery during submiss
 - Streaming chat responses are capped at 16 MiB total in addition to the 64 KiB line, 1 MiB event and 8 MiB generated-text ceilings.
 - Gemini Interactions job request JSON is capped at 2 MiB before dispatch.
 
+## Slice 6 follow-up hardening — 2026-12-28
+
+**Source remediation: committed; execution validation remains deferred.**
+
+The final source inspection identified and closed three remaining boundary issues, plus clarified account-access evidence and journal retention:
+
+- **Async submission classification:** GeminiInteractionsJobTransport now marks credential, request-shape, exact-model/account preflight and policy failures as NOT_DISPATCHED; these failures occur before the provider POST. Definitive provider 4xx responses other than HTTP 408 are recorded as REJECTED. Transport failures and ambiguous responses, including HTTP 408/5xx, remain OUTCOME_UNKNOWN. No category triggers automatic replay.
+- **Journal lifecycle:** once the provider handle and job snapshot are durably stored, the submission intent is removed because the job snapshot becomes the source of truth. Legacy ACCEPTED journal entries are cleaned on reconciliation. Unresolved SUBMITTING and OUTCOME_UNKNOWN records remain visible and are not silently aged out: without provider idempotency or lookup-by-client-token support, automatic deletion could erase the only evidence of a possibly accepted billable job.
+- **Artifact crash recovery and integrity:** before quota calculation, artifact storage reconciles interrupted writes, removes orphaned byte files and metadata, removes expired/corrupt records, and verifies SHA-256 integrity. A read that detects malformed metadata, invalid size or digest mismatch deletes the corrupt metadata and bytes. Artifact listing performs the same reconciliation.
+- **SSE byte accounting:** the 1 MiB per-event ceiling now measures UTF-8 bytes rather than UTF-16 character count. The SSE data-line helper owns newline insertion, avoiding duplicate separators between multiline data fields. The 16 MiB total-stream byte ceiling remains independent.
+- **Account-access evidence clarification:** the operation argument is not proof that every Gemini operation has an independent account-level method check. Gemini's account-scoped model listing provides a distinct supportedGenerationMethods check for embeddings; other operations use exact-model visibility alongside separate provider-operation and capability evidence gates. OpenRouter uses its account-filtered model listing, with the embeddings output modality filter for embedding requests. This distinction is now documented in the checker contract.
+
+Existing registered test methods were extended to cover pre-dispatch/rejected/ambiguous journal classification, artifact orphan cleanup and corrupt-byte removal, and multibyte UTF-8 SSE event limits. The authoritative test registry identity count is unchanged.
+
+**Validation boundary:** no tests, builds, APK generation, emulator runs, GitHub Actions workflows, live provider calls or paid inference were performed for these changes. The branch is source-updated only. The next step remains one comprehensive workflow run selected by the user; compile/runtime correctness is not claimed until that run completes successfully.
