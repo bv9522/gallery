@@ -107,7 +107,6 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
     )
     CloudProviderApiFamily.GEMINI_PRED,
     CloudProviderApiFamily.GEMINI_EMBEDDINGS,
-    CloudProviderApiFamily.OPENROUTER_EMBEDDINGS,
     CloudProviderApiFamily.UNKNOWN -> null
   }
 
@@ -286,7 +285,14 @@ private fun requiredGalleryAdapterTestCoverage(
   provider: CloudProvider,
   operation: CloudOperation,
 ): Set<GalleryAdapterTestCase> {
-  if (operation == CloudOperation.EMBEDDINGS) {\n    return if (provider == CloudProvider.OPENROUTER) setOf(\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_BATCH,\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,\n    ) else emptySet()\n  }\n  val lifecycle = when (provider) {
+  if (operation == CloudOperation.EMBEDDINGS) {
+    return if (provider == CloudProvider.OPENROUTER) setOf(
+      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,
+      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_BATCH,
+      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,
+      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,
+    ) else emptySet()
+  }\n  val lifecycle = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> setOf(
       GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
       GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
@@ -1034,7 +1040,7 @@ class CloudCapabilityDiscoveryEngine(
           apiFamily = apiFamily,
           streamingEndpointTemplate = streamingEndpoint,
           requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
-          streamingHeaders = setOf("Accept: text/event-stream"),
+          streamingHeaders = if (endpoint?.endsWith("/chat/completions") == true) setOf("Accept: text/event-stream") else emptySet(),
           requestFormat = request,
           responseFormat = response,
           exactModelMethods = setOf(method),
@@ -1141,7 +1147,9 @@ class CloudCapabilityDiscoveryEngine(
         "No verified OpenRouter video-generation route is registered", "Unknown video-generation response contract",
         "No verified provider operation route; asynchronous lifecycle and Gallery media rendering are unsupported")
       openRouter(CloudOperation.EMBEDDINGS, "https://openrouter.ai/api/v1/embeddings", "https://openrouter.ai/docs/api_reference/embeddings",
-        "OpenAI-compatible embedding request", "Embedding vector response; Gallery result surface absent", "Single response; no streaming",
+        "OpenRouter Embeddings JSON; exact catalog model ID and text batch input",
+        "Embedding vectors with explicit item indices and dynamically resolved dimensions",
+        "Single response; no streaming; coroutine cancellation propagates through Ktor",
         CloudProviderApiFamily.OPENROUTER_EMBEDDINGS)
       openRouter(CloudOperation.AUDIO_EDITING, null, OPENROUTER_MULTIMODAL_DOC,
         "No verified provider operation route registered", "Unknown audio-editing response contract")
@@ -1176,7 +1184,9 @@ class CloudCapabilityDiscoveryEngine(
           contentFormatting = format,
           responseParsing = parser,
           resultDelivery = if (operation == CloudOperation.EMBEDDINGS) "Typed vectors are delivered to the shared semantic-retrieval EmbeddingProvider contract; vectors are not rendered as chat." else "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
-          streamingOrAsyncLifecycle = if (operation == CloudOperation.EMBEDDINGS) {\n            "Single JSON response; no streaming; coroutine cancellation propagates through Ktor."\n          } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
+          streamingOrAsyncLifecycle = if (operation == CloudOperation.EMBEDDINGS) {
+            "Single JSON response; no streaming; coroutine cancellation propagates through Ktor."
+          } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
             "Chat Completions JSON and SSE; bounded retry before visible output, then no replay; coroutine cancellation."
@@ -1228,6 +1238,12 @@ class CloudCapabilityDiscoveryEngine(
       adapter(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "OpenRouter Chat Completions file content part carrying base64 PDF", "OpenRouter PDF file-part serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS), listOf(OPENROUTER_PDF_DOC))
+      adapter(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT),
+        "OpenRouter Embeddings JSON input array; text-only Gallery execution in G5-B",
+        "Dedicated /api/v1/embeddings serializer with exact model ID and float encoding",
+        "Indexed vector response parser with finite-value and consistent-dimension validation",
+        requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS),
+        listOf("https://openrouter.ai/docs/api_reference/embeddings"))
     }
   }
 }
