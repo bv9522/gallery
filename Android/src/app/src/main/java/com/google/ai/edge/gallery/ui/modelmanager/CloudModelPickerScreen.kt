@@ -85,6 +85,7 @@ fun CloudModelPickerScreen(
   onModelSelected: (CloudModel, Boolean) -> Unit,
   interfaceId: CloudGalleryInterface = CloudGalleryInterface.AI_CHAT,
   pickerMode: CloudModelPickerMode = CloudModelPickerMode.INTERFACE_MODEL,
+  onEmbeddingModelSelected: ((com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelChoice, Boolean) -> Unit)? = null,
   modifier: Modifier = Modifier,
   viewModel: CloudModelCatalogViewModel = hiltViewModel(),
   pickerStateViewModel: CloudModelPickerUiStateViewModel = hiltViewModel(),
@@ -121,9 +122,16 @@ fun CloudModelPickerScreen(
     modifier = modifier.fillMaxSize().padding(20.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Text("Choose a cloud model", style = MaterialTheme.typography.headlineSmall)
     Text(
-      "Cloud models are separate from local Gemma downloads. Provider API usage and pricing depend on the selected model and account.",
+      if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) "Choose an embedding model" else "Choose a cloud model",
+      style = MaterialTheme.typography.headlineSmall,
+    )
+    Text(
+      if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) {
+        "Choose a separate provider for Gallery-managed vector embeddings. This does not change the conversational model."
+      } else {
+        "Cloud models are separate from local Gemma downloads. Provider API usage and pricing depend on the selected model and account."
+      },
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -247,7 +255,16 @@ fun CloudModelPickerScreen(
       if (selectableEmbeddingModels.isNotEmpty() && configured) {
         CloudModelPickerModelList(
           models = selectableEmbeddingModels,
-          onModelSelected = onModelSelected,
+          onModelSelected = { selectedModel, costAcknowledged ->
+            val choice = embeddingChoices.firstOrNull {
+              it.model.provider == selectedModel.provider && it.model.id == selectedModel.id
+            }
+            if (choice != null && onEmbeddingModelSelected != null) {
+              onEmbeddingModelSelected(choice, costAcknowledged)
+            } else {
+              onModelSelected(selectedModel, costAcknowledged)
+            }
+          },
           stateHolder = pickerStateViewModel.stateHolder,
         )
       } else if (embeddingChoices.any { !it.galleryAdapterReady }) {
