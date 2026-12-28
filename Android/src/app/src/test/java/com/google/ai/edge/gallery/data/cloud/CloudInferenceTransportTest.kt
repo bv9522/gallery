@@ -550,6 +550,51 @@ data: [DONE]
   }
 
   @Test
+  fun openRouterReturnsRateLimitHeadersAndRequestTiming() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"id":"rate-meta","choices":[{"message":{"content":"Ready."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(
+          HttpHeaders.ContentType to listOf("application/json"),
+          "X-Ratelimit-Limit-Tokens" to listOf("12000"),
+          "X-Ratelimit-Remaining-Tokens" to listOf("8400"),
+          "X-Ratelimit-Reset-Tokens" to listOf("58s"),
+          "X-Ratelimit-Limit-Requests" to listOf("60"),
+          "X-Ratelimit-Remaining-Requests" to listOf("42"),
+          "X-Ratelimit-Reset-Requests" to listOf("1m30s"),
+        ),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val result = source.generate(request(CloudProvider.OPENROUTER).copy(stream = false))
+      assertEquals("Ready.", result.text)
+      assertTrue(result.requestDurationMillis != null && result.requestDurationMillis >= 0L)
+      assertEquals(12_000L, result.rateLimit?.tokens?.limit)
+      assertEquals(8_400L, result.rateLimit?.tokens?.remaining)
+      assertEquals(58_000L, result.rateLimit?.tokens?.resetAfterMillis)
+      assertEquals(60L, result.rateLimit?.requests?.limit)
+      assertEquals(42L, result.rateLimit?.requests?.remaining)
+      assertEquals(90_000L, result.rateLimit?.requests?.resetAfterMillis)
+    } finally {
+      client.close()
+    }
+
+    assertEquals(90_000L, parseProviderResetDurationMillis("1m30s"))
+    assertEquals(null, parseProviderResetDurationMillis("58 seconds"))
+    val errorMetadata = parseOpenRouterRateLimitMetadata(
+      headersOf("X-RateLimit-Limit" to listOf("20"), "X-RateLimit-Remaining" to listOf("0")),
+      """{"error":{"metadata":{"limit_source":"openrouter_new_account"}}}""",
+    )
+    assertEquals(20L, errorMetadata?.requests?.limit)
+    assertEquals(0L, errorMetadata?.requests?.remaining)
+    assertEquals("openrouter_new_account", errorMetadata?.limitSource)
+  }
+
+  @Test
   fun openRouterTextOperationsCompleteJsonRoundTrip() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
