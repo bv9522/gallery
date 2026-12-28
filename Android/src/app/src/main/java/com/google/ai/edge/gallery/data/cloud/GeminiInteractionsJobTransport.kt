@@ -117,7 +117,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
 
   override suspend fun delete(handle: CloudJobHandle) {
     require(handle.provider == CloudProvider.GEMINI_DEVELOPER) { "Job handle belongs to another provider." }
-    require(handle.operation.isNotBlank()) { "Job operation identity is required." }
     val apiKey = requireApiKey()
     val response = httpClient.delete("$INTERACTIONS_ENDPOINT/${handle.providerJobId.urlPathSegment()}") {
       header("x-goog-api-key", apiKey)
