@@ -408,6 +408,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RETRY,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CANCELLATION,
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_REMOTE_IMAGE,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG_PERSISTENCE,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PICKER_EVIDENCE,
         GalleryAdapterTestCase.EMBEDDING_SELECTION_ACCESS_GATES,
