@@ -61,6 +61,33 @@ class ProviderEmbeddingIndexTest {
   }
 
   @Test
+  fun providerIndexResolvesUnknownDimensionsOnFirstRealEmbedding() = runBlocking {
+    val provider = DynamicDimensionProvider()
+    val store = InMemoryVectorStore()
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = store,
+    )
+
+    assertTrue(index.fetchRecordIdentifiers().isEmpty())
+    assertEquals(0, index.deleteRecordsWithIdPrefix("project/"))
+
+    index.addMultimodalRecord(
+      id = "project/0-2000",
+      parts = listOf(EmbedPart.Image(byteArrayOf(1, 2, 3))),
+      metadata = mapOf("parent_id" to "project"),
+    )
+
+    assertEquals(3, provider.space.dimensions)
+    assertEquals(setOf("project/0-2000"), index.fetchRecordIdentifiers())
+    assertTrue(index.databaseName.startsWith("video_moment_"))
+    assertTrue(!index.databaseName.contains("pending"))
+    index.close()
+  }
+
+  @Test
   fun providerIndexRejectsUnsupportedFrameModalityBeforeCallingProvider() = runBlocking {
     val provider = FakeProvider(
       capabilities = EmbeddingCapabilities(
@@ -249,6 +276,29 @@ class ProviderEmbeddingIndexTest {
       configurationFingerprint = "test-config-v1",
       modalityProfile = "text-image-v1",
     )
+  }
+
+  private class DynamicDimensionProvider : EmbeddingProvider {
+    private val identity = testSpace().copy(dimensions = null)
+    override val space: EmbeddingSpaceIdentity
+      get() = identity.copy(dimensions = resolvedDimensions)
+    private var resolvedDimensions: Int? = null
+    override val capabilities = EmbeddingCapabilities(
+      inputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+      supportsMixedModalities = true,
+      supportsBatchRequests = true,
+    )
+
+    override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
+      resolvedDimensions = resolvedDimensions ?: 3
+      return EmbeddingResult(
+        space = space,
+        vectors = request.items.mapIndexed { index, _ ->
+          EmbeddingVector(index, floatArrayOf(1f, 0f, 0f))
+        },
+        requestDurationMillis = 1L,
+      )
+    }
   }
 
   private class SuspendingProvider : EmbeddingProvider {
