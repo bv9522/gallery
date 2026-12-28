@@ -146,6 +146,30 @@ class ProviderEmbeddingIndexTest {
   }
 
   @Test
+  fun closedIndexRejectsNewWorkBeforeCallingTheProvider() = runBlocking {
+    val provider = FakeProvider()
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+    index.fetchRecordIdentifiers()
+    index.close()
+
+    val failure = runCatching {
+      index.addMultimodalRecord(
+        id = "project/0-2000",
+        parts = listOf(EmbedPart.Image(byteArrayOf(1))),
+      )
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalStateException)
+    assertEquals(0, provider.callCount)
+    index.close()
+  }
+
+  @Test
   fun cancellingIndexingWhileProviderIsEmbeddingDoesNotPersistAPartialRecord() = runBlocking {
     val provider = SuspendingProvider()
     val index = ProviderEmbeddingIndex(
