@@ -72,6 +72,23 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun videoMomentRequiresVideoAnalysisButNotNativeEmbeddingsOrFunctionCalling() {
+    val videoAnalysisModel = model(
+      modalities = setOf(ModelModality.VIDEO),
+      functionCalling = CapabilitySupport.UNSUPPORTED,
+    )
+
+    val eligibility = engine.discoverInterface(videoAnalysisModel, CloudGalleryInterface.VIDEO_MOMENT)
+
+    assertTrue("A verified video-analysis adapter is sufficient for Video Moment", eligibility.eligible)
+    assertEquals(listOf(CloudOperation.VIDEO_ANALYSIS), eligibility.operationResults.map { it.operation })
+    assertEquals(CloudEvidenceStatus.VERIFIED, eligibility.operationResults.single().modelCapability.status)
+    assertEquals(null, eligibility.functionCallingEvidence)
+    assertFalse("Native embedding capability is not a Video Moment model requirement",
+      engine.discover(videoAnalysisModel, CloudOperation.EMBEDDINGS).eligible)
+  }
+
+  @Test
   fun agentChatRequiresVerifiedFunctionCallingWhileAiChatDoesNot() {
     val textModelWithoutTools = model(
       modalities = setOf(ModelModality.TEXT),
