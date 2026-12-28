@@ -277,3 +277,25 @@ G4/G5 may be pulled forward when a feature dependency is approved, but they rema
 The first code change should be G0 only. It should touch the adapter validation model, focused tests, and the manually dispatched Android CI workflow/build packaging as required. It must not implement embeddings, file uploads, async jobs, Video Moment behavior, or provider expansion.
 
 No code, workflow, build, test run, provider request, credential change or device operation was performed during this review. The next implementation step is to design and implement G0 as one isolated change, then request explicit approval before dispatching its validation workflow.
+
+
+## 11. G0 implementation progress — CI evidence generation (2026-12-27)
+
+The first G0 implementation increment has been committed:
+
+- `scripts/ci/generate_adapter_validation_manifest.py` reads the authoritative `GalleryAdapterTestCase` enum from `CloudCapabilityDiscovery.kt`, inspects the Shizuku debug unit-test JUnit XML, and emits a JSON evidence manifest.
+- Each registered test must appear exactly once and have a passing result. Missing, duplicate, skipped, failed, malformed, or absent result XML fails generation.
+- The manifest records schema version, repository, full commit SHA, workflow run ID, Gradle task, registered test identities, result files, counts, and overall outcome.
+- The manually dispatched Android workflow runs the generator immediately after the complete JVM unit suite. The JSON is retained in the existing sanitized CI diagnostics artifact/release diagnostics.
+- Python helper tests cover passing, missing, skipped, failed, duplicate, and invalid-revision cases. The static-check job now executes these helper tests and parses all three Python files.
+
+This is **G0a: evidence generation**, not the completion of G0. The current increment does not yet package the manifest into the APK, validate it at runtime, or change `GalleryAdapterContract.completeAndTested` to require revision-matched evidence. Until those follow-up steps are implemented, the existing runtime eligibility semantics remain unchanged.
+
+No workflow was dispatched and no test/build was executed during this implementation. The helper tests are wired into CI but remain unverified until an explicitly approved workflow run executes them.
+
+Next G0 increments:
+1. Add a runtime validation-evidence model/loader with strict schema, commit binding and fail-closed behavior.
+2. Package the generated manifest into CI-built app variants without requiring network access at runtime.
+3. Make adapter tested status depend on valid evidence while preserving a distinct implemented-but-unvalidated state for local builds.
+4. Add runtime unit tests for missing, malformed, failed, stale and wrong-revision evidence; ensure exact provider/operation coverage is checked against the manifest.
+5. Run the workflow for the exact final commit after explicit approval.
