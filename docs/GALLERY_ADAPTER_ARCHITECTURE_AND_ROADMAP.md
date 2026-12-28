@@ -942,3 +942,14 @@ The final source inspection identified and closed three remaining boundary issue
 Existing registered test methods were extended to cover pre-dispatch/rejected/ambiguous journal classification, artifact orphan cleanup and corrupt-byte removal, and multibyte UTF-8 SSE event limits. The authoritative test registry identity count is unchanged.
 
 **Validation boundary:** no tests, builds, APK generation, emulator runs, GitHub Actions workflows, live provider calls or paid inference were performed for these changes. The branch is source-updated only. The next step remains one comprehensive workflow run selected by the user; compile/runtime correctness is not claimed until that run completes successfully.
+
+
+## Final CI workflow hardening — 2026-12-28
+
+**Static workflow inspection follow-up: committed; execution validation remains deferred.**
+
+- Added pinned actionlint v1.7.7 semantic validation to the fast static-check job. Ruby YAML parsing remains as a separate syntax check; actionlint additionally checks GitHub Actions workflow structure, expressions, action inputs and related workflow semantics. Its output is retained as ci-diagnostics/actionlint.log.
+- Reduced the workflow's default GITHUB_TOKEN permission to contents: read. The APK build/release job explicitly elevates only contents: write, which is required by the GitHub Release publication step. The static-check job remains read-only.
+- No test cases or registry identities were changed. The comprehensive JVM and Android instrumentation suites remain unchanged.
+
+**Validation boundary:** actionlint has been added but not executed; no tests, builds, APK generation, emulator runs, workflow dispatches, provider calls or paid inference have been performed. The next user-dispatched workflow run will exercise the new semantic lint step before the existing validation stages.
