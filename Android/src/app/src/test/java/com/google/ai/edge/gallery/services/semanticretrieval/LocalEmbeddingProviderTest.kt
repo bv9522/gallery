@@ -75,6 +75,13 @@ class LocalEmbeddingProviderTest {
     assertTrue(audioFailure is IllegalArgumentException)
     assertTrue(EmbeddingModality.AUDIO !in provider.capabilities.inputModalities)
 
+    val audioWithoutMultimodal = LocalEmbeddingProvider(
+      FakeOnDeviceEmbedder(audio = true, multimodal = false),
+      testSpace(),
+      Dispatchers.Unconfined,
+    )
+    assertTrue(EmbeddingModality.AUDIO !in audioWithoutMultimodal.capabilities.inputModalities)
+
     val mixedFailure = runCatching {
       provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(
         EmbedPart.Text("timestamp"),
