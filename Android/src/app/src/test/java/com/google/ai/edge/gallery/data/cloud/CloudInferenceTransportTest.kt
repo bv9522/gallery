@@ -48,6 +48,49 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiRejectsBlockedAndMalformedNonStreamingResponses() = runBlocking {
+    val blockedClient = HttpClient(MockEngine {
+      respond("""{"promptFeedback":{"blockReason":"SAFETY"}}""", HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val source = geminiSource(blockedClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val failure = runCatching { source.generate(request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false)) }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("SAFETY"))
+    } finally { blockedClient.close() }
+    listOf("""{"candidates":[]}""", """{"candidates":[{"content":{"parts":[{"text":"No finish"}]}}]}""", "not-json").forEach { body ->
+      val client = HttpClient(MockEngine {
+        respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+      })
+      try {
+        val source = geminiSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+        val failure = runCatching { source.generate(request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false)) }
+          .exceptionOrNull() as CloudProviderException
+        assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      } finally { client.close() }
+    }
+  }
+
+  @Test
+  fun openRouterRejectsMalformedNonStreamingResponses() = runBlocking {
+    listOf("""{"choices":[]}""", """{"choices":[{"message":{"content":"No finish"}}]}""",
+      """{"choices":[{"message":{"tool_calls":[{"function":{"name":"lookup","arguments":"[]"}}]},"finish_reason":"tool_calls"}]}""",
+      "not-json").forEach { body ->
+      val client = HttpClient(MockEngine {
+        respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+      })
+      try {
+        val source = openRouterSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+        val failure = runCatching { source.generate(request(CloudProvider.OPENROUTER).copy(stream = false)) }
+          .exceptionOrNull() as CloudProviderException
+        assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      } finally { client.close() }
+    }
+  }
+
+  @Test
   fun gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine { request ->
