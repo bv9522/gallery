@@ -73,13 +73,13 @@ internal object GeminiInteractionsOperationPolicy {
           "Gemini video generation currently requires inline delivery; Cloud Storage delivery needs a separate credential handoff."
         }
         format.stringValue("duration")?.let { duration ->
-          require(duration.matches(Regex("(?:[3-9]|1[0-5])s"))) {
-            "Gemini Omni video duration must be between 3 and 15 seconds."
+          require(duration.matches(Regex("(?:[3-9]|10)s"))) {
+            "Gallery currently bounds Gemini Omni video duration to 3–10 seconds."
           }
         }
         format.stringValue("resolution")?.let { resolution ->
-          require(resolution in setOf("360p", "720p", "1080p", "4k")) {
-            "Gemini Omni video resolution is unsupported."
+          require(resolution in setOf("360p", "720p")) {
+            "Gallery currently bounds Gemini Omni video output to 360p or 720p."
           }
         }
         format.stringValue("aspect_ratio")?.let { aspect ->
