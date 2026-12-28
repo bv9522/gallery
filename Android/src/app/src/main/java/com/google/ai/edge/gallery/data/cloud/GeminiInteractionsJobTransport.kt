@@ -63,6 +63,12 @@ internal object GeminiInteractionsOperationPolicy {
         require(textOnlyInput(input)) {
           "This Gallery Interactions adapter currently accepts text-only video-generation prompts."
         }
+        val generationConfig = input["generation_config"] as? JsonObject
+        val videoConfig = generationConfig?.get("video_config") as? JsonObject
+        val task = videoConfig?.stringValue("task")
+        require(task == null || task == "text_to_video") {
+          "This Gallery route currently implements text_to_video only."
+        }
         val format = input["response_format"] as? JsonObject
           ?: throw IllegalArgumentException("Gemini video generation requires an explicit video response_format object.")
         require(format.stringValue("type") == "video") {
@@ -350,7 +356,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
             )
           }
           val encoded = part.string("data")
-          val storageUri = part.string("uri")
+          val storageUri = part.string("uri") ?: part.string("gcs_uri")
           if ((encoded == null) == (storageUri == null)) {
             throw CloudProviderException(
               CloudProvider.GEMINI_DEVELOPER, 502,
