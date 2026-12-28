@@ -126,7 +126,7 @@ private class GeminiEmbeddingProvider(
     val responseBody = response.bodyAsText()
     val duration = elapsedMillis(startedAt)
     if (!response.status.isSuccess()) {
-      val retryAfter = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
+      val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
       throw CloudProviderException(
         CloudProvider.GEMINI_DEVELOPER,
         response.status.value,
@@ -178,6 +178,11 @@ private class GeminiEmbeddingProvider(
           put("content", buildJsonObject {
             put("parts", buildJsonArray {
               val imageCount = item.parts.count { it is EmbedPart.Image }
+              val audioDurationSeconds = item.parts.filterIsInstance<EmbedPart.Audio>()
+                .sumOf { it.pcm.size.toDouble() / it.sampleRateHz }
+              require(audioDurationSeconds <= GEMINI_EMBEDDING_2_MAX_AUDIO_SECONDS) {
+                "Gemini Embedding 2 audio input cannot exceed 180 seconds per item."
+              }
               require(imageCount <= GEMINI_EMBEDDING_2_MAX_IMAGES_PER_ITEM) {
                 "Gemini Embedding 2 accepts at most six images in one embedding item."
               }
@@ -197,10 +202,6 @@ private class GeminiEmbeddingProvider(
                     })
                   }
                   is EmbedPart.Audio -> {
-                    val durationSeconds = part.pcm.size.toDouble() / part.sampleRateHz
-                    require(durationSeconds <= GEMINI_EMBEDDING_2_MAX_AUDIO_SECONDS) {
-                      "Gemini Embedding 2 audio input cannot exceed 180 seconds."
-                    }
                     val wav = pcm16MonoToWav(part.pcm, part.sampleRateHz)
                     add(buildJsonObject {
                       put("inlineData", buildJsonObject {
