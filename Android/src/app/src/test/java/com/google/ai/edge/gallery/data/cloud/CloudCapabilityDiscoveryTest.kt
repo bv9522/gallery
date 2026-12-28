@@ -72,20 +72,29 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
-  fun videoMomentRequiresVideoAnalysisButNotNativeEmbeddingsOrFunctionCalling() {
-    val videoAnalysisModel = model(
+  fun videoMomentAcceptsAnyVerifiedVideoOperationWithoutNativeEmbeddingsOrFunctionCalling() {
+    val videoCapableModel = model(
       modalities = setOf(ModelModality.VIDEO),
       functionCalling = CapabilitySupport.UNSUPPORTED,
     )
 
-    val eligibility = engine.discoverInterface(videoAnalysisModel, CloudGalleryInterface.VIDEO_MOMENT)
+    val eligibility = engine.discoverInterface(videoCapableModel, CloudGalleryInterface.VIDEO_MOMENT)
 
-    assertTrue("A verified video-analysis adapter is sufficient for Video Moment", eligibility.eligible)
-    assertEquals(listOf(CloudOperation.VIDEO_ANALYSIS), eligibility.operationResults.map { it.operation })
-    assertEquals(CloudEvidenceStatus.VERIFIED, eligibility.operationResults.single().modelCapability.status)
+    assertTrue("A verified, executable video operation is sufficient for Video Moment", eligibility.eligible)
+    assertEquals(
+      listOf(CloudOperation.VIDEO_ANALYSIS, CloudOperation.VIDEO_EDITING, CloudOperation.VIDEO_GENERATION),
+      eligibility.operationResults.map { it.operation },
+    )
+    val analysis = eligibility.operationResults.single { it.operation == CloudOperation.VIDEO_ANALYSIS }
+    assertTrue("The currently implemented video-analysis route must remain eligible", analysis.eligible)
+    assertEquals(CloudEvidenceStatus.VERIFIED, analysis.modelCapability.status)
+    assertFalse("Editing is not eligible until its provider route and Gallery adapter are implemented",
+      eligibility.operationResults.single { it.operation == CloudOperation.VIDEO_EDITING }.eligible)
+    assertFalse("Generation is not eligible until its Gallery adapter is implemented",
+      eligibility.operationResults.single { it.operation == CloudOperation.VIDEO_GENERATION }.eligible)
     assertEquals(null, eligibility.functionCallingEvidence)
     assertFalse("Native embedding capability is not a Video Moment model requirement",
-      engine.discover(videoAnalysisModel, CloudOperation.EMBEDDINGS).eligible)
+      engine.discover(videoCapableModel, CloudOperation.EMBEDDINGS).eligible)
   }
 
   @Test
