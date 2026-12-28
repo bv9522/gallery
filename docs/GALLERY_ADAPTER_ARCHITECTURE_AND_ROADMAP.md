@@ -847,3 +847,45 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 - The authoritative registry has 107 unique cases, including 29 G5-E cases covering contracts, job lifecycle, persistence/recovery, retention/integrity, exact-model policy, inline/GCS artifact behavior and route consistency. Static audit found no duplicate IDs/pairs and every new test method is present.
 
 **G5-E status:** Original Slice 4 — asynchronous jobs and typed media artifacts — is now source-implemented, including provider-neutral persistence, exact Gemini Interactions video operation evidence and bounded artifact storage/retrieval. Execution validation remains intentionally deferred. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed. G5-E is ready for the next roadmap milestone, G6, followed by the final operational review and one comprehensive validation phase.
+## G6 selective provider expansion review — 2026-12-27
+
+**G6 decision: complete as a deliberate no-addition review.** No new provider or API family is added in this slice. The current Gemini Developer API and OpenRouter integrations cover the approved Gallery Adapter operations, and no additional provider has yet demonstrated a necessary feature gap that justifies another credential, catalog, account-access path, transport, evidence family, and maintenance surface.
+
+### Candidate review
+
+| Candidate | Distinct capability found | Decision |
+|---|---|---|
+| Voyage AI native multimodal embeddings (voyage-multimodal-3.5) | The native API accepts text, image, and MP4 video parts in a shared embedding input. Its documented per-video size ceiling is 20 MB. OpenRouter's listing for the same model currently documents routed input as text and images, so direct Voyage would add native video input beyond the current OpenRouter path. | Defer. Gemini Embedding 2 already supports Gallery's required text/image/audio/video embedding path. Video Moment currently samples media locally and does not require uploading the original video to a second embedding vendor. Revisit only if Video Moment evaluation demonstrates a concrete quality, latency, cost, availability, or supported-input gap that Voyage solves. |
+| OpenAI direct Responses API | A distinct API surface with native multimodal inputs, stateful interactions, built-in tools, and remote MCP support. | Defer. Gallery already owns its local Agent Coordinator, tool registry, Skills/MCP execution, and approval boundary. No current feature requires OpenAI-hosted remote tools or Responses-specific stateful orchestration. Adding it now would duplicate existing paths without a defined user workflow. |
+| Anthropic direct Messages API | A first-party Messages API with native SSE streaming, content blocks, and tool-use semantics. | Defer. It would add another direct chat provider, but no current Gallery operation is missing: OpenRouter already exposes Claude models through its provider catalog and the existing normalized chat/tool contract. Reconsider if a concrete Anthropic-native feature or account/availability requirement appears. |
+| Mistral OCR | A dedicated OCR endpoint that returns structured document/page content, including Markdown and optional layout/table/bounding-box information. | Defer. This is a credible future document-extraction capability, but no current approved feature contract requires a distinct OCR result type or Mistral-specific OCR lifecycle. Do not expand the adapter on the basis of a hypothetical Ask Image workflow. |
+
+### Evidence and implementation constraints
+
+- Voyage's official multimodal API documents POST https://api.voyageai.com/v1/multimodalembeddings, text, image_base64/image_url, and video_base64/video_url content, MP4 video input, a 20 MB per-video limit, and a 32,000-token per-input ceiling. Its model guide lists voyage-multimodal-3.5 with 1024 default dimensions and 256/512/2048 alternatives. The public API documentation reviewed does not establish a non-inference, account-scoped model-access check that Gallery could use to satisfy its existing runtime account-eligibility gate. Do not invent a /models endpoint or send a paid embedding request as a hidden credential check.
+- OpenRouter's current voyage-multimodal-3.5 model page describes its routed input as text and images. The direct Voyage API's video input is therefore a genuine distinction, but not a required capability while Gemini Embedding 2 already covers the approved Video Moment modality set.
+- Gemini Embedding 2 remains the only currently implemented Cloud embedding provider that covers Gallery text, image, audio, and video inputs in one exact embedding-space identity. OpenRouter's dedicated embeddings adapter remains text-only by design. The existing Local Gemma path is unchanged.
+- OpenAI Responses API built-in tools and remote MCP are not substitutes for Gallery's local MCP execution and approval system. A future direct Responses integration must define how local/private Android tools remain under Gallery's authorization boundary before it is considered.
+- Mistral OCR would need its own typed document-extraction result contract and dedicated route/evidence, not be mislabeled as the existing chat-style DOCUMENT_ANALYSIS response.
+
+### G6 completion criteria
+
+1. Evaluated concrete provider candidates against current Gallery operations and the next approved feature.
+2. Recorded a clear add/defer decision with provider-native API evidence and known limitations.
+3. Added no speculative provider, generic compatibility shim, credential field, catalog, or account-access exception.
+4. Preserved exact-model evidence, runtime account checks, explicit consent/cost gates, and revision-bound adapter validation.
+5. Deferred any new provider implementation until a feature requirement or measured gap justifies it.
+
+**G6 status:** Review complete; no provider code added. This is an intentional selective-expansion outcome, not a claim that every possible provider has been integrated. The next step is the Slice 6 final operational review, followed by the single comprehensive validation phase after explicit user approval. Video Moment remains a separate feature project and may later request a Voyage integration if its measured requirements justify it.
+
+### Primary documentation reviewed
+
+- Voyage multimodal API: https://docs.voyageai.com/reference/multimodal-embeddings-api
+- Voyage multimodal models: https://docs.voyageai.com/docs/multimodal-embeddings
+- Voyage pricing and free allowances: https://docs.voyageai.com/docs/pricing
+- OpenRouter Voyage model route: https://openrouter.ai/voyageai/voyage-multimodal-3.5
+- Gemini Embedding 2: https://ai.google.dev/gemini-api/docs/embeddings
+- OpenAI Responses API: https://developers.openai.com/api/docs/guides/migrate-to-responses
+- OpenAI tools and remote MCP: https://developers.openai.com/api/docs/guides/tools-connectors-mcp
+- Anthropic Messages API: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+- Mistral OCR: https://docs.mistral.ai/studio/document-processing
