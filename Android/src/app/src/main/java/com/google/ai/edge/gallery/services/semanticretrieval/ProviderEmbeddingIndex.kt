@@ -81,6 +81,9 @@ class ProviderEmbeddingIndex(
   private val vectorStore: VectorStore by vectorStoreDelegate
 
   private val loadMutex = Mutex()
+  // VectorStore is synchronous and close() is called from non-suspending lifecycle hooks. Serialize
+  // every store operation with close() so ViewModel/task teardown cannot close SQLite mid-query.
+  private val storeLock = Any()
   @Volatile private var indexLoaded = false
   @Volatile private var closed = false
 
@@ -117,38 +120,42 @@ class ProviderEmbeddingIndex(
     }
 
     withContext(ioDispatcher) {
-      check(!closed) { "Video Moment embedding index is closed." }
-      val storedMetadata =
-        SemanticRetrievalMetadata.encodeForStore(
-          metadata + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
-        )
-      vectorStore.upsert(
-        listOf(
-          RetrievalRecord(
-            id,
-            // The Cloud index stores vectors and metadata only; never duplicate source frames/audio
-            // into the vector database. MediaPipe's record still carries a harmless text part.
-            listOf(TextPart("Video Moment vector")),
-            vector.values,
-            storedMetadata,
-            /* parentId= */ null,
-            /* childIds= */ null,
+      synchronized(storeLock) {
+        check(!closed) { "Video Moment embedding index is closed." }
+        val storedMetadata =
+          SemanticRetrievalMetadata.encodeForStore(
+            metadata + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
+          )
+        vectorStore.upsert(
+          listOf(
+            RetrievalRecord(
+              id,
+              // The index stores vectors and metadata only; never duplicate source frames/audio
+              // into the vector database. MediaPipe's record still carries a harmless text part.
+              listOf(TextPart("Video Moment vector")),
+              vector.values,
+              storedMetadata,
+              /* parentId= */ null,
+              /* childIds= */ null,
+            ),
           ),
-        ),
-      )
-      _indexedIds.update { it + id }
+        )
+        _indexedIds.update { it + id }
+      }
     }
   }
 
   override suspend fun deleteRecordsWithIdPrefix(idPrefix: String): Int {
     ensureIndexLoaded()
     return withContext(ioDispatcher) {
-      check(!closed) { "Video Moment embedding index is closed." }
-      val ids = _indexedIds.value.filter { it.startsWith(idPrefix) }
-      if (ids.isEmpty()) return@withContext 0
-      vectorStore.delete(ids)
-      _indexedIds.update { it - ids.toSet() }
-      ids.size
+      synchronized(storeLock) {
+        check(!closed) { "Video Moment embedding index is closed." }
+        val ids = _indexedIds.value.filter { it.startsWith(idPrefix) }
+        if (ids.isEmpty()) return@synchronized 0
+        vectorStore.delete(ids)
+        _indexedIds.update { it - ids.toSet() }
+        ids.size
+      }
     }
   }
 
@@ -177,34 +184,36 @@ class ProviderEmbeddingIndex(
     }
 
     return withContext(ioDispatcher) {
-      check(!closed) { "Video Moment embedding index is closed." }
-      val filter =
-        SemanticRetrievalMetadata.encodeForStore(
-          metadataFilter + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
-        )
-      val records =
-        if (filter.isEmpty()) vectorStore.search(queryVector, limit)
-        else vectorStore.search(queryVector, limit, filter)
-
-      records
-        .map { record ->
-          val vector = record.embeddings
-          SemanticRetrievalResult(
-            id = record.id,
-            embeddings = vector,
-            metadata =
-              SemanticRetrievalMetadata.decodeFromStore(record.metadata.orEmpty())
-                .filterKeys { it != METADATA_KEY_EMBEDDING_SPACE },
-            similarityScore =
-              if (vector.size == queryVector.size) {
-                cosineSimilarity(queryVector, vector)
-              } else {
-                null
-              },
+      synchronized(storeLock) {
+        check(!closed) { "Video Moment embedding index is closed." }
+        val filter =
+          SemanticRetrievalMetadata.encodeForStore(
+            metadataFilter + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
           )
-        }
-        .distinctBy { it.id }
-        .sortedByDescending { it.similarityScore ?: 0f }
+        val records =
+          if (filter.isEmpty()) vectorStore.search(queryVector, limit)
+          else vectorStore.search(queryVector, limit, filter)
+
+        records
+          .map { record ->
+            val vector = record.embeddings
+            SemanticRetrievalResult(
+              id = record.id,
+              embeddings = vector,
+              metadata =
+                SemanticRetrievalMetadata.decodeFromStore(record.metadata.orEmpty())
+                  .filterKeys { it != METADATA_KEY_EMBEDDING_SPACE },
+              similarityScore =
+                if (vector.size == queryVector.size) {
+                  cosineSimilarity(queryVector, vector)
+                } else {
+                  null
+                },
+            )
+          }
+          .distinctBy { it.id }
+          .sortedByDescending { it.similarityScore ?: 0f }
+      }
     }
   }
 
@@ -260,27 +269,31 @@ class ProviderEmbeddingIndex(
       check(!closed) { "Video Moment embedding index is closed." }
       if (indexLoaded) return
       withContext(ioDispatcher) {
-        check(!closed) { "Video Moment embedding index is closed." }
-        indexLoaded = true
-        try {
-          val ids = vectorStore.getAllRecordIds().toSet()
-          _indexedIds.value = ids
-        } catch (failure: Exception) {
-          indexLoaded = false
-          throw failure
+        synchronized(storeLock) {
+          check(!closed) { "Video Moment embedding index is closed." }
+          indexLoaded = true
+          try {
+            val ids = vectorStore.getAllRecordIds().toSet()
+            _indexedIds.value = ids
+          } catch (failure: Exception) {
+            indexLoaded = false
+            throw failure
+          }
         }
       }
     }
   }
 
   override fun close() {
-    if (closed) return
-    closed = true
-    if (vectorStoreDelegate.isInitialized()) {
-      try {
-        vectorStore.close()
-      } catch (failure: Exception) {
-        Log.w(TAG, "Failed to close vector index $databaseName.", failure)
+    synchronized(storeLock) {
+      if (closed) return
+      closed = true
+      if (vectorStoreDelegate.isInitialized()) {
+        try {
+          vectorStore.close()
+        } catch (failure: Exception) {
+          Log.w(TAG, "Failed to close vector index $databaseName.", failure)
+        }
       }
     }
   }
