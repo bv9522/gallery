@@ -38,6 +38,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
@@ -93,7 +94,7 @@ class FileCloudAsyncWorkStore private constructor(
   @Inject
   constructor(@ApplicationContext context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
 
-  internal constructor(rootDirectory: File, testRoot: Unit = Unit) : this(rootDirectory)
+  internal constructor(rootDirectory: File, testRoot: Unit) : this(rootDirectory)
 
   private val mutex = Mutex()
   private val jobsDirectory = File(rootDirectory, "jobs")
@@ -113,7 +114,10 @@ class FileCloudAsyncWorkStore private constructor(
       if (!file.isFile || file.length() > MAX_JOB_METADATA_BYTES) return@withLock null
       runCatching { decodeJob(Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as JsonObject) }
         .getOrNull()
-        ?.takeIf { it.handle == handle || it.handle.copy(providerRequestId = handle.providerRequestId) == handle }
+        ?.takeIf {
+          it.handle.provider == handle.provider && it.handle.operation == handle.operation &&
+            it.handle.providerJobId == handle.providerJobId && it.handle.modelId == handle.modelId
+        }
     }
   }
 
