@@ -675,3 +675,75 @@ Apply the sequence above to Video Moment before writing feature implementation c
 8. Produce a reviewed implementation-gap checklist and staged plan before beginning the next implementation slice.
 
 **Completion gate:** Video Moment is not complete until Local and Cloud workflows meet the approved parity requirements, relevant provider/adapter routes are independently verified, focused tests and full regression/build validation pass, and source review confirms privacy, lifecycle, cancellation, persistence, and error handling. This amendment does not authorize workflow dispatch or live provider/device testing.
+
+
+---
+
+## Video Moment implementation-gap assessment (2026-12-27)
+
+**Status:** Source/API audit completed; implementation has not started. This assessment applies the feature-driven adapter policy above.
+
+### Existing reusable implementation
+
+- Local Video Moment already owns project import/normalization, persisted project metadata, thumbnails, time-window segmentation, frame extraction, optional audio extraction, multimodal indexing, timestamp metadata, project-scoped semantic retrieval, saved moments and clip editing.
+- Local indexing currently samples configurable frame windows (default two frames per two-second window), optionally interleaves audio when the active embedder supports it, and stores one vector record per time window with project ID and start/end timestamps.
+- SemanticRetrievalService already provides persistent vector storage, multimodal record insertion, metadata-scoped retrieval, record deletion and index reconciliation.
+- Cloud chat transport already serializes video attachments: Gemini uses inlineData; OpenRouter uses Chat Completions video_url data URLs. Existing transport tests verify those serializers with small synthetic attachments.
+- Cloud operation metadata already declares Gemini embedContent and OpenRouter /embeddings endpoints. Neither currently has a registered Gallery Embeddings adapter or a complete embedding request/response implementation.
+
+### Concrete gaps
+
+1. **No shared Video Moment engine contract.** VideoMomentFinderViewModel directly owns SemanticRetrievalService; Local task initialization and cleanup are tied to GemmaEmbeddingModelStore. Cloud cannot supply an asynchronous provider-backed embedding engine through the current synchronous OnDeviceEmbedder path.
+2. **Embedding storage is Gemma-specific.** The current vector store uses a fixed 768-dimensional default and Local database placement is derived from the selected Gemma model directory. Cloud embedding backends may return different dimensions. The shared index needs an explicit embedding-space identity (provider, model, version/configuration, dimensions and modality/task profile), a database namespace, and safe reindex/migration behavior.
+3. **No Cloud Embeddings adapter.** Provider endpoint descriptors exist, but GalleryAdapterRegistry has no Gemini or OpenRouter Embeddings contract and CloudInferenceSources has no dedicated embedding source. The embedding API must be a separate provider-neutral async contract, not forced through chat-completion response types.
+4. **OpenRouter needs its own embedding-model discovery.** Its Embeddings API exposes a separate /api/v1/embeddings/models catalogue; the ordinary /api/v1/models catalogue does not include embedding-only models by default. The documented embeddings request supports text and image inputs, including joint text/image embeddings, but the current Gallery code does not call it.
+5. **Video input and video embedding are distinct paths.** Existing OpenRouter video chat serialization is a real supported request shape, but exact model/provider compatibility and payload limits must be checked. OpenRouter documents both Responses API input_video and Chat Completions video_url; support is model/provider-specific. Gemini's current GenerateContent transport uses inline video data and has no Gallery-managed upload/file lifecycle.
+6. **Large-video handling is incomplete.** The current chat attachment path base64-encodes the entire selected video into a request. It does not yet provide Video Moment-specific size/duration preflight, adaptive segmentation, upload lifecycle, resumable processing or bounded memory handling.
+7. **No Cloud Video Moment project workflow/UI parity.** VideoMomentFinderScreen is the Local project-oriented UI and obtains its retrieval service from the Local selected model instance. CloudChatScreen is a generic chat/attachment UI, not the matching project import, processing, timeline, search, saved-moment and clip-editing experience.
+8. **LLM orchestration is not integrated with the index.** Host-managed embedding/index/search should be the baseline and must work without Function Calling. The optional model-directed embedding/search tool path needs a separately tested tool adapter and exact-model Function Calling evidence.
+9. **Adapter validation is overstated by current metadata.** Existing video transport tests cover serialization/parsing of tiny synthetic payloads, not end-to-end Video Moment indexing/search or large-video behavior. The registry's coverage check verifies that named JUnit methods exist and carry @Test; it does not prove those tests ran successfully. Adapter status must not rely on this as execution evidence.
+10. **No core Video Moment unit-test suite was found** in the current src/test tree for the ViewModel's import/index/search/persistence lifecycle or for a provider-neutral processing engine.
+
+### Provider/API findings
+
+- OpenRouter documents video input through /api/v1/responses (input_video) and /api/v1/chat/completions (video_url). It supports base64 data URLs for local/private video, but exact support and URL handling vary by provider and model. Its embedding API documents text and image inputs, joint text/image embeddings, and a separate embedding-model catalogue. See:
+  - https://openrouter.ai/docs/guides/overview/multimodal/videos
+  - https://openrouter.ai/docs/api_reference/embeddings
+- Google's gemini-embedding-2 supports text, image, audio and video embeddings in a shared multimodal space through embedContent. The documented REST route is models/gemini-embedding-2:embedContent; video longer than 120 seconds must be split into overlapping segments. This is a promising Gemini embedding backend, independent of the selected conversational model. See:
+  - https://ai.google.dev/gemini-api/docs/embeddings
+  - https://ai.google.dev/gemini-api/docs/embeddings#video-embeddings
+
+### Recommended implementation order
+
+**Slice A — Shared engine and index contract**
+- Introduce a suspendable, provider-neutral Video Moment embedding/index contract.
+- Adapt the existing MediaPipe/Gemma engine behind it without changing Local indexing behavior.
+- Move Video Moment index ownership out of GemmaEmbeddingModelStore; support explicit vector dimensions and embedding-space fingerprints.
+- Add focused tests for engine identity, dimension validation, namespace isolation, reindex decisions, cancellation and metadata/timestamp preservation.
+
+**Slice B — OpenRouter embedding adapter**
+- Discover embedding models through the dedicated OpenRouter embeddings catalogue.
+- Implement /api/v1/embeddings request serialization, response validation, dynamic dimensions, batching where supported, retry/error normalization and cancellation.
+- Start with documented text + image embedding inputs. Reuse Local frame extraction and timestamp windows; do not assume the OpenRouter embedding endpoint accepts raw video or audio until its exact model contract documents that support.
+- Test with mocked HTTP responses only; no live or paid provider request without separate approval.
+
+**Slice C — Gemini embedding adapter**
+- Implement gemini-embedding-2:embedContent behind the same async contract.
+- Support text/image inputs first; evaluate direct video/audio segment embedding as an optional provider-specific optimization with explicit segment timestamps and overlapping windows.
+- Validate empty/malformed vectors, dynamic dimensions, duration limits and per-model input formats.
+
+**Slice D — Cloud indexing and retrieval**
+- Reuse Local project storage, frame/audio extraction, timestamps and metadata semantics.
+- Add Cloud processing states, bounded uploads/payloads, provider/model limits, cancellation, safe retry/resume and explicit Cloud data/cost acknowledgement.
+- Keep host-managed indexing and search functional without Function Calling. Add model-directed tools only after their independent adapter tests pass.
+
+**Slice E — Shared Local/Cloud Video Moment UI**
+- Refactor the existing Local screen to consume the shared engine contract rather than a Gemma-specific model instance.
+- Reuse that same project-oriented UI for Cloud selection, preserving project import, progress, search, timeline/moment results, saved moments and clip editing.
+- Keep the conversational LLM selection independent from the embedding backend and keep model capability eligibility upstream of the shared Picker.
+
+**Slice F — Native video analysis and other video operations**
+- Validate and improve provider-specific native video analysis routes and large-video handling.
+- Implement editing or generation adapters only when a concrete Video Moment workflow requires them and the complete provider lifecycle can be supported. Keep these operations separately gated; never infer one from another.
+
+**Validation gate:** Add real tests for the shared engine, index lifecycle, provider serialization/parsing, video size/duration limits, cancellation, retries, reindexing, UI state and Local/Cloud parity. Replace method-name-only adapter confidence with evidence from successfully executed tests. Do not run workflows, live provider requests, paid inference or device tests without separate approval.
