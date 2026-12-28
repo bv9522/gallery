@@ -9,6 +9,7 @@ package com.google.ai.edge.gallery.data.cloud
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingItem
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
+import java.io.IOException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -209,6 +210,28 @@ class OpenRouterEmbeddingApiTest {
       assertEquals(1, deniedRequests)
     } finally {
       deniedClient.close()
+    }
+
+    var networkRequests = 0
+    val networkClient = HttpClient(MockEngine {
+      networkRequests++
+      if (networkRequests == 1) throw IOException("simulated connection interruption")
+      respond(
+        """{"data":[{"index":0,"embedding":[0.1,0.2]}],"model":"openai/text-embedding-3-small"}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        networkClient, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      provider.embed(
+        EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("retry network failure"))))),
+      )
+      assertEquals(2, networkRequests)
+    } finally {
+      networkClient.close()
     }
   }
 
