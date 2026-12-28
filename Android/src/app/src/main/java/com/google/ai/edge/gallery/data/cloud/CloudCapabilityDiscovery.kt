@@ -315,6 +315,10 @@ enum class GalleryAdapterTestCase(
   GEMINI_INTERACTION_JOB_CANCEL("GeminiInteractionsJobTransportTest", "cancelUsesProviderCancellationEndpointAndNormalizesState"),
   GEMINI_INTERACTION_JOB_DELETE("GeminiInteractionsJobTransportTest", "deleteRemovesOnlyTheStoredInteractionResource"),
   GEMINI_INTERACTION_JOB_ERROR("GeminiInteractionsJobTransportTest", "providerErrorsRemainNormalizedAndAreNotAutomaticallyRetried"),
+  GEMINI_INTERACTION_ARTIFACT_EXTRACTION("GeminiInteractionsJobTransportTest", "completedInteractionExposesTypedInlineArtifactReferences"),
+  GEMINI_ARTIFACT_BOUNDED_DOWNLOAD("GeminiInteractionsArtifactTransportTest", "downloadRetrievesOnlyTheReferencedInlineArtifact"),
+  GEMINI_ARTIFACT_SIZE_PREFLIGHT("GeminiInteractionsArtifactTransportTest", "declaredOversizeArtifactIsRejectedBeforeNetworkRequest"),
+  GEMINI_ARTIFACT_EXPIRY_PREFLIGHT("GeminiInteractionsArtifactTransportTest", "expiredArtifactIsRejectedBeforeNetworkRequest"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
