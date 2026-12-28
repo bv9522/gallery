@@ -401,16 +401,8 @@ class OpenRouterInferenceSource @Inject constructor(
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
                         put(
                           "format",
-                          when (normalizedCloudMimeType(attachment.mimeType)) {
-                            "audio/wav", "audio/x-wav" -> "wav"
-                            "audio/mpeg", "audio/mp3" -> "mp3"
-                            "audio/mp4", "audio/x-m4a" -> "m4a"
-                            "audio/aac" -> "aac"
-                            "audio/ogg" -> "ogg"
-                            "audio/flac" -> "flac"
-                            "audio/aiff", "audio/x-aiff" -> "aiff"
-                            else -> error("Unsupported OpenRouter audio MIME type: ${attachment.mimeType}")
-                          },
+                          openRouterAudioFormat(attachment.mimeType)
+                            ?: error("OpenRouter audio MIME type passed preflight without a format mapping."),
                         )
                       }
                     })
@@ -804,6 +796,33 @@ class OpenRouterInferenceSource @Inject constructor(
   }
 }
 
+private fun openRouterAudioFormat(mimeType: String): String? =
+  when (normalizedCloudMimeType(mimeType)) {
+    "audio/wav", "audio/x-wav" -> "wav"
+    "audio/mpeg", "audio/mp3" -> "mp3"
+    "audio/mp4", "audio/x-m4a" -> "m4a"
+    "audio/aac" -> "aac"
+    "audio/ogg" -> "ogg"
+    "audio/flac" -> "flac"
+    "audio/aiff", "audio/x-aiff" -> "aiff"
+    else -> null
+  }
+
+private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
+  val normalized = normalizedCloudMimeType(mimeType)
+  return when {
+    normalized.startsWith("image/") -> normalized in setOf(
+      "image/jpeg", "image/png", "image/webp", "image/gif",
+    )
+    normalized.startsWith("video/") -> normalized in setOf(
+      "video/mp4", "video/mpeg", "video/mov", "video/webm",
+    )
+    normalized.startsWith("audio/") -> openRouterAudioFormat(normalized) != null
+    normalized == "application/pdf" -> true
+    else -> false
+  }
+}
+
 private fun openRouterPdfPart(attachment: CloudChatAttachment): JsonObject = buildJsonObject {
   put("type", "file")
   putJsonObject("file") {
@@ -846,6 +865,34 @@ private suspend fun preflightCloudRequest(
       errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
     )
   }
+  val attachments = request.messages.flatMap { it.attachments }
+  attachments.forEach { attachment ->
+    val modality = attachmentModalityForMimeType(attachment.mimeType)
+      ?: throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "Unsupported cloud attachment MIME type '${attachment.mimeType}'. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    if (adapterProvider == CloudProvider.OPENROUTER && !openRouterSupportsAttachmentMime(attachment.mimeType)) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "OpenRouter Chat Completions does not support attachment MIME type '${normalizedCloudMimeType(attachment.mimeType)}' in this adapter. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+  }
+  val actualInputs = attachments.mapNotNull { attachmentModalityForMimeType(it.mimeType) }.toSet()
+  val expectedInput = request.operation.inputModality
+  if (actualInputs.any { it != expectedInput } ||
+    (expectedInput != null && expectedInput !in actualInputs)
+  ) {
+    val supplied = actualInputs.joinToString { it.name.lowercase() }.ifEmpty { "no" }
+    throw CloudProviderException(
+      provider = adapterProvider, statusCode = null,
+      message = "${request.operation.label()} requires matching ${expectedInput?.name?.lowercase() ?: "text-only"} input; received $supplied attachment modality. Select a matching verified operation and attachment. No request was sent.",
+      errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+    )
+  }
   val apiKey = credentials.getApiKey(adapterProvider)
   val credentialCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
@@ -883,20 +930,6 @@ private suspend fun preflightCloudRequest(
   )
   if (decision is CloudOperationResolution.Rejected) {
     throw cloudOperationRejection(adapterProvider, decision.explanation)
-  }
-  val actualInputs = request.messages.flatMap { it.attachments }
-    .mapNotNull { attachmentModalityForMimeType(it.mimeType) }.toSet()
-  val expectedInput = request.operation.inputModality
-  if (actualInputs.any { it != expectedInput } ||
-    (expectedInput != null && expectedInput !in actualInputs)
-  ) {
-    val supplied = actualInputs.joinToString { it.name.lowercase() }.ifEmpty { "no" }
-    throw CloudProviderException(
-      provider = adapterProvider,
-      statusCode = null,
-      message = "${request.operation.label()} requires matching ${expectedInput?.name?.lowercase() ?: "text-only"} input; received $supplied attachment modality. Select a matching verified operation and attachment. No request was sent.",
-      errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
-    )
   }
   return apiKey ?: throw CloudProviderException(
     provider = adapterProvider,
