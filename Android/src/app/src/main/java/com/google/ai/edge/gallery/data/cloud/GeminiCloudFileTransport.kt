@@ -58,6 +58,17 @@ class GeminiCloudFileTransport @Inject constructor(
 ) : CloudFileTransport {
   override val provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER
   override val constraints: CloudFileProviderConstraints = GEMINI_FILE_CONSTRAINTS
+  override val route = CloudFileTransportRoute(
+    provider = provider,
+    uploadEndpoint = UPLOAD_ENDPOINT,
+    metadataEndpoint = FILES_ENDPOINT,
+    deleteEndpoint = FILES_ENDPOINT,
+    uploadMethod = "POST",
+    metadataMethod = "GET",
+    deleteMethod = "DELETE",
+    uploadProtocol = CloudFileUploadProtocol.RESUMABLE_CHUNKS,
+    authenticationHeader = GEMINI_API_KEY_HEADER,
+  )
 
   override suspend fun upload(
     source: CloudFileUploadSource,
@@ -108,7 +119,7 @@ class GeminiCloudFileTransport @Inject constructor(
   override suspend fun retrieve(fileId: String): CloudRemoteFileReference {
     val apiKey = requireApiKey()
     val resourceName = normalizeFileId(fileId)
-    val response = httpClient.get("$FILES_ENDPOINT/$resourceName") {
+    val response = httpClient.get("${route.metadataEndpoint}/$resourceName") {
       header(GEMINI_API_KEY_HEADER, apiKey)
     }
     val body = response.bodyAsText()
@@ -122,7 +133,7 @@ class GeminiCloudFileTransport @Inject constructor(
   override suspend fun delete(fileId: String) {
     val apiKey = requireApiKey()
     val resourceName = normalizeFileId(fileId)
-    val response = httpClient.delete("$FILES_ENDPOINT/$resourceName") {
+    val response = httpClient.delete("${route.deleteEndpoint}/$resourceName") {
       header(GEMINI_API_KEY_HEADER, apiKey)
     }
     if (!response.status.isSuccess()) {
@@ -135,7 +146,7 @@ class GeminiCloudFileTransport @Inject constructor(
     val metadata = buildJsonObject {
       putJsonObject("file") { put("display_name", source.displayName) }
     }
-    val response = httpClient.post(UPLOAD_ENDPOINT) {
+    val response = httpClient.post(route.uploadEndpoint) {
       header(GEMINI_API_KEY_HEADER, apiKey)
       header("X-Goog-Upload-Protocol", "resumable")
       header("X-Goog-Upload-Command", "start")
@@ -238,7 +249,7 @@ class GeminiCloudFileTransport @Inject constructor(
     var current = initial
     repeat(FILE_READY_POLL_ATTEMPTS) {
       delay(FILE_READY_POLL_INTERVAL_MILLIS)
-      val response = httpClient.get("$FILES_ENDPOINT/${normalizeFileId(current.id)}") {
+      val response = httpClient.get("${route.metadataEndpoint}/${normalizeFileId(current.id)}") {
         header(GEMINI_API_KEY_HEADER, apiKey)
       }
       if (!response.status.isSuccess()) {
