@@ -176,6 +176,7 @@ constructor(
 
   @Volatile private var videoMomentIndex: VideoMomentIndex? = null
   private var processJob: Job? = null
+  private var searchJob: Job? = null
   @Volatile private var processingProjectId: String? = null
 
   init {
@@ -203,6 +204,14 @@ constructor(
     val previous = videoMomentIndex
     videoMomentIndex = index
     if (previous !== index) {
+      // Stop work using the old embedding space before its index is closed. The operation lock in
+      // ProviderEmbeddingIndex still protects an in-flight synchronous SQLite call.
+      processJob?.cancel()
+      processJob = null
+      searchJob?.cancel()
+      searchJob = null
+      processingProjectId = null
+      _uiState.update { it.copy(projectProcessProgress = null, isSearching = false) }
       previous?.close()
     }
     if (index != null) {
@@ -213,6 +222,8 @@ constructor(
   }
 
   override fun onCleared() {
+    processJob?.cancel()
+    searchJob?.cancel()
     videoMomentIndex?.close()
     videoMomentIndex = null
     super.onCleared()
@@ -703,7 +714,8 @@ constructor(
    * merging overlapping intervals for scrubber range indicators.
    */
   fun searchForMoment(project: VideoMomentProject, query: String) {
-    viewModelScope.launch {
+    searchJob?.cancel()
+    searchJob = viewModelScope.launch {
       // Log the search. Only the length is reported: the query itself is user content.
       firebaseAnalytics?.logEvent(
         GalleryEvent.GENERATE_ACTION.id,
