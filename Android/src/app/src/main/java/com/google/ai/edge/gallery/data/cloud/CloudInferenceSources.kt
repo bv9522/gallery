@@ -246,12 +246,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         thoughtTokens = metadata.long("thoughtsTokenCount"),
         toolUsePromptTokens = metadata.long("toolUsePromptTokenCount"),
       )
-      finishReason = when (candidate?.string("finishReason")) {
-        "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
-        "MAX_TOKENS" -> CloudFinishReason.LENGTH
-        "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION" ->
-          CloudFinishReason.CONTENT_FILTER
-        else -> finishReason
+      candidate?.string("finishReason")?.let { reason ->
+        finishReason = geminiFinishReason(reason, toolCalls.isNotEmpty(), providerRequestId)
       }
     }
     val channel = response.bodyAsChannel()
@@ -422,12 +418,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         CloudProvider.GEMINI_DEVELOPER, "Gemini returned an invalid function-call signature batch.", requestId,
       )
     }
-    val finishReason = when (candidate.string("finishReason")) {
-      "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
-      "MAX_TOKENS" -> CloudFinishReason.LENGTH
-      "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION" -> CloudFinishReason.CONTENT_FILTER
-      else -> throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned no recognized terminal finish reason.", requestId)
-    }
+    val finishReason = geminiFinishReason(candidate.string("finishReason"), toolCalls.isNotEmpty(), requestId)
     val usage = root["usageMetadata"] as? JsonObject
     return CloudInferenceResult(
       text = text.toString(), toolCalls = toolCalls,
@@ -1099,6 +1090,28 @@ internal fun requirePricingAcknowledgement(
       "First-use cost acknowledgement is required for ${currentPricing.classification} models."
     )
   }
+}
+
+private fun geminiFinishReason(
+  reason: String?,
+  hasToolCalls: Boolean,
+  requestId: String?,
+): CloudFinishReason = when (reason) {
+  "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
+  "MAX_TOKENS" -> CloudFinishReason.LENGTH
+  "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR",
+  "RECITATION", "LANGUAGE", "IMAGE_PROHIBITED_CONTENT", "IMAGE_OTHER", "NO_IMAGE",
+  "IMAGE_RECITATION", "ESCALATION" -> CloudFinishReason.CONTENT_FILTER
+  "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
+    provider = CloudProvider.GEMINI_DEVELOPER,
+    statusCode = 403,
+    message = "Gemini rejected the request because the account is limited or disabled.",
+    providerRequestId = requestId,
+    errorKindOverride = CloudProviderErrorKind.PERMISSION,
+  )
+  else -> throw invalidCloudProviderResponse(
+    CloudProvider.GEMINI_DEVELOPER, "Gemini returned an unrecognized or incomplete terminal finish reason.", requestId,
+  )
 }
 
 private fun parseCloudProviderResponseObject(provider: CloudProvider, body: String, requestId: String?, providerLabel: String): JsonObject =
