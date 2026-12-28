@@ -67,7 +67,7 @@ data class ProviderOperationDefinition(
 
 /**
  * Mechanical checks between the provider route catalogue and the executable transport contract.
- * The concrete Ktor adapters implement POST, Gemini GenerateContent and BatchEmbedContents,
+ * The concrete Ktor adapters implement POST, Gemini GenerateContent, BatchEmbedContents and Interactions,
  * OpenRouter Chat Completions and Embeddings. Unsupported API families remain non-executable.
  */
 private data class ExecutableTransportProfile(
@@ -1162,7 +1162,7 @@ class CloudCapabilityDiscoveryEngine(
     const val OPENROUTER_TOOL_CALLING_DOC = "https://openrouter.ai/docs/guides/features/tool-calling"
     const val GEMINI_CONTENT_DOC = "https://ai.google.dev/api/generate-content"
     const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/get-started"
-    const val GEMINI_OMNI_VIDEO_DOC = "https://ai.google.dev/gemini-api/docs/get-started"
+    const val GEMINI_OMNI_VIDEO_DOC = "https://github.com/google/skills/blob/main/skills/cloud/gemini-api/references/media_generation.md"
     const val GEMINI_OMNI_VIDEO_MODEL_ID = "gemini-omni-1.2-flash"
 
     internal fun defaultProviderOperations(): List<ProviderOperationDefinition> = buildList {
