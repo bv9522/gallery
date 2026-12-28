@@ -22,7 +22,6 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.HttpResponse
 import io.ktor.utils.io.readAvailable
@@ -37,6 +36,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -190,9 +190,62 @@ class GeminiInteractionsJobTransport @Inject constructor(
         CloudJobState.FAILED -> "Gemini background job failed."
         else -> null
       },
+      artifacts = if (state == CloudJobState.SUCCEEDED) extractArtifactReferences(json, handle, requestId) else emptyList(),
       failure = failure,
       updatedAtEpochMillis = json.epochMillis("updated") ?: System.currentTimeMillis().coerceAtLeast(handle.createdAtEpochMillis),
     )
+  }
+
+  private fun extractArtifactReferences(
+    json: JsonObject,
+    handle: CloudJobHandle,
+    requestId: String?,
+  ): List<CloudArtifactReference> {
+    val steps = json["steps"] as? JsonArray ?: return emptyList()
+    return buildList {
+      steps.forEachIndexed { stepIndex, stepElement ->
+        val step = stepElement as? JsonObject ?: return@forEachIndexed
+        if (step.string("type") != "model_output") return@forEachIndexed
+        val parts = step["content"] as? JsonArray ?: return@forEachIndexed
+        parts.forEachIndexed { contentIndex, partElement ->
+          val part = partElement as? JsonObject ?: return@forEachIndexed
+          val kind = when (part.string("type")) {
+            "image" -> CloudArtifactKind.IMAGE
+            "audio" -> CloudArtifactKind.AUDIO
+            "video" -> CloudArtifactKind.VIDEO
+            else -> return@forEachIndexed
+          }
+          val mimeType = part.string("mime_type") ?: return@forEachIndexed
+          val encoded = part.string("data") ?: return@forEachIndexed
+          val padding = encoded.takeLastWhile { it == '=' }.length
+          val base64Characters = encoded.dropLast(padding)
+          if (encoded.length % 4 != 0 || padding > 2 ||
+            base64Characters.any { it !in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" }
+          ) {
+            throw CloudProviderException(
+              CloudProvider.GEMINI_DEVELOPER, 502, "Gemini returned a malformed inline media artifact.",
+            )
+          }
+          val byteLength = (encoded.length.toLong() / 4L * 3L - padding).coerceAtLeast(0L)
+          if (byteLength > MAX_INLINE_ARTIFACT_BYTES) {
+            throw CloudProviderException(
+              CloudProvider.GEMINI_DEVELOPER, 413, "Gemini inline media artifact exceeds Gallery's bounded artifact limit.",
+            )
+          }
+          add(
+            CloudArtifactReference(
+              provider = CloudProvider.GEMINI_DEVELOPER,
+              kind = kind,
+              providerArtifactId = handle.providerJobId + "#" + stepIndex + "#" + contentIndex,
+              mimeType = mimeType,
+              byteLength = byteLength,
+              expiresAtEpochMillis = handle.expiresAtEpochMillis,
+              providerRequestId = requestId ?: handle.providerRequestId,
+            ),
+          )
+        }
+      }
+    }
   }
 
   private suspend fun HttpResponse.readBodyBounded(maxBytes: Long = MAX_INTERACTION_RESPONSE_BYTES): String {
@@ -257,5 +310,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
     const val REQUEST_ID_HEADER = "x-goog-request-id"
     const val INTERACTION_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1_000L
     const val MAX_INTERACTION_RESPONSE_BYTES = 64L * 1024L * 1024L
+    const val MAX_INLINE_ARTIFACT_BYTES = 48L * 1024L * 1024L
   }
 }
