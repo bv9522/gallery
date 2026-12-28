@@ -701,6 +701,7 @@ Each increment must be source-reviewed and registered for the eventual single co
 - Adapted the existing `SemanticRetrievalService` to implement that contract. Its Local MediaPipe/Gemma `SemanticRetriever` path, existing database name/location, model lifecycle and 768-dimensional Local data remain unchanged.
 - Changed `VideoMomentFinderViewModel` to depend on `VideoMomentIndex`, not the concrete Local service. The existing screen attaches the Local service through the interface, so the same project/window orchestration can accept a provider-backed index without rewriting the feature.
 - Added `ProviderEmbeddingIndex`, which consumes the shared asynchronous `EmbeddingProvider` contract directly and uses a dimension-configured `SqliteVectorStore`. It does not route Cloud vectors through MediaPipe's synchronous Local embedder callback.
+- Added `VideoMomentIndexFactory` for already-selected/preflighted providers. It rejects providers without both text-query and sampled-image support. `VideoMomentFinderViewModel` now accepts the interface, replaces/closes ViewModel-owned provider indexes safely, and leaves the Local Gemma service under its existing task/model lifecycle.
 - Provider indexes use a deterministic database name derived from SHA-256 of the complete `EmbeddingSpaceIdentity` (provider, model/version, dimensions, task type, normalization and preprocessing version). Different identities therefore get different SQLite files; there is no in-place Gemma migration, dimension collision or silent cross-provider vector mixing.
 - Cloud index creation fails if persistent SQLite storage cannot be opened; it does not silently fall back to an in-memory index that would lose expensive Cloud embeddings on process death.
 - The provider-backed index validates exact returned space identity, vector count and dimensions, supported input modalities, mixed-modality support, per-item image/audio/video limits, project metadata filters and request cancellation through the injected provider.
@@ -717,7 +718,7 @@ Each increment must be source-reviewed and registered for the eventual single co
 
 **Still pending within G5-E:**
 
-1. Add runtime provider selection/factory wiring so the user can select Local Gemma or an eligible Cloud embedding provider while keeping the Video Moment project/search/clip UI shared.
+1. Add the user-facing runtime provider selector and connect it to `VideoMomentIndexFactory`, so the user can select Local Gemma or an eligible Cloud embedding provider while keeping the Video Moment project/search/clip UI shared. The factory and ViewModel attachment/lifecycle seam now exist; the selector and provider-choice state do not.
 2. Connect the selected Cloud provider's credential, account access, exact-model evidence, consent and cost preflight before creating its index.
 3. Complete Cloud window orchestration and recovery behavior: bounded per-window media preparation, cancellation cleanup, retry policy for safe idempotent embedding requests, interrupted-index reconciliation and clear user-facing errors. Preserve the current Local behavior.
 4. Add any remaining feature-specific tests and update the G5-E completion evidence after source review.
