@@ -148,6 +148,14 @@ class ProviderEmbeddingIndexTest {
       ProviderEmbeddingIndex.databaseNameFor(original),
       ProviderEmbeddingIndex.databaseNameFor(testSpace(preprocessingVersion = "v2")),
     )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(configurationFingerprint = "test-config-v2")),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(modalityProfile = "text-only-v1")),
+    )
   }
 
   private companion object {
@@ -162,6 +170,8 @@ class ProviderEmbeddingIndexTest {
       taskType = "semantic_retrieval",
       normalization = EmbeddingNormalization.L2,
       preprocessingVersion = preprocessingVersion,
+      configurationFingerprint = "test-config-v1",
+      modalityProfile = "text-image-v1",
     )
   }
 
