@@ -30,6 +30,14 @@ import kotlinx.serialization.json.contentOrNull
 /** Provider-confirmed account access is evaluated at dispatch time and is never persisted. */
 fun interface CloudRuntimeAccountEligibilityChecker {
   suspend fun check(provider: CloudProvider, exactModelId: String, apiKey: String): CapabilitySupport
+
+  /** Operation-specific access check; implementations must not infer embedding access from chat. */
+  suspend fun check(
+    provider: CloudProvider,
+    exactModelId: String,
+    apiKey: String,
+    operation: CloudOperation,
+  ): CapabilitySupport = check(provider, exactModelId, apiKey)
 }
 
 @Singleton
@@ -40,10 +48,17 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
     provider: CloudProvider,
     exactModelId: String,
     apiKey: String,
+  ): CapabilitySupport = check(provider, exactModelId, apiKey, CloudOperation.TEXT_CONVERSATION)
+
+  override suspend fun check(
+    provider: CloudProvider,
+    exactModelId: String,
+    apiKey: String,
+    operation: CloudOperation,
   ): CapabilitySupport = try {
     when (provider) {
-      CloudProvider.GEMINI_DEVELOPER -> checkGemini(exactModelId, apiKey)
-      CloudProvider.OPENROUTER -> checkOpenRouter(exactModelId, apiKey)
+      CloudProvider.GEMINI_DEVELOPER -> checkGemini(exactModelId, apiKey, operation)
+      CloudProvider.OPENROUTER -> checkOpenRouter(exactModelId, apiKey, operation)
     }
   } catch (cancelled: CancellationException) {
     throw cancelled
@@ -51,11 +66,17 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
     CapabilitySupport.UNKNOWN
   }
 
-  private suspend fun checkGemini(exactModelId: String, apiKey: String): CapabilitySupport {
+  private suspend fun checkGemini(
+    exactModelId: String,
+    apiKey: String,
+    operation: CloudOperation,
+  ): CapabilitySupport {
     val url = "https://generativelanguage.googleapis.com/v1beta/models"
     val seenTokens = mutableSetOf<String>()
     var token: String? = null
     var exactModelListed = false
+    var exactModelOperationEvidenceKnown = operation != CloudOperation.EMBEDDINGS
+    var exactModelOperationSupported = operation != CloudOperation.EMBEDDINGS
     do {
       currentCoroutineContext().ensureActive()
       val response = httpClient.get(url) {
@@ -74,7 +95,16 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
         if (!name.startsWith("models/") || name.removePrefix("models/").isBlank()) {
           return CapabilitySupport.UNKNOWN
         }
-        if (name.removePrefix("models/") == exactModelId) exactModelListed = true
+        if (name.removePrefix("models/") == exactModelId) {
+          exactModelListed = true
+          if (operation == CloudOperation.EMBEDDINGS) {
+            val methods = model["supportedGenerationMethods"] as? JsonArray
+            exactModelOperationEvidenceKnown = methods != null
+            exactModelOperationSupported = methods?.any { method ->
+              (method as? JsonPrimitive)?.contentOrNull == "embedContent"
+            } == true
+          }
+        }
       }
       val next = root["nextPageToken"]
       if (next == null || next == kotlinx.serialization.json.JsonNull) {
@@ -85,10 +115,19 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
         if (!seenTokens.add(token!!)) return CapabilitySupport.UNKNOWN
       }
     } while (token != null)
-    return if (exactModelListed) CapabilitySupport.SUPPORTED else CapabilitySupport.UNSUPPORTED
+    return when {
+      !exactModelListed -> CapabilitySupport.UNSUPPORTED
+      !exactModelOperationEvidenceKnown -> CapabilitySupport.UNKNOWN
+      exactModelOperationSupported -> CapabilitySupport.SUPPORTED
+      else -> CapabilitySupport.UNSUPPORTED
+    }
   }
 
-  private suspend fun checkOpenRouter(exactModelId: String, apiKey: String): CapabilitySupport {
+  private suspend fun checkOpenRouter(
+    exactModelId: String,
+    apiKey: String,
+    operation: CloudOperation,
+  ): CapabilitySupport {
     val url = "https://openrouter.ai/api/v1/models/user"
     val seenIds = mutableSetOf<String>()
     var offset = 0
@@ -100,7 +139,7 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
         header("HTTP-Referer", "https://github.com/bv9522/gallery")
         header("X-Title", "Google AI Edge Gallery")
         // Keep multimodal model entries in the account-filtered response.
-        parameter("output_modalities", "all")
+        parameter("output_modalities", if (operation == CloudOperation.EMBEDDINGS) "embeddings" else "all")
         parameter("limit", 500)
         parameter("offset", offset)
       }
