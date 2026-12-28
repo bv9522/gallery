@@ -168,10 +168,18 @@ object CloudEmbeddingSelectionResolver {
     choice: CloudEmbeddingModelChoice,
     access: CloudEmbeddingOperationAccess,
   ): CloudEmbeddingSelectionResolution {
+    if (choice.catalogIsStale) return CloudEmbeddingSelectionResolution.Rejected(
+      "The embedding catalog is stale; refresh it before selecting this model.",
+    )
     if (choice.exactModelEvidence.status != CloudEvidenceStatus.VERIFIED ||
       choice.exactModelEvidence.exactModelIdentity != choice.exactIdentity
     ) return CloudEmbeddingSelectionResolution.Rejected(
       "Exact embedding-model evidence is missing or belongs to another model.",
+    )
+    if (ModelModality.TEXT !in choice.model.capabilities.inputModalities ||
+      ModelModality.EMBEDDING !in choice.model.capabilities.outputModalities
+    ) return CloudEmbeddingSelectionResolution.Rejected(
+      "The selected model does not have verified Gallery-executable text-to-embedding modalities.",
     )
     if (!choice.galleryAdapterReady) return CloudEmbeddingSelectionResolution.Rejected(
       "Gallery's embedding adapter is implemented but has not passed revision-bound validation.",
