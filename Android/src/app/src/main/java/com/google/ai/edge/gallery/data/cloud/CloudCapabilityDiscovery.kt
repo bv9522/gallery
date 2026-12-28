@@ -67,8 +67,8 @@ data class ProviderOperationDefinition(
 
 /**
  * Mechanical checks between the provider route catalogue and the executable transport contract.
- * The concrete Ktor adapters currently implement POST, Gemini GenerateContent, and
- * OpenRouter Chat Completions. Unsupported API families remain non-executable.
+ * The concrete Ktor adapters implement POST, Gemini GenerateContent and BatchEmbedContents,
+ * OpenRouter Chat Completions and Embeddings. Unsupported API families remain non-executable.
  */
 private data class ExecutableTransportProfile(
   val httpMethod: String,
