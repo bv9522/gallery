@@ -66,21 +66,27 @@ internal fun openRouterProviderErrorKind(
   providerMessage: String?,
   providerErrorType: String? = null,
 ): CloudProviderErrorKind? {
-  val errorType = providerErrorType.orEmpty().lowercase()
-  if (listOf("quota", "insufficient_credit", "billing_limit").any { errorType.contains(it) }) {
-    return CloudProviderErrorKind.QUOTA_EXHAUSTED
+  when (providerErrorType.orEmpty().lowercase()) {
+    "authentication" -> return CloudProviderErrorKind.AUTHENTICATION
+    "permission_denied" -> return CloudProviderErrorKind.PERMISSION
+    "payment_required" -> return CloudProviderErrorKind.QUOTA_EXHAUSTED
+    "rate_limit_exceeded" -> return CloudProviderErrorKind.RATE_LIMIT
+    "timeout" -> return CloudProviderErrorKind.NETWORK
+    "provider_overloaded", "provider_unavailable", "server", "unmapped" ->
+      return CloudProviderErrorKind.SERVER
+    "not_found", "image_not_found" -> return CloudProviderErrorKind.MODEL_UNAVAILABLE
+    "content_policy_violation", "refusal" -> return CloudProviderErrorKind.CONTENT_POLICY
+    "context_length_exceeded", "max_tokens_exceeded", "token_limit_exceeded", "string_too_long",
+    "invalid_request", "invalid_prompt", "precondition_failed", "payload_too_large", "unprocessable",
+    "invalid_image", "image_too_large", "image_too_small", "unsupported_image_format",
+    "image_download_failed" -> return CloudProviderErrorKind.INVALID_REQUEST
   }
   if (statusCode != 429) return null
   val message = providerMessage.orEmpty().lowercase()
   return if (
     listOf(
-      "daily limit",
-      "daily quota",
-      "quota exhausted",
-      "insufficient credit",
-      "free-models-per-day",
-      "free model request limit",
-      "billing limit",
+      "daily limit", "daily quota", "quota exhausted", "insufficient credit",
+      "free-models-per-day", "free model request limit", "billing limit",
     ).any { phrase -> message.contains(phrase) }
   ) CloudProviderErrorKind.QUOTA_EXHAUSTED else null
 }
