@@ -142,7 +142,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         statusCode = response.status.value,
         message = geminiInferenceHttpError(response.status.value, providerBody),
         retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId = providerRequestId,
       )
     }
     data class PartialGeminiCall(
@@ -156,6 +156,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     var finishReason = CloudFinishReason.UNKNOWN
     var sawCandidate = false
     var blockedReason: String? = null
+    var providerRequestId: String? = response.headers["x-request-id"] ?: response.headers["request-id"]
     val data = StringBuilder()
     suspend fun dispatchEvent() {
       if (data.isEmpty()) return
@@ -163,19 +164,20 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       data.clear()
       if (payload == "[DONE]") return
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
+      providerRequestId = providerRequestId ?: root.string("responseId")
       blockedReason =
         (root["promptFeedback"] as? JsonObject)?.string("blockReason") ?: blockedReason
       val rawCandidates = root["candidates"]
       val candidates = rawCandidates as? JsonArray
         ?: if (rawCandidates == null) null else throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed candidates field.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
       val rawCandidate = candidates?.firstOrNull()
       val candidate = rawCandidate as? JsonObject
         ?: if (rawCandidate == null) null else throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed candidate.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
       if (candidate != null) sawCandidate = true
       val rawContent = candidate?.get("content")
@@ -186,36 +188,36 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       val content = rawContent as? JsonObject ?: when {
         rawContent != null -> throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed candidate content.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
         candidate == null || candidateIsBlocked -> null
         else -> throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a candidate without content.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
       }
       val rawParts = content?.get("parts")
       val parts = rawParts as? JsonArray ?: when {
         rawParts != null -> throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed content parts.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
         content == null -> null
         else -> throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed candidate content without a parts array.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
       }
       parts.orEmpty().forEachIndexed { index, part ->
         val item = part as? JsonObject ?: throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed content part.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
         val rawText = item["text"]
         if (rawText != null && (rawText !is JsonPrimitive || !rawText.isString)) {
           throw invalidCloudProviderResponse(
             CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a non-text text field.",
-            response.headers["x-request-id"] ?: response.headers["request-id"],
+            providerRequestId,
           )
         }
         item.string("text")?.takeIf { it.isNotEmpty() }?.let { delta ->
@@ -224,13 +226,13 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         }
         if (item["functionCall"] != null) {
           val fn = item["functionCall"] as? JsonObject
-            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed function call.", response.headers["x-request-id"] ?: response.headers["request-id"])
+            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed function call.", providerRequestId)
           val name = fn.string("name")?.takeIf { it.isNotBlank() }
-            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without a name.", response.headers["x-request-id"] ?: response.headers["request-id"])
+            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without a name.", providerRequestId)
           val partial = toolCalls.getOrPut(index) { PartialGeminiCall() }
           partial.name = name
           val argumentFragment = fn["args"] as? JsonObject
-            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed function-call arguments.", response.headers["x-request-id"] ?: response.headers["request-id"])
+            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed function-call arguments.", providerRequestId)
           partial.arguments = mergeCloudJsonObjects(partial.arguments, argumentFragment)
           partial.originalPart = mergeGeminiStreamCallParts(partial.originalPart, item)
         }
@@ -267,7 +269,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = null,
         message = "Gemini safety/content block: $blockedReason",
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId = providerRequestId,
         errorKindOverride = CloudProviderErrorKind.CONTENT_POLICY,
       )
     }
@@ -276,23 +278,23 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = null,
         message = "Gemini streaming ended before a terminal candidate was received.",
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId = providerRequestId,
       )
     }
     val completeCalls = toolCalls.map { (index, partial) ->
       if (partial.name.isBlank()) throw invalidCloudProviderResponse(
         CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without a name.",
-        response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId,
       )
       val part = partial.originalPart
       val functionCall = part["functionCall"] as? JsonObject
         ?: throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without its original function-call part.",
-          response.headers["x-request-id"] ?: response.headers["request-id"],
+          providerRequestId,
         )
       if (functionCall.string("name") != partial.name) throw invalidCloudProviderResponse(
         CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call whose name changed during assembly.",
-        response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId,
       )
       CloudToolCall(
         id = functionCall.string("id") ?: "gemini-$index-${partial.name}",
@@ -307,13 +309,13 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     } catch (_: IllegalArgumentException) {
       throw invalidCloudProviderResponse(
         CloudProvider.GEMINI_DEVELOPER, "Gemini streamed an invalid function-call signature batch.",
-        response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId,
       )
     }
     completeCalls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     emit(CloudStreamEvent.Completed(
       CloudInferenceResult(text.toString(), completeCalls, usage, finishReason,
-        response.headers["x-request-id"] ?: response.headers["request-id"])
+        providerRequestId)
     ))
   }.normalizeCloudStreamTransportErrors(CloudProvider.GEMINI_DEVELOPER)
 
@@ -371,8 +373,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
-    val requestId = response.headers["x-request-id"] ?: response.headers["request-id"]
-    val root = parseCloudProviderResponseObject(CloudProvider.GEMINI_DEVELOPER, responseText, requestId, "Gemini")
+    val headerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"]
+    val root = parseCloudProviderResponseObject(CloudProvider.GEMINI_DEVELOPER, responseText, headerRequestId, "Gemini")
+    val requestId = headerRequestId ?: root.string("responseId")
     val blockReason = (root["promptFeedback"] as? JsonObject)?.string("blockReason")
     if (!blockReason.isNullOrBlank()) throw CloudProviderException(
       provider = CloudProvider.GEMINI_DEVELOPER, statusCode = null,
