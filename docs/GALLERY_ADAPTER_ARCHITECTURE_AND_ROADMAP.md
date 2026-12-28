@@ -436,13 +436,29 @@ The per-attachment 12 MiB limit remains unchanged. The current adapter serialize
 
 Keep the existing OpenRouter Chat Completions route for the current Gallery chat and multimodal-input operations. Current documented Chat Completions support already covers the concrete image, audio, video and PDF inputs used by this adapter. Do not add a parallel Responses API transport merely for API-family completeness. Revisit it only when a concrete Gallery operation needs a documented Responses-only feature or a lifecycle that warrants a separate contract/source. Any future route is additive and independently capability-gated; it does not silently replace the existing route.
 
-### Remaining before G1 can be closed
+### Final source-review refinements
 
-- Complete a final source-level review of Gemini/OpenRouter request and response parity, especially provider/model-specific audio subtype behavior and partial stream termination.
-- Confirm aggregate attachment sizing and peak-memory behavior on Android before setting an aggregate cap; keep the 12 MiB per-attachment cap unchanged.
-- Run the deferred registered tests/build and revision-bound G0 evidence workflow only after the broader adapter work is complete and the user authorizes final validation.
+- Gemini content-filter finish reasons are defined once and applied consistently to streaming and non-streaming responses. LANGUAGE is handled as a content-policy result even when the provider omits candidate content; PUP_LIMITED_DISABLED is handled as an account-permission result before content parsing.
+- Gemini and OpenRouter SSE parsers reject valid JSON values that are not event objects instead of silently ignoring them.
+- OpenRouter streaming rejects malformed and unknown explicit terminal finish reasons. A successful stream still requires the documented [DONE] marker and a recognized terminal outcome (with the existing narrowly scoped complete-tool-call fallback retained for compatible upstreams).
+- OpenRouter non-streaming success now falls back to the response body's generation ID when the generation-ID/request-ID headers are absent, matching the streaming path.
+- Regression assertions were added inside already-registered G1 test methods, so the authoritative G0 test-case registry does not need to be expanded for these refinements.
+- Provider-specific MIME preflight remains explicit. OpenRouter audio format acceptance is a serializer-level compatibility list, not a guarantee that every model/provider accepts every listed subtype; OpenRouter documents that audio formats vary by model/provider. The model's audio input modality remains a separate capability gate.
+- The current OpenRouter Chat Completions route is confirmed to support the adapter's input content-part families: image_url, input_audio, video_url, and PDF file. Video is still model/provider dependent; the API's format list is not a promise that every model accepts every file.
+- No aggregate attachment-byte cap is being invented. Keep the 12 MiB per-attachment cap until aggregate sizing and peak-memory behavior are measured on Android.
 
-**G1 implementation status: substantially implemented, not yet validated or closed.**
+### Endpoint decision and evidence
+
+Retain OpenRouter Chat Completions for the current Gallery chat and multimodal-input operations. The official OpenRouter guides document image, audio, video and PDF content parts on Chat Completions. Responses API remains an alternative API family, not a required migration. Add it only when a concrete Gallery feature needs a Responses-specific lifecycle or capability.
+
+Sources:
+- https://openrouter.ai/blog/tutorials/send-image-to-llm/
+- https://openrouter.ai/docs/guides/overview/multimodal/audio
+- https://openrouter.ai/docs/guides/overview/multimodal/videos
+- https://openrouter.ai/docs/guides/overview/multimodal/pdfs
+- https://ai.google.dev/gemini-api/docs/text-generation
+
+**G1 implementation status: source implementation complete; execution validation intentionally deferred.**
 
 
 Gemini finish-reason handling now recognizes the documented LANGUAGE block as a content-filter result and PUP_LIMITED_DISABLED as an account-permission failure. Other documented but unsupported terminal outcomes (such as malformed function calls or incomplete continuations) fail closed rather than being reported as successful completions. The official GenerateContent response schema distinguishes prompt-level blocks from candidate finish reasons and exposes responseId for correlation.
