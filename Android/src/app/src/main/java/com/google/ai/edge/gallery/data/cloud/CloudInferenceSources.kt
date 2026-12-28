@@ -183,7 +183,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       finishReason = when (candidate?.string("finishReason")) {
         "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
         "MAX_TOKENS" -> CloudFinishReason.LENGTH
-        "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR" ->
+        "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION" ->
           CloudFinishReason.CONTENT_FILTER
         else -> finishReason
       }
@@ -204,6 +204,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         statusCode = null,
         message = "Gemini safety/content block: $blockedReason",
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        errorKindOverride = CloudProviderErrorKind.CONTENT_POLICY,
       )
     }
     if (!sawCandidate || finishReason == CloudFinishReason.UNKNOWN) {
@@ -294,42 +295,52 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
-    val root = Json.parseToJsonElement(responseText) as JsonObject
-    val candidate = root["candidates"]?.let { (it as JsonArray).firstOrNull() as? JsonObject }
-    val parts = candidate?.get("content")?.let { it as? JsonObject }
-      ?.get("parts")?.let { it as? JsonArray }.orEmpty()
-    val text = parts.mapNotNull { (it as? JsonObject)?.string("text") }.joinToString("")
-    val toolCalls = parts.mapIndexedNotNull { index, element ->
-      val part = element as? JsonObject ?: return@mapIndexedNotNull null
-      val functionCall = part["functionCall"] as? JsonObject ?: return@mapIndexedNotNull null
-      val name = functionCall.string("name") ?: return@mapIndexedNotNull null
-      CloudToolCall(
-        id = functionCall.string("id") ?: "gemini-${index}-$name",
-        name = name,
-        argumentsJson = functionCall["args"]?.toString() ?: "{}",
-        providerToolCallId = functionCall.string("id"),
+    val requestId = response.headers["x-request-id"] ?: response.headers["request-id"]
+    val root = parseCloudProviderResponseObject(CloudProvider.GEMINI_DEVELOPER, responseText, requestId, "Gemini")
+    val blockReason = (root["promptFeedback"] as? JsonObject)?.string("blockReason")
+    if (!blockReason.isNullOrBlank()) throw CloudProviderException(
+      provider = CloudProvider.GEMINI_DEVELOPER, statusCode = null,
+      message = "Gemini safety/content block: $blockReason", providerRequestId = requestId,
+      errorKindOverride = CloudProviderErrorKind.CONTENT_POLICY,
+    )
+    val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
+      ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned no candidate.", requestId)
+    val parts = ((candidate["content"] as? JsonObject)?.get("parts") as? JsonArray)
+      ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained no valid parts array.", requestId)
+    val text = StringBuilder()
+    val toolCalls = mutableListOf<CloudToolCall>()
+    parts.forEachIndexed { index, element ->
+      val part = element as? JsonObject ?: throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed content part.", requestId,
+      )
+      part.string("text")?.let(text::append)
+      val functionCall = part["functionCall"] as? JsonObject ?: return@forEachIndexed
+      val name = functionCall.string("name")?.takeIf { it.isNotBlank() }
+        ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned a function call without a name.", requestId)
+      val args = functionCall["args"] as? JsonObject
+        ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned malformed function-call arguments.", requestId)
+      toolCalls += CloudToolCall(
+        id = functionCall.string("id") ?: "gemini-$index-$name", name = name,
+        argumentsJson = args.toString(), providerToolCallId = functionCall.string("id"),
         providerCallPartJson = part.toString(),
       )
     }
     validateGeminiFunctionCallSignatureBatch(request.model.id, toolCalls)
+    val finishReason = when (candidate.string("finishReason")) {
+      "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
+      "MAX_TOKENS" -> CloudFinishReason.LENGTH
+      "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION" -> CloudFinishReason.CONTENT_FILTER
+      else -> throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned no recognized terminal finish reason.", requestId)
+    }
     val usage = root["usageMetadata"] as? JsonObject
     return CloudInferenceResult(
-      text = text,
-      toolCalls = toolCalls,
+      text = text.toString(), toolCalls = toolCalls,
       usage = CloudTokenUsage(
-        inputTokens = usage?.long("promptTokenCount"),
-        outputTokens = usage?.long("candidatesTokenCount"),
-        totalTokens = usage?.long("totalTokenCount"),
-        cachedInputTokens = usage?.long("cachedContentTokenCount"),
-        thoughtTokens = usage?.long("thoughtsTokenCount"),
-        toolUsePromptTokens = usage?.long("toolUsePromptTokenCount"),
+        inputTokens = usage?.long("promptTokenCount"), outputTokens = usage?.long("candidatesTokenCount"),
+        totalTokens = usage?.long("totalTokenCount"), cachedInputTokens = usage?.long("cachedContentTokenCount"),
+        thoughtTokens = usage?.long("thoughtsTokenCount"), toolUsePromptTokens = usage?.long("toolUsePromptTokenCount"),
       ),
-      finishReason = when (candidate?.string("finishReason")) {
-        "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
-        "MAX_TOKENS" -> CloudFinishReason.LENGTH
-        "SAFETY" -> CloudFinishReason.CONTENT_FILTER
-        else -> CloudFinishReason.UNKNOWN
-      },
+      finishReason = finishReason, providerRequestId = requestId,
     )
   }
 }
@@ -690,41 +701,68 @@ class OpenRouterInferenceSource @Inject constructor(
         errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
     }
-    val root = Json.parseToJsonElement(responseText) as JsonObject
-    val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
-    val message = choice?.get("message") as? JsonObject
-    val toolCalls = (message?.get("tool_calls") as? JsonArray).orEmpty().mapNotNull { element ->
-      val call = element as? JsonObject ?: return@mapNotNull null
-      val function = call["function"] as? JsonObject ?: return@mapNotNull null
-      val name = function.string("name") ?: return@mapNotNull null
-      CloudToolCall(
-        id = call.string("id") ?: name,
-        name = name,
-        argumentsJson = function.string("arguments") ?: "{}",
-        providerToolCallId = call.string("id"),
+    val requestId = response.headers["x-request-id"] ?: response.headers["request-id"]
+    val root = parseCloudProviderResponseObject(CloudProvider.OPENROUTER, responseText, requestId, "OpenRouter")
+    val providerError = root["error"] as? JsonObject
+    if (providerError != null) {
+      val message = providerError.string("message") ?: "OpenRouter returned a provider error."
+      val status = providerError["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER, statusCode = status, message = message,
+        providerRequestId = requestId ?: root.string("id"),
+        errorKindOverride = status?.let { openRouterProviderErrorKind(it, message) },
       )
     }
+    val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+      ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned no completion choice.", requestId)
+    val message = choice["message"] as? JsonObject
+      ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter completion contained no message object.", requestId)
+    val toolCalls = mutableListOf<CloudToolCall>()
+    val rawCalls = message["tool_calls"]
+    if (rawCalls != null) {
+      val calls = rawCalls as? JsonArray ?: throw invalidCloudProviderResponse(
+        CloudProvider.OPENROUTER, "OpenRouter returned a malformed tool-call list.", requestId,
+      )
+      calls.forEach { element ->
+        val call = element as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter returned a malformed tool call.", requestId,
+        )
+        val function = call["function"] as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter returned a tool call without a function object.", requestId,
+        )
+        val name = function.string("name")?.takeIf { it.isNotBlank() }
+          ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned a tool call without a function name.", requestId)
+        val argsText = function.string("arguments") ?: "{}"
+        val args = runCatching { Json.parseToJsonElement(argsText) }.getOrNull() as? JsonObject
+          ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned malformed tool-call arguments.", requestId)
+        toolCalls += CloudToolCall(
+          id = call.string("id") ?: name, name = name, argumentsJson = args.toString(),
+          providerToolCallId = call.string("id"),
+        )
+      }
+    }
+    val finishReason = when (choice.string("finish_reason")) {
+      "stop" -> CloudFinishReason.STOP
+      "length" -> CloudFinishReason.LENGTH
+      "tool_calls", "function_call" -> CloudFinishReason.TOOL_CALLS
+      "content_filter" -> CloudFinishReason.CONTENT_FILTER
+      else -> throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned no recognized terminal finish reason.", requestId)
+    }
+    if (toolCalls.isNotEmpty() && finishReason == CloudFinishReason.STOP) throw invalidCloudProviderResponse(
+      CloudProvider.OPENROUTER, "OpenRouter returned tool calls with a non-tool terminal reason.", requestId,
+    )
     val usage = root["usage"] as? JsonObject
     return CloudInferenceResult(
-      text = message?.string("content").orEmpty(),
+      text = message["content"]?.let { (it as? JsonPrimitive)?.content }.orEmpty(),
       toolCalls = toolCalls,
       usage = CloudTokenUsage(
-        inputTokens = usage?.long("prompt_tokens"),
-        outputTokens = usage?.long("completion_tokens"),
+        inputTokens = usage?.long("prompt_tokens"), outputTokens = usage?.long("completion_tokens"),
         totalTokens = usage?.long("total_tokens"),
-        cachedInputTokens = (usage?.get("prompt_tokens_details") as? JsonObject)
-          ?.long("cached_tokens"),
-        reasoningTokens = (usage?.get("completion_tokens_details") as? JsonObject)
-          ?.long("reasoning_tokens"),
+        cachedInputTokens = (usage?.get("prompt_tokens_details") as? JsonObject)?.long("cached_tokens"),
+        reasoningTokens = (usage?.get("completion_tokens_details") as? JsonObject)?.long("reasoning_tokens"),
       ),
-      finishReason = when (choice?.string("finish_reason")) {
-        "stop" -> CloudFinishReason.STOP
-        "length" -> CloudFinishReason.LENGTH
-        "tool_calls" -> CloudFinishReason.TOOL_CALLS
-        "content_filter" -> CloudFinishReason.CONTENT_FILTER
-        else -> CloudFinishReason.UNKNOWN
-      },
-      providerRequestId = root.string("id"),
+      finishReason = if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else finishReason,
+      providerRequestId = root.string("id") ?: requestId,
     )
   }
 }
@@ -855,6 +893,16 @@ internal fun requirePricingAcknowledgement(
   }
 }
 
+private fun parseCloudProviderResponseObject(provider: CloudProvider, body: String, requestId: String?, providerLabel: String): JsonObject =
+  runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+    ?: throw invalidCloudProviderResponse(provider, "$providerLabel returned malformed JSON.", requestId)
+
+private fun invalidCloudProviderResponse(provider: CloudProvider, message: String, requestId: String?): CloudProviderException =
+  CloudProviderException(
+    provider = provider, statusCode = null, message = message, providerRequestId = requestId,
+    errorKindOverride = CloudProviderErrorKind.UNKNOWN,
+  )
+
 private fun JsonObject.string(name: String): String? =
   (this[name] as? JsonPrimitive)?.content
 
@@ -936,11 +984,14 @@ private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
     failure is CloudProviderException -> throw failure
     failure.isCloudStreamTransportFailure() -> {
       throw CloudProviderException(
-        provider = provider,
-        statusCode = null,
+        provider = provider, statusCode = null,
         message = "Cloud streaming network transport failed: ${failure.message ?: failure.javaClass.simpleName}",
         errorKindOverride = CloudProviderErrorKind.NETWORK,
       )
+    }
+    failure is kotlinx.serialization.SerializationException ||
+      failure is IllegalArgumentException || failure is IllegalStateException -> {
+      throw invalidCloudProviderResponse(provider, "Cloud provider returned a malformed streaming response.", null)
     }
     else -> throw failure
   }
