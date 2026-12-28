@@ -493,7 +493,7 @@ class CloudJobCoordinator @Inject constructor(
     store.pruneExpiredJobs()
     var snapshot = store.get(handle) ?: get(handle)
     repeat(policy.maxPollAttempts) { attempt ->
-      if (snapshot.state.isTerminal) return snapshot
+      if (snapshot.state.isTerminal || snapshot.state == CloudJobState.UNKNOWN) return snapshot
       delay(policy.delayAfter(attempt))
       snapshot = get(handle)
     }
