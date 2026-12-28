@@ -125,6 +125,8 @@ interface CloudJobTransport {
   suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot
   suspend fun get(handle: CloudJobHandle): CloudJobSnapshot
   suspend fun cancel(handle: CloudJobHandle): CloudJobSnapshot
+  /** Deletes only a terminal server-stored job; this is not cancellation. */
+  suspend fun delete(handle: CloudJobHandle)
 }
 
 data class CloudJobSubmission(
