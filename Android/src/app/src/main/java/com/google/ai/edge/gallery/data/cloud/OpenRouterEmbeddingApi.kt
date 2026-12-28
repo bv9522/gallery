@@ -517,7 +517,7 @@ private class OpenRouterEmbeddingProvider(
     }
     if (imageParts.isEmpty()) {
       require(textParts.isNotEmpty()) { "Embedding item must contain text or an image." }
-      return JsonPrimitive(textParts.joinToString("\\n") { it.text })
+      return JsonPrimitive(textParts.joinToString("\n") { it.text })
     }
     return buildJsonObject {
       put("content", buildJsonArray {
