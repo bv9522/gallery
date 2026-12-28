@@ -224,14 +224,12 @@ data: [DONE]
     val timeout = runCatching { readCloudSseLine(idleChannel, idleTimeoutMillis = 10) }.exceptionOrNull()
     assertTrue(timeout is IOException)
     assertTrue(timeout?.message.orEmpty().contains("idle"))
-    idleChannel.cancel()
 
     val cancelledChannel = ByteChannel(autoFlush = true)
     val read = async { readCloudSseLine(cancelledChannel, idleTimeoutMillis = 30_000) }
     read.cancel()
     val cancellation = runCatching { read.await() }.exceptionOrNull()
     assertTrue(cancellation is CancellationException)
-    cancelledChannel.cancel()
   }
 
   @Test
