@@ -196,9 +196,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       if (candidate != null) sawCandidate = true
       val rawContent = candidate?.get("content")
       val candidateFinishReason = candidate?.string("finishReason")
-      val candidateIsBlocked = candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS
+      val candidateIsBlocked = candidateFinishReason != null &&
+        candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS
       if (candidateFinishReason == "PUP_LIMITED_DISABLED") {
-        geminiFinishReason(candidateFinishReason, hasToolCalls = false, providerRequestId)
+        geminiFinishReason(candidateFinishReason, hasToolCalls = false, requestId = providerRequestId)
       }
       val content = rawContent as? JsonObject ?: when {
         rawContent != null -> throw invalidCloudProviderResponse(
@@ -396,8 +397,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
       ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned no candidate.", requestId)
     val candidateFinishReason = candidate.string("finishReason")
-    if (candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS || candidateFinishReason == "PUP_LIMITED_DISABLED") {
-      geminiFinishReason(candidateFinishReason, hasToolCalls = false, requestId)
+    if ((candidateFinishReason != null && candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS) ||
+      candidateFinishReason == "PUP_LIMITED_DISABLED"
+    ) {
+      geminiFinishReason(candidateFinishReason, hasToolCalls = false, requestId = requestId)
     }
     val parts = ((candidate["content"] as? JsonObject)?.get("parts") as? JsonArray)
       ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained no valid parts array.", requestId)
@@ -1141,7 +1144,7 @@ private fun geminiFinishReason(
 ): CloudFinishReason = when (reason) {
   "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
   "MAX_TOKENS" -> CloudFinishReason.LENGTH
-  in GEMINI_CONTENT_FILTER_FINISH_REASONS -> CloudFinishReason.CONTENT_FILTER
+  reason != null && reason in GEMINI_CONTENT_FILTER_FINISH_REASONS -> CloudFinishReason.CONTENT_FILTER
   "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
     provider = CloudProvider.GEMINI_DEVELOPER,
     statusCode = null,
