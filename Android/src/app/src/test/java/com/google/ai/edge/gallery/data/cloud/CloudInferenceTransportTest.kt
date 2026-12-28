@@ -48,6 +48,48 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiRejectsMalformedStreamedFunctionCalls() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """data: {"candidates":[{"content":{"parts":[{"functionCall":"not-an-object"}]},"finishReason":"STOP"}]}
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = geminiSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("malformed"))
+    } finally { client.close() }
+  }
+
+  @Test
+  fun openRouterRejectsMalformedStreamedToolCallFragments() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """data: {"choices":[{"delta":{"tool_calls":[{"function":{"name":"lookup"}}]},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = openRouterSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.OPENROUTER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("without an index"))
+    } finally { client.close() }
+  }
+
+  @Test
   fun geminiRejectsBlockedAndMalformedNonStreamingResponses() = runBlocking {
     val blockedClient = HttpClient(MockEngine {
       respond("""{"promptFeedback":{"blockReason":"SAFETY"}}""", HttpStatusCode.OK,
