@@ -114,6 +114,7 @@ private class GeminiEmbeddingProvider(
         when (part) {
           is EmbedPart.Text -> 0L
           is EmbedPart.Image -> part.imageData.size.toLong()
+          is EmbedPart.RemoteImageUrl -> 0L
           is EmbedPart.Audio -> part.pcm.size.toLong() * 2L + 44L
           is EmbedPart.Video -> part.videoData.size.toLong()
         }
@@ -230,6 +231,10 @@ private class GeminiEmbeddingProvider(
                       })
                     })
                   }
+                  is EmbedPart.RemoteImageUrl ->
+                    throw IllegalArgumentException(
+                      "Gemini Embedding 2 Gallery adapter requires local image bytes, not remote image URLs.",
+                    )
                   is EmbedPart.Audio -> {
                     val wav = pcm16MonoToWav(part.pcm, part.sampleRateHz)
                     add(buildJsonObject {
