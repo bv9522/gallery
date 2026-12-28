@@ -691,3 +691,35 @@ Each increment must be source-reviewed and registered for the eventual single co
 - No live provider request, paid inference, build, test, APK generation or workflow dispatch was performed.
 
 **Current source audit:** 72 registered adapter test cases. The five Gemini embedding test methods and the Local video-rejection guard are registered exactly once. G5-C remains unvalidated and unavailable as a tested/executable operation until revision-bound G0 evidence confirms its required tests passed.
+
+
+### G5-E implementation progress — shared index foundation (source implemented; validation deferred)
+
+**Implemented on `fix/full-unit-suite-baseline`:**
+
+- Added the provider-neutral `VideoMomentIndex` contract for the feature's indexing, project-scoped retrieval, record deletion, index-ID reconciliation and modality capability checks.
+- Adapted the existing `SemanticRetrievalService` to implement that contract. Its Local MediaPipe/Gemma `SemanticRetriever` path, existing database name/location, model lifecycle and 768-dimensional Local data remain unchanged.
+- Changed `VideoMomentFinderViewModel` to depend on `VideoMomentIndex`, not the concrete Local service. The existing screen attaches the Local service through the interface, so the same project/window orchestration can accept a provider-backed index without rewriting the feature.
+- Added `ProviderEmbeddingIndex`, which consumes the shared asynchronous `EmbeddingProvider` contract directly and uses a dimension-configured `SqliteVectorStore`. It does not route Cloud vectors through MediaPipe's synchronous Local embedder callback.
+- Provider indexes use a deterministic database name derived from SHA-256 of the complete `EmbeddingSpaceIdentity` (provider, model/version, dimensions, task type, normalization and preprocessing version). Different identities therefore get different SQLite files; there is no in-place Gemma migration, dimension collision or silent cross-provider vector mixing.
+- Cloud index creation fails if persistent SQLite storage cannot be opened; it does not silently fall back to an in-memory index that would lose expensive Cloud embeddings on process death.
+- The provider-backed index validates exact returned space identity, vector count and dimensions, supported input modalities, mixed-modality support, per-item image/audio/video limits, project metadata filters and request cancellation through the injected provider.
+- Added provider capability limits to `EmbeddingCapabilities`: max images, aggregate audio/video duration and serialized inline request bytes. Gemini Embedding 2 publishes its documented limits (6 images, 180 seconds audio, 120 seconds video, 20,000,000-byte inline request).
+- Video Moment now fails closed before processing when the selected index cannot embed sampled image frames or when the configured frame count exceeds its provider's per-item image limit. This is important because the first OpenRouter Embeddings adapter is text-only and is not directly eligible to index sampled video frames. Gemini Embedding 2 supports the image/audio frame-window path.
+- Added offline source tests for provider index retrieval/project scoping, unsupported modality preflight, per-item image limits, mismatched embedding-space rejection and database identity isolation. Extended the existing Gemini embedding test to assert its capability limits.
+
+**Preservation and media boundary:**
+
+- Existing Local Gemma indexing continues through its original MediaPipe path. The new generic provider-backed index is a separate path; Local behavior and the current Gemma database are not migrated.
+- Video Moment currently indexes locally sampled frame images and optional audio windows, one vector per time window. It does not need to upload the original full video to Gemini for this workflow. The Gemini inline request ceiling applies to each embedding request/window, not the total video duration.
+- The current import copies the selected video through a bounded stream. G4 provider-managed file upload/resume is not automatically invoked for frame-based embedding. It remains a separate requirement only if a future workflow sends large source media to a provider-native video/file endpoint.
+- OpenRouter text embeddings remain unavailable for direct frame indexing until a documented image-input handoff is implemented. Do not label that route as Video Moment-ready merely because the dedicated catalog advertises image modality.
+
+**Still pending within G5-E:**
+
+1. Add runtime provider selection/factory wiring so the user can select Local Gemma or an eligible Cloud embedding provider while keeping the Video Moment project/search/clip UI shared.
+2. Connect the selected Cloud provider's credential, account access, exact-model evidence, consent and cost preflight before creating its index.
+3. Complete Cloud window orchestration and recovery behavior: bounded per-window media preparation, cancellation cleanup, retry policy for safe idempotent embedding requests, interrupted-index reconciliation and clear user-facing errors. Preserve the current Local behavior.
+4. Add any remaining feature-specific tests and update the G5-E completion evidence after source review.
+
+**Status:** E1 shared index contract and E2 provider-backed index are source-implemented. Runtime provider selection and Cloud feature orchestration remain in progress. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed. G5-E is not complete or validated.
