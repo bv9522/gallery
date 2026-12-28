@@ -384,6 +384,10 @@ private class OpenRouterEmbeddingProvider(
           "OpenRouter embedding request returned HTTP ${response.status.value}.",
           retryAfterSeconds = retryAfter,
           providerRequestId = responseRequestId,
+          errorKindOverride = openRouterProviderErrorKind(
+            response.status.value,
+            openRouterProviderErrorMessage(body),
+          ),
           rateLimit = rateLimit,
           requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
         )
