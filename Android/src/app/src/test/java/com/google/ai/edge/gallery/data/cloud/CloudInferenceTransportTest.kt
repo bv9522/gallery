@@ -53,6 +53,52 @@ class CloudInferenceTransportTest {
 
 
   @Test
+  fun openRouterRejectsWorkspaceFileIdsBeforeChatCompletionsDispatch() = runBlocking {
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      respond(
+        """{"choices":[{"message":{"content":"unexpected"},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val remoteFile = CloudRemoteFileReference(
+        provider = CloudProvider.OPENROUTER,
+        id = "or_file_test123",
+        displayName = "clip.mp4",
+        mimeType = "video/mp4",
+        sizeBytes = 5L,
+        state = CloudRemoteFileState.ACTIVE,
+      )
+      val failure = runCatching {
+        source.generate(
+          request(CloudProvider.OPENROUTER).copy(
+            stream = false,
+            operation = CloudOperation.VIDEO_ANALYSIS,
+            messages = listOf(CloudChatMessage(
+              role = CloudMessageRole.USER,
+              content = "Analyze this video.",
+              remoteFileReferences = listOf(remoteFile),
+            )),
+          ),
+        )
+      }.exceptionOrNull() as CloudProviderException
+
+      assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("cannot be attached directly"))
+      assertEquals(0, requests)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch() = runBlocking {
     var attempts = 0
     var capturedBody = ""
