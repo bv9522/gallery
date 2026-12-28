@@ -17,6 +17,10 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -321,6 +325,20 @@ interface CloudInferenceSource {
       }
     }
   }
+}
+
+internal fun parseCloudRetryAfterSeconds(
+  headerValue: String?,
+  nowEpochMillis: Long = System.currentTimeMillis(),
+): Long? {
+  val value = headerValue?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+  value.toLongOrNull()?.let { return it.coerceAtLeast(0L) }
+  val retryAt = runCatching {
+    ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+  }.getOrNull() ?: return null
+  return runCatching {
+    Duration.between(Instant.ofEpochMilli(nowEpochMillis), retryAt).seconds.coerceAtLeast(0L)
+  }.getOrNull()
 }
 
 private const val MAX_CLOUD_RETRY_AFTER_SECONDS = 60L
