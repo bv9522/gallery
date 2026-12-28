@@ -120,6 +120,32 @@ class CloudFileTransportTest {
   }
 
   @Test
+  fun geminiInferenceMessageUsesRemoteFileUriWithoutInliningBytes() {
+    val file = CloudRemoteFileReference(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "files/video-123",
+      uri = "https://generativelanguage.googleapis.com/v1beta/files/video-123",
+      displayName = "clip.mp4",
+      mimeType = "video/mp4",
+      sizeBytes = 512L * 1024L * 1024L,
+      state = CloudRemoteFileState.ACTIVE,
+    )
+    val payload = geminiContents(
+      listOf(CloudChatMessage(
+        role = CloudMessageRole.USER,
+        content = "Summarize this video.",
+        remoteFileReferences = listOf(file),
+      )),
+      "gemini-test",
+    ).toString()
+
+    assertTrue(payload.contains("\\"fileData\\":"))
+    assertTrue(payload.contains("\\"fileUri\\":\\"https://generativelanguage.googleapis.com/v1beta/files/video-123\\""))
+    assertTrue(payload.contains("\\"mimeType\\":\\"video/mp4\\""))
+    assertTrue(!payload.contains("\\"inlineData\\":"))
+  }
+
+  @Test
   fun registrySelectsExactlyOneTransportForEachProvider() {
     val gemini = object : CloudFileTransport {
       override val provider = CloudProvider.GEMINI_DEVELOPER
