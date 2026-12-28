@@ -1182,7 +1182,8 @@ private suspend fun preflightCloudRequest(
     }
     val parsedFileUri = file.uri?.let { runCatching { URI(it) }.getOrNull() }
     if (adapterProvider == CloudProvider.GEMINI_DEVELOPER &&
-      (parsedFileUri?.scheme != "https" ||
+      (!Regex("^files/[A-Za-z0-9_-]{1,128}$").matches(file.id) ||
+        parsedFileUri?.scheme != "https" ||
         parsedFileUri?.host != "generativelanguage.googleapis.com" ||
         (parsedFileUri?.port != -1 && parsedFileUri?.port != 443) ||
         parsedFileUri?.path != "/v1beta/${file.id}" ||
