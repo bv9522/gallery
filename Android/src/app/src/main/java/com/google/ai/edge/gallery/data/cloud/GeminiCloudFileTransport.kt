@@ -125,7 +125,8 @@ class GeminiCloudFileTransport @Inject constructor(
     val metadata = buildJsonObject {
       putJsonObject("file") { put("display_name", source.displayName) }
     }
-    val response = httpClient.post("$UPLOAD_ENDPOINT?key=$apiKey") {
+    val response = httpClient.post(UPLOAD_ENDPOINT) {
+      header(GEMINI_API_KEY_HEADER, apiKey)
       header("X-Goog-Upload-Protocol", "resumable")
       header("X-Goog-Upload-Command", "start")
       header("X-Goog-Upload-Header-Content-Length", source.sizeBytes.toString())
