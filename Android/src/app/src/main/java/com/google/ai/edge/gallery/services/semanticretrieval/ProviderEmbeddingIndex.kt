@@ -9,6 +9,7 @@ package com.google.ai.edge.gallery.services.semanticretrieval
 
 import android.content.Context
 import android.util.Log
+import com.google.mediapipe.tasks.core.TextPart
 import com.google.mediapipe.tasks.retrieval.components.SqliteVectorStore
 import com.google.mediapipe.tasks.retrieval.components.VectorStore
 import com.google.mediapipe.tasks.retrieval.model.RetrievalRecord
@@ -111,7 +112,9 @@ class ProviderEmbeddingIndex(
         listOf(
           RetrievalRecord(
             id,
-            emptyList(),
+            // The Cloud index stores vectors and metadata only; never duplicate source frames/audio
+            // into the vector database. MediaPipe's record still carries a harmless text part.
+            listOf(TextPart("Video Moment vector")),
             vector.values,
             storedMetadata,
             /* parentId= */ null,
