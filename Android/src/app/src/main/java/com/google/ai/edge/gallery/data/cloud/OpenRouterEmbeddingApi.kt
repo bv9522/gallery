@@ -321,7 +321,17 @@ private class OpenRouterEmbeddingProvider(
         requestDurationMillis = duration,
       )
     }
-    val root = parseObject(responseBody, "MALFORMED_EMBEDDING_RESPONSE")
+    val root = try {
+      parseObject(responseBody, "MALFORMED_EMBEDDING_RESPONSE")
+    } catch (failure: OpenRouterEmbeddingCatalogException) {
+      throw CloudProviderException(
+        CloudProvider.OPENROUTER,
+        null,
+        "OpenRouter embedding response was malformed.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+        requestDurationMillis = duration,
+      )
+    }
     val data = root["data"] as? JsonArray
       ?: throw CloudProviderException(CloudProvider.OPENROUTER, null,
         "OpenRouter embedding response did not contain a data array.",
