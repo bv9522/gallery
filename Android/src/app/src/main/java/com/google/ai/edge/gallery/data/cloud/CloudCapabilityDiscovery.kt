@@ -192,7 +192,7 @@ internal fun providerAdapterRouteConsistencyIssues(
   }
   if (route.provider == CloudProvider.GEMINI_DEVELOPER) {
     val documentedMethod = route.endpointTemplate?.substringAfterLast(':')
-    if (documentedMethod !in route.exactModelMethods) {
+    if (!route.endpointTemplate.isNullOrBlank() && documentedMethod !in route.exactModelMethods) {
       add("Gemini endpoint method does not match its exact-model method declaration.")
     }
   }
@@ -1124,14 +1124,15 @@ class CloudCapabilityDiscoveryEngine(
       )
       gemini(
         CloudOperation.VIDEO_GENERATION,
-        method = "predict",
-        request = "Veo predictLongRunning generation request",
-        response = "Operation handle followed by polling and generated video artifact retrieval",
-        source = "https://ai.google.dev/gemini-api/docs/video",
-        lifecycle = "Asynchronous operation polling/cancellation and media retrieval required",
-        endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict",
+        method = "interactions.create",
+        request = "Gemini Interactions API background task; exact-model output contract required",
+        response = "Stored Interaction resource; typed video artifact parsing and retrieval not yet implemented",
+        source = "https://ai.google.dev/gemini-api/docs/get-started",
+        lifecycle = "Background interaction submit/get/cancel; provider retention and artifact delivery policy required",
+        endpoint = null,
         streamingEndpoint = null,
-        apiFamily = CloudProviderApiFamily.GEMINI_PREDICT,
+        apiFamily = CloudProviderApiFamily.UNKNOWN,
+        exactModelMethods = emptySet(),
       )
       gemini(
         CloudOperation.EMBEDDINGS,
