@@ -118,7 +118,7 @@ class GeminiCloudFileTransport @Inject constructor(
     }
     if (!response.status.isSuccess()) {
       val body = response.bodyAsText()
-      throw geminiFileHttpError(response.status.value, body)
+      throw geminiFileHttpError(response.status.value, body, response.headers)
     }
   }
 
@@ -178,7 +178,7 @@ class GeminiCloudFileTransport @Inject constructor(
           setBody(buffer.copyOf(count))
         }
         val body = response.bodyAsText()
-        if (!response.status.isSuccess()) throw geminiFileHttpError(response.status.value, body)
+        if (!response.status.isSuccess()) throw geminiFileHttpError(response.status.value, body, response.headers)
         offset += count
         onProgress(CloudFileTransferProgress(offset, source.sizeBytes))
         if (finalChunk) return parseGeminiFileObject(body)
@@ -196,7 +196,7 @@ class GeminiCloudFileTransport @Inject constructor(
       header("X-Goog-Upload-Command", "query")
     }
     if (!response.status.isSuccess()) {
-      throw geminiFileHttpError(response.status.value, response.bodyAsText())
+      throw geminiFileHttpError(response.status.value, response.bodyAsText(), response.headers)
     }
     val status = response.headers["X-Goog-Upload-Status"]?.lowercase()
     if (status == "final") {
@@ -233,7 +233,7 @@ class GeminiCloudFileTransport @Inject constructor(
         header(GEMINI_API_KEY_HEADER, apiKey)
       }
       if (!response.status.isSuccess()) {
-        throw geminiFileHttpError(response.status.value, response.bodyAsText())
+        throw geminiFileHttpError(response.status.value, response.bodyAsText(), response.headers)
       }
       current = parseGeminiFile(parseGeminiFileObject(response.bodyAsText()), fallback = null)
       when (current.state) {
