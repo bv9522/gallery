@@ -54,6 +54,11 @@ class GeminiInteractionsArtifactTransport @Inject constructor(
     require(maxBytes in 1L..MAX_ARTIFACT_BYTES) {
       "Artifact download limit must be between 1 byte and 12 MiB."
     }
+    if (reference.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
+      throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 410, "Gemini interaction artifact has expired.",
+      )
+    }
     if (reference.delivery == CloudArtifactDelivery.CLOUD_STORAGE_URI) {
       throw CloudProviderException(
         CloudProvider.GEMINI_DEVELOPER, 501,
@@ -63,11 +68,6 @@ class GeminiInteractionsArtifactTransport @Inject constructor(
     if (reference.byteLength != null && reference.byteLength > maxBytes) {
       throw CloudProviderException(
         CloudProvider.GEMINI_DEVELOPER, 413, "Media artifact exceeds the caller's download limit.",
-      )
-    }
-    if (reference.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
-      throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER, 410, "Gemini interaction artifact has expired.",
       )
     }
     val locator = parseLocator(reference.providerArtifactId)
