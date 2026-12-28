@@ -6,6 +6,8 @@
  */
 package com.google.ai.edge.gallery.data.cloud
 
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
+
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
