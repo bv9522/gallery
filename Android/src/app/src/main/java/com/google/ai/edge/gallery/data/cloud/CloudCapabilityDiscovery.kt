@@ -302,6 +302,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_EMBEDDING_PICKER_EVIDENCE("CloudEmbeddingSelectionTest", "openRouterPickerRequiresDedicatedEndpointAndExecutableTextInput"),
   EMBEDDING_SELECTION_ACCESS_GATES("CloudEmbeddingSelectionTest", "embeddingSelectionRequiresIndependentCredentialAccountConsentAndCostGates"),
   EMBEDDING_ACCOUNT_ACCESS_PREFLIGHT("CloudRuntimeAccountEligibilityTest", "embeddingAccountEligibilityUsesExactEmbeddingMethodAndUserFilteredModality"),
+  EMBEDDING_CAPABILITY_GROUP_FILTER("CloudEmbeddingSelectionTest", "embeddingCapabilityGroupIsIndependentAndRequiresValidatedProviderAdapters"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
@@ -319,6 +320,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_EMBEDDING_PICKER_EVIDENCE,
         GalleryAdapterTestCase.EMBEDDING_SELECTION_ACCESS_GATES,
         GalleryAdapterTestCase.EMBEDDING_ACCOUNT_ACCESS_PREFLIGHT,
+        GalleryAdapterTestCase.EMBEDDING_CAPABILITY_GROUP_FILTER,
       )
       CloudProvider.OPENROUTER -> setOf(
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,
@@ -329,6 +331,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PICKER_EVIDENCE,
         GalleryAdapterTestCase.EMBEDDING_SELECTION_ACCESS_GATES,
         GalleryAdapterTestCase.EMBEDDING_ACCOUNT_ACCESS_PREFLIGHT,
+        GalleryAdapterTestCase.EMBEDDING_CAPABILITY_GROUP_FILTER,
       )
     }
   }
