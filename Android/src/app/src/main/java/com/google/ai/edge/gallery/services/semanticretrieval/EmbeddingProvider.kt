@@ -27,7 +27,7 @@ data class EmbeddingSpaceIdentity(
   val providerId: String,
   val modelId: String,
   val modelVersion: String?,
-  val dimensions: Int,
+  val dimensions: Int?,
   val taskType: String,
   val normalization: EmbeddingNormalization,
   val preprocessingVersion: String,
@@ -38,7 +38,7 @@ data class EmbeddingSpaceIdentity(
     require(modelVersion == null || modelVersion.isNotBlank()) {
       "Embedding model version must be non-blank when specified."
     }
-    require(dimensions > 0) { "Embedding dimensions must be positive." }
+    require(dimensions == null || dimensions > 0) { "Embedding dimensions must be positive when known." }
     require(taskType.isNotBlank()) { "Embedding task type must not be blank." }
     require(preprocessingVersion.isNotBlank()) {
       "Embedding preprocessing version must not be blank."
@@ -115,7 +115,7 @@ data class EmbeddingResult(
     require(vectors.map { it.itemIndex } == vectors.indices.toList()) {
       "Embedding result vectors must preserve contiguous request order."
     }
-    require(vectors.all { it.values.size == space.dimensions }) {
+    require(space.dimensions != null && vectors.all { it.values.size == space.dimensions }) {
       "Every embedding vector must match the declared embedding-space dimension."
     }
   }
