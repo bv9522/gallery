@@ -132,7 +132,7 @@ class CloudModelPickerFiltersTest {
   }
 
   @Test
-  fun sharedPickerHasExactlyThreeCapabilityGroupsAndKeepsFullCatalogueByDefault() {
+  fun sharedPickerHasFourCapabilityGroupsAndKeepsFullCatalogueByDefault() {
     val text = model("text")
     val specialist = model(
       "image-specialist",
@@ -148,7 +148,7 @@ class CloudModelPickerFiltersTest {
       listOf("Availability", "Pricing", "Capabilities"),
       options.keys.map { it.label() },
     )
-    assertEquals(listOf("Analysis", "Editing", "Generation"),
+    assertEquals(listOf("Analysis", "Editing", "Generation", "Embedding"),
       options.getValue(CloudPickerFilterCategory.CAPABILITIES).map { it.label })
     assertEquals(catalog.map { it.id }.toSet(),
       filterAndSortCloudModels(catalog, defaultCloudPickerFilterState()).map { it.id }.toSet())
