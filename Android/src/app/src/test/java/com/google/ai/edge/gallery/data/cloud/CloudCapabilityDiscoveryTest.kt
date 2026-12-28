@@ -534,8 +534,11 @@ class CloudCapabilityDiscoveryTest {
     )
     assertTrue("Gemini Embedding 2 has a dedicated, tested embedding adapter contract.",
       embeddingAdapter != null && embeddingAdapter.completeAndTested)
-    // The generic chat fixture has no embedding modality or dedicated embedding catalog evidence.
-    assertFalse(engine.discover(model(), CloudOperation.EMBEDDINGS).eligible)
+    // The generic chat fixture has no audio-generation modality or dedicated output adapter.
+    assertEquals(null, GalleryAdapterRegistry.default.contract(
+      CloudProvider.GEMINI_DEVELOPER, CloudOperation.AUDIO_GENERATION,
+    ))
+    assertFalse(engine.discover(model(), CloudOperation.AUDIO_GENERATION).eligible)
   }
 
   private fun model(
