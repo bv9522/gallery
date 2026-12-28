@@ -34,6 +34,12 @@ enum class CloudRemoteFileState {
   UNKNOWN,
 }
 
+/** Only files uploaded by Gallery may be automatically deleted by feature cleanup. */
+enum class CloudRemoteFileOwnership {
+  GALLERY_MANAGED,
+  EXTERNAL,
+}
+
 data class CloudFileTransferCapabilities(
   val resumableUpload: Boolean,
   val remoteMetadata: Boolean,
@@ -117,6 +123,7 @@ data class CloudRemoteFileReference(
   val state: CloudRemoteFileState,
   val createdAtEpochMillis: Long? = null,
   val expiresAtEpochMillis: Long? = null,
+  val ownership: CloudRemoteFileOwnership = CloudRemoteFileOwnership.EXTERNAL,
 ) {
   init {
     require(id.isNotBlank()) { "Remote file ID must not be blank." }
@@ -173,7 +180,40 @@ interface CloudFileTransport {
 
   suspend fun retrieve(fileId: String): CloudRemoteFileReference
 
-  suspend fun delete(fileId: String)
+  /** Deletes only a Gallery-managed remote file; externally supplied IDs are never deleted. */
+  suspend fun delete(file: CloudRemoteFileReference)
+}
+
+/**
+ * Scope an upload to one operation. The provider object is deleted on success, failure, or
+ * cancellation. A cleanup failure is propagated after success and suppressed onto the original
+ * operation failure otherwise.
+ */
+suspend fun <T> CloudFileTransport.withTemporaryUpload(
+  source: CloudFileUploadSource,
+  onProgress: (CloudFileTransferProgress) -> Unit = {},
+  block: suspend (CloudRemoteFileReference) -> T,
+): T {
+  val file = upload(source, onProgress)
+  var operationFailure: Throwable? = null
+  try {
+    return block(file)
+  } catch (failure: Throwable) {
+    operationFailure = failure
+    throw failure
+  } finally {
+    if (file.ownership == CloudRemoteFileOwnership.GALLERY_MANAGED) {
+      try {
+        delete(file)
+      } catch (cleanupFailure: Throwable) {
+        if (operationFailure != null) {
+          operationFailure.addSuppressed(cleanupFailure)
+        } else {
+          throw cleanupFailure
+        }
+      }
+    }
+  }
 }
 
 /** Gemini Files API constraints and lifecycle, documented independently of inline request limits. */
