@@ -53,6 +53,17 @@ class OpenRouterCloudFileTransport @Inject constructor(
 ) : CloudFileTransport {
   override val provider: CloudProvider = CloudProvider.OPENROUTER
   override val constraints: CloudFileProviderConstraints = OPENROUTER_FILE_CONSTRAINTS
+  override val route = CloudFileTransportRoute(
+    provider = provider,
+    uploadEndpoint = FILES_ENDPOINT,
+    metadataEndpoint = FILES_ENDPOINT,
+    deleteEndpoint = FILES_ENDPOINT,
+    uploadMethod = "POST",
+    metadataMethod = "GET",
+    deleteMethod = "DELETE",
+    uploadProtocol = CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART,
+    authenticationHeader = HttpHeaders.Authorization,
+  )
 
   override suspend fun upload(
     source: CloudFileUploadSource,
@@ -92,7 +103,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
         channel.writeFully(suffix)
       }
     }
-    val response = httpClient.post(FILES_ENDPOINT) {
+    val response = httpClient.post(route.uploadEndpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
       setBody(body)
     }
@@ -106,7 +117,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
   override suspend fun retrieve(fileId: String): CloudRemoteFileReference {
     val apiKey = requireApiKey()
     val id = normalizeOpenRouterFileId(fileId)
-    val response = httpClient.get("$FILES_ENDPOINT/$id") {
+    val response = httpClient.get("${route.metadataEndpoint}/$id") {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
     }
     val body = response.bodyAsText()
@@ -117,7 +128,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
   override suspend fun delete(fileId: String) {
     val apiKey = requireApiKey()
     val id = normalizeOpenRouterFileId(fileId)
-    val response = httpClient.delete("$FILES_ENDPOINT/$id") {
+    val response = httpClient.delete("${route.deleteEndpoint}/$id") {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
     }
     if (!response.status.isSuccess()) {
