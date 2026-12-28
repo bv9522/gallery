@@ -1,0 +1,79 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import android.content.Context
+import org.json.JSONObject
+
+/**
+ * Runtime proof that the adapter's registered contract tests passed for this exact APK revision.
+ * The app never contacts GitHub; CI packages the manifest beside the app's assets.
+ */
+class GalleryAdapterValidationEvidence private constructor(
+  val commitSha: String,
+  private val passedCaseIds: Set<String>,
+) {
+  fun covers(provider: CloudProvider, operation: CloudOperation, required: Set<GalleryAdapterTestCase>): Boolean =
+    required.isNotEmpty() && required.all { it.name in passedCaseIds }
+
+  fun coversCases(required: Set<GalleryAdapterTestCase>): Boolean =
+    required.isNotEmpty() && required.all { it.name in passedCaseIds }
+
+  companion object {
+    @Volatile
+    var current: GalleryAdapterValidationEvidence? = null
+      private set
+
+    fun installFromAssets(context: Context, expectedCommitSha: String): Boolean {
+      current = null
+      if (!expectedCommitSha.matches(Regex("[0-9a-f]{40}"))) return false
+      val parsed = runCatching {
+        context.assets.open("adapter-validation-evidence.json").bufferedReader().use { reader ->
+          parse(reader.readText(), expectedCommitSha)
+        }
+      }.getOrNull() ?: return false
+      current = parsed
+      return true
+    }
+
+    internal fun installForTest(evidence: GalleryAdapterValidationEvidence?) {
+      current = evidence
+    }
+
+    internal fun validForTest(commitSha: String, caseIds: Set<String>) =
+      GalleryAdapterValidationEvidence(commitSha, caseIds)
+
+    internal fun parse(json: String, expectedCommitSha: String): GalleryAdapterValidationEvidence {
+      val root = JSONObject(json)
+      require(root.getInt("schemaVersion") == 1) { "Unsupported adapter evidence schema." }
+      val commit = root.getString("commitSha")
+      require(commit.matches(Regex("[0-9a-f]{40}")) && commit == expectedCommitSha) {
+        "Adapter evidence does not match the APK source revision."
+      }
+      require(root.getString("overallStatus") == "passed") { "Adapter validation did not pass." }
+      require(root.getString("gradleTask") == ":app:testShizukuDebugUnitTest") {
+        "Adapter evidence came from an unexpected test task."
+      }
+      val tests = root.getJSONArray("tests")
+      require(tests.length() == root.getInt("requiredTestCount")) { "Adapter evidence test count is inconsistent." }
+      require(root.getInt("passedTestCount") == tests.length()) { "Not all required adapter tests passed." }
+      require(root.getJSONArray("errors").length() == 0) { "Adapter evidence contains validation errors." }
+      val ids = linkedSetOf<String>()
+      for (index in 0 until tests.length()) {
+        val test = tests.getJSONObject(index)
+        require(test.getString("status") == "passed") { "A required adapter test did not pass." }
+        require(test.getString("class").isNotBlank() && test.getString("method").isNotBlank()) {
+          "Adapter evidence contains an incomplete test identity."
+        }
+        require(test.getString("resultFile").endsWith(".xml")) { "Adapter test result file is missing." }
+        require(ids.add(test.getString("id"))) { "Adapter evidence contains duplicate test identifiers." }
+      }
+      require(ids.isNotEmpty()) { "Adapter evidence contains no tests." }
+      return GalleryAdapterValidationEvidence(commit, ids)
+    }
+  }
+}
