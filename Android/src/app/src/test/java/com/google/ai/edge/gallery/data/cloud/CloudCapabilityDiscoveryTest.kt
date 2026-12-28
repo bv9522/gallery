@@ -529,10 +529,12 @@ class CloudCapabilityDiscoveryTest {
         testMethod!!.isAnnotationPresent(org.junit.Test::class.java))
     }
 
-    val unsupported = GalleryAdapterRegistry.default.contract(
+    val embeddingAdapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS,
     )
-    assertEquals(null, unsupported)
+    assertTrue("Gemini Embedding 2 has a dedicated, tested embedding adapter contract.",
+      embeddingAdapter != null && embeddingAdapter.completeAndTested)
+    // The generic chat fixture has no embedding modality or dedicated embedding catalog evidence.
     assertFalse(engine.discover(model(), CloudOperation.EMBEDDINGS).eligible)
   }
 
