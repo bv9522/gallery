@@ -1,0 +1,157 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+
+package com.google.ai.edge.gallery.services.semanticretrieval
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProviderEmbeddingIndexTest {
+  @Test
+  fun providerIndexStoresAndRetrievesOnlyWithinItsProjectAndSpace() = runBlocking {
+    val provider = FakeProvider()
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+
+    index.addMultimodalRecord(
+      id = "project-a/0-2000",
+      parts = listOf(EmbedPart.Image(byteArrayOf(1, 2, 3))),
+      metadata = mapOf("parent_id" to "project-a", "start_time_ms" to "0"),
+    )
+    index.addMultimodalRecord(
+      id = "project-b/0-2000",
+      parts = listOf(EmbedPart.Image(byteArrayOf(4, 5, 6))),
+      metadata = mapOf("parent_id" to "project-b", "start_time_ms" to "0"),
+    )
+
+    val results = index.retrieveEntities(
+      queryText = "a person walking",
+      metadataFilter = mapOf("parent_id" to "project-a"),
+      limit = 5,
+    )
+
+    assertEquals(listOf("project-a/0-2000"), results.map { it.id })
+    assertEquals("project-a", results.single().metadata["parent_id"])
+    assertEquals("0", results.single().metadata["start_time_ms"])
+    assertEquals(setOf("project-a/0-2000", "project-b/0-2000"), index.fetchRecordIdentifiers())
+    assertTrue(index.supportsImageEmbedding() == true)
+    assertFalse(index.supportsAudioEmbedding() == true)
+    index.close()
+  }
+
+  @Test
+  fun providerIndexRejectsUnsupportedFrameModalityBeforeCallingProvider() = runBlocking {
+    val provider = FakeProvider(
+      capabilities = EmbeddingCapabilities(
+        inputModalities = setOf(EmbeddingModality.TEXT),
+        supportsMixedModalities = false,
+        supportsBatchRequests = true,
+      ),
+    )
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+
+    val failure = runCatching {
+      index.addMultimodalRecord(
+        id = "project/0-2000",
+        parts = listOf(EmbedPart.Image(byteArrayOf(1))),
+      )
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertEquals(0, provider.callCount)
+    assertFalse(index.supportsImageEmbedding() == true)
+    index.close()
+  }
+
+  @Test
+  fun providerIndexRejectsVectorsFromAnotherEmbeddingSpace() = runBlocking {
+    val expected = testSpace()
+    val provider = FakeProvider(returnedSpace = testSpace(modelId = "different-model"))
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+
+    val failure = runCatching {
+      index.addMultimodalRecord(
+        id = "project/0-2000",
+        parts = listOf(EmbedPart.Image(byteArrayOf(1))),
+      )
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertEquals(expected, provider.space)
+    assertEquals(0, index.fetchRecordIdentifiers().size)
+    index.close()
+  }
+
+  @Test
+  fun databaseIdentityChangesWhenAnyEmbeddingSpaceIdentityChanges() {
+    val original = testSpace()
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(testSpace(modelId = "different-model")),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(testSpace(preprocessingVersion = "v2")),
+    )
+  }
+
+  private fun testSpace(
+    modelId: String = "gemini-embedding-2",
+    preprocessingVersion: String = "video-moment-frames-v1",
+  ) = EmbeddingSpaceIdentity(
+    providerId = "gemini",
+    modelId = modelId,
+    modelVersion = null,
+    dimensions = 3,
+    taskType = "semantic_retrieval",
+    normalization = EmbeddingNormalization.L2,
+    preprocessingVersion = preprocessingVersion,
+  )
+
+  private class FakeProvider(
+    override val space: EmbeddingSpaceIdentity = testSpace(),
+    override val capabilities: EmbeddingCapabilities = EmbeddingCapabilities(
+      inputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+      supportsMixedModalities = true,
+      supportsBatchRequests = true,
+    ),
+    private val returnedSpace: EmbeddingSpaceIdentity = space,
+  ) : EmbeddingProvider {
+    var callCount = 0
+      private set
+
+    override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
+      callCount++
+      return EmbeddingResult(
+        space = returnedSpace,
+        vectors = request.items.mapIndexed { index, _ ->
+          EmbeddingVector(index, floatArrayOf(1f, 0f, 0f))
+        },
+        requestDurationMillis = 1L,
+      )
+    }
+  }
+}
