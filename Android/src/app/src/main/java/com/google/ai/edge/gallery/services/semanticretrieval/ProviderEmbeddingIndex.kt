@@ -94,7 +94,7 @@ class ProviderEmbeddingIndex(
   @Volatile private var closed = false
 
   init {
-    require(dimensions == null || dimensions!! > 0) { "Embedding dimensions must be positive." }
+    dimensions?.let { require(it > 0) { "Embedding dimensions must be positive." } }
     require(provider.capabilities.inputModalities.isNotEmpty()) {
       "The embedding provider must advertise at least one supported input modality."
     }
@@ -295,8 +295,9 @@ class ProviderEmbeddingIndex(
         return
       }
       resolvedSpace = returnedSpace
-      dimensions = returnedSpace.dimensions
       spaceKey = identityKey(returnedSpace)
+      // Publish dimensions last: readers that observe a non-null value also observe its key.
+      dimensions = returnedSpace.dimensions
     }
   }
 
