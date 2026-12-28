@@ -331,11 +331,11 @@ class CloudOperationsTest {
         "canonical_model_id" to CloudRegistryFieldEvidence(
           status = "EXACT_SNAPSHOT_ID", confidence = "HIGH",
           sources = listOf(if (provider == CloudProvider.OPENROUTER) "https://openrouter.ai/api/v1/models" else "https://ai.google.dev/gemini-api/docs/models"),
-          note = "Synthetic exact model ID for offline resolver test.",
+          note = "Synthetic exact model ID for offline resolver test.", observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "input_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/input"),
-          note = "Synthetic exact model evidence for offline resolver test.",
+          note = "Synthetic exact model evidence for offline resolver test.", observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "output_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/output"),
@@ -345,7 +345,7 @@ class CloudOperationsTest {
           status = if (provider == CloudProvider.OPENROUTER) "OPENROUTER_CURRENT_CATALOG" else "VERIFIED",
           confidence = "HIGH",
           sources = listOf("https://openrouter.ai/api/v1/models"),
-          note = "Synthetic endpoint proof for routing test.",
+          note = "Synthetic endpoint proof for routing test.", observedAtEpochMillis = System.currentTimeMillis(),
         ),
       ),
       unresolvedFields = emptySet(),
