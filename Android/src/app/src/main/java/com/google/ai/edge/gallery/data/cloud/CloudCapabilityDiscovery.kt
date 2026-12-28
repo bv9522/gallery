@@ -308,6 +308,11 @@ enum class GalleryAdapterTestCase(
   ASYNC_JOB_POLL_POLICY("CloudAsyncJobsContractTest", "pollingPolicyIsBoundedAndMonotonic"),
   TYPED_MEDIA_ARTIFACT_CONTRACT("CloudAsyncJobsContractTest", "typedArtifactContentChecksMimeLengthAndSafeFilename"),
   ASYNC_JOB_CONSENT_GATE("CloudAsyncJobsContractTest", "jobSubmissionRequiresConsentAndCostAcknowledgement"),
+  GEMINI_INTERACTION_JOB_SUBMIT("GeminiInteractionsJobTransportTest", "submitCreatesStoredBackgroundInteractionWithExactModelAndApiKey"),
+  GEMINI_INTERACTION_JOB_RECONCILE("GeminiInteractionsJobTransportTest", "getReconcilesExistingInteractionWithoutResubmission"),
+  GEMINI_INTERACTION_JOB_CANCEL("GeminiInteractionsJobTransportTest", "cancelUsesProviderCancellationEndpointAndNormalizesState"),
+  GEMINI_INTERACTION_JOB_DELETE("GeminiInteractionsJobTransportTest", "deleteRemovesOnlyTheStoredInteractionResource"),
+  GEMINI_INTERACTION_JOB_ERROR("GeminiInteractionsJobTransportTest", "providerErrorsRemainNormalizedAndAreNotAutomaticallyRetried"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
