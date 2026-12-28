@@ -481,3 +481,26 @@ G2 binds the provider route catalogue to the executable Gallery adapter contract
 This increment does not add a new provider, change any live endpoint, enable embeddings, or expand media-generation support. The Gemini predict/embedding and OpenRouter embedding families are catalogued as distinct API families but remain non-executable until dedicated adapter contracts and complete lifecycles exist.
 
 No tests, builds, APK generation, live provider calls, or GitHub Actions workflows were run. G0/G1/G2 validation remains deferred to the single comprehensive validation pass after adapter implementation is complete and explicitly approved.
+
+## 21. G3 operational safeguards — source implementation
+
+**Status: source implementation complete; execution validation intentionally deferred.**
+
+G3 adds provider-reported operational metadata to the normalized adapter contracts without conflating capacity, account quota, or client-observed timing.
+
+- CloudRateLimitBucket and CloudRateLimitMetadata represent request and token capacity independently. Each bucket retains limit, remaining amount, and reset duration; absent provider fields remain null.
+- OpenRouter parsing recognizes documented X-Ratelimit-*-Tokens and X-Ratelimit-*-Requests capacity headers, plus the platform X-RateLimit-Limit, X-RateLimit-Remaining, and epoch-millisecond X-RateLimit-Reset error headers.
+- Retry-After, X-Should-Retry, and the provider's error.metadata.limit_source are retained separately. A provider-declared X-Should-Retry: false prevents automatic retry. A retry window longer than Gallery's existing 60-second automatic retry bound is surfaced to the caller rather than retried early.
+- Rate-limit metadata is carried on successful OpenRouter results when capacity headers are present and on normalized provider errors, including in-band streaming errors. No unsupported account-level quota is inferred from capacity headers. OpenRouter's account/key credit and budget information remains distinct and is not fetched as a side effect of inference.
+- CloudInferenceResult.requestDurationMillis records client-observed time from immediately before the HTTP request until response parsing/stream completion. Existing provider token usage and request-ID fields remain intact; timing is not inferred from token counts.
+- Gemini and OpenRouter streaming transport failures now use categorical, content-free diagnostics instead of surfacing raw low-level exception messages. Provider error text remains bounded and credential-redacted by the existing OpenRouter sanitizer. No credentials, prompts, attachments, or media are written to logs by this increment.
+- The existing 12 MiB per-attachment limit, retry-attempt bound, and 60-second automatic retry bound are preserved. No new aggregate attachment cap or speculative per-model quota is introduced without device-memory/provider evidence. Aggregate request memory remains a G4 measurement prerequisite.
+- Regression cases cover OpenRouter request/token buckets, duration parsing, platform limit source, request timing, and provider no-retry signals. The new cases are registered in GalleryAdapterTestCase; existing Gemini and OpenRouter streaming/JSON tests also assert request timing.
+
+Provider semantics were checked against OpenRouter's current limits documentation. Capacity headers are only present on successful inference responses when an applicable organization capacity policy is active; platform free-model/key/IP quota headers appear on relevant errors. X-RateLimit-Reset is an epoch-millisecond timestamp, while capacity reset headers are duration strings. The adapter keeps these formats distinct.
+
+Sources:
+- https://openrouter.ai/docs/api_reference/limits
+- https://openrouter.ai/docs/guides/features/guardrails/capacity-limits
+
+No tests, builds, APK generation, live provider calls, or GitHub Actions workflows were run. G0/G1/G2/G3 validation remains deferred to the single comprehensive validation pass after adapter implementation is complete and explicitly approved.
