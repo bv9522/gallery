@@ -118,18 +118,20 @@ class ProviderEmbeddingIndexTest {
     )
   }
 
-  private fun testSpace(
-    modelId: String = "gemini-embedding-2",
-    preprocessingVersion: String = "video-moment-frames-v1",
-  ) = EmbeddingSpaceIdentity(
-    providerId = "gemini",
-    modelId = modelId,
-    modelVersion = null,
-    dimensions = 3,
-    taskType = "semantic_retrieval",
-    normalization = EmbeddingNormalization.L2,
-    preprocessingVersion = preprocessingVersion,
-  )
+  private companion object {
+    fun testSpace(
+      modelId: String = "gemini-embedding-2",
+      preprocessingVersion: String = "video-moment-frames-v1",
+    ) = EmbeddingSpaceIdentity(
+      providerId = "gemini",
+      modelId = modelId,
+      modelVersion = null,
+      dimensions = 3,
+      taskType = "semantic_retrieval",
+      normalization = EmbeddingNormalization.L2,
+      preprocessingVersion = preprocessingVersion,
+    )
+  }
 
   private class FakeProvider(
     override val space: EmbeddingSpaceIdentity = testSpace(),
