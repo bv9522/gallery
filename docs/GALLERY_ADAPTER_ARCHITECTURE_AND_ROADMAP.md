@@ -407,3 +407,8 @@ The adapter now accepts both standard Retry-After forms: delta-seconds and HTTP-
 
 
 Gemini response correlation now falls back to the responseId field returned in GenerateContentResponse chunks when no request-ID header is available. A response header remains authoritative when present. The streaming and non-streaming regression cases cover both fallback and header precedence.
+
+
+## 17. G1 stream timeout and cancellation audit
+
+The shared HTTP client sets a 30-second connect timeout and a 150-second socket timeout. SSE reads use a stricter 120-second idle deadline, leaving the underlying socket timeout above the stream-specific deadline. Added a deterministic short-timeout regression for the SSE line reader and a cancellation-propagation regression. The retry coordinator separately retains the existing rule that cancellation is never retried.
