@@ -62,9 +62,14 @@ internal fun sanitizedOpenRouterProviderMessage(message: String?): String? =
     ?.trim()?.take(240)?.takeIf { it.isNotBlank() }
 
 internal fun openRouterProviderErrorKind(
-  statusCode: Int,
+  statusCode: Int?,
   providerMessage: String?,
+  providerErrorType: String? = null,
 ): CloudProviderErrorKind? {
+  val errorType = providerErrorType.orEmpty().lowercase()
+  if (listOf("quota", "insufficient_credit", "billing_limit").any(errorType::contains)) {
+    return CloudProviderErrorKind.QUOTA_EXHAUSTED
+  }
   if (statusCode != 429) return null
   val message = providerMessage.orEmpty().lowercase()
   return if (
@@ -79,6 +84,9 @@ internal fun openRouterProviderErrorKind(
     ).any { phrase -> message.contains(phrase) }
   ) CloudProviderErrorKind.QUOTA_EXHAUSTED else null
 }
+
+private fun openRouterProviderErrorType(error: JsonObject): String? =
+  (error["metadata"] as? JsonObject)?.string("error_type")
 
 @Singleton
 class GeminiDeveloperInferenceSource @Inject constructor(
@@ -539,7 +547,12 @@ class OpenRouterInferenceSource @Inject constructor(
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["X-Generation-Id"]
           ?: response.headers["x-request-id"] ?: response.headers["request-id"],
-        errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
+        errorKindOverride = openRouterProviderErrorKind(
+          response.status.value, providerMessage,
+          openRouterProviderErrorType(runCatching {
+            Json.parseToJsonElement(responseText) as? JsonObject
+          }.getOrNull()?.let { (it["error"] as? JsonObject) ?: it } ?: JsonObject(emptyMap())),
+        ),
       )
     }
     data class PartialCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
@@ -567,7 +580,7 @@ class OpenRouterInferenceSource @Inject constructor(
           message = providerMessage ?: "OpenRouter returned a streaming error event.",
           retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
           providerRequestId = requestId,
-          errorKindOverride = status?.let { openRouterProviderErrorKind(it, providerMessage) },
+          errorKindOverride = openRouterProviderErrorKind(status, providerMessage, openRouterProviderErrorType(providerError)),
         )
       }
       val rawChoices = root["choices"]
@@ -592,7 +605,7 @@ class OpenRouterInferenceSource @Inject constructor(
           message = message,
           retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
           providerRequestId = requestId,
-          errorKindOverride = status?.let { openRouterProviderErrorKind(it, message) },
+          errorKindOverride = openRouterProviderErrorKind(status, message, openRouterProviderErrorType(choiceError)),
         )
       }
       val rawDelta = choice?.get("delta")
@@ -842,7 +855,7 @@ class OpenRouterInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER, statusCode = status, message = message,
         providerRequestId = requestId ?: root.string("id"),
-        errorKindOverride = status?.let { openRouterProviderErrorKind(it, message) },
+        errorKindOverride = openRouterProviderErrorKind(status, message, openRouterProviderErrorType(providerError)),
       )
     }
     val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
@@ -856,7 +869,7 @@ class OpenRouterInferenceSource @Inject constructor(
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER, statusCode = status, message = errorMessage,
         providerRequestId = requestId ?: root.string("id"),
-        errorKindOverride = status?.let { openRouterProviderErrorKind(it, errorMessage) },
+        errorKindOverride = openRouterProviderErrorKind(status, errorMessage, openRouterProviderErrorType(error)),
       )
     }
     val message = choice["message"] as? JsonObject
