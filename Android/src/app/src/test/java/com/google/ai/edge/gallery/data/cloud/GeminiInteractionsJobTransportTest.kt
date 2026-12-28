@@ -120,8 +120,8 @@ class GeminiInteractionsJobTransportTest {
     })
     try {
       val handle = CloudJobHandle(
-        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
-        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.TEXT_GENERATION,
+        "interaction_123", "gemini-3.8-flash", 1_000L,
       )
       val result = GeminiInteractionsJobTransport(http, Credentials()).cancel(handle)
       assertEquals("POST", method)
@@ -144,8 +144,8 @@ class GeminiInteractionsJobTransportTest {
     })
     try {
       val handle = CloudJobHandle(
-        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
-        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.TEXT_GENERATION,
+        "interaction_123", "gemini-3.8-flash", 1_000L,
       )
       GeminiInteractionsJobTransport(http, Credentials()).delete(handle)
       assertEquals("DELETE", method)
