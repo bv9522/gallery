@@ -16,8 +16,9 @@ import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingResult
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingSpaceIdentity
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingVector
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
-import io.ktor.client.HttpClient
 import java.io.IOException
+
+import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -32,8 +33,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -377,9 +378,10 @@ private class OpenRouterEmbeddingProvider(
           response.status.value,
           openRouterProviderErrorMessage(body),
         )
-        val retryPermitted = rateLimit?.shouldRetry != false &&
-          normalizedErrorKind != CloudProviderErrorKind.QUOTA_EXHAUSTED &&
-          (retryAfter == null || retryAfter <= OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS)
+        val retryPermitted =
+          rateLimit?.shouldRetry != false &&
+            normalizedErrorKind != CloudProviderErrorKind.QUOTA_EXHAUSTED &&
+            (retryAfter == null || retryAfter <= OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS)
         if (attempt < OPENROUTER_EMBEDDING_MAX_ATTEMPTS && retryableStatus && retryPermitted) {
           delay((retryAfter ?: 1L).coerceIn(0L, OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS) * 1_000L)
           continue
