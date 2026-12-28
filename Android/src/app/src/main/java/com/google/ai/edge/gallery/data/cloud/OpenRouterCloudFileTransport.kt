@@ -105,6 +105,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
     }
     val response = httpClient.post(route.uploadEndpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
+      contentType(body.contentType)
       setBody(body)
     }
     val responseBody = response.bodyAsText()
