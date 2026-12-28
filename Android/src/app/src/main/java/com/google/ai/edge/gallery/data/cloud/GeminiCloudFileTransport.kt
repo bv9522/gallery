@@ -32,6 +32,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.URI
 import java.time.Instant
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -206,7 +207,7 @@ class GeminiCloudFileTransport @Inject constructor(
     if (!response.status.isSuccess()) {
       throw geminiFileHttpError(response.status.value, response.bodyAsText(), response.headers)
     }
-    val status = response.headers["X-Goog-Upload-Status"]?.lowercase()
+    val status = response.headers["X-Goog-Upload-Status"]?.lowercase(Locale.ROOT)
     if (status == "final") {
       val body = response.bodyAsText()
       val file = runCatching { parseGeminiFileObject(body) }.getOrNull()
@@ -282,7 +283,7 @@ class GeminiCloudFileTransport @Inject constructor(
         provider, null, "Gemini Files API response did not include a file URI.",
         errorKindOverride = CloudProviderErrorKind.SERVER,
       )
-    val state = when (root.stringValue("state")?.uppercase()) {
+    val state = when (root.stringValue("state")?.uppercase(Locale.ROOT)) {
       "ACTIVE" -> CloudRemoteFileState.ACTIVE
       "PROCESSING" -> CloudRemoteFileState.PROCESSING
       "FAILED" -> CloudRemoteFileState.FAILED
@@ -337,7 +338,7 @@ class GeminiCloudFileTransport @Inject constructor(
   private fun normalizeFileId(fileId: String): String {
     val value = fileId.trim().removePrefix("files/")
     require(Regex("^[a-z0-9-]{1,40}$").matches(value)) {
-      "Gemini file ID must be a files/{id} resource name."
+      "Gemini file ID must be a files/{id} resource name or ID."
     }
     return value
   }
