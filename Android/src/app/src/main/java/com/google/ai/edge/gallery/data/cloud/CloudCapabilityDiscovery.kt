@@ -83,7 +83,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
   when (family) {
     CloudProviderApiFamily.GEMINI_CONTENT_GENERATION -> ExecutableTransportProfile(
       httpMethod = "POST",
-      requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
+      requiredHeaderNames = setOf("x-goog-api-key", "content-type", "api-revision"),
       streamingHeaderNames = setOf("accept"),
       requestFormatMarker = "Gemini Content/Part JSON",
       responseFormatMarker = "GenerateContent",
@@ -1179,12 +1179,13 @@ class CloudCapabilityDiscoveryEngine(
         streamingEndpoint: String? = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse",
         apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.GEMINI_CONTENT_GENERATION,
         exactModelMethods: Set<String> = setOf(method),
+        requiredHeaders: Set<String> = setOf("x-goog-api-key", "Content-Type: application/json"),
       ) {
         add(ProviderOperationDefinition(
           CloudProvider.GEMINI_DEVELOPER, operation, endpoint,
           apiFamily = apiFamily,
           streamingEndpointTemplate = streamingEndpoint,
-          requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
+          requiredHeaders = requiredHeaders,
           streamingHeaders = if (streamingEndpoint == null) emptySet() else setOf("Accept: text/event-stream"),
           requestFormat = request,
           responseFormat = response,
@@ -1225,6 +1226,7 @@ class CloudCapabilityDiscoveryEngine(
         streamingEndpoint = null,
         apiFamily = CloudProviderApiFamily.GEMINI_INTERACTIONS,
         exactModelMethods = emptySet(),
+        requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json", "Api-Revision"),
       )
       gemini(
         CloudOperation.EMBEDDINGS,
