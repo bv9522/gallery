@@ -167,7 +167,8 @@ class GeminiInteractionsJobTransport @Inject constructor(
         CloudProvider.GEMINI_DEVELOPER, 502, "Gemini Interactions response did not contain a job status.",
       )
     val state = when (rawStatus) {
-      "in_progress", "requires_action" -> CloudJobState.RUNNING
+      "in_progress" -> CloudJobState.RUNNING
+      "requires_action" -> CloudJobState.UNKNOWN
       "completed" -> CloudJobState.SUCCEEDED
       "failed", "incomplete" -> CloudJobState.FAILED
       "cancelled" -> CloudJobState.CANCELLED
@@ -308,7 +309,10 @@ class GeminiInteractionsJobTransport @Inject constructor(
   }
 
   private fun sanitizeProviderMessage(value: String): String =
-    value.replace(Regex("[\\r\\n\\t]+"), " ").take(240).ifBlank { "Gemini background job failed." }
+    value.replace(Regex("[\\r\\n\\t]+"), " ")
+      .replace(Regex("(?i)Bearer\\s+[^\\s,;]+"), "Bearer [redacted]")
+      .replace(Regex("\\bAIza[A-Za-z0-9_-]{8,}\\b"), "[redacted]")
+      .take(240).ifBlank { "Gemini background job failed." }
 
   private fun JsonObject.string(key: String): String? =
     (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
