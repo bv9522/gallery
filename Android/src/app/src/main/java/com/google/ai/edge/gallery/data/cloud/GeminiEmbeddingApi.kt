@@ -83,6 +83,8 @@ private class GeminiEmbeddingProvider(
     taskType = "semantic_retrieval",
     normalization = EmbeddingNormalization.L2,
     preprocessingVersion = "gemini-embedding-2-multimodal-v1",
+    configurationFingerprint = "gemini-embedding-2-default-output-dimensions",
+    modalityProfile = "text-image-audio-video-mixed-v1",
   )
 
   override val capabilities = EmbeddingCapabilities(
