@@ -276,6 +276,17 @@ class CloudFileTransportTest {
     val gemini = object : CloudFileTransport {
       override val provider = CloudProvider.GEMINI_DEVELOPER
       override val constraints = GEMINI_FILE_CONSTRAINTS
+      override val route = CloudFileTransportRoute(
+        provider = provider,
+        uploadEndpoint = "https://generativelanguage.googleapis.com/upload/v1beta/files",
+        metadataEndpoint = "https://generativelanguage.googleapis.com/v1beta/files",
+        deleteEndpoint = "https://generativelanguage.googleapis.com/v1beta/files",
+        uploadMethod = "POST",
+        metadataMethod = "GET",
+        deleteMethod = "DELETE",
+        uploadProtocol = CloudFileUploadProtocol.RESUMABLE_CHUNKS,
+        authenticationHeader = "x-goog-api-key",
+      )
       override suspend fun upload(source: CloudFileUploadSource, onProgress: (CloudFileTransferProgress) -> Unit) =
         error("Not used by registry test")
       override suspend fun retrieve(fileId: String) = error("Not used by registry test")
@@ -284,6 +295,17 @@ class CloudFileTransportTest {
     val openRouter = object : CloudFileTransport {
       override val provider = CloudProvider.OPENROUTER
       override val constraints = OPENROUTER_FILE_CONSTRAINTS
+      override val route = CloudFileTransportRoute(
+        provider = provider,
+        uploadEndpoint = "https://openrouter.ai/api/v1/files",
+        metadataEndpoint = "https://openrouter.ai/api/v1/files",
+        deleteEndpoint = "https://openrouter.ai/api/v1/files",
+        uploadMethod = "POST",
+        metadataMethod = "GET",
+        deleteMethod = "DELETE",
+        uploadProtocol = CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART,
+        authenticationHeader = "Authorization",
+      )
       override suspend fun upload(source: CloudFileUploadSource, onProgress: (CloudFileTransferProgress) -> Unit) =
         error("Not used by registry test")
       override suspend fun retrieve(fileId: String) = error("Not used by registry test")
@@ -293,6 +315,10 @@ class CloudFileTransportTest {
     assertNotNull(registry.transport(CloudProvider.GEMINI_DEVELOPER))
     assertNotNull(registry.transport(CloudProvider.OPENROUTER))
     assertEquals(2, registry.all().size)
+    assertEquals(CloudFileUploadProtocol.RESUMABLE_CHUNKS,
+      registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.uploadProtocol)
+    assertEquals(CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART,
+      registry.transport(CloudProvider.OPENROUTER)?.route?.uploadProtocol)
   }
 
   private class FakeFileCredentialStore(
