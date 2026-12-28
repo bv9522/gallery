@@ -72,10 +72,11 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
     var modelPath: String? = null
     var index: ProviderEmbeddingIndex? = null
     try {
-      modelPath = model.getPath(context)
+      val resolvedModelPath = model.getPath(context)
+      modelPath = resolvedModelPath
       val embedder =
         GemmaEmbeddingModelStore.getOrCreateEmbedder(
-          modelPath = modelPath,
+          modelPath = resolvedModelPath,
           accelerator = GemmaEmbeddingModelStore.getDefaultAccelerator(model),
           context = context,
           maxInputSequenceLength = MAX_INPUT_SEQUENCE_LENGTH,
