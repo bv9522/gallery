@@ -106,7 +106,7 @@ data class CloudFileTransferProgress(
 data class CloudRemoteFileReference(
   val provider: CloudProvider,
   val id: String,
-  val uri: String,
+  val uri: String? = null,
   val displayName: String,
   val mimeType: String,
   val sizeBytes: Long,
@@ -116,7 +116,6 @@ data class CloudRemoteFileReference(
 ) {
   init {
     require(id.isNotBlank()) { "Remote file ID must not be blank." }
-    require(uri.isNotBlank()) { "Remote file URI must not be blank." }
     require(sizeBytes > 0L) { "Remote file size must be positive." }
   }
 
