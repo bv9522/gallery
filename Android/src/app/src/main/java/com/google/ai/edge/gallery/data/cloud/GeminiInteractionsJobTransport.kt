@@ -186,8 +186,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
     val response = httpClient.post("$INTERACTIONS_ENDPOINT/${handle.providerJobId.urlPathSegment()}/cancel") {
       header("x-goog-api-key", apiKey)
       header("Api-Revision", API_REVISION)
-      contentType(ContentType.Application.Json)
-      setBody("{}")
     }
     val body = response.readBodyBounded()
     if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], body)
