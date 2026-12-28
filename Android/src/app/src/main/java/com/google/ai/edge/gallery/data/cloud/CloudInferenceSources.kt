@@ -162,11 +162,15 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           text.append(delta)
           emit(CloudStreamEvent.TextDelta(delta))
         }
-        (item["functionCall"] as? JsonObject)?.let { fn ->
-          val name = fn.string("name") ?: return@let
+        if (item["functionCall"] != null) {
+          val fn = item["functionCall"] as? JsonObject
+            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed function call.", response.headers["x-request-id"] ?: response.headers["request-id"])
+          val name = fn.string("name")?.takeIf { it.isNotBlank() }
+            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without a name.", response.headers["x-request-id"] ?: response.headers["request-id"])
           val partial = toolCalls.getOrPut(index) { PartialGeminiCall() }
           partial.name = name
-          val argumentFragment = fn["args"] as? JsonObject ?: JsonObject(emptyMap())
+          val argumentFragment = fn["args"] as? JsonObject
+            ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed function-call arguments.", response.headers["x-request-id"] ?: response.headers["request-id"])
           partial.arguments = mergeCloudJsonObjects(partial.arguments, argumentFragment)
           partial.originalPart = mergeGeminiStreamCallParts(partial.originalPart, item)
         }
@@ -499,8 +503,12 @@ class OpenRouterInferenceSource @Inject constructor(
       }
       val fragments = delta?.get("tool_calls") as? JsonArray
       fragments.orEmpty().forEach { element ->
-        val fragment = element as? JsonObject ?: return@forEach
-        val index = fragment.long("index")?.toInt() ?: return@forEach
+        val fragment = element as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a malformed tool-call fragment.", requestId,
+        )
+        val index = fragment.long("index")?.toInt() ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a tool-call fragment without an index.", requestId,
+        )
         val partial = partialCalls.getOrPut(index) { PartialCall() }
         fragment.string("id")?.let { if (partial.id.isBlank()) partial.id = it }
         val function = fragment["function"] as? JsonObject
@@ -732,7 +740,8 @@ class OpenRouterInferenceSource @Inject constructor(
         )
         val name = function.string("name")?.takeIf { it.isNotBlank() }
           ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned a tool call without a function name.", requestId)
-        val argsText = function.string("arguments") ?: "{}"
+        val argsText = function.string("arguments")
+          ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned a tool call without arguments.", requestId)
         val args = runCatching { Json.parseToJsonElement(argsText) }.getOrNull() as? JsonObject
           ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned malformed tool-call arguments.", requestId)
         toolCalls += CloudToolCall(
