@@ -91,6 +91,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_JSON_RESPONSE_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedNonStreamingResponses"),
   OPENROUTER_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedStreamedToolCallFragments"),
   OPENROUTER_ERROR_EVENT("CloudInferenceTransportTest", "openRouterNormalizesInBandErrorEventsAndGenerationIds"),
+  OPENROUTER_ATTACHMENT_MIME_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch"),
   OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsAttachmentsOnNonUserMessagesBeforeDispatch"),
   OPENROUTER_MIME_NORMALIZATION("CloudInferenceTransportTest", "openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization"),
   OPENROUTER_TEXT_STREAM("CloudInferenceTransportTest", "openRouterTextStreamingCompletesWithoutToolCalls"),
@@ -150,10 +151,10 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_STREAM_TOOL_VALIDATION,
         GalleryAdapterTestCase.OPENROUTER_ERROR_EVENT,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
-      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
-      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
-      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       else -> emptySet()
     }
   }
