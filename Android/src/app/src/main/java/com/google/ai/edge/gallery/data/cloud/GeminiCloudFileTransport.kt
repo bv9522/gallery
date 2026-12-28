@@ -93,7 +93,15 @@ class GeminiCloudFileTransport @Inject constructor(
       }
     }
     val initial = parseGeminiFile(finalized, source)
-    return awaitReadyFile(initial, apiKey)
+    return try {
+      awaitReadyFile(initial, apiKey)
+    } catch (cancelled: CancellationException) {
+      withContext(NonCancellable) { runCatching { delete(initial.id) } }
+      throw cancelled
+    } catch (failure: Exception) {
+      withContext(NonCancellable) { runCatching { delete(initial.id) } }
+      throw failure
+    }
   }
 
   override suspend fun retrieve(fileId: String): CloudRemoteFileReference {
