@@ -114,7 +114,6 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       lifecycleMarkers = setOf("single response", "cancellation"),
     )
     CloudProviderApiFamily.GEMINI_PRED,
-    CloudProviderApiFamily.GEMINI_EMBEDDINGS,
     CloudProviderApiFamily.UNKNOWN -> null
   }
 
@@ -304,12 +303,21 @@ private fun requiredGalleryAdapterTestCoverage(
   operation: CloudOperation,
 ): Set<GalleryAdapterTestCase> {
   if (operation == CloudOperation.EMBEDDINGS) {
-    return if (provider == CloudProvider.OPENROUTER) setOf(
-      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,
-      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_BATCH,
-      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,
-      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,
-    ) else emptySet()
+    return when (provider) {
+      CloudProvider.GEMINI_DEVELOPER -> setOf(
+        GalleryAdapterTestCase.GEMINI_EMBEDDING_BATCH,
+        GalleryAdapterTestCase.GEMINI_EMBEDDING_PREFLIGHT,
+        GalleryAdapterTestCase.GEMINI_EMBEDDING_RESPONSE_VALIDATION,
+        GalleryAdapterTestCase.GEMINI_EMBEDDING_ERROR_METADATA,
+        GalleryAdapterTestCase.GEMINI_EMBEDDING_FACTORY_EVIDENCE,
+      )
+      CloudProvider.OPENROUTER -> setOf(
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_BATCH,
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,
+      )
+    }
   }
   val lifecycle = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> setOf(
@@ -1057,6 +1065,7 @@ class CloudCapabilityDiscoveryEngine(
         endpoint: String? = "https://generativelanguage.googleapis.com/v1beta/models/{model}:$method",
         streamingEndpoint: String? = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse",
         apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.GEMINI_CONTENT_GENERATION,
+        exactModelMethods: Set<String> = setOf(method),
       ) {
         add(ProviderOperationDefinition(
           CloudProvider.GEMINI_DEVELOPER, operation, endpoint,
@@ -1066,7 +1075,7 @@ class CloudCapabilityDiscoveryEngine(
           streamingHeaders = if (streamingEndpoint == null) emptySet() else setOf("Accept: text/event-stream"),
           requestFormat = request,
           responseFormat = response,
-          exactModelMethods = setOf(method),
+          exactModelMethods = exactModelMethods,
           evidenceSource = source,
           lifecycle = lifecycle,
         ))
@@ -1113,6 +1122,7 @@ class CloudCapabilityDiscoveryEngine(
         endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents",
         streamingEndpoint = null,
         apiFamily = CloudProviderApiFamily.GEMINI_EMBEDDINGS,
+        exactModelMethods = setOf("embedContent", "batchEmbedContents"),
       )
 
       fun openRouter(
