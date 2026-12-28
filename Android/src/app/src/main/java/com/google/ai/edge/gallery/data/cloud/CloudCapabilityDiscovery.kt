@@ -807,14 +807,18 @@ class CloudCapabilityDiscoveryEngine(
     val apiRoot = runCatching { Json.parseToJsonElement(metadata.providerApiCapabilitiesJson) as? JsonObject }.getOrNull()
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API capability JSON is malformed.")
     val apiMethods = apiRoot["api_methods"] as? JsonArray
-    val listedMethods = apiMethods?.let(::parseStringArray)
-      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API methods are missing or malformed.")
     val explicitEndpoints = (apiRoot["endpoints"] as? JsonArray)?.let(::parseStringArray)
-    if (apiRoot.containsKey("endpoints") && (explicitEndpoints == null || explicitEndpoints.toSet() != listedMethods.toSet())) {
+    val listedMethods = apiMethods?.let(::parseStringArray)
+      ?: if (operation == CloudOperation.EMBEDDINGS) explicitEndpoints else null
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API methods are missing or malformed.")
+    if (apiRoot.containsKey("endpoints") &&
+      (explicitEndpoints == null || (apiMethods != null && explicitEndpoints.toSet() != listedMethods.toSet()))
+    ) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Conflicting OpenRouter endpoint lists were rejected.")
     }
     val supportedParameters = apiRoot["supported_parameters"] as? JsonArray
-      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model supported-parameter evidence is missing or malformed.")
+      ?: if (operation == CloudOperation.EMBEDDINGS) JsonArray(emptyList())
+      else return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model supported-parameter evidence is missing or malformed.")
     val parameters = parseStringArray(supportedParameters)
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model supported-parameter evidence contains malformed values.")
     if (listedMethods.distinct().size != listedMethods.size || parameters.distinct().size != parameters.size) {
