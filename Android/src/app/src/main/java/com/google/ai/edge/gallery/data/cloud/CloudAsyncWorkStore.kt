@@ -466,7 +466,11 @@ class CloudJobCoordinator @Inject constructor(
   }
 
   suspend fun delete(handle: CloudJobHandle) {
-    transport.delete(handle)
+    try {
+      transport.delete(handle)
+    } catch (failure: CloudProviderException) {
+      if (failure.normalizedError.httpStatus !in setOf(404, 410)) throw failure
+    }
     store.delete(handle)
   }
 
