@@ -346,7 +346,6 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       if (streamBytes > MAX_CLOUD_STREAM_RESPONSE_BYTES) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Cloud provider stream exceeded Gallery's 16 MiB response limit.", providerRequestId)
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
-        if (data.isNotEmpty()) data.append('\n')
         appendCloudSseEventData(data, line.removePrefix("data:").trimStart(), CloudProvider.GEMINI_DEVELOPER)
       }
     }
@@ -1694,8 +1693,15 @@ private suspend fun HttpResponse.readCloudBodyBounded(provider: CloudProvider): 
   return output.toByteArray().toString(Charsets.UTF_8)
 }
 private fun appendCloudSseEventData(data: StringBuilder, fragment: String, provider: CloudProvider) {
-  val additional = fragment.length.toLong() + if (data.isEmpty()) 0L else 1L
-  if (data.length.toLong() + additional > MAX_CLOUD_SSE_EVENT_BYTES) throw CloudProviderException(provider, 413, "Cloud provider SSE event exceeded Gallery's 1 MiB event limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
+  val currentBytes = data.toString().toByteArray(Charsets.UTF_8).size.toLong()
+  val fragmentBytes = fragment.toByteArray(Charsets.UTF_8).size.toLong()
+  val separatorBytes = if (data.isEmpty()) 0L else 1L
+  if (currentBytes + separatorBytes + fragmentBytes > MAX_CLOUD_SSE_EVENT_BYTES) {
+    throw CloudProviderException(
+      provider, 413, "Cloud provider SSE event exceeded Gallery's 1 MiB event limit.",
+      errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+    )
+  }
   if (data.isNotEmpty()) data.append('\n')
   data.append(fragment)
 }
