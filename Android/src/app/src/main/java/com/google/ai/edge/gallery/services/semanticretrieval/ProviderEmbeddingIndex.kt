@@ -258,7 +258,9 @@ class ProviderEmbeddingIndex(
       "The selected embedding provider does not support mixed-modality Video Moment windows."
     }
     provider.capabilities.maxImagesPerItem?.let { maximum ->
-      val imageCount = parts.count { it is EmbedPart.Image }
+      val imageCount = parts.count {
+        it is EmbedPart.Image || it is EmbedPart.RemoteImageUrl
+      }
       require(imageCount <= maximum) {
         "The selected embedding provider accepts at most $maximum images per embedding item."
       }
