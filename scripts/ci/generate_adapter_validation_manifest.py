@@ -8,13 +8,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ENUM_RE = re.compile(
-    r'^\\s*([A-Z][A-Z0-9_]*)\\("([^"]+)",\\s*"([^"]+)"\\),?\\s*$'
+    r'^\s*([A-Z][A-Z0-9_]*)\("([^"]+)",\s*"([^"]+)"\),?\s*$'
 )
 
 
 def read_cases(source: Path):
     text = source.read_text(encoding="utf-8")
-    block = re.search(r"enum class GalleryAdapterTestCase\\([\\s\\S]*?\\n\\}", text)
+    block = re.search(r"enum class GalleryAdapterTestCase\([\s\S]*?\n\}", text)
     if not block:
         raise ValueError("GalleryAdapterTestCase enum was not found.")
     cases = []
@@ -111,7 +111,7 @@ def main():
         print(f"Adapter validation evidence generation failed: {exc}", file=sys.stderr)
         return 2
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(manifest, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Adapter validation: {manifest['overallStatus']} ({manifest['passedTestCount']}/{manifest['requiredTestCount']})")
     if manifest["overallStatus"] != "passed":
         for error in manifest["errors"]:
