@@ -48,10 +48,9 @@ class OpenRouterEmbeddingApiTest {
         setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
         snapshot.models.single().providerInputModalities,
       )
-      // The catalog preserves provider image claims, but Gallery execution remains text-only
-      // until a documented local-image-byte handoff exists.
+      // Gallery can submit already-hosted HTTPS image URLs, but does not claim local-byte support.
       assertEquals(
-        setOf(EmbeddingModality.TEXT),
+        setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
         snapshot.models.single().galleryExecutableInputModalities,
       )
     } finally {
@@ -105,6 +104,38 @@ class OpenRouterEmbeddingApiTest {
       assertEquals(2, result.space.dimensions)
       assertEquals(listOf(0.1f, 0.2f), result.vectors[0].values.toList())
       assertEquals(listOf(0.3f, 0.4f), result.vectors[1].values.toList())
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportSerializesRemoteImageUrlsWithoutClaimingLocalByteSupport() = runBlocking {
+    var requestBody = ""
+    val client = HttpClient(MockEngine { request ->
+      requestBody = (request.body as TextContent).text
+      respond(
+        """{"data":[{"index":0,"embedding":[0.1,0.2]}],"model":"openai/text-embedding-3-small"}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val imageModel = testModel(
+        inputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+      )
+      val provider = OpenRouterEmbeddingProviderFactory(
+        client, FakeEmbeddingCredentialStore("test-key"),
+      ).create(imageModel)
+      assertTrue(EmbeddingModality.IMAGE in provider.capabilities.inputModalities)
+      assertTrue(provider.capabilities.supportsRemoteImageUrls)
+      assertTrue(!provider.capabilities.supportsLocalImageBytes)
+      provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(
+        EmbedPart.Text("a red bicycle"),
+        EmbedPart.RemoteImageUrl("https://images.example.test/bicycle.jpg"),
+      )))))
+      assertTrue(requestBody.contains("\\\"type\\\":\\\"image_url\\\""))
+      assertTrue(requestBody.contains("\\\"url\\\":\\\"https://images.example.test/bicycle.jpg\\\""))
     } finally {
       client.close()
     }
@@ -320,13 +351,15 @@ class OpenRouterEmbeddingApiTest {
     }
   }
 
-  private fun testModel() = OpenRouterEmbeddingModel(
+  private fun testModel(
+    inputModalities: Set<EmbeddingModality> = setOf(EmbeddingModality.TEXT),
+  ) = OpenRouterEmbeddingModel(
     id = "openai/text-embedding-3-small",
     canonicalSlug = "openai/text-embedding-3-small",
     name = "Text Embedding 3 Small",
     description = null,
     contextLength = 8192,
-    providerInputModalities = setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT),
+    providerInputModalities = inputModalities,
     promptPricePerToken = "0.00000002",
     endpointPaths = setOf("/api/v1/embeddings"),
   )
