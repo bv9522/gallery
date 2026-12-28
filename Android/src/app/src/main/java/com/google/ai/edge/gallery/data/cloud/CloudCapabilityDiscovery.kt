@@ -62,6 +62,7 @@ data class ProviderOperationDefinition(
   val evidenceSource: String,
   val lifecycle: String,
   val apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.UNKNOWN,
+  val streamingHeaders: Set<String> = emptySet(),
 )
 
 /**
@@ -72,6 +73,7 @@ data class ProviderOperationDefinition(
 private data class ExecutableTransportProfile(
   val httpMethod: String,
   val requiredHeaderNames: Set<String>,
+  val streamingHeaderNames: Set<String>,
   val requestFormatMarker: String,
   val responseFormatMarker: String,
   val lifecycleMarker: String,
@@ -82,6 +84,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
     CloudProviderApiFamily.GEMINI_CONTENT_GENERATION -> ExecutableTransportProfile(
       httpMethod = "POST",
       requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
+      streamingHeaderNames = setOf("accept"),
       requestFormatMarker = "Gemini Content/Part JSON",
       responseFormatMarker = "GenerateContent",
       lifecycleMarker = "streamGenerateContent SSE",
@@ -89,6 +92,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
     CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS -> ExecutableTransportProfile(
       httpMethod = "POST",
       requiredHeaderNames = setOf("authorization", "content-type", "http-referer", "x-title"),
+      streamingHeaderNames = setOf("accept"),
       requestFormatMarker = "Chat Completions messages",
       responseFormatMarker = "OpenAI-compatible JSON/SSE",
       lifecycleMarker = "SSE",
@@ -115,6 +119,9 @@ internal fun providerAdapterRouteConsistencyIssues(
   if (headerNames(route.requiredHeaders) != headerNames(adapter.requiredHeaders)) {
     add("Required-header policy differs between route and adapter.")
   }
+  if (headerNames(route.streamingHeaders) != headerNames(adapter.streamingHeaders)) {
+    add("Streaming-header policy differs between route and adapter.")
+  }
   if (route.apiFamily != adapter.apiFamily) add("API family differs between route and adapter.")
   val transportProfile = executableTransportProfile(route.apiFamily)
   if (transportProfile == null) {
@@ -125,6 +132,9 @@ internal fun providerAdapterRouteConsistencyIssues(
     }
     if (headerNames(route.requiredHeaders) != transportProfile.requiredHeaderNames) {
       add("Provider route headers do not match the concrete transport header policy.")
+    }
+    if (headerNames(route.streamingHeaders) != transportProfile.streamingHeaderNames) {
+      add("Provider streaming headers do not match the concrete transport header policy.")
     }
     if (!route.requestFormat.contains(transportProfile.requestFormatMarker, ignoreCase = true)) {
       add("Provider request format does not match the concrete transport mode.")
@@ -334,6 +344,7 @@ data class GalleryAdapterContract(
   val providerRequestFormat: String = "",
   val providerResponseFormat: String = "",
   val providerLifecycle: String = "",
+  val streamingHeaders: Set<String> = emptySet(),
 ) {
   /** A status flag alone cannot turn an incomplete or untested descriptor into an adapter. */
   val completeAndTested: Boolean
@@ -978,6 +989,7 @@ class CloudCapabilityDiscoveryEngine(
           apiFamily = apiFamily,
           streamingEndpointTemplate = streamingEndpoint,
           requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
+          streamingHeaders = setOf("Accept: text/event-stream"),
           requestFormat = request,
           responseFormat = response,
           exactModelMethods = setOf(method),
@@ -1052,6 +1064,7 @@ class CloudCapabilityDiscoveryEngine(
             "Authorization: Bearer <configured key>", "Content-Type: application/json",
             "HTTP-Referer", "X-Title",
           ),
+          streamingHeaders = setOf("Accept: text/event-stream"),
           requestFormat = request,
           responseFormat = response,
           evidenceSource = source,
@@ -1108,6 +1121,7 @@ class CloudCapabilityDiscoveryEngine(
           endpointSelection = "Resolve only the exact route registered by ProviderOperationRegistry for this operation.",
           httpMethod = providerRoute?.httpMethod ?: "POST",
           requiredHeaders = providerRoute?.requiredHeaders.orEmpty(),
+          streamingHeaders = providerRoute?.streamingHeaders.orEmpty(),
           requestSerialization = serializer,
           inputRequirements = input,
           apiFamily = providerRoute?.apiFamily ?: CloudProviderApiFamily.UNKNOWN,
