@@ -49,6 +49,35 @@ class CloudInferenceTransportTest {
 
 
   @Test
+  fun openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"choices":[{"message":{"content":"Unexpected"},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val unsupported = listOf(
+        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
+        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment("scan.tiff", "image/tiff", byteArrayOf(1)),
+      )
+      unsupported.forEach { (operation, attachment) ->
+        val failure = runCatching {
+          source.generate(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment))
+        }.exceptionOrNull() as CloudProviderException
+        assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+        assertTrue(failure.message.orEmpty().contains("does not support attachment MIME type"))
+      }
+      assertEquals(0, attempts)
+    } finally { client.close() }
+  }
+
+  @Test
   fun openRouterNormalizesInBandErrorEventsAndGenerationIds() = runBlocking {
     val topLevelStreamClient = HttpClient(MockEngine {
       respond(
