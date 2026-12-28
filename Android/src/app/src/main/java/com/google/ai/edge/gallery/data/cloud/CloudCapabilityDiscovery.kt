@@ -113,6 +113,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_TOOL_JSON("CloudInferenceTransportTest", "openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults"),
   GEMINI_RETRY_BOUNDARY("CloudInferenceRetryTest", "streamRetriesServerFailureBeforeAnyEvent"),
   OPENROUTER_RETRY_BOUNDARY("CloudInferenceRetryTest", "streamRetriesTransientRateLimitBeforeAnyEvent"),
+  RETRY_AFTER_PARSING("CloudInferenceRetryTest", "retryAfterSupportsDeltaSecondsAndHttpDates"),
   CANCELLATION_BOUNDARY("CloudInferenceRetryTest", "cancellationIsNeverRetried"),
 }
 
@@ -131,7 +132,10 @@ private fun requiredGalleryAdapterTestCoverage(
       GalleryAdapterTestCase.OPENROUTER_STREAM_TERMINATION,
       GalleryAdapterTestCase.OPENROUTER_RETRY_BOUNDARY,
     )
-  } + GalleryAdapterTestCase.CANCELLATION_BOUNDARY
+  } + setOf(
+    GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
+    GalleryAdapterTestCase.RETRY_AFTER_PARSING,
+  )
   val operationCoverage = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> when (operation) {
       CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
