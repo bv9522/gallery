@@ -155,6 +155,7 @@ class FileCloudAsyncWorkStore private constructor(
       writeAtomically(jobFile(snapshot.handle), jobJson)
       // The durable job snapshot is now the source of truth; the submission intent is no longer needed.
       intentFile.delete()
+      Unit
     }
   }
 
