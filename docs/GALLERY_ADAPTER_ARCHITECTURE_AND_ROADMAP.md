@@ -443,3 +443,6 @@ Keep the existing OpenRouter Chat Completions route for the current Gallery chat
 - Run the deferred registered tests/build and revision-bound G0 evidence workflow only after the broader adapter work is complete and the user authorizes final validation.
 
 **G1 implementation status: substantially implemented, not yet validated or closed.**
+
+
+Gemini finish-reason handling now recognizes the documented LANGUAGE block as a content-filter result and PUP_LIMITED_DISABLED as an account-permission failure. Other documented but unsupported terminal outcomes (such as malformed function calls or incomplete continuations) fail closed rather than being reported as successful completions. The official GenerateContent response schema distinguishes prompt-level blocks from candidate finish reasons and exposes responseId for correlation.
