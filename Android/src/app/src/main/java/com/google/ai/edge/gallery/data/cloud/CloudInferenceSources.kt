@@ -141,7 +141,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
         message = geminiInferenceHttpError(response.status.value, providerBody),
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
@@ -367,7 +367,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
         message = geminiInferenceHttpError(response.status.value, responseText),
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
@@ -548,7 +548,7 @@ class OpenRouterInferenceSource @Inject constructor(
           append("OpenRouter streaming failed (HTTP ${response.status.value}).")
           providerMessage?.let { append(" ").append(it) }
         },
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["X-Generation-Id"]
           ?: response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(
@@ -579,7 +579,7 @@ class OpenRouterInferenceSource @Inject constructor(
           provider = CloudProvider.OPENROUTER,
           statusCode = status,
           message = providerMessage ?: "OpenRouter returned a streaming error event.",
-          retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+          retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
           providerRequestId = requestId,
           errorKindOverride = openRouterProviderErrorKind(status, providerMessage, openRouterProviderErrorType(providerError)),
         )
@@ -604,7 +604,7 @@ class OpenRouterInferenceSource @Inject constructor(
           provider = CloudProvider.OPENROUTER,
           statusCode = status,
           message = message,
-          retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+          retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
           providerRequestId = requestId,
           errorKindOverride = openRouterProviderErrorKind(status, message, openRouterProviderErrorType(choiceError)),
         )
@@ -839,7 +839,7 @@ class OpenRouterInferenceSource @Inject constructor(
           append("OpenRouter inference failed (HTTP ${response.status.value}).")
           providerMessage?.let { append(" ").append(it) }
         },
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["X-Generation-Id"]
           ?: response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(
