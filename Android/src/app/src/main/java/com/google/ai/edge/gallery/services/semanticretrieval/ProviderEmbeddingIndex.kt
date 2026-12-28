@@ -302,6 +302,8 @@ class ProviderEmbeddingIndex(
           space.taskType,
           space.normalization.name,
           space.preprocessingVersion,
+          space.configurationFingerprint,
+          space.modalityProfile,
         ).joinToString("\u001f")
       val digest = MessageDigest.getInstance("SHA-256")
         .digest(canonical.toByteArray(StandardCharsets.UTF_8))
