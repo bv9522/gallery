@@ -263,6 +263,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_FILE_REFERENCE_REJECTION("CloudInferenceTransportTest", "openRouterRejectsWorkspaceFileIdsBeforeChatCompletionsDispatch"),
   GEMINI_FILE_METADATA_DELETE("CloudFileTransportTest", "geminiRetrieveAndDeleteUseCanonicalFilesResourcePath"),
   OPENROUTER_FILE_METADATA_DELETE("CloudFileTransportTest", "openRouterRetrieveAndDeleteUseWorkspaceFileId"),
+  GEMINI_FILE_RESUME("CloudFileTransportTest", "geminiResumesFromProviderReportedOffsetAfterInterruptedChunk"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
