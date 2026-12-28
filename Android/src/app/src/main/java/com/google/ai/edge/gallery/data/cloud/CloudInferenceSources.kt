@@ -1357,7 +1357,9 @@ private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
     failure.isCloudStreamTransportFailure() -> {
       throw CloudProviderException(
         provider = provider, statusCode = null,
-        message = "Cloud streaming network transport failed: ${failure.message ?: failure.javaClass.simpleName}",
+        // Exception messages may contain request URLs or implementation details. Keep the
+        // user-facing diagnostic categorical; never surface request content or transport internals.
+        message = "Cloud streaming network transport failed. Check connectivity and retry.",
         errorKindOverride = CloudProviderErrorKind.NETWORK,
       )
     }
