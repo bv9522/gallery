@@ -770,7 +770,7 @@ The prior route metadata for Gemini `predictLongRunning`/Veo is obsolete: Google
 
 This supersedes the old G5-E planning reference to Gemini `predictLongRunning` and the previous `GEMINI_PREDICT` route assumption. Do not expose the legacy Veo endpoint as Gallery-executable. The next G5-E increment is to implement the dedicated Gemini Interactions job transport against the current Developer API, including strict request/response parsing, exact model/API evidence, status normalization, bounded polling, cancellation and error correlation. Only after the response format and artifact delivery path are verified against the current Developer API documentation should typed media artifacts be connected to a concrete Gemini output route.
 
-**Still pending in G5-E:**
+**Still pending at this E2 checkpoint (completed by the later E3–E5 increments below):**
 
 1. Dedicated Gemini Interactions background-job transport (submit/get/cancel), with no replay on ambiguous submission outcomes.
 2. Provider-specific exact-model and operation evidence for the current supported Interactions model/API family.
@@ -803,7 +803,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 **Still pending in G5-E:**
 
 1. Add strict model/operation evidence and route/adapter registration for the exact Gemini Interactions video-generation operation. Do not infer support for every model that supports ordinary Interactions.
-2. Define Gallery-side persistence, retention, deletion and user-delivery behavior independently of the provider's seven-day interaction retention.
+2. Define Gallery-side persistence, retention, deletion and user-delivery behavior independently of the provider's tier/configuration-dependent interaction retention.
 3. Complete route consistency checks and offline transport/artifact regression cases before registering video generation as executable.
 
 **Current status at this checkpoint:** E1 shared contracts and E2 Gemini Interactions job lifecycle are source-implemented. E3 typed inline artifact parsing/retrieval is recorded below. Gallery-side persistence/delivery and exact operation registration remain pending. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
