@@ -305,6 +305,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMalformedIndicesDimensionsAndModelIdentity"),
   OPENROUTER_EMBEDDING_RETRY("OpenRouterEmbeddingApiTest", "embeddingTransportRetriesTransientServerFailureButNotPermissionFailure"),
   OPENROUTER_EMBEDDING_CANCELLATION("OpenRouterEmbeddingApiTest", "embeddingTransportPropagatesCancellationWithoutRetrying"),
+  OPENROUTER_EMBEDDING_REMOTE_IMAGE("OpenRouterEmbeddingApiTest", "embeddingTransportSerializesRemoteImageUrlsWithoutClaimingLocalByteSupport"),
   GEMINI_EMBEDDING_BATCH("GeminiEmbeddingApiTest", "embeddingBatchSerializesMixedPartsAndPreservesIndependentItemOrder"),
   GEMINI_EMBEDDING_PREFLIGHT("GeminiEmbeddingApiTest", "embeddingPreflightRejectsUnsupportedMediaAndProviderLimitViolations"),
   GEMINI_EMBEDDING_RESPONSE_VALIDATION("GeminiEmbeddingApiTest", "embeddingResponseRejectsMissingVectorsWrongDimensionsAndNonFiniteValues"),
