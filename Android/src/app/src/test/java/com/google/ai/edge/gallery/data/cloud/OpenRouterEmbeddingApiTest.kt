@@ -154,6 +154,7 @@ class OpenRouterEmbeddingApiTest {
       ).create(testModel())
       val unsupported = listOf(
         EmbedPart.Image(byteArrayOf(1, 2, 3)),
+        EmbedPart.RemoteImageUrl("https://images.example.test/not-enabled.jpg"),
         EmbedPart.Audio(shortArrayOf(1, 2, 3)),
       )
       unsupported.forEach { part ->
