@@ -113,12 +113,12 @@ private class GeminiEmbeddingProvider(
       }
     }
     require(rawMediaBytes <= GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES.toLong()) {
-      "Gemini inline embedding media cannot exceed 20 MiB before encoding; larger media requires the deferred Files API embedding handoff."
+      "Gemini inline embedding media cannot exceed 20 MB before encoding; larger media requires the deferred Files API embedding handoff."
     }
     val body = buildRequestBody(request)
     val bodyText = body.toString()
     require(bodyText.toByteArray(StandardCharsets.UTF_8).size <= GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES) {
-      "Gemini inline embedding requests cannot exceed 20 MiB; larger media requires the deferred Files API embedding handoff."
+      "Gemini inline embedding requests cannot exceed 20 MB; larger media requires the deferred Files API embedding handoff."
     }
     val startedAt = System.nanoTime()
     val response = try {
@@ -272,7 +272,7 @@ private class GeminiEmbeddingProvider(
 private const val GEMINI_EMBEDDING_2_MAX_IMAGES_PER_ITEM = 6
 private const val GEMINI_EMBEDDING_2_MAX_AUDIO_SECONDS = 180.0
 private const val GEMINI_EMBEDDING_2_MAX_VIDEO_MILLIS = 120_000L
-private const val GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES = 20 * 1024 * 1024
+private const val GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES = 20_000_000
 
 private fun geminiImageMimeType(bytes: ByteArray): String {
   require(bytes.isNotEmpty()) { "Gemini image embedding input cannot be empty." }
