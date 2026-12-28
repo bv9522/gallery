@@ -193,6 +193,30 @@ class GeminiInteractionsJobTransportTest {
   }
 
   @Test
+  fun completedInteractionPreservesCloudStorageUriArtifactWithoutFetchingIt() = runBlocking {
+    val http = HttpClient(MockEngine {
+      respond(
+        """{"id":"interaction_123","status":"completed","created":"2026-12-27T12:00:00Z","steps":[{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","uri":"gs://gallery-output/interaction_123/video.mp4"}]}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+      )
+      val result = GeminiInteractionsJobTransport(http, Credentials()).get(handle)
+      val artifact = result.artifacts.single()
+      assertEquals(CloudArtifactDelivery.CLOUD_STORAGE_URI, artifact.delivery)
+      assertEquals("gs://gallery-output/interaction_123/video.mp4", artifact.providerStorageUri)
+      assertEquals(null, artifact.byteLength)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
   fun providerErrorsRemainNormalizedAndAreNotAutomaticallyRetried() = runBlocking {
     val http = HttpClient(MockEngine {
       respond(
