@@ -74,6 +74,24 @@ class CloudAsyncWorkStoreTest {
   }
 
   @Test
+  fun expiredProviderJobsBecomeTerminalAndAreNotReturnedAsPending() = runBlocking {
+    val root = Files.createTempDirectory("gallery-cloud-job-expiry").toFile()
+    try {
+      val repository = store(root)
+      val original = jobSnapshot().copy(
+        handle = jobSnapshot().handle.copy(expiresAtEpochMillis = 2_000L),
+        updatedAtEpochMillis = 1_000L,
+      )
+      repository.save(original)
+      assertEquals(1, repository.pruneExpiredJobs(2_001L))
+      assertEquals(CloudJobState.EXPIRED, repository.get(original.handle)?.state)
+      assertTrue(repository.listNonTerminal().isEmpty())
+    } finally {
+      root.deleteRecursively()
+    }
+  }
+
+  @Test
   fun artifactsRoundTripWithDigestAndExplicitRetention() = runBlocking {
     val root = Files.createTempDirectory("gallery-cloud-artifacts").toFile()
     try {
