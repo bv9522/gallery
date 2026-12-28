@@ -795,3 +795,49 @@ The branch already contained a substantial OpenRouter embedding implementation, 
 **Remaining Slice B review:** complete the final source-level consistency review and await workflow validation. OpenRouter remains ineligible for Video Moment sampled-frame indexing because Gallery produces local bytes and no explicit, user-approved remote hosting handoff exists.
 
 **Validation status:** these Slice B source changes have not been built or run through the test suite. No live OpenRouter request or paid inference was made. The user will dispatch the next workflow; do not treat the previous workflow #1064 result as validation of these changes.
+
+
+---
+
+## Roadmap decision (2026-12-28) — staged Local/Cloud Video Moment architecture
+
+**User-approved target:** Deliver one Gallery-managed Video Moment experience whose processing, indexing, retrieval, project persistence, timeline, saved moments and clip-editing capabilities can use Local or Cloud execution where the selected backend has verified support. Local Gemma remains fully functional and is not replaced. Conversational LLM selection remains independent from the embedding backend.
+
+### Confirmation against the existing roadmap
+
+The approved six-step goal is already represented by Slices A–F above:
+
+1. Finish the shared embedding/index contract — Slice A.
+2. Finish OpenRouter's embedding adapter — Slice B.
+3. Implement and investigate Gemini's broader multimodal embedding support — Slice C.
+4. Connect Cloud indexing, retrieval and media processing — Slice D.
+5. Bring Local and Cloud onto the same Video Moment interface — Slice E.
+6. Investigate native video analysis as an additional Cloud capability — Slice F.
+
+This decision confirms that these slices are the implementation plan for the target architecture; it does not create a parallel architecture or duplicate implementation track.
+
+### When to implement the architecture
+
+**Implement it progressively, beginning with Slice A, and complete the shared Local/Cloud architecture through Slices D and E. Do not defer architecture work until after provider adapters are complete, and do not attempt a big-bang rewrite.**
+
+- **A establishes the foundation:** the provider-neutral asynchronous embedding/index contract, Local Gemma adaptation, embedding-space identity, namespace isolation and safe reindex behavior. Slice A source work is present but remains subject to focused and full workflow validation.
+- **B and C make the foundation genuinely multi-provider:** complete and validate each provider adapter against the same contract. Keep provider-specific capabilities and limits behind their adapters. OpenRouter's remote-image-URL support must not be mistaken for local frame-byte support; Gemini's native multimodal embedding capabilities must be verified independently.
+- **D is the correct integration point for Cloud media processing:** once the shared contract and required provider adapters are implemented and validated, connect Cloud project indexing and retrieval to Gallery-owned frame/audio processing, bounded media transport, lifecycle, persistence and consent controls. Host-managed indexing/search is the baseline and must not depend on Function Calling.
+- **E completes the user-facing architecture:** refactor the existing Local project UI to consume the shared engine contract and reuse that project-oriented interface for Cloud. Preserve Local behavior and keep conversational-model and embedding-backend selection independent.
+- **F adds provider-native video analysis as an additional operation:** investigate it after the shared processing/indexing path is stable. Native video understanding is separate from vector embedding, and neither implies editing or generation support.
+
+### Required architecture behavior
+
+- Gallery owns the common project/media lifecycle, processing orchestration, timestamped moment records, persistence, retrieval, timeline, saved moments and clip-editing workflow.
+- Local Gemma and Cloud providers supply only verified processing/embedding/analysis capabilities through provider-neutral contracts and provider-specific adapters.
+- Support Local, Cloud and hybrid execution only where the required capability combination is verified. Do not promise feature parity for a provider that lacks a required operation.
+- Keep embedding spaces isolated by full identity (provider, model/version, dimensions, task, normalization, preprocessing/configuration and modality profile); switching spaces requires explicit reconciliation/reindexing, never vector mixing.
+- Cloud media transmission requires explicit user consent and clear provider, privacy, size/duration and cost boundaries. Local processing remains on-device.
+- Host-managed Gallery indexing and retrieval must work without Function Calling. Model-directed tools are optional and independently gated by exact-model capability and tested tool-adapter support.
+- Treat native video understanding, video embedding, editing and generation as separate capabilities.
+
+### Sequencing and acceptance gate
+
+The architecture work is already underway in A and B. Continue with B now; do not pause to redesign the roadmap or build a second shared layer. Proceed to C after B's source review and workflow validation. Begin D when the shared contract and the provider adapters needed for the selected Cloud indexing paths are implemented and validated. Begin E once D exposes a stable project-processing/retrieval contract; E must preserve Local behavior and establish the common UI. F can be investigated alongside later integration design, but implementation/exposure must not precede concrete provider/API evidence and a stable lifecycle.
+
+**Completion is evidence-based:** source implementation, focused tests, full regression/build workflow, and appropriate integration/device/provider validation are separate gates. No workflow dispatch, live provider request, paid inference or device operation is authorized by this roadmap entry; those require separate user approval.
