@@ -106,7 +106,7 @@ class CloudFileTransportTest {
     var contentType: String? = null
     val engine = MockEngine { request ->
       authorization = request.headers[HttpHeaders.Authorization]
-      contentType = request.headers[HttpHeaders.ContentType]
+      contentType = (request.body as io.ktor.http.content.OutgoingContent).contentType?.toString()
       // MockEngine exposes streaming request bodies without consuming them. Consume the
       // WriteChannelContent explicitly so the test exercises multipart streaming and progress.
       (request.body as io.ktor.http.content.OutgoingContent.WriteChannelContent).writeTo(
