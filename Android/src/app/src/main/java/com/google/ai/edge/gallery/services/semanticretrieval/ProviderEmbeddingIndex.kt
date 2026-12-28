@@ -254,8 +254,10 @@ class ProviderEmbeddingIndex(
   }
 
   private suspend fun ensureIndexLoaded() {
+    check(!closed) { "Video Moment embedding index is closed." }
     if (indexLoaded) return
     loadMutex.withLock {
+      check(!closed) { "Video Moment embedding index is closed." }
       if (indexLoaded) return
       withContext(ioDispatcher) {
         check(!closed) { "Video Moment embedding index is closed." }
