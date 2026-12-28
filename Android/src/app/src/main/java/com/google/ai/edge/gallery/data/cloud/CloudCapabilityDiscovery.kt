@@ -267,7 +267,7 @@ data class CloudInterfaceEligibility(
           else -> 3
         }
       }
-      .take(3)
+      .take(4)
       .joinToString(" ")
       .take(480)
       .takeIf(String::isNotBlank)
