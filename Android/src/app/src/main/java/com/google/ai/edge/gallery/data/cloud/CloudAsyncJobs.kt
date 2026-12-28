@@ -201,6 +201,9 @@ data class CloudArtifactContent(
   val bytes: ByteArray,
 ) {
   init {
+    require(reference.delivery == CloudArtifactDelivery.INLINE_BASE64) {
+      "Cloud Storage URI references must be resolved by a configured storage transport before content is created."
+    }
     require(bytes.isNotEmpty()) { "Empty media artifacts are rejected." }
     require(reference.byteLength == null || reference.byteLength == bytes.size.toLong()) {
       "Downloaded artifact length does not match provider metadata."
