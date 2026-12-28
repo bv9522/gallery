@@ -445,7 +445,7 @@ class CloudFileTransportTest {
       override suspend fun upload(source: CloudFileUploadSource, onProgress: (CloudFileTransferProgress) -> Unit) =
         error("Not used by registry test")
       override suspend fun retrieve(fileId: String) = error("Not used by registry test")
-      override suspend fun delete(fileId: String) = Unit
+      override suspend fun delete(file: CloudRemoteFileReference) = Unit
     }
     val registry = CloudFileTransportRegistry(listOf(gemini, openRouter))
     assertNotNull(registry.transport(CloudProvider.GEMINI_DEVELOPER))
