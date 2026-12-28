@@ -47,7 +47,8 @@ sealed interface EmbedPart {
   /**
    * An already-hosted image reference for providers whose documented API accepts image URLs.
    * This is deliberately distinct from [Image]: Gallery must never upload or host local media
-   * implicitly just to turn bytes into a URL.
+   * implicitly just to turn bytes into a URL. Host checks reject obvious local names and literal
+   * IP addresses; they cannot prove where an arbitrary public hostname resolves.
    */
   class RemoteImageUrl(val url: String) : EmbedPart {
     init {
@@ -65,7 +66,7 @@ sealed interface EmbedPart {
         !normalizedHost.endsWith(".local") && !normalizedHost.endsWith(".internal") &&
         !normalizedHost.matches(Regex("[0-9.]+")) && ':' !in normalizedHost
       ) {
-        "Remote embedding image URLs cannot target local, internal, or IP-literal hosts."
+        "Remote embedding image URLs cannot use localhost, local/internal suffixes, or IP-literal hosts."
       }
       require(url.length <= 8_192) { "Remote embedding image URL is too long." }
     }
