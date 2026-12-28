@@ -811,9 +811,7 @@ private fun openRouterAudioFormat(mimeType: String): String? =
 private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
   val normalized = normalizedCloudMimeType(mimeType)
   return when {
-    normalized.startsWith("image/") -> normalized in setOf(
-      "image/jpeg", "image/png", "image/webp", "image/gif",
-    )
+    normalized.startsWith("image/") -> true
     normalized.startsWith("video/") -> normalized in setOf(
       "video/mp4", "video/mpeg", "video/mov", "video/webm",
     )
