@@ -971,3 +971,14 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 **Correction committed:** resolve the generated adapter-validation assets directory provider to its concrete `File` at configuration time using `layout.buildDirectory.dir(...).get().asFile` before registering it with `sourceSets.main.assets.srcDir`. The CI sequence still generates the revision-bound JSON after the JVM suite and before APK packaging; the path remains under the app build directory. No test identities, evidence format, runtime evidence checks or CI execution order were changed.
 
 **Validation boundary:** workflow #1054 did not execute JVM tests, APK compilation, signing, or emulator instrumentation. This Gradle configuration correction has not yet been validated by a subsequent workflow run. No passing build or test result is claimed.
+
+## Workflow #1055 Kotlin compilation corrections — 2026-12-28
+
+**Workflow #1055 diagnosis:** fast static checks passed and Gradle configured successfully. The complete JVM unit-suite task then failed during Kotlin compilation, before any tests executed. The compiler reported two source errors:
+
+- `OpenRouterEmbeddingCatalogRepository.kt`: type inference failed while parsing cached JSON arrays through nullable `JsonArray.orEmpty()` expressions.
+- `SemanticRetrievalService.kt`: a sealed `EmbedPart` `when` expression did not handle the newly introduced `Video` subtype.
+
+**Corrections committed:** the cache parser now gives the input-modality and endpoint-path JSON arrays explicit `JsonArray` types with typed empty fallbacks before mapping their elements. The existing Local semantic retrieval provider now rejects video parts explicitly before multimodal dispatch, preserving the established Local capability boundary; the single-part sealed-type branch also handles `EmbedPart.Video` explicitly. This does not add Local video embedding support or change Cloud Gemini Embedding 2 behavior.
+
+**Validation boundary:** #1055 did not execute JVM test cases, revision-bound evidence generation, APK compilation/signing or emulator instrumentation. These source corrections are committed but not yet validated by a subsequent workflow run. No passing test or build result is claimed.
