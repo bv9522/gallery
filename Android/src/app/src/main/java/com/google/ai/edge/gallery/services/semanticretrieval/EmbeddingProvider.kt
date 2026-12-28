@@ -97,7 +97,7 @@ class EmbeddingVector(val itemIndex: Int, values: FloatArray) {
   init {
     require(itemIndex >= 0) { "Embedding item index cannot be negative." }
     require(this.values.isNotEmpty()) { "Embedding vector cannot be empty." }
-    require(this.values.all(Float::isFinite)) { "Embedding vector must contain only finite values." }
+    require(this.values.all { it.isFinite() }) { "Embedding vector must contain only finite values." }
   }
 }
 
@@ -166,7 +166,7 @@ class LocalEmbeddingProvider(
         require(vector.size == space.dimensions) {
           "Local embedding dimension mismatch: expected ${space.dimensions}, received ${vector.size}."
         }
-        require(vector.all(Float::isFinite)) {
+        require(vector.all { it.isFinite() }) {
           "Local embedding result contains a non-finite value."
         }
         EmbeddingVector(index, vector)
