@@ -30,6 +30,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
 class CloudFileTransportTest {
@@ -101,12 +102,14 @@ class CloudFileTransportTest {
         client,
         FakeFileCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
+      val progress = mutableListOf<CloudFileTransferProgress>()
       val file = transport.upload(
         CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
           ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
         },
-      )
+      ) { progress += it }
 
+      assertEquals(5L, progress.last().bytesTransferred)
       assertEquals("Bearer openrouter-test-key", authorization)
       assertTrue(contentType.orEmpty().startsWith("multipart/form-data; boundary="))
       assertEquals("or_file_abc123", file.id)
@@ -179,6 +182,131 @@ class CloudFileTransportTest {
   }
 
   @Test
+  fun geminiRecoversFileMetadataWhenFinalizeResponseIsLost() = runBlocking {
+    val commands = mutableListOf<String?>()
+    val engine = MockEngine { request ->
+      val command = request.headers["X-Goog-Upload-Command"]
+      commands += command
+      when (command) {
+        "start" -> respond(
+          "",
+          HttpStatusCode.OK,
+          headersOf("X-Goog-Upload-URL" to listOf(
+            "https://generativelanguage.googleapis.com/upload-session/finalized",
+          )),
+        )
+        "upload, finalize" -> throw IOException("Response lost after provider finalization.")
+        "query" -> respond(
+          """{"file":{"name":"files/finalized-video","uri":"https://generativelanguage.googleapis.com/v1beta/files/finalized-video","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE"}}""",
+          HttpStatusCode.OK,
+          headersOf(
+            "X-Goog-Upload-Status" to listOf("final"),
+            HttpHeaders.ContentType to listOf("application/json"),
+          ),
+        )
+        else -> error("Unexpected Gemini command: $command")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = GeminiCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val file = transport.upload(
+        CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+          ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+        },
+      )
+      assertEquals("files/finalized-video", file.id)
+      assertEquals(listOf("start", "upload, finalize", "query"), commands)
+      assertEquals(CloudRemoteFileOwnership.GALLERY_MANAGED, file.ownership)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiCancellationAfterFinalizeCleansUpCreatedRemoteFile() = runBlocking {
+    val commands = mutableListOf<String?>()
+    val paths = mutableListOf<String>()
+    val engine = MockEngine { request ->
+      paths += request.url.encodedPath
+      val command = request.headers["X-Goog-Upload-Command"]
+      commands += command
+      when (command) {
+        "start" -> respond(
+          "",
+          HttpStatusCode.OK,
+          headersOf("X-Goog-Upload-URL" to listOf(
+            "https://generativelanguage.googleapis.com/upload-session/cancel",
+          )),
+        )
+        "upload, finalize" -> respond(
+          """{"file":{"name":"files/cancelled-video","uri":"https://generativelanguage.googleapis.com/v1beta/files/cancelled-video","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE"}}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+        "query" -> respond(
+          """{"file":{"name":"files/cancelled-video","uri":"https://generativelanguage.googleapis.com/v1beta/files/cancelled-video","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE"}}""",
+          HttpStatusCode.OK,
+          headersOf(
+            "X-Goog-Upload-Status" to listOf("final"),
+            HttpHeaders.ContentType to listOf("application/json"),
+          ),
+        )
+        else -> if (request.method == HttpMethod.Delete) respond("", HttpStatusCode.NoContent)
+          else error("Unexpected Gemini cleanup request: $command")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = GeminiCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val failure = runCatching {
+        transport.upload(
+          CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+            ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+          },
+        ) { throw CancellationException("Cancel after finalization.") }
+      }.exceptionOrNull()
+      assertTrue(failure is CancellationException)
+      assertTrue(commands.contains("query"))
+      assertTrue(paths.contains("/v1beta/files/cancelled-video"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterInterruptedMultipartUploadIsNotAutomaticallyReplayed() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      throw IOException("Simulated interrupted multipart upload.")
+    })
+    try {
+      val transport = OpenRouterCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val failure = runCatching {
+        transport.upload(
+          CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+            ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+          },
+        )
+      }.exceptionOrNull()
+      assertTrue(failure is IOException)
+      assertEquals(1, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiRetrieveAndDeleteUseCanonicalFilesResourcePath() = runBlocking {
     val paths = mutableListOf<String>()
     val engine = MockEngine { request ->
@@ -201,6 +329,8 @@ class CloudFileTransportTest {
       )
       val file = transport.retrieve("files/video-123")
       assertEquals(CloudRemoteFileOwnership.EXTERNAL, file.ownership)
+      assertTrue(runCatching { transport.delete(file) }.isFailure)
+      assertEquals(listOf("/v1beta/files/video-123"), paths)
       val ownedFile = file.copy(ownership = CloudRemoteFileOwnership.GALLERY_MANAGED)
       transport.delete(ownedFile)
       assertEquals("files/video-123", file.id)
@@ -237,6 +367,8 @@ class CloudFileTransportTest {
       )
       val file = transport.retrieve("or_file_abc123")
       assertEquals(CloudRemoteFileOwnership.EXTERNAL, file.ownership)
+      assertTrue(runCatching { transport.delete(file) }.isFailure)
+      assertEquals(listOf("/api/v1/files/or_file_abc123"), paths)
       val ownedFile = file.copy(ownership = CloudRemoteFileOwnership.GALLERY_MANAGED)
       transport.delete(ownedFile)
       assertEquals("or_file_abc123", file.id)
