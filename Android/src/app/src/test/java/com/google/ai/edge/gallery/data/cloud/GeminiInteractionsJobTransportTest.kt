@@ -72,6 +72,7 @@ class GeminiInteractionsJobTransportTest {
       assertTrue(body.contains("\"background\":true"))
       assertTrue(body.contains("\"store\":true"))
       assertEquals("interaction_123", result.handle.providerJobId)
+      assertEquals(null, result.handle.expiresAtEpochMillis)
       assertEquals(CloudJobState.RUNNING, result.state)
     } finally {
       http.close()
