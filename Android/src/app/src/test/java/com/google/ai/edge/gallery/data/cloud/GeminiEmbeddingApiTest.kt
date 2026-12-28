@@ -7,6 +7,7 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingItem
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingNormalization
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
 import io.ktor.client.HttpClient
@@ -110,7 +111,7 @@ class GeminiEmbeddingApiTest {
     val responses = ArrayDeque(listOf(
       """{"embeddings":[]}""",
       """{"embeddings":[{"values":[0.1,0.2]}]}""",
-      """{"embeddings":[{"values":["Infinity"]}]}""",
+      """{"embeddings":[{"values":[${List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) { if (it == 0) "\\"Infinity\\"" else "0.1" }.joinToString(",")}]}]}""",
     ))
     val client = HttpClient(MockEngine {
       respond(responses.removeFirst(), HttpStatusCode.OK,
