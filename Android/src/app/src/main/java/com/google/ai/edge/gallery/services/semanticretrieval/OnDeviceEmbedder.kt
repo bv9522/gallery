@@ -58,6 +58,14 @@ interface OnDeviceEmbedder : AutoCloseable {
   fun supportsAudio(): Boolean = false
 
   /**
+   * Whether this implementation can faithfully embed ordered text/image/audio mixtures.
+   *
+   * The default multimodal implementation intentionally degrades to image-only input, so
+   * implementations must opt in before the shared provider advertises mixed-modality support.
+   */
+  fun supportsMultimodal(): Boolean = false
+
+  /**
    * Generates a single vector embedding for [parts], preserving their order.
    *
    * The default implementation embeds only the image parts, so implementations without multimodal
@@ -443,6 +451,8 @@ class UniversalOnDeviceEmbedder(
     }
     return modelSupportsAudio
   }
+
+  override fun supportsMultimodal(): Boolean = true
 
   override fun generateImageEmbedding(imageData: ByteArray): FloatArray? {
     return generateImagesEmbedding(listOf(imageData))
