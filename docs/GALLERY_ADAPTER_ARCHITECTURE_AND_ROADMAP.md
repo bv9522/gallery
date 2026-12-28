@@ -412,3 +412,8 @@ Gemini response correlation now falls back to the responseId field returned in G
 ## 17. G1 stream timeout and cancellation audit
 
 The shared HTTP client sets a 30-second connect timeout and a 150-second socket timeout. SSE reads use a stricter 120-second idle deadline, leaving the underlying socket timeout above the stream-specific deadline. Added a deterministic short-timeout regression for the SSE line reader and a cancellation-propagation regression. The retry coordinator separately retains the existing rule that cancellation is never retried.
+
+
+## 18. G1 attachment-memory boundary
+
+The per-attachment 12 MiB limit remains unchanged. The current adapter serializes in-memory byte arrays into base64 request bodies, and there is not yet a separate aggregate attachment-byte limit across all messages in one request. We are deliberately not choosing a new aggregate threshold without device-memory measurements. Track aggregate request sizing and peak-memory behavior as prerequisites for the G4 bounded file-transport work; do not increase the per-attachment cap as part of G1.
