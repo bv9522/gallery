@@ -39,6 +39,9 @@ data class CloudCatalogUiState(
   val openRouterUsage: OpenRouterUsageSnapshot? = null,
   val loadingOpenRouterUsage: Boolean = false,
   val openRouterUsageError: String? = null,
+  val openRouterEmbeddingCatalog: OpenRouterEmbeddingCatalogSnapshot? = null,
+  val loadingOpenRouterEmbeddingCatalog: Boolean = false,
+  val openRouterEmbeddingCatalogError: String? = null,
   val recentManifests: List<CloudPickerChangeManifest> = emptyList(),
   val activeManifest: CloudPickerChangeManifest? = null,
   val savingManifestAction: Boolean = false,
@@ -51,6 +54,7 @@ data class CloudCatalogUiState(
 @HiltViewModel
 class CloudModelCatalogViewModel @Inject constructor(
   private val catalogRepository: CloudModelCatalogRepository,
+  private val embeddingCatalogRepository: OpenRouterEmbeddingCatalogRepository,
   private val credentialStore: CloudCredentialStore,
   private val openRouterUsageRepository: OpenRouterUsageRepository,
   private val registry: CloudModelRegistryRepository,
@@ -67,6 +71,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   private val credentialVersions = mutableMapOf<CloudProvider, Long>()
   private var explicitlyReopenedManifestId: String? = null
   private var openRouterUsageJob: Job? = null
+  private var openRouterEmbeddingCatalogJob: Job? = null
 
   private fun advanceCredentialVersion(provider: CloudProvider) {
     credentialVersions[provider] = (credentialVersions[provider] ?: 0L) + 1L
@@ -75,6 +80,13 @@ class CloudModelCatalogViewModel @Inject constructor(
   init {
     viewModelScope.launch { refreshRegistryManifests() }
     // Restore cached catalogs immediately; startup and provider switching do not fetch the network.
+    if (CloudProvider.OPENROUTER in _uiState.value.configuredProviders) {
+      viewModelScope.launch {
+        embeddingCatalogRepository.readCached()?.let { cached ->
+          _uiState.update { it.copy(openRouterEmbeddingCatalog = cached) }
+        }
+      }
+    }
     _uiState.value.configuredProviders.forEach { provider ->
       viewModelScope.launch {
         val cached = catalogRepository.readCached(provider) ?: return@launch
@@ -89,7 +101,10 @@ class CloudModelCatalogViewModel @Inject constructor(
   fun saveApiKey(provider: CloudProvider, apiKey: String) {
     advanceCredentialVersion(provider)
     refreshJobs.remove(provider)?.cancel()
-    if (provider == CloudProvider.OPENROUTER) openRouterUsageJob?.cancel()
+    if (provider == CloudProvider.OPENROUTER) {
+      openRouterUsageJob?.cancel()
+      openRouterEmbeddingCatalogJob?.cancel()
+    }
     credentialStore.setApiKey(provider, apiKey)
     _uiState.update { state ->
       state.copy(
@@ -97,6 +112,8 @@ class CloudModelCatalogViewModel @Inject constructor(
         loadingProviders = state.loadingProviders - provider,
         errors = state.errors - provider,
         loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
+        loadingOpenRouterEmbeddingCatalog = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterEmbeddingCatalog,
+        openRouterEmbeddingCatalogError = if (provider == CloudProvider.OPENROUTER) null else state.openRouterEmbeddingCatalogError,
       )
     }
   }
@@ -104,7 +121,11 @@ class CloudModelCatalogViewModel @Inject constructor(
   fun clearApiKey(provider: CloudProvider) {
     advanceCredentialVersion(provider)
     refreshJobs.remove(provider)?.cancel()
-    if (provider == CloudProvider.OPENROUTER) openRouterUsageJob?.cancel()
+    if (provider == CloudProvider.OPENROUTER) {
+      openRouterUsageJob?.cancel()
+      openRouterEmbeddingCatalogJob?.cancel()
+      viewModelScope.launch { embeddingCatalogRepository.clearCached() }
+    }
     credentialStore.clearApiKey(provider)
     viewModelScope.launch { catalogRepository.clearCached(provider) }
     _uiState.update { state ->
@@ -116,6 +137,9 @@ class CloudModelCatalogViewModel @Inject constructor(
         openRouterUsage = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsage,
         openRouterUsageError = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsageError,
         loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
+        openRouterEmbeddingCatalog = if (provider == CloudProvider.OPENROUTER) null else state.openRouterEmbeddingCatalog,
+        loadingOpenRouterEmbeddingCatalog = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterEmbeddingCatalog,
+        openRouterEmbeddingCatalogError = if (provider == CloudProvider.OPENROUTER) null else state.openRouterEmbeddingCatalogError,
       )
     }
   }
@@ -202,6 +226,68 @@ class CloudModelCatalogViewModel @Inject constructor(
     return job
   }
 
+
+  /** Refreshes the dedicated embedding catalog without touching the OpenRouter chat snapshot. */
+  fun refreshOpenRouterEmbeddingCatalog() {
+    if (openRouterEmbeddingCatalogJob?.isActive == true) return
+    val requestedCredentialVersion = credentialVersions[CloudProvider.OPENROUTER] ?: 0L
+    val requestedApiKey = credentialStore.getApiKey(CloudProvider.OPENROUTER)
+    val job = viewModelScope.launch {
+      _uiState.update { it.copy(loadingOpenRouterEmbeddingCatalog = true, openRouterEmbeddingCatalogError = null) }
+      try {
+        val snapshot = embeddingCatalogRepository.refresh()
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[CloudProvider.OPENROUTER] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(CloudProvider.OPENROUTER),
+          )
+        ) {
+          _uiState.update {
+            it.copy(
+              openRouterEmbeddingCatalog = snapshot,
+              openRouterEmbeddingCatalogError = null,
+              configuredProviders = it.configuredProviders + CloudProvider.OPENROUTER,
+            )
+          }
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[CloudProvider.OPENROUTER] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(CloudProvider.OPENROUTER),
+          )
+        ) {
+          _uiState.update { state ->
+            state.copy(
+              openRouterEmbeddingCatalog = state.openRouterEmbeddingCatalog?.copy(
+                isStale = true,
+                refreshError = error.message ?: "Embedding catalog refresh failed.",
+              ),
+              openRouterEmbeddingCatalogError = error.message ?: "Embedding catalog refresh failed.",
+            )
+          }
+        }
+      } finally {
+        if (isCloudCatalogRefreshCurrent(
+            requestedCredentialVersion,
+            credentialVersions[CloudProvider.OPENROUTER] ?: 0L,
+            requestedApiKey,
+            credentialStore.getApiKey(CloudProvider.OPENROUTER),
+          )
+        ) {
+          _uiState.update { it.copy(loadingOpenRouterEmbeddingCatalog = false) }
+        }
+      }
+    }
+    openRouterEmbeddingCatalogJob = job
+    job.invokeOnCompletion {
+      if (openRouterEmbeddingCatalogJob === job) openRouterEmbeddingCatalogJob = null
+    }
+  }
 
   fun refreshOpenRouterUsage() {
     if (openRouterUsageJob?.isActive == true) return
