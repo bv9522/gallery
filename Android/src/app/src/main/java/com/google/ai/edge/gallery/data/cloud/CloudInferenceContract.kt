@@ -369,8 +369,8 @@ private const val DEFAULT_CLOUD_RETRY_DELAY_MILLIS = 1_000L
 
 private fun Throwable.isSafeCloudInferenceRetry(): Boolean {
   if (this is CloudProviderException) {
-    if (normalizedError.kind == CloudProviderErrorKind.RATE_LIMIT &&
-      normalizedError.rateLimit?.shouldRetry == false
+    if (normalizedError.rateLimit?.shouldRetry == false ||
+      (normalizedError.retryAfterSeconds ?: 0L) > MAX_CLOUD_RETRY_AFTER_SECONDS
     ) return false
     return when (normalizedError.kind) {
       CloudProviderErrorKind.NETWORK,
