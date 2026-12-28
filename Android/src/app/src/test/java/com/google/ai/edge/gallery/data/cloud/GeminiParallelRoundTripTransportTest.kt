@@ -29,9 +29,26 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class GeminiParallelRoundTripTransportTest {
+  @Before
+  fun installPassingValidationEvidenceForTests() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidenceAfterTests() {
+    GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   @Test
   fun gemini3ParallelToolRoundTripPreservesSignedCallsAndGroupsOrderedResponses() = runBlocking {
     var capturedBody = ""
