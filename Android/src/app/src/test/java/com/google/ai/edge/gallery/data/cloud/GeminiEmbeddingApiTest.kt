@@ -1,0 +1,207 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingItem
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeminiEmbeddingApiTest {
+  @Test
+  fun embeddingBatchSerializesMixedPartsAndPreservesIndependentItemOrder() = runBlocking {
+    var requestPath = ""
+    var requestBody = ""
+    var apiKey = ""
+    val client = HttpClient(MockEngine { request ->
+      requestPath = request.url.encodedPath
+      requestBody = (request.body as TextContent).text
+      apiKey = request.headers["x-goog-api-key"].orEmpty()
+      respond(
+        embeddingResponse(2),
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(
+        client, FakeCredentialStore("gemini-test-key"),
+      ).create(testModel())
+      val result = provider.embed(EmbeddingRequest(listOf(
+        EmbeddingItem(listOf(
+          EmbedPart.Text("a frame from a video"),
+          EmbedPart.Image(pngBytes()),
+          EmbedPart.Audio(shortArrayOf(1, 2, 3), 16_000),
+        )),
+        EmbeddingItem(listOf(EmbedPart.Text("a separate query"))),
+      )))
+      assertEquals("/v1beta/models/gemini-embedding-2:batchEmbedContents", requestPath)
+      assertEquals("gemini-test-key", apiKey)
+      val requests = Json.parseToJsonElement(requestBody).jsonObject["requests"]!!.jsonArray
+      assertEquals(2, requests.size)
+      assertEquals("models/gemini-embedding-2",
+        requests[0].jsonObject["model"]!!.jsonPrimitive.content)
+      assertEquals(768,
+        requests[0].jsonObject["outputDimensionality"]!!.jsonPrimitive.content.toInt())
+      val parts = requests[0].jsonObject["content"]!!.jsonObject["parts"]!!.jsonArray
+      assertEquals(3, parts.size)
+      assertEquals("a frame from a video", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
+      assertEquals("image/png",
+        parts[1].jsonObject["inlineData"]!!.jsonObject["mimeType"]!!.jsonPrimitive.content)
+      assertEquals("audio/wav",
+        parts[2].jsonObject["inlineData"]!!.jsonObject["mimeType"]!!.jsonPrimitive.content)
+      assertEquals(listOf(0, 1), result.vectors.map { it.itemIndex })
+      assertEquals(768, result.space.dimensions)
+      assertEquals(EmbeddingNormalization.L2, result.space.normalization)
+      assertEquals(768, result.vectors.first().values.size)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingPreflightRejectsUnsupportedImagesAndProviderLimitViolations() = runBlocking {
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      respond(embeddingResponse(1), HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(client, FakeCredentialStore("key"))
+        .create(testModel())
+      val invalidItems = listOf(
+        EmbeddingItem(listOf(EmbedPart.Image(byteArrayOf(1, 2, 3)))),
+        EmbeddingItem(List(7) { EmbedPart.Image(pngBytes()) }),
+        EmbeddingItem(listOf(EmbedPart.Audio(ShortArray(181), sampleRateHz = 1))),
+      )
+      invalidItems.forEach { item ->
+        val failure = runCatching {
+          provider.embed(EmbeddingRequest(listOf(item)))
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+      }
+      assertEquals(0, requests)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingResponseRejectsMissingVectorsWrongDimensionsAndNonFiniteValues() = runBlocking {
+    val responses = ArrayDeque(listOf(
+      """{"embeddings":[]}""",
+      """{"embeddings":[{"values":[0.1,0.2]}]}""",
+      """{"embeddings":[{"values":["Infinity"]}]}""",
+    ))
+    val client = HttpClient(MockEngine {
+      respond(responses.removeFirst(), HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(client, FakeCredentialStore("key"))
+        .create(testModel())
+      repeat(3) {
+        val failure = runCatching {
+          provider.embed(EmbeddingRequest(listOf(
+            EmbeddingItem(listOf(EmbedPart.Text("validate this response"))),
+          )))
+        }.exceptionOrNull()
+        assertTrue(failure is CloudProviderException)
+        assertEquals(CloudProviderErrorKind.INVALID_REQUEST,
+          (failure as CloudProviderException).normalizedError.kind)
+      }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingHttpErrorsPreserveRateLimitAndRequestCorrelationMetadata() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"error":{"code":429,"message":"Resource exhausted"}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf(
+          HttpHeaders.ContentType to listOf("application/json"),
+          HttpHeaders.RetryAfter to listOf("17"),
+          "x-goog-request-id" to listOf("gemini-request-123"),
+        ),
+      )
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(client, FakeCredentialStore("key"))
+        .create(testModel())
+      val failure = runCatching {
+        provider.embed(EmbeddingRequest(listOf(
+          EmbeddingItem(listOf(EmbedPart.Text("rate limit test"))),
+        )))
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.RATE_LIMIT, failure.normalizedError.kind)
+      assertEquals(17L, failure.normalizedError.retryAfterSeconds)
+      assertEquals("gemini-request-123", failure.normalizedError.providerRequestId)
+      assertTrue((failure.normalizedError.requestDurationMillis ?: -1L) >= 0L)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingFactoryRequiresExactGeminiModelAndEmbedMethodEvidence() {
+    val client = HttpClient(MockEngine {
+      respond(embeddingResponse(1), HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val factory = GeminiEmbeddingProviderFactory(client, FakeCredentialStore("key"))
+      val noMethod = testModel().copy(generationMethodsReported = false)
+      assertTrue(runCatching { factory.create(noMethod) }.exceptionOrNull() is IllegalArgumentException)
+      val wrongModel = testModel().copy(id = "gemini-embedding-001")
+      assertTrue(runCatching { factory.create(wrongModel) }.exceptionOrNull() is IllegalArgumentException)
+    } finally {
+      client.close()
+    }
+  }
+
+  private fun testModel() = CloudModel(
+    provider = CloudProvider.GEMINI_DEVELOPER,
+    id = GEMINI_EMBEDDING_2_MODEL_ID,
+    displayName = "Gemini Embedding 2",
+    supportedGenerationMethods = setOf("embedContent"),
+    generationMethodsReported = true,
+  )
+
+  private fun embeddingResponse(count: Int): String {
+    val values = List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) { "0.25" }.joinToString(",")
+    val embeddings = List(count) { """{"values":[$values]}""" }.joinToString(",")
+    return """{"embeddings":[$embeddings]}"""
+  }
+
+  private fun pngBytes() = byteArrayOf(
+    0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  )
+
+  private class FakeCredentialStore(private val key: String?) : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? = key
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+}
