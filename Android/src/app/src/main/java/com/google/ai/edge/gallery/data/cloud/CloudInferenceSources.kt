@@ -536,7 +536,11 @@ class OpenRouterInferenceSource @Inject constructor(
       setBody(body.toString())
     }
     if (!response.status.isSuccess()) {
-      val providerMessage = openRouterProviderErrorMessage(response.bodyAsText())
+      val providerBody = response.bodyAsText()
+      val providerMessage = openRouterProviderErrorMessage(providerBody)
+      val providerErrorType = runCatching {
+        Json.parseToJsonElement(providerBody) as? JsonObject
+      }.getOrNull()?.let { (it["error"] as? JsonObject) ?: it }?.let(::openRouterProviderErrorType)
       throw CloudProviderException(
         provider = CloudProvider.OPENROUTER,
         statusCode = response.status.value,
@@ -548,10 +552,7 @@ class OpenRouterInferenceSource @Inject constructor(
         providerRequestId = response.headers["X-Generation-Id"]
           ?: response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(
-          response.status.value, providerMessage,
-          openRouterProviderErrorType(runCatching {
-            Json.parseToJsonElement(responseText) as? JsonObject
-          }.getOrNull()?.let { (it["error"] as? JsonObject) ?: it } ?: JsonObject(emptyMap())),
+          response.status.value, providerMessage, providerErrorType,
         ),
       )
     }
@@ -841,7 +842,11 @@ class OpenRouterInferenceSource @Inject constructor(
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
         providerRequestId = response.headers["X-Generation-Id"]
           ?: response.headers["x-request-id"] ?: response.headers["request-id"],
-        errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
+        errorKindOverride = openRouterProviderErrorKind(
+          response.status.value, providerMessage,
+          runCatching { Json.parseToJsonElement(responseText) as? JsonObject }.getOrNull()
+            ?.let { (it["error"] as? JsonObject) ?: it }?.let(::openRouterProviderErrorType),
+        ),
       )
     }
     val requestId = response.headers["X-Generation-Id"]
