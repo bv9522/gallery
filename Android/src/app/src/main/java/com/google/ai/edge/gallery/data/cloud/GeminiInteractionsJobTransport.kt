@@ -215,8 +215,15 @@ class GeminiInteractionsJobTransport @Inject constructor(
             "video" -> CloudArtifactKind.VIDEO
             else -> return@forEachIndexed
           }
-          val mimeType = part.string("mime_type") ?: return@forEachIndexed
-          val encoded = part.string("data") ?: return@forEachIndexed
+          val mimeType = part.string("mime_type")
+            ?: throw CloudProviderException(
+              CloudProvider.GEMINI_DEVELOPER, 502, "Gemini media output omitted its MIME type.",
+            )
+          val encoded = part.string("data")
+            ?: throw CloudProviderException(
+              CloudProvider.GEMINI_DEVELOPER, 501,
+              "Gemini returned URI media delivery; a separate storage handoff is required.",
+            )
           val padding = encoded.takeLastWhile { it == '=' }.length
           val base64Characters = encoded.dropLast(padding)
           if (encoded.length % 4 != 0 || padding > 2 ||
@@ -227,7 +234,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
             )
           }
           val byteLength = (encoded.length.toLong() / 4L * 3L - padding).coerceAtLeast(0L)
-          if (byteLength > MAX_INLINE_ARTIFACT_BYTES) {
+          if (byteLength <= 0L || byteLength > MAX_INLINE_ARTIFACT_BYTES) {
             throw CloudProviderException(
               CloudProvider.GEMINI_DEVELOPER, 413, "Gemini inline media artifact exceeds Gallery's bounded artifact limit.",
             )
