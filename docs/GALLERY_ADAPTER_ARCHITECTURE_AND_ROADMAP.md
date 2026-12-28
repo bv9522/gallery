@@ -394,3 +394,8 @@ Sources: https://openrouter.ai/docs/guides/overview/multimodal/overview ; https:
 
 
 OpenRouter non-streaming assistant content can be either a string or an array of typed content blocks. The adapter now concatenates supported text blocks and fails closed on unsupported non-text output blocks instead of silently converting them into an empty assistant reply. This preserves the current text-only Gallery result contract while avoiding accidental loss of generated media artifacts before typed artifact support exists.
+
+
+## 15. G1 SSE framing coverage
+
+Added a shared transport regression covering comment/heartbeat lines, multi-line data fields, OpenRouter usage-only chunks, repeated terminal finish reason handling, and the final [DONE] marker. The parser already assembles consecutive data fields into one event and ignores SSE comments; the new registered case locks those behaviors for both providers without changing the framing implementation.
