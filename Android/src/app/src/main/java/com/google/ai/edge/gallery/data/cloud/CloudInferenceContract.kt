@@ -172,6 +172,10 @@ data class CloudInferenceResult(
   val finishReason: CloudFinishReason = CloudFinishReason.UNKNOWN,
   val providerRequestId: String? = null,
   val retryCount: Int = 0,
+  /** Client-observed duration for this provider request; never inferred from token counts. */
+  val requestDurationMillis: Long? = null,
+  /** Provider-reported capacity state; null means the provider did not report it. */
+  val rateLimit: CloudRateLimitMetadata? = null,
 )
 
 sealed interface CloudStreamEvent {
@@ -194,6 +198,22 @@ enum class CloudProviderErrorKind {
   UNKNOWN,
 }
 
+data class CloudRateLimitBucket(
+  val limit: Long? = null,
+  val remaining: Long? = null,
+  /** Provider reset duration, in milliseconds; not an absolute timestamp. */
+  val resetAfterMillis: Long? = null,
+)
+
+data class CloudRateLimitMetadata(
+  val requests: CloudRateLimitBucket? = null,
+  val tokens: CloudRateLimitBucket? = null,
+  val retryAfterSeconds: Long? = null,
+  val shouldRetry: Boolean? = null,
+  /** Provider-defined source label only; never treated as a numeric remaining quota. */
+  val limitSource: String? = null,
+)
+
 data class CloudProviderError(
   val provider: CloudProvider,
   val kind: CloudProviderErrorKind,
@@ -201,6 +221,7 @@ data class CloudProviderError(
   val httpStatus: Int? = null,
   val retryAfterSeconds: Long? = null,
   val providerRequestId: String? = null,
+  val rateLimit: CloudRateLimitMetadata? = null,
 )
 
 /** Provider failure with a stable, provider-neutral error classification. */
@@ -211,6 +232,7 @@ class CloudProviderException(
   retryAfterSeconds: Long? = null,
   providerRequestId: String? = null,
   errorKindOverride: CloudProviderErrorKind? = null,
+  rateLimit: CloudRateLimitMetadata? = null,
 ) : Exception(message) {
   val normalizedError = CloudProviderError(
     provider = provider,
@@ -229,6 +251,7 @@ class CloudProviderException(
     httpStatus = statusCode,
     retryAfterSeconds = retryAfterSeconds,
     providerRequestId = providerRequestId,
+    rateLimit = rateLimit,
   )
 }
 
