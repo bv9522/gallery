@@ -87,6 +87,13 @@ class CloudCapabilityDiscoveryTest {
     )
     assertTrue(
       providerAdapterRouteConsistencyIssues(
+        route.copy(streamingHeaders = emptySet()),
+        adapter,
+      ).any { it.contains("Streaming-header") },
+    )
+
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
         route.copy(apiFamily = CloudProviderApiFamily.OPENROUTER_EMBEDDINGS),
         adapter,
       ).any { it.contains("API family") },
