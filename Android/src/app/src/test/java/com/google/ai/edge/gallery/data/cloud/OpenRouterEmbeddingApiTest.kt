@@ -16,6 +16,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -147,6 +151,89 @@ class OpenRouterEmbeddingApiTest {
         }.exceptionOrNull()
         assertTrue(failure is CloudProviderException)
       }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportRetriesTransientServerFailureButNotPermissionFailure() = runBlocking {
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      if (requests == 1) {
+        respond(
+          """{"error":{"message":"temporary provider failure"}}""",
+          HttpStatusCode.ServiceUnavailable,
+          headersOf(HttpHeaders.ContentType to listOf("application/json"), "Retry-After" to listOf("0")),
+        )
+      } else {
+        respond(
+          """{"data":[{"index":0,"embedding":[0.1,0.2]}],"model":"openai/text-embedding-3-small"}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+      }
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        client, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      val result = provider.embed(
+        EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("retry safely"))))),
+      )
+      assertEquals(2, requests)
+      assertEquals(2, result.space.dimensions)
+    } finally {
+      client.close()
+    }
+
+    var deniedRequests = 0
+    val deniedClient = HttpClient(MockEngine {
+      deniedRequests++
+      respond(
+        """{"error":{"message":"forbidden"}}""",
+        HttpStatusCode.Forbidden,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        deniedClient, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      val failure = runCatching {
+        provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("do not retry"))))))
+      }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(CloudProviderErrorKind.PERMISSION, (failure as CloudProviderException).normalizedError.kind)
+      assertEquals(1, deniedRequests)
+    } finally {
+      deniedClient.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportPropagatesCancellationWithoutRetrying() = runBlocking {
+    val requestStarted = CompletableDeferred<Unit>()
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      requestStarted.complete(Unit)
+      awaitCancellation()
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        client, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      val job = launch {
+        provider.embed(
+          EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("cancel this request"))))),
+        )
+      }
+      requestStarted.await()
+      job.cancelAndJoin()
+      assertTrue(job.isCancelled)
+      assertEquals(1, requests)
     } finally {
       client.close()
     }
