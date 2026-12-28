@@ -760,7 +760,7 @@ class OpenRouterInferenceSource @Inject constructor(
                     normalizedCloudMimeType(attachment.mimeType).startsWith("video/") -> add(buildJsonObject {
                       put("type", "video_url")
                       putJsonObject("video_url") {
-                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                        put("url", "data:${openRouterVideoMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
                     normalizedCloudMimeType(attachment.mimeType).startsWith("audio/") -> add(buildJsonObject {
@@ -769,16 +769,8 @@ class OpenRouterInferenceSource @Inject constructor(
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
                         put(
                           "format",
-                          when (normalizedCloudMimeType(attachment.mimeType)) {
-                            "audio/wav", "audio/x-wav" -> "wav"
-                            "audio/mpeg", "audio/mp3" -> "mp3"
-                            "audio/mp4", "audio/x-m4a" -> "m4a"
-                            "audio/aac" -> "aac"
-                            "audio/ogg" -> "ogg"
-                            "audio/flac" -> "flac"
-                            "audio/aiff", "audio/x-aiff" -> "aiff"
-                            else -> error("Unsupported OpenRouter audio MIME type: ${attachment.mimeType}")
-                          },
+                          openRouterAudioFormat(attachment.mimeType)
+                            ?: error("OpenRouter audio MIME type passed preflight without a format mapping."),
                         )
                       }
                     })
