@@ -163,6 +163,12 @@ internal fun providerAdapterRouteConsistencyIssues(
   if (route.requestFormat.isBlank() || route.responseFormat.isBlank() || route.lifecycle.isBlank()) {
     add("Request, response, and lifecycle metadata must all be present.")
   }
+  if (route.provider == CloudProvider.GEMINI_DEVELOPER) {
+    val documentedMethod = route.endpointTemplate?.substringAfterLast(':')
+    if (documentedMethod !in route.exactModelMethods) {
+      add("Gemini endpoint method does not match its exact-model method declaration.")
+    }
+  }
   if (route.evidenceSource.isBlank()) add("Provider route evidence source is missing.")
 }
 
@@ -1094,20 +1100,20 @@ class CloudCapabilityDiscoveryEngine(
         tests: Set<GalleryAdapterTestCase>,
         sources: List<String>,
       ) {
+        val providerRoute = ProviderOperationRegistry.default.definition(provider, operation)
         add(GalleryAdapterContract(
           provider = provider,
           operation = operation,
           modelMatchingRule = "Exact provider + exact catalog model ID + VERIFIED operation evidence; no family inheritance.",
           endpointSelection = "Resolve only the exact route registered by ProviderOperationRegistry for this operation.",
-          httpMethod = ProviderOperationRegistry.default.definition(provider, operation)?.httpMethod ?: "POST",
-          requiredHeaders = ProviderOperationRegistry.default.definition(provider, operation)?.requiredHeaders.orEmpty(),
+          httpMethod = providerRoute?.httpMethod ?: "POST",
+          requiredHeaders = providerRoute?.requiredHeaders.orEmpty(),
           requestSerialization = serializer,
           inputRequirements = input,
-          apiFamily = ProviderOperationRegistry.default.definition(provider, operation)?.apiFamily
-            ?: CloudProviderApiFamily.UNKNOWN,
-          providerRequestFormat = ProviderOperationRegistry.default.definition(provider, operation)?.requestFormat.orEmpty(),
-          providerResponseFormat = ProviderOperationRegistry.default.definition(provider, operation)?.responseFormat.orEmpty(),
-          providerLifecycle = ProviderOperationRegistry.default.definition(provider, operation)?.lifecycle.orEmpty(),
+          apiFamily = providerRoute?.apiFamily ?: CloudProviderApiFamily.UNKNOWN,
+          providerRequestFormat = providerRoute?.requestFormat.orEmpty(),
+          providerResponseFormat = providerRoute?.responseFormat.orEmpty(),
+          providerLifecycle = providerRoute?.lifecycle.orEmpty(),
           contentFormatting = format,
           responseParsing = parser,
           resultDelivery = "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
