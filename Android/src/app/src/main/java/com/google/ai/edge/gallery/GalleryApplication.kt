@@ -21,6 +21,7 @@ import android.os.Process
 import android.util.Log
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.data.cloud.CloudModelRegistryRepository
+import com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence
 import com.google.ai.edge.gallery.notifications.NotificationScheduleManager
 import com.google.ai.edge.gallery.services.tts.TtsMemoryTrimCallbacks
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
@@ -51,6 +52,8 @@ class GalleryApplication : Application() {
       return
     }
     super.onCreate()
+    // Missing, malformed, failed, or wrong-revision evidence leaves adapter eligibility disabled.
+    GalleryAdapterValidationEvidence.installFromAssets(this, BuildConfig.GALLERY_SOURCE_REVISION)
     registerComponentCallbacks(ttsMemoryTrimCallbacks)
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
       runCatching { cloudModelRegistryRepository.initialize() }
