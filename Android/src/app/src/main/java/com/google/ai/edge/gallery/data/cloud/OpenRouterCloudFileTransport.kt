@@ -30,7 +30,6 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
-import io.ktor.utils.io.writeStringUtf8
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -197,7 +196,9 @@ class OpenRouterCloudFileTransport @Inject constructor(
   }
 
   private fun safeMultipartFilename(value: String): String =
-    value.replace(Regex("[\\r\\n\\t\\\"\\\\]"), "_").take(255).ifBlank { "upload.bin" }
+    value.map { character ->
+      if (character.code < 0x20 || character in "<>:\"|?*/\\\\") '_' else character
+    }.joinToString("").take(255).ifBlank { "upload.bin" }
 
   private fun readChunk(input: java.io.InputStream, buffer: ByteArray, expected: Int): Int {
     var total = 0
