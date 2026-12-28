@@ -187,6 +187,39 @@ class CloudInferenceTransportTest {
         .exceptionOrNull() as CloudProviderException
       assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
     } finally { languageBlockedClient.close() }
+
+    val accountLimitedClient = HttpClient(MockEngine {
+      respond(
+        """data: {"candidates":[{"finishReason":"PUP_LIMITED_DISABLED"}]}
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = geminiSource(accountLimitedClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.PERMISSION, failure.normalizedError.kind)
+    } finally { accountLimitedClient.close() }
+
+    val nonObjectClient = HttpClient(MockEngine {
+      respond(
+        """data: ["unexpected"]
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = geminiSource(nonObjectClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("non-object"))
+    } finally { nonObjectClient.close() }
   }
 
   @Test
