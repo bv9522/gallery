@@ -1308,7 +1308,7 @@ class CloudCapabilityDiscoveryEngine(
         "No verified OpenRouter video-generation route is registered", "Unknown video-generation response contract",
         "No verified provider operation route; asynchronous lifecycle and Gallery media rendering are unsupported")
       openRouter(CloudOperation.EMBEDDINGS, "https://openrouter.ai/api/v1/embeddings", "https://openrouter.ai/docs/api_reference/embeddings",
-        "OpenRouter Embeddings JSON; exact catalog model ID and text batch input",
+        "OpenRouter Embeddings JSON; exact catalog model ID, text batches, and documented remote HTTPS image URLs",
         "Embedding vectors with explicit item indices and dynamically resolved dimensions",
         "Single response; no streaming; coroutine cancellation propagates through Ktor",
         CloudProviderApiFamily.OPENROUTER_EMBEDDINGS)
@@ -1426,8 +1426,8 @@ class CloudCapabilityDiscoveryEngine(
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION),
         listOf(GEMINI_INTERACTIONS_DOC, GEMINI_OMNI_VIDEO_DOC),
       )
-      adapter(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT),
-        "OpenRouter Embeddings JSON input array; text-only Gallery execution in G5-B",
+      adapter(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        "OpenRouter Embeddings JSON input array; text and already-hosted HTTPS image URL parts; local image bytes are not supported",
         "Dedicated /api/v1/embeddings serializer with exact model ID and float encoding",
         "Indexed vector response parser with finite-value and consistent-dimension validation",
         requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS),
