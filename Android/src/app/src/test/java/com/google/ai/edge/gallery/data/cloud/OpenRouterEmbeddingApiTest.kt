@@ -118,6 +118,9 @@ class OpenRouterEmbeddingApiTest {
       "https://media.local/frame.jpg",
       "https://media.local./frame.jpg",
       "https://127.0.0.1/frame.jpg",
+      "https://2130706433/frame.jpg",
+      "https://0x7f000001/frame.jpg",
+      "https://0177.0.0.1/frame.jpg",
       "https://user:password@images.example.test/frame.jpg",
     ).forEach { url ->
       assertTrue(runCatching { EmbedPart.RemoteImageUrl(url) }.isFailure)
