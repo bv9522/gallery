@@ -21,6 +21,8 @@ enum class CloudCapabilityGroup {
   ANALYSIS,
   EDITING,
   GENERATION,
+  /** Gallery-managed vector embedding, independent of chat and Function Calling. */
+  EMBEDDING,
 }
 
 /** Stable Gallery operation identifiers; provider endpoint names are deliberately not operation IDs. */
@@ -41,7 +43,7 @@ enum class CloudOperation(
   DOCUMENT_ANALYSIS(setOf(CloudCapabilityGroup.ANALYSIS), ModelModality.FILE),
   VIDEO_EDITING(setOf(CloudCapabilityGroup.EDITING), ModelModality.VIDEO),
   VIDEO_GENERATION(setOf(CloudCapabilityGroup.GENERATION), null),
-  EMBEDDINGS(emptySet(), ModelModality.EMBEDDING),
+  EMBEDDINGS(setOf(CloudCapabilityGroup.EMBEDDING), ModelModality.EMBEDDING),
 }
 
 /** Provider, exact-model, Gallery adapter, and account evidence remain independently inspectable. */
