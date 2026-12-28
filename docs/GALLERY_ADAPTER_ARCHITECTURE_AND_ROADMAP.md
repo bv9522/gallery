@@ -476,7 +476,7 @@ G2 binds the provider route catalogue to the executable Gallery adapter contract
 - The current Gallery chat adapters require both streaming and non-streaming endpoints. A route missing either endpoint cannot be exposed as an executable chat adapter.
 - OpenRouter's actual transport sends Authorization, Content-Type, HTTP-Referer, and X-Title; the provider route and adapter metadata now describe the same header set. Gemini uses x-goog-api-key and Content-Type.
 - Capability discovery downgrades a mismatched adapter to implemented-but-not-fully-tested and includes the concrete mismatch in diagnostics. Endpoint resolution independently repeats the check and returns no route on mismatch.
-- Regression cases were added for default registry consistency and deliberate method, header, API-family, endpoint, request-format, response-format, and lifecycle drift.
+- Regression cases were added for default registry consistency and deliberate method, header, API-family, endpoint, request-format, response-format, and lifecycle drift. Both G2 cases are registered in `GalleryAdapterTestCase` and become required cross-provider lifecycle coverage in the revision-bound G0 manifest.
 
 This increment does not add a new provider, change any live endpoint, enable embeddings, or expand media-generation support. The Gemini predict/embedding and OpenRouter embedding families are catalogued as distinct API families but remain non-executable until dedicated adapter contracts and complete lifecycles exist.
 
