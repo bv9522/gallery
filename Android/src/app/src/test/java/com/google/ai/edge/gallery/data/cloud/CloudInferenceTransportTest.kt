@@ -197,6 +197,43 @@ data: [DONE]
   }
 
 
+
+  @Test
+  fun bothProvidersHandleSseCommentsMultilineDataAndUsageChunks() = runBlocking {
+    val geminiClient = HttpClient(MockEngine {
+      respond(
+        ": keepalive\n\ndata: {\ndata: \"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini framed.\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = geminiSource(geminiClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val result = source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+        .filterIsInstance<CloudStreamEvent.Completed>().single().result
+      assertEquals("Gemini framed.", result.text)
+      assertEquals(CloudFinishReason.STOP, result.finishReason)
+    } finally { geminiClient.close() }
+
+    val openRouterClient = HttpClient(MockEngine {
+      respond(
+        ": keepalive\n\ndata: {\ndata: \"id\":\"gen-framed\",\"choices\":[{\"delta\":{\"content\":\"OpenRouter framed.\"},\"finish_reason\":\"stop\"}]}\ndata: }\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3,\"total_tokens\":10}}\n\ndata: [DONE]\n\n",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = openRouterSource(openRouterClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val result = source.stream(request(CloudProvider.OPENROUTER)).toList()
+        .filterIsInstance<CloudStreamEvent.Completed>().single().result
+      assertEquals("OpenRouter framed.", result.text)
+      assertEquals(CloudFinishReason.STOP, result.finishReason)
+      assertEquals(7L, result.usage.inputTokens)
+      assertEquals(3L, result.usage.outputTokens)
+      assertEquals("gen-framed", result.providerRequestId)
+    } finally { openRouterClient.close() }
+  }
+
   @Test
   fun openRouterParsesTextContentBlocksAndRejectsUnsupportedOutput() = runBlocking {
     val textClient = HttpClient(MockEngine {
