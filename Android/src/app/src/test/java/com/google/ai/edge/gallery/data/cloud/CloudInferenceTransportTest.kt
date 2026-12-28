@@ -199,31 +199,34 @@ data: [DONE]
 
 
   @Test
-  fun bothProvidersHandleSseCommentsMultilineDataAndUsageChunks() = runBlocking {
-    val geminiClient = HttpClient(MockEngine {
+  fun geminiHandlesSseCommentsAndMultilineData() = runBlocking {
+    val client = HttpClient(MockEngine {
       respond(
-        ": keepalive\n\ndata: {\ndata: \"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini framed.\"}]},\"finishReason\":\"STOP\"}]}\n\n",
+        ": keepalive\\n\\ndata: {\\ndata: \\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"Gemini framed.\\"}]},\\"finishReason\\":\\"STOP\\"}]}\\n\\n",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
       )
     })
     try {
-      val source = geminiSource(geminiClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val source = geminiSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
       val result = source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
         .filterIsInstance<CloudStreamEvent.Completed>().single().result
       assertEquals("Gemini framed.", result.text)
       assertEquals(CloudFinishReason.STOP, result.finishReason)
-    } finally { geminiClient.close() }
+    } finally { client.close() }
+  }
 
-    val openRouterClient = HttpClient(MockEngine {
+  @Test
+  fun openRouterHandlesSseCommentsMultilineDataAndUsageChunks() = runBlocking {
+    val client = HttpClient(MockEngine {
       respond(
-        ": keepalive\n\ndata: {\ndata: \"id\":\"gen-framed\",\"choices\":[{\"delta\":{\"content\":\"OpenRouter framed.\"},\"finish_reason\":\"stop\"}]}\ndata: }\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":3,\"total_tokens\":10}}\n\ndata: [DONE]\n\n",
+        ": keepalive\\n\\ndata: {\\ndata: \\"id\\":\\"gen-framed\\",\\"choices\\":[{\\"delta\\":{\\"content\\":\\"OpenRouter framed.\\"},\\"finish_reason\\":\\"stop\\"}]}\\ndata: }\\n\\ndata: {\\"choices\\":[],\\"usage\\":{\\"prompt_tokens\\":7,\\"completion_tokens\\":3,\\"total_tokens\\":10}}\\n\\ndata: [DONE]\\n\\n",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
       )
     })
     try {
-      val source = openRouterSource(openRouterClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val source = openRouterSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
       val result = source.stream(request(CloudProvider.OPENROUTER)).toList()
         .filterIsInstance<CloudStreamEvent.Completed>().single().result
       assertEquals("OpenRouter framed.", result.text)
@@ -231,7 +234,7 @@ data: [DONE]
       assertEquals(7L, result.usage.inputTokens)
       assertEquals(3L, result.usage.outputTokens)
       assertEquals("gen-framed", result.providerRequestId)
-    } finally { openRouterClient.close() }
+    } finally { client.close() }
   }
 
   @Test
