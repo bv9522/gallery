@@ -140,6 +140,8 @@ class LocalEmbeddingProviderTest {
     taskType = "SEMANTIC_RETRIEVAL",
     normalization = EmbeddingNormalization.L2,
     preprocessingVersion = "test-v1",
+    configurationFingerprint = "test-config-v1",
+    modalityProfile = "text-image-audio-v1",
   )
 
   private class FakeOnDeviceEmbedder(
