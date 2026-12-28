@@ -52,7 +52,13 @@ class GeminiInteractionsArtifactTransport @Inject constructor(
       "Gemini artifact transport accepts Gemini Developer API artifacts only."
     }
     require(maxBytes in 1L..MAX_ARTIFACT_BYTES) {
-      "Artifact download limit must be between 1 byte and 45 MiB."
+      "Artifact download limit must be between 1 byte and 12 MiB."
+    }
+    if (reference.delivery == CloudArtifactDelivery.CLOUD_STORAGE_URI) {
+      throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 501,
+        "This artifact is stored in Google Cloud Storage; a separate scoped Cloud Storage credential handoff is required.",
+      )
     }
     if (reference.byteLength != null && reference.byteLength > maxBytes) {
       throw CloudProviderException(
@@ -192,7 +198,7 @@ class GeminiInteractionsArtifactTransport @Inject constructor(
   private companion object {
     const val INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
     const val API_REVISION = "2026-05-20"
-    const val MAX_ARTIFACT_BYTES = 45L * 1024L * 1024L
+    const val MAX_ARTIFACT_BYTES = 12L * 1024L * 1024L
     const val MAX_RESPONSE_BYTES = 64L * 1024L * 1024L
     const val JSON_OVERHEAD_BYTES = 2L * 1024L * 1024L
   }
