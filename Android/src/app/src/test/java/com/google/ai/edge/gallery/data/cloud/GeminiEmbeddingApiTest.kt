@@ -146,7 +146,7 @@ class GeminiEmbeddingApiTest {
         HttpStatusCode.TooManyRequests,
         headersOf(
           HttpHeaders.ContentType to listOf("application/json"),
-          HttpHeaders.RetryAfter to listOf("17"),
+          "Retry-After" to listOf("17"),
           "x-goog-request-id" to listOf("gemini-request-123"),
         ),
       )
