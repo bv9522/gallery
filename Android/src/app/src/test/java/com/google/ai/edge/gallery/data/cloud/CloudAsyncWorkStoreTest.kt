@@ -178,6 +178,24 @@ class CloudAsyncWorkStoreTest {
       assertTrue("Accepted submission intents are removed after the job snapshot is durable.",
         java.io.File(root, "submissions").listFiles().isNullOrEmpty())
 
+      val recoveryRoot = Files.createTempDirectory("gallery-cloud-accepted-recovery").toFile()
+      try {
+        val acceptedIntent = CloudJobSubmissionIntent(
+          id = java.util.UUID.randomUUID().toString(),
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          operation = CloudOperation.TEXT_GENERATION,
+          modelId = GeminiInteractionsOperationPolicy.BACKGROUND_TEXT_MODEL_ID,
+          createdAtEpochMillis = System.currentTimeMillis(),
+          state = CloudJobSubmissionIntentState.ACCEPTED,
+          providerJobId = "interaction-accepted-without-local-snapshot",
+        )
+        val recoveryStore = store(recoveryRoot)
+        recoveryStore.beginSubmission(acceptedIntent)
+        assertEquals(listOf(acceptedIntent), recoveryStore.unresolvedSubmissions())
+      } finally {
+        recoveryRoot.deleteRecursively()
+      }
+
       suspend fun verifyFailureState(failure: Exception, expectedState: String, unresolved: Boolean) {
         val failureRoot = Files.createTempDirectory("gallery-cloud-submission-state").toFile()
         try {
