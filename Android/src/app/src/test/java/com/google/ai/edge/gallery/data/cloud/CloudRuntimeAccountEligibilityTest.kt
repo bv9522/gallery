@@ -95,6 +95,56 @@ class CloudRuntimeAccountEligibilityTest {
   }
 
   @Test
+  fun embeddingAccountEligibilityUsesExactEmbeddingMethodAndUserFilteredModality() = runBlocking {
+    val geminiClient = HttpClient(MockEngine { request ->
+      assertEquals("runtime-secret", request.headers["x-goog-api-key"])
+      respond(
+        """{"models":[{"name":"models/gemini-embedding-2","supportedGenerationMethods":["embedContent"]}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val checker = ProviderCloudRuntimeAccountEligibilityChecker(geminiClient)
+      assertEquals(
+        CapabilitySupport.SUPPORTED,
+        checker.check(
+          CloudProvider.GEMINI_DEVELOPER,
+          "gemini-embedding-2",
+          "runtime-secret",
+          CloudOperation.EMBEDDINGS,
+        ),
+      )
+    } finally {
+      geminiClient.close()
+    }
+
+    val openRouterClient = HttpClient(MockEngine { request ->
+      assertEquals("embeddings", request.url.parameters["output_modalities"])
+      assertEquals("Bearer runtime-secret", request.headers[HttpHeaders.Authorization])
+      respond(
+        """{"data":[{"id":"vendor/embed"}],"total_count":1,"links":{"next":null}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val checker = ProviderCloudRuntimeAccountEligibilityChecker(openRouterClient)
+      assertEquals(
+        CapabilitySupport.SUPPORTED,
+        checker.check(
+          CloudProvider.OPENROUTER,
+          "vendor/embed",
+          "runtime-secret",
+          CloudOperation.EMBEDDINGS,
+        ),
+      )
+    } finally {
+      openRouterClient.close()
+    }
+  }
+
+  @Test
   fun openRouterIncompleteOrUnauthorizedCatalogRemainsUnknown() = runBlocking {
     var status = HttpStatusCode.OK
     val client = HttpClient(MockEngine {
