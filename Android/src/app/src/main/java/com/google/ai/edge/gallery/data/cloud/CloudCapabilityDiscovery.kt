@@ -303,6 +303,11 @@ enum class GalleryAdapterTestCase(
   EMBEDDING_SELECTION_ACCESS_GATES("CloudEmbeddingSelectionTest", "embeddingSelectionRequiresIndependentCredentialAccountConsentAndCostGates"),
   EMBEDDING_ACCOUNT_ACCESS_PREFLIGHT("CloudRuntimeAccountEligibilityTest", "embeddingAccountEligibilityUsesExactEmbeddingMethodAndUserFilteredModality"),
   EMBEDDING_CAPABILITY_GROUP_FILTER("CloudEmbeddingSelectionTest", "embeddingCapabilityGroupIsIndependentAndRequiresValidatedProviderAdapters"),
+  ASYNC_JOB_HANDLE_CONTRACT("CloudAsyncJobsContractTest", "jobHandleRequiresExactIdentityAndValidExpiry"),
+  ASYNC_JOB_STATE_CONTRACT("CloudAsyncJobsContractTest", "jobSnapshotsEnforceProgressTerminalFailureAndArtifactRules"),
+  ASYNC_JOB_POLL_POLICY("CloudAsyncJobsContractTest", "pollingPolicyIsBoundedAndMonotonic"),
+  TYPED_MEDIA_ARTIFACT_CONTRACT("CloudAsyncJobsContractTest", "typedArtifactContentChecksMimeLengthAndSafeFilename"),
+  ASYNC_JOB_CONSENT_GATE("CloudAsyncJobsContractTest", "jobSubmissionRequiresConsentAndCostAcknowledgement"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
