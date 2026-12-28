@@ -124,7 +124,7 @@ class OpenRouterEmbeddingApiTest {
   }
 
   @Test
-  fun embeddingTransportRejectsMissingIndicesAndInconsistentVectors() = runBlocking {
+  fun embeddingTransportRejectsMalformedIndicesDimensionsAndModelIdentity() = runBlocking {
     val responses = ArrayDeque(listOf(
       """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":0,"embedding":[0.3,0.4]}]}""",
       """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]}""",
