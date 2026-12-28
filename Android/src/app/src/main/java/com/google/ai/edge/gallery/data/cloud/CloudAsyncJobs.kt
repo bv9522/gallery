@@ -158,6 +158,10 @@ const val MAX_CLOUD_JOB_REQUEST_BYTES = 2 * 1024 * 1024
 
 enum class CloudJobSubmissionIntentState { SUBMITTING, OUTCOME_UNKNOWN, ACCEPTED, NOT_DISPATCHED, REJECTED }
 
+/** A definitive local preflight failure; the provider POST was never started. */
+class CloudJobSubmissionNotDispatchedException(message: String, cause: Throwable? = null) :
+  Exception(message, cause)
+
 /** Durable marker written before provider submission; contains no prompt or request body. */
 data class CloudJobSubmissionIntent(
   val id: String,
