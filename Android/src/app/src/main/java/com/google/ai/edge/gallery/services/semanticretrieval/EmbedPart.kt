@@ -64,7 +64,7 @@ sealed interface EmbedPart {
         !host.endsWith(".local") && !host.endsWith(".internal") &&
         !host.matches(Regex("[0-9.]+")) && ':' !in host
       ) {
-        "Remote embedding image URLs cannot target local or internal hosts."
+        "Remote embedding image URLs cannot target local, internal, or IP-literal hosts."
       }
       require(url.length <= 8_192) { "Remote embedding image URL is too long." }
     }
