@@ -50,7 +50,6 @@ enum class CloudProviderApiFamily {
 data class ProviderOperationDefinition(
   val provider: CloudProvider,
   val operation: CloudOperation,
-  val apiFamily: CloudProviderApiFamily,
   /** Route documented by the provider. `{model}` is substituted only for exact-model routes. */
   val endpointTemplate: String?,
   val httpMethod: String = "POST",
@@ -61,6 +60,7 @@ data class ProviderOperationDefinition(
   val exactModelMethods: Set<String> = emptySet(),
   val evidenceSource: String,
   val lifecycle: String,
+  val apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.UNKNOWN,
 )
 
 /**
@@ -957,7 +957,8 @@ class CloudCapabilityDiscoveryEngine(
         apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.GEMINI_CONTENT_GENERATION,
       ) {
         add(ProviderOperationDefinition(
-          CloudProvider.GEMINI_DEVELOPER, operation, apiFamily, endpoint,
+          CloudProvider.GEMINI_DEVELOPER, operation, endpoint,
+          apiFamily = apiFamily,
           streamingEndpointTemplate = streamingEndpoint,
           requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
           requestFormat = request,
@@ -1027,8 +1028,8 @@ class CloudCapabilityDiscoveryEngine(
         add(ProviderOperationDefinition(
           CloudProvider.OPENROUTER,
           operation,
-          apiFamily,
           endpoint,
+          apiFamily = apiFamily,
           streamingEndpointTemplate = if (endpoint?.endsWith("/chat/completions") == true) endpoint else null,
           requiredHeaders = setOf(
             "Authorization: Bearer <configured key>", "Content-Type: application/json",
