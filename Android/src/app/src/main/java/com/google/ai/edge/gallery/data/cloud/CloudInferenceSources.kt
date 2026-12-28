@@ -925,7 +925,7 @@ class OpenRouterInferenceSource @Inject constructor(
         reasoningTokens = (usage?.get("completion_tokens_details") as? JsonObject)?.long("reasoning_tokens"),
       ),
       finishReason = if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else finishReason,
-      providerRequestId = root.string("id") ?: requestId,
+      providerRequestId = requestId ?: root.string("id"),
     )
   }
 }
