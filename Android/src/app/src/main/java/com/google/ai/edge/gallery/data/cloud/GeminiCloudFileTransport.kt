@@ -130,9 +130,13 @@ class GeminiCloudFileTransport @Inject constructor(
     return parseGeminiFile(root, fallback = null)
   }
 
-  override suspend fun delete(fileId: String) {
+  override suspend fun delete(file: CloudRemoteFileReference) {
+    require(file.provider == provider) { "Remote file belongs to a different provider." }
+    require(file.ownership == CloudRemoteFileOwnership.GALLERY_MANAGED) {
+      "Gallery cannot delete a remote file it does not own."
+    }
     val apiKey = requireApiKey()
-    val resourceName = normalizeFileId(fileId)
+    val resourceName = normalizeFileId(file.id)
     val response = httpClient.delete("${route.deleteEndpoint}/$resourceName") {
       header(GEMINI_API_KEY_HEADER, apiKey)
     }
@@ -256,6 +260,7 @@ class GeminiCloudFileTransport @Inject constructor(
         throw geminiFileHttpError(response.status.value, response.bodyAsText(), response.headers)
       }
       current = parseGeminiFile(parseGeminiFileObject(response.bodyAsText()), fallback = null)
+        .copy(ownership = initial.ownership)
       when (current.state) {
         CloudRemoteFileState.ACTIVE -> return current
         CloudRemoteFileState.FAILED -> throw CloudProviderException(
@@ -316,6 +321,11 @@ class GeminiCloudFileTransport @Inject constructor(
       state = state,
       createdAtEpochMillis = root.stringValue("createTime")?.let(::parseEpochMillis),
       expiresAtEpochMillis = root.stringValue("expirationTime")?.let(::parseEpochMillis),
+      ownership = if (fallback != null) {
+        CloudRemoteFileOwnership.GALLERY_MANAGED
+      } else {
+        CloudRemoteFileOwnership.EXTERNAL
+      },
     )
   }
 
