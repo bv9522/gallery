@@ -1,0 +1,85 @@
+package com.google.ai.edge.gallery.data.cloud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudEmbeddingSelectionTest {
+  @Test
+  fun geminiPickerRequiresExactModelAndEmbedContentMethod() {
+    val supported = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-embedding-2",
+      displayName = "Gemini Embedding 2",
+      supportedGenerationMethods = setOf("embedContent"),
+      generationMethodsReported = true,
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.EMBEDDING),
+      ),
+    )
+    val unsupported = supported.copy(id = "gemini-embedding-future")
+    val snapshot = CloudCatalogSnapshot(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      models = listOf(supported, unsupported, supported.copy(generationMethodsReported = false)),
+      fetchedAtEpochMillis = 10L,
+    )
+    val choices = CloudEmbeddingModelProjection.fromGeminiCatalog(snapshot)
+    assertEquals(listOf("gemini-embedding-2"), choices.map { it.model.id })
+    assertEquals(CloudEvidenceStatus.VERIFIED, choices.single().exactModelEvidence.status)
+  }
+
+  @Test
+  fun openRouterPickerRequiresDedicatedEndpointAndExecutableTextInput() {
+    fun model(id: String, endpoints: Set<String>, modalities: Set<com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality>) =
+      OpenRouterEmbeddingModel(id, null, id, null, null, modalities, "0", endpoints)
+    val snapshot = OpenRouterEmbeddingCatalogSnapshot(
+      retrievedAtEpochMillis = 10L,
+      totalCount = 3,
+      models = listOf(
+        model("vendor/text-embed", setOf("/api/v1/embeddings"), setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT)),
+        model("vendor/chat-only", setOf("/api/v1/chat/completions"), setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT)),
+        model("vendor/image-embed", setOf("/api/v1/embeddings"), setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.IMAGE)),
+      ),
+    )
+    val choices = CloudEmbeddingModelProjection.fromOpenRouterCatalog(snapshot)
+    assertEquals(listOf("vendor/text-embed"), choices.map { it.model.id })
+    assertEquals(CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG, choices.single().catalogSource)
+  }
+
+  @Test
+  fun embeddingSelectionRequiresIndependentCredentialAccountConsentAndCostGates() {
+    val model = CloudModel(
+      provider = CloudProvider.OPENROUTER,
+      id = "vendor/paid-embed",
+      displayName = "Paid embedding",
+      pricing = CloudModelPricing(PricingClass.PAID),
+    )
+    val choice = CloudEmbeddingModelChoice(
+      model = model,
+      catalogSource = CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG,
+      exactModelEvidence = CloudCapabilityEvidence(
+        CloudEvidenceStatus.VERIFIED,
+        "OPENROUTER:vendor/paid-embed",
+        explanation = "Exact model and endpoint are cataloged.",
+      ),
+      galleryAdapterReady = true,
+      galleryAdapterStatus = GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED,
+      catalogIsStale = false,
+    )
+    fun access(
+      credential: CapabilitySupport = CapabilitySupport.SUPPORTED,
+      account: CapabilitySupport = CapabilitySupport.SUPPORTED,
+      consent: CapabilitySupport = CapabilitySupport.SUPPORTED,
+      cost: Boolean = true,
+    ) = CloudEmbeddingOperationAccess(credential, account, consent, cost)
+
+    assertTrue(CloudEmbeddingSelectionResolver.resolve(choice, access()) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(CloudEmbeddingSelectionResolver.resolve(choice, access(credential = CapabilitySupport.UNKNOWN)) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(CloudEmbeddingSelectionResolver.resolve(choice, access(account = CapabilitySupport.UNKNOWN)) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(CloudEmbeddingSelectionResolver.resolve(choice, access(consent = CapabilitySupport.UNKNOWN)) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(CloudEmbeddingSelectionResolver.resolve(choice, access(cost = false)) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(CloudEmbeddingSelectionResolver.resolve(choice.copy(galleryAdapterReady = false), access()) is CloudEmbeddingSelectionResolution.Resolved)
+  }
+}
