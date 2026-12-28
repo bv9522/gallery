@@ -43,6 +43,41 @@ class CloudRuntimeAccountEligibilityTest {
   }
 
   @Test
+  fun geminiVideoGenerationAccountEligibilityRequiresExactOmniModelListing() = runBlocking {
+    val client = HttpClient(MockEngine { request ->
+      assertEquals("runtime-secret", request.headers["x-goog-api-key"])
+      respond(
+        """{"models":[{"name":"models/gemini-omni-1.2-flash"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val checker = ProviderCloudRuntimeAccountEligibilityChecker(client)
+      assertEquals(
+        CapabilitySupport.SUPPORTED,
+        checker.check(
+          CloudProvider.GEMINI_DEVELOPER,
+          "gemini-omni-1.2-flash",
+          "runtime-secret",
+          CloudOperation.VIDEO_GENERATION,
+        ),
+      )
+      assertEquals(
+        CapabilitySupport.UNSUPPORTED,
+        checker.check(
+          CloudProvider.GEMINI_DEVELOPER,
+          "gemini-omni-1.1-flash",
+          "runtime-secret",
+          CloudOperation.VIDEO_GENERATION,
+        ),
+      )
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiPaginationFailureAndMalformedCatalogRemainUnknown() = runBlocking {
     var page = 0
     val client = HttpClient(MockEngine { request ->
