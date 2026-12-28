@@ -24,6 +24,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -115,6 +116,63 @@ class CloudFileTransportTest {
       assertTrue(file.readyForProviderUse)
       assertTrue(transport.constraints.capabilities.hostedContainerReference)
       assertTrue(!transport.constraints.capabilities.directModelInputReference)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiResumesFromProviderReportedOffsetAfterInterruptedChunk() = runBlocking {
+    var uploadAttempts = 0
+    var streamOpens = 0
+    val offsets = mutableListOf<String?>()
+    val engine = MockEngine { request ->
+      when (request.headers["X-Goog-Upload-Command"]) {
+        "start" -> respond(
+          "",
+          HttpStatusCode.OK,
+          headersOf("X-Goog-Upload-URL" to listOf(
+            "https://generativelanguage.googleapis.com/upload-session/resume",
+          )),
+        )
+        "query" -> respond(
+          "",
+          HttpStatusCode.OK,
+          headersOf(
+            "X-Goog-Upload-Status" to listOf("active"),
+            "X-Goog-Upload-Size-Received" to listOf("2"),
+          ),
+        )
+        "upload, finalize" -> {
+          offsets += request.headers["X-Goog-Upload-Offset"]
+          uploadAttempts++
+          if (uploadAttempts == 1) throw IOException("Simulated interrupted upload.")
+          respond(
+            """{"file":{"name":"files/resumed-video","uri":"https://generativelanguage.googleapis.com/v1beta/files/resumed-video","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE"}}""",
+            HttpStatusCode.OK,
+            headersOf(HttpHeaders.ContentType to listOf("application/json")),
+          )
+        }
+        else -> error("Unexpected Gemini resumable upload command: ${request.headers["X-Goog-Upload-Command"]}")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = GeminiCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val file = transport.upload(
+        CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+          streamOpens++
+          ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+        },
+      )
+
+      assertEquals("files/resumed-video", file.id)
+      assertEquals(2, uploadAttempts)
+      assertEquals(2, streamOpens)
+      assertEquals(listOf("0", "2"), offsets)
     } finally {
       client.close()
     }
