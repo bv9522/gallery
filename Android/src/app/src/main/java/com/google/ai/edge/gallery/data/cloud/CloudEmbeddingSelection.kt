@@ -56,11 +56,11 @@ object CloudEmbeddingModelProjection {
         providerEvidenceSources = sources,
         modelEvidenceSources = sources,
         galleryAdapterEvidence = "Dedicated EmbeddingProvider contract and exact provider endpoint.",
-        evidenceNote = when {
-          !catalogFresh -> "Embedding catalog evidence is stale."
-          !adapterReady -> "Adapter validation evidence is pending."
-          else -> extraEvidenceNote
-        },
+        evidenceNote = listOfNotNull(
+          if (!catalogFresh) "Embedding catalog evidence is stale." else null,
+          if (!adapterReady) "Adapter validation evidence is pending." else null,
+          extraEvidenceNote,
+        ).joinToString(" ").takeIf { it.isNotBlank() },
         modelEvidenceStatus = if (catalogFresh) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNKNOWN,
         providerOperationStatus = if (catalogFresh) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNKNOWN,
         galleryAdapterStatus = adapterStatus,
