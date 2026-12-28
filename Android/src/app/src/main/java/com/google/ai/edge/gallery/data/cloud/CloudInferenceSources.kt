@@ -626,6 +626,7 @@ class OpenRouterInferenceSource @Inject constructor(
         errorKindOverride = openRouterProviderErrorKind(
           response.status.value, providerMessage, providerErrorType,
         ),
+        rateLimit = parseOpenRouterRateLimitMetadata(response.headers, providerBody),
       )
     }
     data class PartialCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
@@ -657,6 +658,9 @@ class OpenRouterInferenceSource @Inject constructor(
           retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
           providerRequestId = requestId,
           errorKindOverride = openRouterProviderErrorKind(status, providerMessage, openRouterProviderErrorType(providerError)),
+          rateLimit = parseOpenRouterRateLimitMetadata(
+            response.headers, buildJsonObject { put("error", providerError) }.toString(),
+          ),
         )
       }
       val rawChoices = root["choices"]
@@ -682,6 +686,9 @@ class OpenRouterInferenceSource @Inject constructor(
           retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
           providerRequestId = requestId,
           errorKindOverride = openRouterProviderErrorKind(status, message, openRouterProviderErrorType(choiceError)),
+          rateLimit = parseOpenRouterRateLimitMetadata(
+            response.headers, buildJsonObject { put("error", choiceError) }.toString(),
+          ),
         )
       }
       val rawDelta = choice?.get("delta")
@@ -903,6 +910,7 @@ class OpenRouterInferenceSource @Inject constructor(
           runCatching { Json.parseToJsonElement(responseText) as? JsonObject }.getOrNull()
             ?.let { (it["error"] as? JsonObject) ?: it }?.let(::openRouterProviderErrorType),
         ),
+        rateLimit = parseOpenRouterRateLimitMetadata(response.headers, responseText),
       )
     }
     val headerRequestId = response.headers["X-Generation-Id"]
@@ -920,6 +928,9 @@ class OpenRouterInferenceSource @Inject constructor(
         provider = CloudProvider.OPENROUTER, statusCode = status, message = message,
         providerRequestId = requestId ?: root.string("id"),
         errorKindOverride = openRouterProviderErrorKind(status, message, openRouterProviderErrorType(providerError)),
+        rateLimit = parseOpenRouterRateLimitMetadata(
+          response.headers, buildJsonObject { put("error", providerError) }.toString(),
+        ),
       )
     }
     val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
@@ -934,6 +945,9 @@ class OpenRouterInferenceSource @Inject constructor(
         provider = CloudProvider.OPENROUTER, statusCode = status, message = errorMessage,
         providerRequestId = requestId ?: root.string("id"),
         errorKindOverride = openRouterProviderErrorKind(status, errorMessage, openRouterProviderErrorType(error)),
+        rateLimit = parseOpenRouterRateLimitMetadata(
+          response.headers, buildJsonObject { put("error", error) }.toString(),
+        ),
       )
     }
     val message = choice["message"] as? JsonObject
