@@ -867,12 +867,13 @@ private suspend fun preflightCloudRequest(
   }
   val attachments = request.messages.flatMap { it.attachments }
   attachments.forEach { attachment ->
-    val modality = attachmentModalityForMimeType(attachment.mimeType)
-      ?: throw CloudProviderException(
+    if (attachmentModalityForMimeType(attachment.mimeType) == null) {
+      throw CloudProviderException(
         provider = adapterProvider, statusCode = null,
         message = "Unsupported cloud attachment MIME type '${attachment.mimeType}'. No request was sent.",
         errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
       )
+    }
     if (adapterProvider == CloudProvider.OPENROUTER && !openRouterSupportsAttachmentMime(attachment.mimeType)) {
       throw CloudProviderException(
         provider = adapterProvider, statusCode = null,
