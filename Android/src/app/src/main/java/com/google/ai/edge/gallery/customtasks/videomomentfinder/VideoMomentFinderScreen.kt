@@ -97,7 +97,7 @@ fun VideoMomentFinderScreen(
   }
 
   LaunchedEffect(model.instance) {
-    viewModel.setSemanticRetrievalService(model.instance as? VideoMomentIndex)
+    viewModel.setVideoMomentIndex(model.instance as? VideoMomentIndex)
   }
 
   val selectedProject = uiState.selectedProject
