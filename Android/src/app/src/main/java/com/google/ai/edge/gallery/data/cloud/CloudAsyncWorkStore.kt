@@ -55,6 +55,8 @@ interface CloudJobStore {
   /** Persist an intent before provider POST; defaults preserve lightweight test doubles. */
   suspend fun beginSubmission(intent: CloudJobSubmissionIntent) = Unit
   suspend fun markSubmissionOutcomeUnknown(intentId: String) = Unit
+  suspend fun markSubmissionNotDispatched(intentId: String) = Unit
+  suspend fun markSubmissionRejected(intentId: String) = Unit
   suspend fun completeSubmission(intentId: String, snapshot: CloudJobSnapshot) { save(snapshot) }
   suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = emptyList()
 }
@@ -150,12 +152,36 @@ class FileCloudAsyncWorkStore private constructor(
     }
   }
 
+  override suspend fun markSubmissionNotDispatched(intentId: String) = updateSubmissionState(
+    intentId, CloudJobSubmissionIntentState.NOT_DISPATCHED,
+  )
+
+  override suspend fun markSubmissionRejected(intentId: String) = updateSubmissionState(
+    intentId, CloudJobSubmissionIntentState.REJECTED,
+  )
+
+  private suspend fun updateSubmissionState(intentId: String, state: CloudJobSubmissionIntentState) =
+    withContext(Dispatchers.IO) {
+      mutex.withLock {
+        val file = submissionFile(intentId)
+        val current = readSubmissionIntent(file) ?: return@withLock
+        if (current.state == CloudJobSubmissionIntentState.SUBMITTING ||
+          current.state == CloudJobSubmissionIntentState.OUTCOME_UNKNOWN
+        ) {
+          writeAtomically(file, encodeSubmissionIntent(current.copy(state = state)).toString().toByteArray(Charsets.UTF_8))
+        }
+      }
+    }
+
   override suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = withContext(Dispatchers.IO) {
     mutex.withLock {
       ensureDirectories()
       submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
         .mapNotNull(::readSubmissionIntent)
-        .filter { it.state != CloudJobSubmissionIntentState.ACCEPTED }
+        .filter {
+          it.state == CloudJobSubmissionIntentState.SUBMITTING ||
+            it.state == CloudJobSubmissionIntentState.OUTCOME_UNKNOWN
+        }
         .sortedBy { it.createdAtEpochMillis }
     }
   }
@@ -212,6 +238,7 @@ class FileCloudAsyncWorkStore private constructor(
               updatedAtEpochMillis = nowEpochMillis.coerceAtLeast(snapshot.handle.createdAtEpochMillis),
             )
             writeAtomically(file, encodeJob(expired).toString().toByteArray(Charsets.UTF_8))
+            removeAcceptedSubmissionIntents(expired.handle)
             expiredCount++
           }
         }
@@ -222,16 +249,20 @@ class FileCloudAsyncWorkStore private constructor(
   override suspend fun delete(handle: CloudJobHandle) = withContext(Dispatchers.IO) {
     mutex.withLock {
       jobFile(handle).delete()
-      submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
-        .forEach { file ->
-          val intent = readSubmissionIntent(file)
-          if (intent?.state == CloudJobSubmissionIntentState.ACCEPTED &&
-            intent.provider == handle.provider && intent.operation == handle.operation &&
-            intent.providerJobId == handle.providerJobId
-          ) file.delete()
-        }
+      removeAcceptedSubmissionIntents(handle)
     }
     Unit
+  }
+
+  private fun removeAcceptedSubmissionIntents(handle: CloudJobHandle) {
+    submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+      .forEach { file ->
+        val intent = readSubmissionIntent(file)
+        if (intent?.state == CloudJobSubmissionIntentState.ACCEPTED &&
+          intent.provider == handle.provider && intent.operation == handle.operation &&
+          intent.providerJobId == handle.providerJobId
+        ) file.delete()
+      }
   }
 
   override suspend fun save(
@@ -245,15 +276,8 @@ class FileCloudAsyncWorkStore private constructor(
     require(retainUntilEpochMillis > now) { "Artifact retention deadline must be in the future." }
     mutex.withLock {
       ensureDirectories()
-      // Expired/corrupt metadata and its bytes no longer consume the active retention quota.
-      artifactsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty().forEach { metadata ->
-        val stored = readStoredArtifact(metadata)
-        if (stored == null || stored.retainUntilEpochMillis <= now) {
-          val id = metadata.name.removeSuffix(".json")
-          metadata.delete()
-          artifactBytesFile(id).delete()
-        }
-      }
+      // Reconcile crash leftovers, corrupt records and expired bytes before quota accounting.
+      pruneArtifactStorageLocked(now)
       val existingBytes = artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }.orEmpty().sumOf { it.length() }
       require(existingBytes + content.bytes.size.toLong() <= MAX_TOTAL_STORED_ARTIFACT_BYTES) { "Gallery's 100 MiB aggregate Cloud artifact-storage quota is full. Delete retained artifacts before storing more." }
       val id = UUID.randomUUID().toString()
@@ -287,9 +311,17 @@ class FileCloudAsyncWorkStore private constructor(
       if (stored.reference.byteLength != null && stored.reference.byteLength > MAX_STORED_ARTIFACT_BYTES) {
         return@withLock null
       }
-      if (bytesFile.length() !in 1L..MAX_STORED_ARTIFACT_BYTES) return@withLock null
+      if (bytesFile.length() !in 1L..MAX_STORED_ARTIFACT_BYTES) {
+        metadataFile.delete()
+        bytesFile.delete()
+        return@withLock null
+      }
       val bytes = bytesFile.readBytes()
-      if (sha256(bytes) != stored.sha256) return@withLock null
+      if (sha256(bytes) != stored.sha256) {
+        metadataFile.delete()
+        bytesFile.delete()
+        return@withLock null
+      }
       runCatching { CloudArtifactContent(stored.reference.copy(byteLength = bytes.size.toLong()), bytes) }
         .getOrNull()
     }
@@ -322,25 +354,32 @@ class FileCloudAsyncWorkStore private constructor(
     require(nowEpochMillis >= 0L)
     mutex.withLock {
       ensureDirectories()
-      var removed = 0
-      val metadataFiles = artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
-        .orEmpty()
-      val knownIds = metadataFiles.map { it.name.removeSuffix(".json") }.toSet()
-      metadataFiles.forEach { metadataFile ->
-        val stored = readStoredArtifact(metadataFile)
-        if (stored == null || stored.retainUntilEpochMillis <= nowEpochMillis) {
-          val id = metadataFile.name.removeSuffix(".json")
-          metadataFile.delete()
-          artifactBytesFile(id).delete()
-          removed++
-        }
-      }
-      artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }
-        .orEmpty()
-        .filter { it.name.removeSuffix(".bin") !in knownIds }
-        .forEach { if (it.delete()) removed++ }
-      removed
+      pruneArtifactStorageLocked(nowEpochMillis)
     }
+  }
+
+  /** Reconciles interrupted writes and verifies stored bytes before they count against quota. */
+  private fun pruneArtifactStorageLocked(nowEpochMillis: Long): Int {
+    var removed = 0
+    val metadataFiles = artifactsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+    val knownIds = metadataFiles.map { it.name.removeSuffix(".json") }.toSet()
+    metadataFiles.forEach { metadataFile ->
+      val id = metadataFile.name.removeSuffix(".json")
+      val stored = readStoredArtifact(metadataFile)
+      val bytesFile = artifactBytesFile(id)
+      val validBytes = stored != null && stored.id == id &&
+        stored.retainUntilEpochMillis > nowEpochMillis &&
+        bytesFile.isFile && bytesFile.length() in 1L..MAX_STORED_ARTIFACT_BYTES &&
+        runCatching { sha256(bytesFile.readBytes()) == stored.sha256 }.getOrDefault(false)
+      if (!validBytes) {
+        if (metadataFile.delete()) removed++
+        if (bytesFile.delete()) removed++
+      }
+    }
+    artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }.orEmpty()
+      .filter { it.name.removeSuffix(".bin") !in knownIds }
+      .forEach { if (it.delete()) removed++ }
+    return removed
   }
 
   private fun ensureDirectories() {
