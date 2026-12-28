@@ -558,7 +558,7 @@ No tests, builds, APK generation, live provider calls, or GitHub Actions workflo
 
 ## 23. G5 dedicated API families — readiness audit and implementation plan
 
-**Status: architecture and source audit complete; no G5 runtime implementation changes made. Execution validation remains deferred until the agreed comprehensive validation phase.**
+**Status: G5-A source implementation complete; G5-B through G5-E remain planned. Execution validation remains deferred until the agreed comprehensive validation phase.**
 
 G5 introduces dedicated API-family contracts. It is not a generic abstraction project: each family is added only when a concrete Gallery feature needs it. Embeddings is first because it is the immediate dependency for Cloud Video Moment. Asynchronous jobs and typed artifacts remain deferred until a feature requires those lifecycles.
 
@@ -573,6 +573,18 @@ G5 introduces dedicated API-family contracts. It is not a generic abstraction pr
 - The current OpenRouter model Picker has capability groups ANALYSIS, EDITING and GENERATION. EMBEDDINGS is an operation but has no Picker group. Adding an EMBEDDING group must be paired with a real dedicated embedding catalogue and exact-model operation evidence; a UI-only filter would be misleading.
 
 ### G5-A — Shared embedding contract and index-space identity
+
+**Implemented on the source branch:**
+
+- Added a dedicated asynchronous `EmbeddingProvider` contract with typed request items, ordered per-item vector results, capability metadata and request timing. This is separate from `CloudInferenceRequest`/`CloudInferenceResult`.
+- Added immutable `EmbeddingSpaceIdentity` fields for provider ID, exact model ID/version, dimensions, task type, normalization and preprocessing version. The identity is carried on every result; dimensions are validated before a vector is accepted.
+- Added typed `EmbeddingModality` and `EmbeddingCapabilities` metadata. Local audio and mixed-modality support are advertised only when the underlying embedder explicitly declares both required capabilities.
+- Added `LocalEmbeddingProvider`, a coroutine adapter over the existing synchronous `OnDeviceEmbedder`. Blocking inference runs on an injected IO dispatcher, cancellation is checked between batch items, and each request item produces one ordered vector. Text, image, image batches and supported audio/multimodal combinations retain the existing MediaPipe calls.
+- Added an explicit `supportsMultimodal()` opt-in to `OnDeviceEmbedder`. `UniversalOnDeviceEmbedder` opts in; legacy implementations keep the safe default and cannot accidentally advertise mixed-modality support while their default method silently drops non-image parts.
+- Added `GemmaEmbeddingModelStore.createEmbeddingProvider` to wrap an existing shared Gemma embedder with the stable local identity `embedding-gemma-v2`, 768 dimensions, L2 normalization and preprocessing version `gallery-embed-parts-v1`. The wrapper does not own or close the shared embedder.
+- Added three registered offline regression cases covering typed dispatch and ordering, capability gates, and dimension/non-finite-vector rejection. These tests are registered but have not been executed.
+
+**Preservation boundary:** the existing `SemanticRetrievalService`, Smart Album and Video Moment Local paths are intentionally unchanged in G5-A. The new provider is the reusable seam for the later Video Moment feature integration; no index migration, database path change, Local model lifecycle change or Picker work is included here.
 
 Create a dedicated provider-neutral asynchronous embedding contract. Do not extend `CloudInferenceRequest` or `CloudInferenceResult`.
 
