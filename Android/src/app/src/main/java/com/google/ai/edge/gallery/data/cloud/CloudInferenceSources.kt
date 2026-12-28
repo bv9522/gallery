@@ -1184,7 +1184,7 @@ private suspend fun preflightCloudRequest(
     if (adapterProvider == CloudProvider.GEMINI_DEVELOPER &&
       (parsedFileUri?.scheme != "https" ||
         parsedFileUri?.host != "generativelanguage.googleapis.com" ||
-        (parsedFileUri.port != -1 && parsedFileUri.port != 443) ||
+        (parsedFileUri?.port != -1 && parsedFileUri?.port != 443) ||
         parsedFileUri?.path != "/v1beta/${file.id}" ||
         parsedFileUri?.userInfo != null ||
         parsedFileUri?.query != null ||
