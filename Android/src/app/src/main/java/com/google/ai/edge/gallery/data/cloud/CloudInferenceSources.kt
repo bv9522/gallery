@@ -384,7 +384,12 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         )
       }
       part.string("text")?.let(text::append)
-      val functionCall = part["functionCall"] as? JsonObject ?: return@forEachIndexed
+      val rawFunctionCall = part["functionCall"]
+      val functionCall = rawFunctionCall as? JsonObject
+        ?: if (rawFunctionCall == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed function call.", requestId,
+        )
+      if (functionCall == null) return@forEachIndexed
       val name = functionCall.string("name")?.takeIf { it.isNotBlank() }
         ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned a function call without a name.", requestId)
       val args = functionCall["args"] as? JsonObject
