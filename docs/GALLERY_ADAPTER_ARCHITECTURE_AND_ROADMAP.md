@@ -593,7 +593,7 @@ Implement OpenRouter first as the first Cloud provider slice:
 - Add a dedicated source for `GET /api/v1/embeddings/models`; do not infer embedding model availability from the chat model catalogue.
 - Retain exact model IDs, canonical/version identity where supplied, input modalities, output modality, context length, supported encoding parameters and model-specific metadata. Treat optional modality arrays as optional, not malformed by omission.
 - Add a dedicated `POST /api/v1/embeddings` transport with OpenRouter authentication, request IDs, rate-limit/usage normalization, bounded retries and cancellation.
-- Initial Gallery support is text and image input only, subject to the exact model's advertised modalities and supported input shape. Do not claim universal audio or video support for OpenRouter embedding models.
+- Initial Gallery execution support is text batches only. The dedicated catalog preserves exact-model image/audio modality claims, but those claims are not executable until Gallery has a documented, safe local-image-to-provider-input handoff. Do not claim universal audio or video support for OpenRouter embedding models.
 - Validate response count, indices, vector presence, finite numeric values and consistent dimensions. Capture actual dimension from returned vectors; never assume a universal OpenRouter dimension.
 - Do not add streaming; OpenRouter's documented Embeddings API returns complete responses.
 - Keep this transport separate from OpenRouter Chat Completions and from the OpenRouter Files API. Uploaded workspace file IDs are not established as direct embedding input references.
@@ -645,3 +645,25 @@ The Video Moment feature should consume the shared embedding/index contract; it 
 5. G5-E: hand the contract to the separate Video Moment feature project for Cloud indexing/retrieval integration.
 
 Each increment must be source-reviewed and registered for the eventual single comprehensive validation pass. No G5 adapter is considered tested or executable until the revision-bound G0 evidence confirms its required tests passed.
+
+
+### G5-B implementation status — source implementation complete, execution validation deferred
+
+**Implemented on `fix/full-unit-suite-baseline`:**
+
+- Added `OpenRouterEmbeddingCatalogSource` at `GET /api/v1/embeddings/models`. It uses the dedicated catalog only, optional authentication, 1,000-record pages, offset progression, stable `total_count`, exact unique IDs, required embedding output modality, endpoint validation and complete-snapshot rejection. It does not call or filter `/api/v1/models`.
+- Added typed `OpenRouterEmbeddingModel` and `OpenRouterEmbeddingCatalogSnapshot` records retaining exact ID, canonical slug, name, description, context length, provider-reported input modalities, prompt price and endpoint paths.
+- Added `OpenRouterEmbeddingProviderFactory` and a dedicated `POST /api/v1/embeddings` transport. It uses the encrypted OpenRouter credential, text batch input, `encoding_format=float`, request timing, cancellation propagation, normalized HTTP/rate-limit metadata and no automatic replay.
+- Response parsing requires one vector per request item, explicit unique contiguous indices, non-empty finite numeric values and consistent dimensions. The actual vector dimension is discovered from the first successful response and then fixed for that provider instance; a later dimension change fails closed.
+- Extended `EmbeddingSpaceIdentity.dimensions` to allow an unknown pre-inference value. Every `EmbeddingResult` still requires a concrete positive dimension matching every returned vector. Local Gemma continues to declare its known 768-dimensional space.
+- Registered the OpenRouter Embeddings provider route and separate adapter descriptor. Exact-model evidence for this operation is checked against the dedicated `/api/v1/embeddings` endpoint, not Chat Completions.
+- Added four offline regression methods to the authoritative adapter test registry: dedicated catalog completeness, text batching/order, unsupported image/audio preflight, and response index/dimension validation.
+
+**Deliberate G5-B boundary:**
+
+- The provider catalog may advertise image inputs, but Gallery currently exposes only text as executable. OpenRouter's documented image example uses an `image_url`; the shared Gallery `EmbedPart.Image` currently supplies bytes. The G4 Files API does not establish a direct embedding reference handoff. We will not silently base64-wrap or misuse workspace file IDs. Revisit image input when Video Moment's media/file flow is implemented.
+- Audio and video embedding remain provider-reported metadata only, not Gallery-executable capabilities.
+- The catalog is retrieved as its own complete snapshot source. Durable persistence and Picker integration remain G5-D.
+- No live provider request, paid inference, build, test, APK generation or workflow dispatch was performed.
+
+**Current source audit:** 62 registered adapter test cases; the four new OpenRouter embedding test methods are present and referenced exactly once. This is source/registry inspection only. G5-B remains unvalidated and non-executable until the final revision-bound G0 evidence proves the registered tests passed.
