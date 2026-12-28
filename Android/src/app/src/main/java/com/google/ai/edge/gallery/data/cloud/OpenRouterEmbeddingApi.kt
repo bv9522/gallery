@@ -350,6 +350,13 @@ private class OpenRouterEmbeddingProvider(
         requestDurationMillis = duration,
       )
     }
+    val returnedModel = root.string("model")
+    if (returnedModel != null && returnedModel != model.id) {
+      throw CloudProviderException(CloudProvider.OPENROUTER, null,
+        "OpenRouter embedding response model did not match the requested exact model ID.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+        requestDurationMillis = duration)
+    }
     val data = root["data"] as? JsonArray
       ?: throw CloudProviderException(CloudProvider.OPENROUTER, null,
         "OpenRouter embedding response did not contain a data array.",
