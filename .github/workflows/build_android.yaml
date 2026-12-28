@@ -106,6 +106,15 @@ jobs:
         id: full_unit_tests
         run: |
           bash "$GITHUB_WORKSPACE/scripts/ci/gradle_retry.sh" "$GITHUB_WORKSPACE/ci-diagnostics/unit-tests.log" ./gradlew :app:testShizukuDebugUnitTest --build-cache --stacktrace
+      - name: Generate revision-bound Gallery adapter validation evidence
+        id: adapter_validation_evidence
+        run: |
+          python3 "$GITHUB_WORKSPACE/scripts/ci/generate_adapter_validation_manifest.py" \
+            --project-root "$GITHUB_WORKSPACE/Android/src/app" \
+            --results-dir "$GITHUB_WORKSPACE/Android/src/app/build/test-results/testShizukuDebugUnitTest" \
+            --output "$GITHUB_WORKSPACE/ci-diagnostics/adapter-validation-evidence.json" \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID"
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
