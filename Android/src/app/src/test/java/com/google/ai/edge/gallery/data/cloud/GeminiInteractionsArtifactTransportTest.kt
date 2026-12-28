@@ -89,6 +89,32 @@ class GeminiInteractionsArtifactTransportTest {
   }
 
   @Test
+  fun cloudStorageUriIsNotFetchedByApiKeyTransport() = runBlocking {
+    var requests = 0
+    val http = HttpClient(MockEngine {
+      requests++
+      respond("{}", HttpStatusCode.OK)
+    })
+    try {
+      val reference = CloudArtifactReference(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        kind = CloudArtifactKind.VIDEO,
+        providerArtifactId = "interaction_123#0#0",
+        mimeType = "video/mp4",
+        delivery = CloudArtifactDelivery.CLOUD_STORAGE_URI,
+        providerStorageUri = "gs://gallery-output/video.mp4",
+      )
+      val failure = runCatching {
+        GeminiInteractionsArtifactTransport(http, Credentials()).download(reference, 10L)
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(501, failure.normalizedError.httpStatus)
+      assertEquals(0, requests)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
   fun expiredArtifactIsRejectedBeforeNetworkRequest() = runBlocking {
     var requests = 0
     val http = HttpClient(MockEngine {
