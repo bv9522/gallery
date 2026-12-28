@@ -213,20 +213,33 @@ object CloudEmbeddingSelectionResolver {
     paidOrUnknownCostAcknowledged: Boolean,
   ): CloudEmbeddingSelectionResolution {
     val apiKey = credentials.getApiKey(choice.model.provider)
-    val accountEligibility = if (apiKey.isNullOrBlank()) {
-      CapabilitySupport.UNKNOWN
+    val credentialStatus = if (apiKey.isNullOrBlank()) {
+      CapabilitySupport.UNSUPPORTED
     } else {
-      accountChecker.check(
-        choice.model.provider,
-        choice.model.id,
-        apiKey,
-        CloudOperation.EMBEDDINGS,
-      )
+      CapabilitySupport.SUPPORTED
     }
+    // Reject stale evidence, unvalidated adapters, missing consent, and unacknowledged costs
+    // before making even the non-inference account-eligibility request.
+    val localPreflight = resolve(
+      choice,
+      CloudEmbeddingOperationAccess(
+        credential = credentialStatus,
+        accountEligibility = CapabilitySupport.SUPPORTED,
+        consent = consent,
+        paidOrUnknownCostAcknowledged = paidOrUnknownCostAcknowledged,
+      ),
+    )
+    if (localPreflight is CloudEmbeddingSelectionResolution.Rejected) return localPreflight
+    val accountEligibility = accountChecker.check(
+      choice.model.provider,
+      choice.model.id,
+      checkNotNull(apiKey),
+      CloudOperation.EMBEDDINGS,
+    )
     return resolve(
       choice,
       CloudEmbeddingOperationAccess(
-        credential = if (apiKey.isNullOrBlank()) CapabilitySupport.UNSUPPORTED else CapabilitySupport.SUPPORTED,
+        credential = credentialStatus,
         accountEligibility = accountEligibility,
         consent = consent,
         paidOrUnknownCostAcknowledged = paidOrUnknownCostAcknowledged,
