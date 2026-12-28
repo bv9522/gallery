@@ -99,6 +99,27 @@ class CloudInferenceRetryTest {
   }
 
   @Test
+  fun streamHonorsProviderDoNotRetryRateLimitSignal() = runBlocking {
+    var attempts = 0
+    val source = fakeSource(
+      stream = {
+        attempts++
+        throw CloudProviderException(
+          provider = CloudProvider.OPENROUTER,
+          statusCode = 429,
+          message = "Request exceeds the provider token capacity.",
+          errorKindOverride = CloudProviderErrorKind.RATE_LIMIT,
+          rateLimit = CloudRateLimitMetadata(shouldRetry = false),
+        )
+      },
+    )
+    assertThrows(CloudProviderException::class.java) {
+      runBlocking { source.streamWithBoundedRetry(request, maxAttempts = 3).toList() }
+    }
+    assertEquals(1, attempts)
+  }
+
+  @Test
   fun streamDoesNotRetryPermissionOrExhaustedQuotaFailures() = runBlocking {
     listOf(
       CloudProviderException(CloudProvider.OPENROUTER, 403, "Model access is forbidden."),
