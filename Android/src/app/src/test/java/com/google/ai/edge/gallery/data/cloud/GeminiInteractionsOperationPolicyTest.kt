@@ -68,6 +68,16 @@ class GeminiInteractionsOperationPolicyTest {
       )
     }
 
+    val wrongTask = videoRequest().copy(
+      requestJson = """{"input":"A short cinematic landscape","generation_config":{"video_config":{"task":"edit"}},"response_format":{"type":"video","delivery":"inline"}}""",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      GeminiInteractionsOperationPolicy.validate(
+        wrongTask,
+        Json.parseToJsonElement(wrongTask.requestJson) as JsonObject,
+      )
+    }
+
     val imageInput = videoRequest().copy(
       requestJson = """{"input":[{"type":"image","mime_type":"image/png","data":"AQID"}],"response_format":{"type":"video","delivery":"inline"}}""",
     )
