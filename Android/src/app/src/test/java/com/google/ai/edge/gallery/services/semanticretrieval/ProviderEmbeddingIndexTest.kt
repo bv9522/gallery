@@ -82,6 +82,38 @@ class ProviderEmbeddingIndexTest {
   }
 
   @Test
+  fun providerIndexEnforcesPerItemImageLimitsBeforeCallingProvider() = runBlocking {
+    val provider = FakeProvider(
+      capabilities = EmbeddingCapabilities(
+        inputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+        supportsMixedModalities = true,
+        supportsBatchRequests = true,
+        maxImagesPerItem = 1,
+      ),
+    )
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+
+    val failure = runCatching {
+      index.addMultimodalRecord(
+        id = "project/0-2000",
+        parts = listOf(
+          EmbedPart.Image(byteArrayOf(1)),
+          EmbedPart.Image(byteArrayOf(2)),
+        ),
+      )
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertEquals(0, provider.callCount)
+    index.close()
+  }
+
+  @Test
   fun providerIndexRejectsVectorsFromAnotherEmbeddingSpace() = runBlocking {
     val expected = testSpace()
     val provider = FakeProvider(returnedSpace = testSpace(modelId = "different-model"))
