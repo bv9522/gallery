@@ -92,6 +92,20 @@ class LocalEmbeddingProviderTest {
   }
 
   @Test
+  fun localAdapterRejectsVideoPartsBeforeCallingTheOnDeviceEmbedder() = runBlocking {
+    val embedder = FakeOnDeviceEmbedder()
+    val provider = LocalEmbeddingProvider(embedder, testSpace(), Dispatchers.Unconfined)
+    val failure = runCatching {
+      provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(
+        EmbedPart.Video(byteArrayOf(1), "video/mp4", 1_000L),
+      )))))
+    }.exceptionOrNull()
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(EmbeddingModality.VIDEO !in provider.capabilities.inputModalities)
+    assertTrue(embedder.calls.isEmpty())
+  }
+
+  @Test
   fun localAdapterRejectsDimensionMismatchAndNonFiniteVectors() = runBlocking {
     val wrongDimension = LocalEmbeddingProvider(
       FakeOnDeviceEmbedder(textVector = floatArrayOf(1f, 2f)),
