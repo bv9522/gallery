@@ -328,12 +328,51 @@ enum class GalleryAdapterTestCase(
   GEMINI_ARTIFACT_BOUNDED_DOWNLOAD("GeminiInteractionsArtifactTransportTest", "downloadRetrievesOnlyTheReferencedInlineArtifact"),
   GEMINI_ARTIFACT_SIZE_PREFLIGHT("GeminiInteractionsArtifactTransportTest", "declaredOversizeArtifactIsRejectedBeforeNetworkRequest"),
   GEMINI_ARTIFACT_EXPIRY_PREFLIGHT("GeminiInteractionsArtifactTransportTest", "expiredArtifactIsRejectedBeforeNetworkRequest"),
+  CLOUD_ASYNC_JOB_STORE("CloudAsyncWorkStoreTest", "jobSnapshotsSurviveStoreRecreationAndPendingJobsCanBeReconciled"),
+  CLOUD_ARTIFACT_STORE_RETENTION("CloudAsyncWorkStoreTest", "artifactsRoundTripWithDigestAndExplicitRetention"),
+  CLOUD_ARTIFACT_STORE_CORRUPTION("CloudAsyncWorkStoreTest", "artifactDigestMismatchFailsClosed"),
+  CLOUD_ARTIFACT_STORE_PRUNE("CloudAsyncWorkStoreTest", "expiredArtifactsArePrunedAndUnavailable"),
+  GEMINI_VIDEO_EXACT_MODEL_GATE("GeminiInteractionsOperationPolicyTest", "videoGenerationRequiresExactOmniModelAndVideoResponseFormat"),
+  GEMINI_INTERACTIONS_TEXT_MODEL_GATE("GeminiInteractionsOperationPolicyTest", "backgroundTextJobsRequireExactDocumentedModelAndSupportedOperation"),
+  GEMINI_INTERACTIONS_URI_ARTIFACT("GeminiInteractionsJobTransportTest", "completedInteractionPreservesCloudStorageUriArtifactWithoutFetchingIt"),
+  GEMINI_ARTIFACT_URI_REJECTION("GeminiInteractionsArtifactTransportTest", "cloudStorageUriIsNotFetchedByApiKeyTransport"),
+  GEMINI_JOB_DELETE_STATE("GeminiInteractionsJobTransportTest", "deleteRejectsNonTerminalInteractionBeforeRemoteDelete"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
   provider: CloudProvider,
   operation: CloudOperation,
 ): Set<GalleryAdapterTestCase> {
+  if (operation == CloudOperation.VIDEO_GENERATION) {
+    return if (provider == CloudProvider.GEMINI_DEVELOPER) setOf(
+      GalleryAdapterTestCase.ASYNC_JOB_HANDLE_CONTRACT,
+      GalleryAdapterTestCase.ASYNC_JOB_STATE_CONTRACT,
+      GalleryAdapterTestCase.ASYNC_JOB_POLL_POLICY,
+      GalleryAdapterTestCase.TYPED_MEDIA_ARTIFACT_CONTRACT,
+      GalleryAdapterTestCase.ASYNC_JOB_CONSENT_GATE,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_JOB_SUBMIT,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_JOB_RECONCILE,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_JOB_CANCEL,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_JOB_DELETE,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_JOB_ERROR,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_ARTIFACT_EXTRACTION,
+      GalleryAdapterTestCase.GEMINI_ARTIFACT_BOUNDED_DOWNLOAD,
+      GalleryAdapterTestCase.GEMINI_ARTIFACT_SIZE_PREFLIGHT,
+      GalleryAdapterTestCase.GEMINI_ARTIFACT_EXPIRY_PREFLIGHT,
+      GalleryAdapterTestCase.CLOUD_ASYNC_JOB_STORE,
+      GalleryAdapterTestCase.CLOUD_ARTIFACT_STORE_RETENTION,
+      GalleryAdapterTestCase.CLOUD_ARTIFACT_STORE_CORRUPTION,
+      GalleryAdapterTestCase.CLOUD_ARTIFACT_STORE_PRUNE,
+      GalleryAdapterTestCase.GEMINI_VIDEO_EXACT_MODEL_GATE,
+      GalleryAdapterTestCase.GEMINI_INTERACTIONS_TEXT_MODEL_GATE,
+      GalleryAdapterTestCase.GEMINI_INTERACTIONS_URI_ARTIFACT,
+      GalleryAdapterTestCase.GEMINI_ARTIFACT_URI_REJECTION,
+      GalleryAdapterTestCase.GEMINI_JOB_DELETE_STATE,
+      GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY,
+      GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT,
+      GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
+    ) else emptySet()
+  }
   if (operation == CloudOperation.EMBEDDINGS) {
     return when (provider) {
       CloudProvider.GEMINI_DEVELOPER -> setOf(
