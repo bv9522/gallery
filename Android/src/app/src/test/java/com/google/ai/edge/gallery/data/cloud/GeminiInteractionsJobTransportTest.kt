@@ -285,11 +285,15 @@ class GeminiInteractionsJobTransportTest {
       )
     })
     try {
+      var requests = 0
       val failure = runCatching {
         GeminiInteractionsJobTransport(http, Credentials()).submit(submission())
-      }.exceptionOrNull() as CloudProviderException
-      assertEquals(CloudProviderErrorKind.RATE_LIMIT, failure.normalizedError.kind)
-      assertFalse(failure.normalizedError.message.contains("gemini-test-key"))
+      }.exceptionOrNull() as CloudJobSubmissionRejectedException
+      val providerFailure = failure.cause as CloudProviderException
+      assertEquals(CloudProviderErrorKind.RATE_LIMIT, providerFailure.normalizedError.kind)
+      assertFalse(providerFailure.normalizedError.message.contains("gemini-test-key"))
+      // A definitive provider 4xx is surfaced as a rejection marker, not retried or replayed.
+      assertTrue(failure.message.orEmpty().contains("rejected"))
     } finally {
       http.close()
     }
