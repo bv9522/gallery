@@ -176,3 +176,14 @@ internal val OPENROUTER_FILE_CONSTRAINTS = CloudFileProviderConstraints(
     retentionPolicy = CloudFileRetentionPolicy.PERSISTENT_UNTIL_DELETED,
   ),
 )
+
+/** Injectable lookup for provider-specific file transports; duplicate providers fail closed. */
+class CloudFileTransportRegistry(transports: Collection<CloudFileTransport>) {
+  private val byProvider = transports.associateBy { it.provider }.also { indexed ->
+    require(indexed.size == transports.size) { "Cloud file transport registry contains duplicate providers." }
+  }
+
+  fun transport(provider: CloudProvider): CloudFileTransport? = byProvider[provider]
+
+  fun all(): List<CloudFileTransport> = byProvider.values.toList()
+}
