@@ -1104,7 +1104,7 @@ private fun geminiFinishReason(
   "IMAGE_RECITATION", "ESCALATION" -> CloudFinishReason.CONTENT_FILTER
   "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
     provider = CloudProvider.GEMINI_DEVELOPER,
-    statusCode = 403,
+    statusCode = null,
     message = "Gemini rejected the request because the account is limited or disabled.",
     providerRequestId = requestId,
     errorKindOverride = CloudProviderErrorKind.PERMISSION,
