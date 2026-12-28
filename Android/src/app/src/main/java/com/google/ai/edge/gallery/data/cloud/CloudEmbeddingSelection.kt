@@ -45,6 +45,7 @@ object CloudEmbeddingModelProjection {
     adapterReady: Boolean,
     adapterStatus: GalleryAdapterImplementationStatus,
     catalogFresh: Boolean,
+    extraEvidenceNote: String? = null,
   ): CloudModel = model.copy(
     operationSupport = mapOf(
       CloudOperation.EMBEDDINGS to CloudOperationSupport(
@@ -58,7 +59,7 @@ object CloudEmbeddingModelProjection {
         evidenceNote = when {
           !catalogFresh -> "Embedding catalog evidence is stale."
           !adapterReady -> "Adapter validation evidence is pending."
-          else -> null
+          else -> extraEvidenceNote
         },
         modelEvidenceStatus = if (catalogFresh) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNKNOWN,
         providerOperationStatus = if (catalogFresh) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNKNOWN,
@@ -180,7 +181,13 @@ object CloudEmbeddingModelProjection {
         modelType = CloudModelType.EMBEDDING,
         chatCompatibility = CloudChatCompatibility.SPECIALIZED,
       ), listOf(catalog.sourceUrl, "https://openrouter.ai/docs/api_reference/embeddings"),
-        adapterReady, adapterStatus, catalogFresh = !catalog.isStale)
+        adapterReady,
+        adapterStatus,
+        catalogFresh = !catalog.isStale,
+        extraEvidenceNote = if (EmbeddingModality.IMAGE in entry.galleryExecutableInputModalities) {
+          "Image input requires an already-hosted HTTPS URL; Gallery does not send local image bytes to this adapter."
+        } else null,
+      )
       CloudEmbeddingModelChoice(
         model = model,
         catalogSource = CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG,
