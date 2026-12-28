@@ -22,7 +22,6 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import io.ktor.http.contentType
 import java.nio.ByteBuffer
@@ -263,12 +262,12 @@ private fun pcm16MonoToWav(pcm: ShortArray, sampleRateHz: Int): ByteArray {
   buffer.put("WAVE".toByteArray(StandardCharsets.US_ASCII))
   buffer.put("fmt ".toByteArray(StandardCharsets.US_ASCII))
   buffer.putInt(16)
-  buffer.putShort(1)
-  buffer.putShort(1)
+  buffer.putShort(1.toShort())
+  buffer.putShort(1.toShort())
   buffer.putInt(sampleRateHz)
   buffer.putInt(byteRate.toInt())
-  buffer.putShort(2)
-  buffer.putShort(16)
+  buffer.putShort(2.toShort())
+  buffer.putShort(16.toShort())
   buffer.put("data".toByteArray(StandardCharsets.US_ASCII))
   buffer.putInt(dataSize)
   pcm.forEach(buffer::putShort)
