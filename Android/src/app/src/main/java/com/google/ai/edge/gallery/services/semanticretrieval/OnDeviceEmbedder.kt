@@ -486,6 +486,9 @@ class UniversalOnDeviceEmbedder(
     when (this) {
       is EmbedPart.Text -> text
       is EmbedPart.Image -> imageData
+      is EmbedPart.RemoteImageUrl -> throw IllegalArgumentException(
+        "The Local MediaPipe embedder requires local image bytes, not remote image URLs.",
+      )
       is EmbedPart.Audio -> toAudioData()
       is EmbedPart.Video -> throw IllegalArgumentException(
         "The Local MediaPipe embedder does not support video parts.",
