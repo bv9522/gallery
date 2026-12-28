@@ -59,6 +59,10 @@ class CloudEmbeddingSelectionTest {
     assertEquals(CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG, imageChoice.catalogSource)
     assertEquals("vendor/text-image-embed", imageChoice.openRouterModel?.id)
     assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE), imageChoice.model.capabilities.inputModalities)
+    assertTrue(
+      imageChoice.model.operationSupport[CloudOperation.EMBEDDINGS]?.evidenceNote
+        ?.contains("already-hosted HTTPS URL") == true,
+    )
   }
 
   @Test
