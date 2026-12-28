@@ -84,6 +84,9 @@ enum class GalleryAdapterTestCase(
   GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
   GEMINI_VIDEO_JSON("CloudInferenceTransportTest", "geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText"),
   GEMINI_DOCUMENT_JSON("CloudInferenceTransportTest", "geminiSerializesPdfAsInlineDataWithoutProviderRequest"),
+  GEMINI_ATTACHMENT_ROLE_PREFLIGHT("CloudInferenceTransportTest", "geminiRejectsAttachmentsOnNonUserMessagesBeforeDispatch"),
+  OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsAttachmentsOnNonUserMessagesBeforeDispatch"),
+  OPENROUTER_MIME_NORMALIZATION("CloudInferenceTransportTest", "openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization"),
   OPENROUTER_TEXT_STREAM("CloudInferenceTransportTest", "openRouterTextStreamingCompletesWithoutToolCalls"),
   OPENROUTER_TEXT_JSON("CloudInferenceTransportTest", "openRouterTextOperationsCompleteJsonRoundTrip"),
   OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterAttachmentOperationsCompleteStreamingRoundTrip"),
@@ -125,10 +128,10 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_TEXT_STREAM,
         GalleryAdapterTestCase.GEMINI_TEXT_JSON,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON)
-      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
-      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
-      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT)
+      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT)
+      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT)
+      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT)
       else -> emptySet()
     }
     CloudProvider.OPENROUTER -> when (operation) {
@@ -136,10 +139,10 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM,
         GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON)
-      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
-      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
-      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       else -> emptySet()
     }
   }
