@@ -214,6 +214,26 @@ class ProviderEmbeddingIndex(
     require(modalities.size <= 1 || provider.capabilities.supportsMixedModalities) {
       "The selected embedding provider does not support mixed-modality Video Moment windows."
     }
+    provider.capabilities.maxImagesPerItem?.let { maximum ->
+      val imageCount = parts.count { it is EmbedPart.Image }
+      require(imageCount <= maximum) {
+        "The selected embedding provider accepts at most $maximum images per embedding item."
+      }
+    }
+    provider.capabilities.maxAudioDurationSecondsPerItem?.let { maximum ->
+      val audioDurationSeconds = parts.filterIsInstance<EmbedPart.Audio>().sumOf {
+        it.pcm.size.toDouble() / it.sampleRateHz.toDouble()
+      }
+      require(audioDurationSeconds <= maximum.toDouble()) {
+        "The selected embedding provider accepts at most $maximum seconds of audio per embedding item."
+      }
+    }
+    provider.capabilities.maxVideoDurationSecondsPerItem?.let { maximum ->
+      val videoDurationMillis = parts.filterIsInstance<EmbedPart.Video>().sumOf { it.durationMillis }
+      require(videoDurationMillis <= maximum.toLong() * 1_000L) {
+        "The selected embedding provider accepts at most $maximum seconds of video per embedding item."
+      }
+    }
   }
 
   private suspend fun ensureIndexLoaded() {
