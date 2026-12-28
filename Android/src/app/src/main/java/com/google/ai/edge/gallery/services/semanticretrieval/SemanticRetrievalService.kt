@@ -179,11 +179,17 @@ private class DelegatingEmbeddingProvider(private val embedder: OnDeviceEmbedder
       }
     }
     if (embedParts.isEmpty()) return null
+    require(embedParts.none { it is EmbedPart.Video }) {
+      "The existing Local semantic retrieval service does not support video parts."
+    }
     if (embedParts.size == 1) {
       when (val single = embedParts.first()) {
         is EmbedPart.Text -> return activeEmbedder.generateTextEmbedding(single.text)
         is EmbedPart.Image -> return activeEmbedder.generateImageEmbedding(single.imageData)
         is EmbedPart.Audio -> {}
+        is EmbedPart.Video -> throw IllegalArgumentException(
+          "The existing Local semantic retrieval service does not support video parts.",
+        )
       }
     }
     if (embedParts.all { it is EmbedPart.Image }) {
