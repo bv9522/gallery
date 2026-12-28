@@ -1273,8 +1273,8 @@ class CloudCapabilityDiscoveryEngine(
         "OpenRouter Chat Completions file content part carrying base64 PDF", "OpenRouter PDF file-part serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS), listOf(OPENROUTER_PDF_DOC))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS,
-        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
-        "Gemini Embedding 2 Content parts; text, PNG/JPEG images and PCM audio converted to WAV",
+        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO),
+        "Gemini Embedding 2 Content parts; text, PNG/JPEG images, PCM audio converted to WAV, and inline MP4/MOV video",
         "Dedicated batchEmbedContents serializer with one Content per independent Gallery item and 768 output dimensions",
         "Strict ordered vector parser; exact response count, 768 finite values per vector and L2-normalized vector-space identity",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS),
