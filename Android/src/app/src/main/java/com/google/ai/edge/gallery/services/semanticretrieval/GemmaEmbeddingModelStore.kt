@@ -152,6 +152,7 @@ object GemmaEmbeddingModelStore {
   fun createEmbeddingProvider(
     embedder: OnDeviceEmbedder,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    configurationFingerprint: String = "gemma-embedding-v2-default",
   ): EmbeddingProvider =
     LocalEmbeddingProvider(
       embedder = embedder,
@@ -163,6 +164,13 @@ object GemmaEmbeddingModelStore {
         taskType = "SEMANTIC_RETRIEVAL",
         normalization = EmbeddingNormalization.L2,
         preprocessingVersion = "gallery-embed-parts-v1",
+        configurationFingerprint = configurationFingerprint,
+        modalityProfile =
+          if (embedder.supportsAudio() && embedder.supportsMultimodal()) {
+            "text-image-audio-mixed-v1"
+          } else {
+            "text-image-v1"
+          },
       ),
       ioDispatcher = ioDispatcher,
     )
