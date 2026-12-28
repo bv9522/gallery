@@ -927,7 +927,7 @@ data: [DONE]
       val failure = runCatching {
         source.stream(request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.8-flash")).toList()
       }.exceptionOrNull()
-      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure is CloudProviderException)
       assertTrue(failure?.message.orEmpty().contains("thought signature"))
     } finally {
       client.close()
