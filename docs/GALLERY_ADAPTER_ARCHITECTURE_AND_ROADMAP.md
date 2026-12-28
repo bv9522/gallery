@@ -1074,3 +1074,12 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
   - `0484ba55280b619e4f939cd185868f917e0ad7da` — explicitly set the OpenRouter multipart request header.
   - `c715c394076221ebcc508c84003967e014a41181` — remove the now-unused content-type helper import.
 - Validation boundary: the fix has not yet been exercised by a subsequent workflow. #1062 remains a failed JVM run. Adapter evidence generation, APK compilation/signing, and Android 15 instrumentation were skipped. No full-suite pass or downstream validation is claimed.
+
+
+## Workflow #1063 — Ktor multipart metadata assertion correction
+
+- Run: `52397089936` on `fix/full-unit-suite-baseline` at `a586b925ca6af7c449359233bbfab7bdbfda9f96`.
+- Fast static checks passed. Production and test Kotlin compilation passed. The complete JVM suite executed **826 tests across 112 reports: 1 failure, 0 errors, 0 skipped**. The sole failure remained `CloudFileTransportTest.openRouterUploadUsesMultipartAndDoesNotInventProviderUriOrExpiry`. Adapter evidence generation, APK compilation/signing, and Android 15 instrumentation were skipped.
+- Diagnosis: the test inspected `MockRequestHandleScope.request.headers[Content-Type]`. Ktor's `OutgoingContent.WriteChannelContent` carries its media type as outgoing-body metadata; MockEngine's request-header view does not necessarily materialize that content metadata as an ordinary request-builder header. The multipart body already declares `ContentType.MultiPart.FormData` with its generated boundary. Adding a second manually authored request header did not change MockEngine's header view, so the prior #1062 correction targeted the wrong observation point.
+- Correction committed: remove the redundant manually assigned Content-Type request header and retain the multipart `OutgoingContent.contentType` declaration. Update the test to inspect the actual outgoing body's `contentType` metadata, including the generated boundary, while retaining the existing streamed-body consumption, progress, authorization, returned file identity, and no-invented-URI/expiry assertions. No production multipart framing or test expectation was weakened.
+- Validation boundary: #1063 still failed the JVM suite; this correction has not been exercised by a subsequent workflow. No passing suite, adapter evidence, APK build/signing, or Android 15 instrumentation is claimed. The next manually dispatched workflow must establish whether the corrected Ktor contract assertion passes.
