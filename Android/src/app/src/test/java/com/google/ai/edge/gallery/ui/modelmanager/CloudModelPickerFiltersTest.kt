@@ -91,6 +91,7 @@ class CloudModelPickerFiltersTest {
         "canonical_model_id" to CloudRegistryFieldEvidence(
           status = "EXACT_SNAPSHOT_ID", confidence = "HIGH",
           sources = listOf("https://example.invalid/$id/identity"), note = "Exact-model filter identity.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
           status = "OPENROUTER_CURRENT_CATALOG", confidence = "HIGH",
