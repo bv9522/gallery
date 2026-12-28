@@ -212,6 +212,33 @@ class OpenRouterEmbeddingApiTest {
       deniedClient.close()
     }
 
+    var quotaRequests = 0
+    val quotaClient = HttpClient(MockEngine {
+      quotaRequests++
+      respond(
+        """{"error":{"message":"daily limit exceeded"}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf(
+          HttpHeaders.ContentType to listOf("application/json"),
+          "Retry-After" to listOf("0"),
+          "X-Should-Retry" to listOf("true"),
+        ),
+      )
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        quotaClient, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      val failure = runCatching {
+        provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("quota must not retry"))))))
+      }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(CloudProviderErrorKind.QUOTA_EXHAUSTED, (failure as CloudProviderException).normalizedError.kind)
+      assertEquals(1, quotaRequests)
+    } finally {
+      quotaClient.close()
+    }
+
     var networkRequests = 0
     val networkClient = HttpClient(MockEngine {
       networkRequests++
