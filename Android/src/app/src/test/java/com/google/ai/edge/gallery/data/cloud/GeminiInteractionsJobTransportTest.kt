@@ -167,6 +167,32 @@ class GeminiInteractionsJobTransportTest {
   }
 
   @Test
+  fun deleteRejectsNonTerminalInteractionBeforeRemoteDelete() = runBlocking {
+    val methods = mutableListOf<String>()
+    val http = HttpClient(MockEngine { request ->
+      methods += request.method.value
+      respond(
+        """{"id":"interaction_123","status":"in_progress","created":"2026-12-27T12:00:00Z"}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.TEXT_GENERATION,
+        "interaction_123", "gemini-3.8-flash", 1_000L,
+      )
+      val failure = runCatching {
+        GeminiInteractionsJobTransport(http, Credentials()).delete(handle)
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(409, failure.normalizedError.httpStatus)
+      assertEquals(listOf("GET"), methods)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
   fun completedInteractionExposesTypedInlineArtifactReferences() = runBlocking {
     val http = HttpClient(MockEngine {
       respond(
