@@ -86,6 +86,10 @@ class CloudInferenceTransportTest {
 
   @Test
   fun openRouterNormalizesInBandErrorEventsAndGenerationIds() = runBlocking {
+    assertEquals(
+      "Bearer [redacted] and [redacted]",
+      sanitizedOpenRouterProviderMessage("Bearer sk-or-v1-1234567890 and AIza1234567890"),
+    )
     val topLevelStreamClient = HttpClient(MockEngine {
       respond(
         """data: {"id":"gen-top","error":{"code":502,"message":"Provider disconnected"},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}
