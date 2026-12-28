@@ -34,6 +34,9 @@ interface VideoMomentIndex : AutoCloseable {
     limit: Int = 1000,
   ): List<SemanticRetrievalResult>
 
+  /** Null means that the implementation cannot currently determine image support. */
+  fun supportsImageEmbedding(): Boolean?
+
   /** Null means that the implementation cannot currently determine audio support. */
   fun supportsAudioEmbedding(): Boolean?
 
