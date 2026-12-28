@@ -28,6 +28,12 @@ class CloudEmbeddingSelectionTest {
     val choices = CloudEmbeddingModelProjection.fromGeminiCatalog(snapshot)
     assertEquals(listOf("gemini-embedding-2"), choices.map { it.model.id })
     assertEquals(CloudEvidenceStatus.VERIFIED, choices.single().exactModelEvidence.status)
+    assertTrue(CloudCapabilityGroup.EMBEDDING in CloudOperation.EMBEDDINGS.capabilityGroups)
+    assertEquals(
+      CloudEvidenceStatus.VERIFIED,
+      CloudOperationProjection.project(choices.single().model)
+        .operationSupport[CloudOperation.EMBEDDINGS]?.modelEvidenceStatus,
+    )
   }
 
   @Test
@@ -46,6 +52,7 @@ class CloudEmbeddingSelectionTest {
     val choices = CloudEmbeddingModelProjection.fromOpenRouterCatalog(snapshot)
     assertEquals(listOf("vendor/text-embed"), choices.map { it.model.id })
     assertEquals(CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG, choices.single().catalogSource)
+    assertEquals("vendor/text-embed", choices.single().openRouterModel?.id)
   }
 
   @Test
