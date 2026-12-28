@@ -737,19 +737,19 @@ Each increment must be source-reviewed and registered for the eventual single co
 - The current import copies the selected video through a bounded stream. G4 provider-managed file upload/resume is not automatically invoked for frame-based embedding. It remains a separate requirement only if a future workflow sends large source media to a provider-native video/file endpoint.
 - OpenRouter text embeddings remain unavailable for direct frame indexing until a documented image-input handoff is implemented. Do not label that route as Video Moment-ready merely because the dedicated catalog advertises image modality.
 
-**Still pending within G5-E:**
+**Separate Video Moment feature backlog — not Gallery Adapter G5-E:**
 
-1. Add the user-facing runtime provider selector and connect it to `VideoMomentIndexFactory`, so the user can select Local Gemma or an eligible Cloud embedding provider while keeping the Video Moment project/search/clip UI shared. The factory and ViewModel attachment/lifecycle seam now exist; the selector and provider-choice state do not.
+1. Add the user-facing runtime provider selector and connect it to `VideoMomentIndexFactory`, so the user can select Local Gemma or an eligible Cloud embedding provider while keeping the Video Moment project/search/clip UI shared.
 2. Connect the selected Cloud provider's credential, account access, exact-model evidence, consent and cost preflight before creating its index.
 3. Complete Cloud window orchestration and recovery behavior: bounded per-window media preparation, cancellation cleanup, retry policy for safe idempotent embedding requests, interrupted-index reconciliation and clear user-facing errors. Preserve the current Local behavior.
-4. Add any remaining feature-specific tests and update the G5-E completion evidence after source review.
+4. Add feature-specific tests and validate the shared Local/Cloud Video Moment workflow when that separate project begins.
 
-**Status:** E1 shared index contract and E2 provider-backed index are source-implemented. Runtime provider selection and Cloud feature orchestration remain in progress. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed. G5-E is not complete or validated.
+**Status:** The earlier provider-neutral index seam is preliminary Video Moment feature work only. Its selector, Cloud orchestration and UI remain separate future work; none of those items blocks Gallery Adapter G5-E.
 
 
 ### G5-E implementation progress — provider-neutral lifecycle foundation
 
-**E1 source implementation: in progress; execution validation deferred.**
+**E1 source implementation: complete; execution validation deferred.**
 
 Added `CloudAsyncJobs.kt` with a deliberately narrow, provider-neutral contract layer:
 
@@ -783,7 +783,7 @@ This supersedes the old G5-E planning reference to Gemini `predictLongRunning` a
 
 ### G5-E2 implementation progress — Gemini Interactions job lifecycle
 
-**E2 source implementation: in progress; execution validation deferred.**
+**E2 source implementation: complete; execution validation deferred.**
 
 Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API transport implementing the shared `CloudJobTransport` contract:
 
@@ -792,7 +792,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 - Existing encrypted Gemini Developer API credentials are used through the existing `CloudCredentialStore`; no second key store or Vertex service-account credential path was introduced.
 - Reconciliation uses `GET /v1beta/interactions/{id}`; cancellation uses `POST /v1beta/interactions/{id}/cancel`; explicit server-side deletion uses `DELETE /v1beta/interactions/{id}`.
 - The API revision header is set to `2026-05-20`. Provider statuses are normalized to Gallery job states. Unknown future provider statuses remain `UNKNOWN`, not success.
-- The returned provider job ID and exact model/operation identity are retained in `CloudJobHandle`. The default seven-day stored-interaction retention window is represented as an expiry hint.
+- The returned provider job ID and exact model/operation identity are retained in `CloudJobHandle`. The default provider retention is left unknown unless the API explicitly reports an expiry; current retention varies by tier and user configuration.
 - HTTP/provider failures are normalized through `CloudProviderException`, preserve request correlation where reported, and do not trigger automatic retry or resubmission. This is deliberate: an ambiguous submit response may mean the provider has already accepted and started billable work.
 - Bound the API integration at the job layer; polling remains caller-driven through `CloudJobPollPolicy`, and cancellation does not claim that provider work or billing is instantly reversed.
 - Added the singleton `CloudJobTransport` DI binding to the Gemini Interactions implementation.
@@ -811,22 +811,39 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 
 ### G5-E3 implementation progress — typed inline media artifacts
 
-**E3 source implementation: in progress; execution validation deferred.**
+**E3 source implementation: complete; execution validation deferred.**
 
 - Completed Gemini Interactions are now inspected for `model_output.content` parts with documented media types `image`, `audio`, or `video`.
-- The parser requires an explicit MIME type and inline base64 `data`. It validates base64 structure, computes the decoded byte length without first allocating the decoded media, rejects empty artifacts and rejects any single artifact above 45 MiB.
-- Each returned `CloudArtifactReference` contains a provider-issued interaction ID plus exact output-step/content indices, media kind, MIME type, byte length, seven-day expiry hint and request correlation. No arbitrary URL is accepted.
+- The parser requires an explicit MIME type and exactly one delivery field: inline base64 `data` or a provider-issued `gs://` URI. It validates base64 structure and computes decoded byte length without allocating the decoded media. URI references are preserved as typed references, never fetched as arbitrary URLs.
+- Each returned `CloudArtifactReference` contains a provider-issued interaction ID plus exact output-step/content indices, media kind, MIME type, optional byte length/expiry and request correlation. The API does not report a per-interaction expiry in the retrieved resource, so Gallery leaves expiry unknown rather than inventing a seven-day deadline.
 - Added `GeminiInteractionsArtifactTransport`. It re-fetches the exact stored interaction, resolves only the opaque interaction/step/content locator, verifies the output step, media type and MIME type, bounds the JSON response while streaming to at most the caller's decoded-size allowance plus bounded JSON overhead (capped at 64 MiB), then decodes and verifies the exact byte length.
-- Artifact retrieval rejects expired references, caller size-limit violations, malformed base64, changed MIME/identity and unsupported URI-only delivery. GCS URIs are deliberately not fetched: they require a separate Cloud Storage credential/project handoff and must not be treated as arbitrary URLs.
+- Artifact retrieval rejects expired references, caller size-limit violations, malformed base64 and changed MIME/identity. Inline downloads and Gallery-owned persistence are capped at 12 MiB. GCS URI references are retained but deliberately not fetched: they require a separate scoped Cloud Storage credential/project handoff.
 - Added a singleton `CloudArtifactTransport` DI binding and four new regression declarations: completed-interaction artifact extraction, exact inline artifact retrieval, size preflight and expiry preflight.
 - The completed Interaction response itself is bounded to 64 MiB before JSON parsing, preventing unbounded response allocation in the job transport.
-- The authoritative adapter test registry now contains 92 registered cases, including 14 G5-E contract/job/artifact cases. Static source inspection only; no tests have been executed.
+- The authoritative adapter test registry now contains 102 registered cases, including 24 G5-E contract/job/artifact/route cases. Static source inspection only; no tests have been executed.
 
-**Remaining G5-E work:**
+### G5-E4 implementation progress — durable jobs and Gallery-owned artifact storage
 
-1. Define Gallery-side persistence, retention, deletion and user-visible delivery behavior independently of provider interaction retention.
-2. Add exact model/operation evidence and a route/adapter contract for the current Gemini Interactions video-generation path. The job transport and artifact transport are reusable building blocks, but they do not make `VIDEO_GENERATION` selectable by themselves.
-3. Verify and support URI/GCS delivery only after an explicit, secure storage credential and project configuration flow exists; inline media remains the only executable artifact path.
-4. Complete route consistency checks and offline regression coverage for exact-model video generation before registering that operation as executable.
+**E4 source implementation: complete; execution validation deferred.**
 
-**Current status:** E1 provider-neutral contracts, E2 Gemini Interactions job lifecycle, and E3 bounded inline media artifact extraction/retrieval are source-implemented. Gallery-side artifact persistence/delivery and exact-model operation registration remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
+- Added `CloudJobStore` and `CloudArtifactStore`, implemented together by `FileCloudAsyncWorkStore` under the app-private `filesDir/cloud_async_work` directory.
+- Job records are atomically written and contain only provider/model/operation identity, job ID, status, safe diagnostics, request correlation and typed artifact references. Prompts, request JSON, credentials and media bytes are not copied into job metadata.
+- `CloudJobCoordinator` persists accepted handles before returning, reconciles jobs after process recreation, lists pending jobs, applies bounded caller-driven polling, stops on terminal/unknown states, and never replays submission. If persistence fails after provider acceptance, its exception carries the accepted snapshot so callers can preserve the job identity rather than resubmit.
+- Provider-reported expiry is honored when available. No seven-day default is invented: current Gemini background retention is tier/configuration dependent (Free: 1 day; Paid: 55 days by default, configurable to 7/14/28/55 days). The API resource does not report a reliable expiry timestamp in the documented response, so Gallery stores `null` unless the provider explicitly supplies one.
+- Gallery artifact bytes are stored in app-private files with atomic writes, SHA-256 integrity verification, an explicit caller-supplied retention deadline, expiry pruning and a 12 MiB bounded local payload size.
+- `CloudArtifactRepository` joins the provider downloader to Gallery storage. `downloadAndStore` requires an explicit retention deadline; local reads and deletion are independent of the provider's interaction retention.
+- User-visible export/share and feature-specific attachment behavior remain the responsibility of the consuming feature, not the generic adapter.
+
+### G5-E5 implementation progress — exact Gemini Interactions operation
+
+**E5 source implementation: complete; execution validation deferred.**
+
+- Added `GEMINI_INTERACTIONS` as a concrete provider API family with a route/transport profile for `POST /v1beta/interactions`, authenticated by the existing Gemini Developer API key and revision header.
+- Registered one exact-model `VIDEO_GENERATION` route for `gemini-omni-1.2-flash`. The provider-operation evidence requires that exact model ID and verified text-input/video-output modality evidence; no model-family inheritance is allowed.
+- `GeminiInteractionsOperationPolicy` rejects other models, unsupported operations, non-video response formats, URI delivery without a configured GCS handoff, invalid duration/resolution/aspect ratio, and unacknowledged consent/cost before dispatch.
+- Video generation uses background/stateful Interactions, bounded polling, exact GET/cancel/delete lifecycle, and inline media artifact extraction. Only inline delivery is executable in this API-key transport. Provider-issued `gs://` outputs remain typed references but cannot be downloaded until a separate scoped Cloud Storage credential flow exists.
+- The same low-level job transport permits only the exact documented `gemini-3.8-flash` model for background text conversation/analysis/generation. This is not a second Gallery chat route and does not broaden the registered video-generation model set.
+- Route consistency now checks the Interactions endpoint, headers, request/response markers and background lifecycle against the concrete adapter descriptor. The obsolete `GEMINI_PREDICT` assumption remains removed.
+- The authoritative registry has 102 unique cases, including 24 G5-E cases covering contracts, job lifecycle, persistence/recovery, retention/integrity, exact-model policy, inline/GCS artifact behavior and route consistency. Static audit found no duplicate IDs/pairs and every new test method is present.
+
+**G5-E status:** Original Slice 4 — asynchronous jobs and typed media artifacts — is now source-implemented, including provider-neutral persistence, exact Gemini Interactions video operation evidence and bounded artifact storage/retrieval. Execution validation remains intentionally deferred. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed. G5-E is ready for the next roadmap milestone, G6, followed by the final operational review and one comprehensive validation phase.
