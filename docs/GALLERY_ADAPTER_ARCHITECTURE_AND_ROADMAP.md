@@ -826,7 +826,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 
 **E4 source implementation: complete; execution validation deferred.**
 
-- Added `CloudJobStore` and `CloudArtifactStore`, implemented together by `FileCloudAsyncWorkStore` under the app-private `filesDir/cloud_async_work` directory.
+- Added `CloudJobStore` and `CloudArtifactStore`, implemented together by `FileCloudAsyncWorkStore` under the app-private, backup-excluded `noBackupFilesDir/cloud_async_work` directory.
 - Job records are atomically written and contain only provider/model/operation identity, job ID, status, safe diagnostics, request correlation and typed artifact references. Prompts, request JSON, credentials and media bytes are not copied into job metadata.
 - `CloudJobCoordinator` persists accepted handles before returning, reconciles jobs after process recreation, lists pending jobs, applies bounded caller-driven polling, stops on terminal/unknown states, and never replays submission. If persistence fails after provider acceptance, its exception carries the accepted snapshot so callers can preserve the job identity rather than resubmit. Provider 404/410 reconciliation marks the local job expired when no explicit provider expiry was reported.
 - Provider-reported expiry is honored when available. No seven-day default is invented: current Gemini background retention is tier/configuration dependent (Free: 1 day; Paid: 55 days by default, configurable to 7/14/28/55 days). The API resource does not report a reliable expiry timestamp in the documented response, so Gallery stores `null` unless the provider explicitly supplies one.
