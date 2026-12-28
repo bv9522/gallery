@@ -381,7 +381,7 @@ The current OpenRouter Chat Completions documentation confirms two important res
 - HTTP 200 does not guarantee a successful inference. A non-streaming response can contain a top-level error and no choices, or a choice-level error alongside partial content and finish_reason=error.
 - Streaming errors can arrive as a top-level error or inside the completion choice, with finish_reason=error. The X-Generation-Id response header is provided for request correlation.
 
-The adapter now normalizes both top-level and choice-level error events in streaming and non-streaming responses, retains X-Generation-Id, and classifies the returned status through the existing provider-neutral error model. Regression coverage exercises both stream error shapes and the non-streaming partial-response error shape.
+The adapter now normalizes both top-level and choice-level error events in streaming and non-streaming responses, retains X-Generation-Id, and classifies the returned status through the existing provider-neutral error model. Regression coverage exercises both stream error shapes and the non-streaming partial-response error shape. Provider error messages are bounded, control characters normalized, common bearer/API-key patterns redacted, and OpenRouter's typed error metadata is used to distinguish quota exhaustion from ordinary rate limiting.
 
 Source: https://openrouter.ai/docs/api_reference/errors-and-debugging
 
