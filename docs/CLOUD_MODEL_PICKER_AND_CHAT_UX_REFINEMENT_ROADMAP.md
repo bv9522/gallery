@@ -747,3 +747,15 @@ Apply the sequence above to Video Moment before writing feature implementation c
 - Implement editing or generation adapters only when a concrete Video Moment workflow requires them and the complete provider lifecycle can be supported. Keep these operations separately gated; never infer one from another.
 
 **Validation gate:** Add real tests for the shared engine, index lifecycle, provider serialization/parsing, video size/duration limits, cancellation, retries, reindexing, UI state and Local/Cloud parity. Replace method-name-only adapter confidence with evidence from successfully executed tests. Do not run workflows, live provider requests, paid inference or device tests without separate approval.
+
+
+---
+
+## Project boundary clarification (2026-12-27)
+
+The Gallery Adapter and Video Moment are separate engineering projects with separate roadmaps and completion criteria.
+
+- **Gallery Adapter project:** provider-neutral contracts, provider transports, routing, capability/evidence validation, credentials/access preflight, reusable upload/embedding/job/artifact APIs, and adapter contract/validation infrastructure. Its independent architecture and incremental roadmap are maintained in [GALLERY_ADAPTER_ARCHITECTURE_AND_ROADMAP.md](GALLERY_ADAPTER_ARCHITECTURE_AND_ROADMAP.md).
+- **Video Moment project:** the video-specific import, processing, embedding/indexing, retrieval, timeline, saved-moment, clip-editing, and Local/Cloud UI workflow. It consumes Gallery Adapter capabilities but does not own provider-specific adapter code.
+
+Video Moment may identify a missing adapter capability. That requirement is then implemented and validated as a Gallery Adapter increment, after which Video Moment consumes the new contract. A Video Moment milestone does not by itself mark the overall Gallery Adapter complete, and adapter-wide work should not be bundled into the Video Moment feature implementation.
