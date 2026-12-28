@@ -1081,7 +1081,22 @@ constructor(
   private suspend fun markUnindexedProjectsAsUnprocessed(service: VideoMomentIndex) {
     // Fetched rather than read from the state flow: the service loads its IDs from disk lazily, and
     // treating a not-yet-loaded (empty) set as truth would unprocess every project below.
-    val indexedIds = service.fetchRecordIdentifiers()
+    val indexedIds =
+      try {
+        service.fetchRecordIdentifiers()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // A failed database read is unknown state, not an empty index. Preserve project flags so a
+        // transient store-open failure cannot trigger destructive or expensive automatic reindexing.
+        Log.e(TAG, "Failed to load Video Moment index identifiers for reconciliation", e)
+        logErrorToFirebase(
+          GalleryEvent.GENERATE_ACTION,
+          "videomomentfinder_reconcile_index_read_error",
+          e.message,
+        )
+        return
+      }
     withContext(ioDispatcher) {
       // Null means the capability could not be read, e.g. the model is not on the device. Left
       // unreconciled in that case rather than assumed absent, which would reprocess everything.
