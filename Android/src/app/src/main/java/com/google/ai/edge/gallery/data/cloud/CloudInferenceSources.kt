@@ -25,6 +25,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -50,7 +51,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 internal fun parseProviderResetDurationMillis(value: String?): Long? {
-  val raw = value?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+  val raw = value?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
   raw.toLongOrNull()?.let { return it.coerceAtLeast(0L) * 1_000L }
   val matcher = Regex("(\\d+(?:\\.\\d+)?)(ms|s|m|h)").findAll(raw)
   val matches = matcher.toList()
@@ -135,7 +136,7 @@ internal fun openRouterProviderErrorKind(
   providerMessage: String?,
   providerErrorType: String? = null,
 ): CloudProviderErrorKind? {
-  val normalizedMessage = providerMessage.orEmpty().lowercase()
+  val normalizedMessage = providerMessage.orEmpty().lowercase(Locale.ROOT)
   if (statusCode == 429 && listOf(
       "daily limit", "daily quota", "quota exhausted",
       "free-models-per-day", "free model request limit", "billing limit",
