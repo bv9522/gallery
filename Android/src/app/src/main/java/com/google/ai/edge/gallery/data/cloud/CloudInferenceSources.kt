@@ -342,7 +342,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     var streamBytes = 0L
     while (true) {
       val line = readCloudSseLine(channel) ?: break
-      streamBytes += line.length.toLong() + 1L
+      streamBytes += line.toByteArray(Charsets.UTF_8).size.toLong() + 1L
       if (streamBytes > MAX_CLOUD_STREAM_RESPONSE_BYTES) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Cloud provider stream exceeded Gallery's 16 MiB response limit.", providerRequestId)
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
@@ -780,7 +780,7 @@ class OpenRouterInferenceSource @Inject constructor(
     var streamBytes = 0L
     while (true) {
       val line = readCloudSseLine(channel) ?: break
-      streamBytes += line.length.toLong() + 1L
+      streamBytes += line.toByteArray(Charsets.UTF_8).size.toLong() + 1L
       if (streamBytes > MAX_CLOUD_STREAM_RESPONSE_BYTES) throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "Cloud provider stream exceeded Gallery's 16 MiB response limit.", requestId)
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {

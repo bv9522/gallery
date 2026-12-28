@@ -220,7 +220,17 @@ class FileCloudAsyncWorkStore private constructor(
   }
 
   override suspend fun delete(handle: CloudJobHandle) = withContext(Dispatchers.IO) {
-    mutex.withLock { jobFile(handle).delete() }
+    mutex.withLock {
+      jobFile(handle).delete()
+      submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+        .forEach { file ->
+          val intent = readSubmissionIntent(file)
+          if (intent?.state == CloudJobSubmissionIntentState.ACCEPTED &&
+            intent.provider == handle.provider && intent.operation == handle.operation &&
+            intent.providerJobId == handle.providerJobId
+          ) file.delete()
+        }
+    }
     Unit
   }
 
