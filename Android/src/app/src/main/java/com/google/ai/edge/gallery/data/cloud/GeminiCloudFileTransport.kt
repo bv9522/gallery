@@ -195,6 +195,9 @@ class GeminiCloudFileTransport @Inject constructor(
           throw IOException("Local file ended before its declared size.")
         }
         val finalChunk = offset + count == source.sizeBytes
+        if (finalChunk && withContext(Dispatchers.IO) { input.read() } != -1) {
+          throw IOException("Local file contains more bytes than its declared size.")
+        }
         val response = httpClient.post(uploadUrl) {
           header(HttpHeaders.ContentLength, count.toString())
           header("X-Goog-Upload-Offset", offset.toString())
