@@ -61,7 +61,7 @@ class GeminiEmbeddingApiTest {
       assertEquals("models/gemini-embedding-2",
         requests[0].jsonObject["model"]!!.jsonPrimitive.content)
       assertEquals(768,
-        requests[0].jsonObject["outputDimensionality"]!!.jsonPrimitive.content.toInt())
+        requests[0].jsonObject["embedContentConfig"]!!.jsonObject["outputDimensionality"]!!.jsonPrimitive.content.toInt())
       val parts = requests[0].jsonObject["content"]!!.jsonObject["parts"]!!.jsonArray
       assertEquals(3, parts.size)
       assertEquals("a frame from a video", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
@@ -108,10 +108,13 @@ class GeminiEmbeddingApiTest {
 
   @Test
   fun embeddingResponseRejectsMissingVectorsWrongDimensionsAndNonFiniteValues() = runBlocking {
+    val invalidValues = List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) {
+      if (it == 0) "\\"Infinity\\"" else "0.1"
+    }.joinToString(",")
     val responses = ArrayDeque(listOf(
       """{"embeddings":[]}""",
       """{"embeddings":[{"values":[0.1,0.2]}]}""",
-      """{"embeddings":[{"values":[${List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) { if (it == 0) "\\"Infinity\\"" else "0.1" }.joinToString(",")}]}]}""",
+      """{"embeddings":[{"values":[$invalidValues]}]}""",
     ))
     val client = HttpClient(MockEngine {
       respond(responses.removeFirst(), HttpStatusCode.OK,
