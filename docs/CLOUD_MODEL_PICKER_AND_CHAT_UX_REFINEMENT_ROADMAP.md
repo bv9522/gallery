@@ -776,5 +776,6 @@ The first Slice A integration increment is committed on `fix/full-unit-suite-bas
 
 **Not yet complete / validation still required:** this is an integration checkpoint, not Slice A acceptance. 
 - Added a provider-index cancellation test that suspends provider inference, cancels the indexing coroutine, and asserts that no partial vector record is persisted.
+- Vector-store reads/writes and synchronous lifecycle close are serialized, preventing ViewModel/task teardown from closing SQLite during an active store operation; closed indexes reject new work before provider inference.
 
 The branch has not been built or tested after these changes. The next validation pass must cover Kotlin/Android compilation, Local project reindexing and persistence, cancellation during indexing/search, timestamp and metadata preservation, index replacement/cleanup, and the existing full unit suite. Do not treat the previous workflow #1064 result as validation of these new commits. The user will dispatch the next workflow; no workflow, device test, or live provider request was run for this checkpoint.
