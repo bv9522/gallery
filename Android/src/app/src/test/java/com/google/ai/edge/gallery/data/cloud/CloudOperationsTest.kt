@@ -340,6 +340,7 @@ class CloudOperationsTest {
         "output_modalities" to CloudRegistryFieldEvidence(
           status = "VERIFIED", confidence = "HIGH", sources = listOf("https://example.invalid/output"),
           note = "Synthetic exact model evidence for offline resolver test.",
+          observedAtEpochMillis = System.currentTimeMillis(),
         ),
         "supported_parameters_and_endpoints" to CloudRegistryFieldEvidence(
           status = if (provider == CloudProvider.OPENROUTER) "OPENROUTER_CURRENT_CATALOG" else "VERIFIED",
