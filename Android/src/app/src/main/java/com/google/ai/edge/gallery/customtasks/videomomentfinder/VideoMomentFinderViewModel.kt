@@ -911,7 +911,12 @@ constructor(
           }
         }
       } finally {
-        _uiState.update { it.copy(isSearching = false) }
+        // A cancelled search can finish its finally block after a newer search has started.
+        // Only the currently registered job may clear the shared searching state.
+        if (searchJob === coroutineContext[Job]) {
+          searchJob = null
+          _uiState.update { it.copy(isSearching = false) }
+        }
       }
     }
   }
@@ -1108,13 +1113,19 @@ constructor(
         )
         return
       }
+    // A replacement can race the asynchronous disk read. Never let an older embedding
+    // space reconcile project flags after a newer one has been attached.
+    if (videoMomentIndex !== service) return
     withContext(ioDispatcher) {
+      if (videoMomentIndex !== service) return@withContext
       // Null means the capability could not be read, e.g. the model is not on the device. Left
       // unreconciled in that case rather than assumed absent, which would reprocess everything.
       val supportsAudio = service.supportsAudioEmbedding()
+      if (videoMomentIndex !== service) return@withContext
       _uiState.update { it.copy(supportsAudio = supportsAudio == true) }
       try {
         dataStore.updateData { data ->
+          if (videoMomentIndex !== service) return@updateData data
           val reconciled =
             data.projectsList.map { project ->
               val hasIndexedWindows = indexedIds.any {
