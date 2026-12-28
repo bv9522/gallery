@@ -99,6 +99,13 @@ class CloudCapabilityDiscoveryTest {
     )
     assertTrue(
       providerAdapterRouteConsistencyIssues(
+        route.copy(endpointTemplate = "https://openrouter.ai/api/v1/chat/completions/extra"),
+        adapter,
+      ).any { it.contains("Non-streaming endpoint") },
+    )
+
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
         route.copy(requestFormat = "different request mode"),
         adapter,
       ).any { it.contains("Request format") },
