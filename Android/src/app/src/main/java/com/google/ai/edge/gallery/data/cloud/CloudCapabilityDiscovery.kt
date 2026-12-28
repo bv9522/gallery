@@ -68,6 +68,36 @@ data class ProviderOperationDefinition(
  * The concrete Ktor adapters currently implement POST, Gemini GenerateContent, and
  * OpenRouter Chat Completions. Unsupported API families remain non-executable.
  */
+private data class ExecutableTransportProfile(
+  val httpMethod: String,
+  val requiredHeaderNames: Set<String>,
+  val requestFormatMarker: String,
+  val responseFormatMarker: String,
+  val lifecycleMarker: String,
+)
+
+private fun executableTransportProfile(family: CloudProviderApiFamily): ExecutableTransportProfile? =
+  when (family) {
+    CloudProviderApiFamily.GEMINI_CONTENT_GENERATION -> ExecutableTransportProfile(
+      httpMethod = "POST",
+      requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
+      requestFormatMarker = "Gemini Content/Part JSON",
+      responseFormatMarker = "GenerateContent",
+      lifecycleMarker = "streamGenerateContent SSE",
+    )
+    CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS -> ExecutableTransportProfile(
+      httpMethod = "POST",
+      requiredHeaderNames = setOf("authorization", "content-type", "http-referer", "x-title"),
+      requestFormatMarker = "Chat Completions messages",
+      responseFormatMarker = "OpenAI-compatible JSON/SSE",
+      lifecycleMarker = "SSE",
+    )
+    CloudProviderApiFamily.GEMINI_PREDICT,
+    CloudProviderApiFamily.GEMINI_EMBEDDINGS,
+    CloudProviderApiFamily.OPENROUTER_EMBEDDINGS,
+    CloudProviderApiFamily.UNKNOWN -> null
+  }
+
 internal fun providerAdapterRouteConsistencyIssues(
   route: ProviderOperationDefinition,
   adapter: GalleryAdapterContract,
@@ -85,6 +115,26 @@ internal fun providerAdapterRouteConsistencyIssues(
     add("Required-header policy differs between route and adapter.")
   }
   if (route.apiFamily != adapter.apiFamily) add("API family differs between route and adapter.")
+  val transportProfile = executableTransportProfile(route.apiFamily)
+  if (transportProfile == null) {
+    add("No concrete Gallery transport implements this provider API family.")
+  } else {
+    if (route.httpMethod.uppercase() != transportProfile.httpMethod) {
+      add("HTTP method is not implemented by the concrete transport profile.")
+    }
+    if (headerNames(route.requiredHeaders) != transportProfile.requiredHeaderNames) {
+      add("Provider route headers do not match the concrete transport header policy.")
+    }
+    if (!route.requestFormat.contains(transportProfile.requestFormatMarker, ignoreCase = true)) {
+      add("Provider request format does not match the concrete transport mode.")
+    }
+    if (!route.responseFormat.contains(transportProfile.responseFormatMarker, ignoreCase = true)) {
+      add("Provider response format does not match the concrete transport mode.")
+    }
+    if (!route.lifecycle.contains(transportProfile.lifecycleMarker, ignoreCase = true)) {
+      add("Provider lifecycle does not match the concrete transport lifecycle.")
+    }
+  }
   if (route.requestFormat != adapter.providerRequestFormat) add("Request format/mode differs between route and adapter.")
   if (route.responseFormat != adapter.providerResponseFormat) add("Response format/mode differs between route and adapter.")
   if (route.lifecycle != adapter.providerLifecycle) add("Lifecycle contract differs between route and adapter.")
