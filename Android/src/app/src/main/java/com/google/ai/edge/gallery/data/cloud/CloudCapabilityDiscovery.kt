@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.util.Locale
 
 /** Evidence strength is retained; only VERIFIED claims can enable an interface operation. */
 enum class CloudEvidenceStatus {
@@ -109,7 +110,7 @@ internal fun providerAdapterRouteConsistencyIssues(
     add("HTTP method differs from the POST-only concrete transport.")
   }
   fun headerNames(headers: Set<String>) = headers.mapNotNull {
-    it.substringBefore(':').trim().lowercase().takeIf(String::isNotBlank)
+    it.substringBefore(':').trim().lowercase(Locale.ROOT).takeIf(String::isNotBlank)
   }.toSet()
   if (headerNames(route.requiredHeaders) != headerNames(adapter.requiredHeaders)) {
     add("Required-header policy differs between route and adapter.")
@@ -140,12 +141,18 @@ internal fun providerAdapterRouteConsistencyIssues(
   if (route.lifecycle != adapter.providerLifecycle) add("Lifecycle contract differs between route and adapter.")
   fun inferFamily(template: String?): CloudProviderApiFamily? {
     val value = template ?: return null
-    return when {
-      value.startsWith("https://generativelanguage.googleapis.com/") && value.endsWith(":predict") -> CloudProviderApiFamily.GEMINI_PREDICT
-      value.startsWith("https://generativelanguage.googleapis.com/") && value.endsWith(":embedContent") -> CloudProviderApiFamily.GEMINI_EMBEDDINGS
-      value.startsWith("https://generativelanguage.googleapis.com/") && value.contains("/models/{model}:") -> CloudProviderApiFamily.GEMINI_CONTENT_GENERATION
-      value.startsWith("https://openrouter.ai/api/v1/chat/completions") -> CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS
-      value.startsWith("https://openrouter.ai/api/v1/embeddings") -> CloudProviderApiFamily.OPENROUTER_EMBEDDINGS
+    return when (value) {
+      "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict" ->
+        CloudProviderApiFamily.GEMINI_PREDICT
+      "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent" ->
+        CloudProviderApiFamily.GEMINI_EMBEDDINGS
+      "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse" ->
+        CloudProviderApiFamily.GEMINI_CONTENT_GENERATION
+      "https://openrouter.ai/api/v1/chat/completions" ->
+        CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS
+      "https://openrouter.ai/api/v1/embeddings" ->
+        CloudProviderApiFamily.OPENROUTER_EMBEDDINGS
       else -> null
     }
   }
