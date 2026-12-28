@@ -22,6 +22,8 @@ import com.google.ai.edge.gallery.common.HardwareUtils
 import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.Model
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -140,6 +142,30 @@ object GemmaEmbeddingModelStore {
         }
       }
   }
+
+  /**
+   * Wraps an existing shared Gemma embedder in the provider-neutral asynchronous contract.
+   *
+   * The returned adapter does not own the shared embedder; existing Local retrieval services keep
+   * their current lifecycle and behavior.
+   */
+  fun createEmbeddingProvider(
+    embedder: OnDeviceEmbedder,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+  ): EmbeddingProvider =
+    LocalEmbeddingProvider(
+      embedder = embedder,
+      space = EmbeddingSpaceIdentity(
+        providerId = "local",
+        modelId = "embedding-gemma-v2",
+        modelVersion = "v2",
+        dimensions = DEFAULT_EMBEDDING_DIMENSION,
+        taskType = "SEMANTIC_RETRIEVAL",
+        normalization = EmbeddingNormalization.L2,
+        preprocessingVersion = "gallery-embed-parts-v1",
+      ),
+      ioDispatcher = ioDispatcher,
+    )
 
   /** Returns a shared [OnDeviceEmbedder] for the given [modelPath] and [accelerator]. */
   fun getOrCreateEmbedder(
