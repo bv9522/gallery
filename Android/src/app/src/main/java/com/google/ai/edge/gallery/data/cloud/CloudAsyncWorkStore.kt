@@ -274,7 +274,7 @@ class FileCloudAsyncWorkStore private constructor(
     check(jobsDirectory.isDirectory || jobsDirectory.mkdirs()) { "Unable to create private Cloud job storage." }
     check(artifactsDirectory.isDirectory || artifactsDirectory.mkdirs()) { "Unable to create private Cloud artifact storage." }
     jobsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
-      .orEmpty().forEach(File::delete)
+      .orEmpty().forEach { it.delete() }
     artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
       .orEmpty().forEach(File::delete)
   }
