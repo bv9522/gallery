@@ -167,6 +167,7 @@ class CloudAsyncWorkStoreTest {
       assertEquals(accepted, recreated.find(accepted.handle))
       assertEquals(listOf(accepted), recreated.pendingJobs())
       assertEquals(1, transport.submissions)
+      assertTrue(recreated.unresolvedSubmissions().isEmpty())
     } finally {
       root.deleteRecursively()
     }

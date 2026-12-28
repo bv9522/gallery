@@ -53,15 +53,20 @@ class GeminiInteractionsJobTransportTest {
     var body = ""
     var apiKey = ""
     val http = HttpClient(MockEngine { request ->
-      method = request.method.value
-      path = request.url.encodedPath
-      body = (request.body as TextContent).text
-      apiKey = request.headers["x-goog-api-key"].orEmpty()
-      respond(
-        """{"id":"interaction_123","status":"in_progress","created":"2026-12-27T12:00:00Z"}""",
-        HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType to listOf("application/json")),
-      )
+      if (request.method.value == "GET" && request.url.encodedPath == "/v1beta/models") {
+        respond("""{"models":[{"name":"models/gemini-3.8-flash"}]}""", HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")))
+      } else {
+        method = request.method.value
+        path = request.url.encodedPath
+        body = (request.body as TextContent).text
+        apiKey = request.headers["x-goog-api-key"].orEmpty()
+        respond(
+          """{"id":"interaction_123","status":"in_progress","created":"2026-12-27T12:00:00Z"}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+      }
     })
     try {
       val result = GeminiInteractionsJobTransport(http, Credentials()).submit(submission())
@@ -269,8 +274,11 @@ class GeminiInteractionsJobTransportTest {
 
   @Test
   fun providerErrorsRemainNormalizedAndAreNotAutomaticallyRetried() = runBlocking {
-    val http = HttpClient(MockEngine {
-      respond(
+    val http = HttpClient(MockEngine { request ->
+      if (request.method.value == "GET" && request.url.encodedPath == "/v1beta/models") {
+        respond("""{"models":[{"name":"models/gemini-3.8-flash"}]}""", HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")))
+      } else respond(
         """{"error":{"message":"Too many requests"}}""",
         HttpStatusCode.TooManyRequests,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
