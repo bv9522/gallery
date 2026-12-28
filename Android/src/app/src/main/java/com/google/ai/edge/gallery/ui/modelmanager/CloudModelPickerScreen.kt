@@ -117,6 +117,10 @@ fun CloudModelPickerScreen(
     .map { it.model }
   val configured = provider in state.configuredProviders
   val loading = provider in state.loadingProviders
+  val activeCatalogLoading = if (
+    pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+    provider == CloudProvider.OPENROUTER
+  ) state.loadingOpenRouterEmbeddingCatalog else loading
 
   Column(
     modifier = modifier.fillMaxSize().padding(20.dp),
@@ -180,16 +184,14 @@ fun CloudModelPickerScreen(
               provider == CloudProvider.OPENROUTER
             ) viewModel.refreshOpenRouterEmbeddingCatalog() else viewModel.refresh(provider)
           },
-          enabled = !loading && !state.rebuildingRegistry &&
-            !(pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
-              provider == CloudProvider.OPENROUTER && state.loadingOpenRouterEmbeddingCatalog),
+          enabled = !activeCatalogLoading && !state.rebuildingRegistry,
           modifier = Modifier.testTag("refresh_cloud_catalog"),
         ) {
           Text(
             if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
               provider == CloudProvider.OPENROUTER && state.loadingOpenRouterEmbeddingCatalog
             ) "Refreshing embeddings…"
-            else if (loading) "Refreshing…" else "Refresh"
+            else if (activeCatalogLoading) "Refreshing…" else "Refresh"
           )
         }
         Button(
