@@ -107,6 +107,11 @@ class CloudFileTransportTest {
     val engine = MockEngine { request ->
       authorization = request.headers[HttpHeaders.Authorization]
       contentType = request.headers[HttpHeaders.ContentType]
+      // MockEngine exposes streaming request bodies without consuming them. Consume the
+      // WriteChannelContent explicitly so the test exercises multipart streaming and progress.
+      (request.body as io.ktor.http.content.OutgoingContent.WriteChannelContent).writeTo(
+        io.ktor.utils.io.ByteChannel(autoFlush = true),
+      )
       respond(
         """{"id":"or_file_abc123","type":"file","filename":"clip.mp4","mime_type":"video/mp4","size_bytes":5,"created_at":"2026-12-27T12:00:00Z","downloadable":false}""",
         HttpStatusCode.OK,
