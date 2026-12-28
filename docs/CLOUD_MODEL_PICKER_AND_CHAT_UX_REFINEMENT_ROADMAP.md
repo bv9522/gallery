@@ -583,3 +583,48 @@ This amendment supersedes any earlier roadmap statement that Function Calling is
 - A model with verified Function Calling metadata but incomplete tool-adapter tests is ineligible for Agent Chat and remains eligible for AI Chat when base text coverage passes.
 - The shared Picker UI and Native Commands runtime/security behavior are unchanged.
 - Tests cover Gemini and OpenRouter provider-specific Function Calling adapter coverage, exact-model evidence, and the separation between Agent Chat, AI Chat, and Native Commands.
+
+---
+
+## Roadmap amendment (2026-12-27) — shared Video Moment embedding runtime and Cloud LLM orchestration
+
+**Approval:** Brian approved this architecture on 2026-12-27. This amendment defines the Local/Cloud Video Moment parity implementation and clarifies that native model embedding support is not a Video Moment eligibility requirement.
+
+### Architecture
+
+- Preserve the existing Local Video Moment experience and its MediaPipe embedding implementation as the reference behavior.
+- Carry the existing embedding API/runtime, indexing and semantic retrieval infrastructure into the shared Video Moment processing architecture so Local and Cloud workflows can use it. Do not create separate, incompatible Local and Cloud vector-index implementations merely because the conversational model changes.
+- Treat the embedding service as a Gallery-provided runtime capability, independent of the selected conversational LLM. The service performs supported content/query embedding, indexing and retrieval; Gallery owns project/video metadata, persistence, timestamps, vector-store lifecycle and orchestration.
+- Cloud LLMs may use the embedding/search functionality as model-directed tools when the model and provider adapter have verified Function Calling support. Gallery may also invoke the same service host-side for deterministic tasks such as ingestion, indexing and retrieval; those host-managed operations do not require model Function Calling.
+- A Cloud LLM may combine retrieved moments with its own verified video-understanding, multimodal reasoning and conversational capabilities. The embedding API supplements the LLM; it does not replace or constrain the LLM's broader capabilities.
+- Keep the complete Video Moment project workflow and UI consistent across Local and Cloud: project import/persistence, video processing, indexing, search, timeline/moment results, saved moments and clip editing.
+- Keep the processing engine behind a shared contract so the UI does not depend on whether Local MediaPipe, Cloud model inference, or a hybrid orchestration path performs a given operation.
+
+### Eligibility and Picker taxonomy
+
+- Video Moment Cloud model exposure remains based on verified, Gallery-executable video-understanding capability. Models may qualify through a verified native video input path or a verified frame-extraction/multimodal analysis adapter; image support alone is not sufficient evidence unless Gallery has a complete, tested frame-based video workflow for that model/provider.
+- Native Embedding support is optional and is not required for Video Moment eligibility. Cloud models with and without native embedding support remain eligible when they meet the Video Moment video-capability requirements.
+- Add **Embedding** as an independent capability in the shared, interface-agnostic Picker capability taxonomy. It describes native embedding capability of the selected model, not access to Gallery's shared embedding service.
+- Do not mark a model as natively embedding-capable merely because Gallery can provide an external embedding service or tool.
+- Keep the Picker itself interface-agnostic. Apply Video Moment eligibility filtering upstream, before passing eligible models to the same shared Picker used by the other interfaces.
+- Keep model-native capabilities, provider/API offerings, Gallery adapter/runtime support, and account/access eligibility as distinct evidence. Only verified, executable combinations may be presented as available operations.
+
+### Function Calling distinction
+
+- **Model-directed embedding tool invocation requires Function Calling** (or an equivalent verified structured tool-invocation mechanism implemented by the provider adapter). The model must be able to emit a supported tool call for Gallery to execute and return the result.
+- **Host-managed embedding does not require Function Calling.** Gallery can run indexing, query embedding and retrieval itself and supply relevant results to the LLM as context.
+- Do not make Function Calling a general Video Moment eligibility requirement solely because an embedding tool exists. It is required only for the model-directed tool-invocation path. The host-managed path remains available to otherwise eligible video-capable models.
+- Preserve existing Agent Chat Function Calling eligibility rules; this amendment does not weaken or broaden Agent Chat policy.
+
+### Implementation and acceptance criteria
+
+1. Audit the existing Local Video Moment MediaPipe API, embedder initialization, vector database, indexing lifecycle, metadata filters and retrieval contracts before refactoring.
+2. Extract/reuse the existing embedding and retrieval services behind a shared processing contract without regressing Local Gemma behavior.
+3. Implement Cloud orchestration that can use the shared embedding service and the selected Cloud model's verified video-analysis/reasoning operations. Support both host-managed retrieval and model-directed tool invocation, with explicit capability/adapter gating.
+4. Preserve compatible embedding-space requirements: content indexing and query embeddings must use the same compatible embedding model/version/configuration and vector dimensions. Do not mix incompatible vector spaces; provide explicit reindex/migration behavior if the embedding backend changes.
+5. Keep Cloud Video Moment eligibility based on verified video capability, not native Embedding or Function Calling support. Gate only the optional model-directed embedding-tool path on tested Function Calling/tool adapter support.
+6. Add Embedding to the shared Picker capability taxonomy as a native model capability, with independent input/output semantics where the underlying model/API supports them. Do not treat external Gallery embedding access as native model support.
+7. Verify Local and Cloud parity for project persistence, import, processing lifecycle, search, results, saved moments and clip editing. Test LLM-only, host-managed embedding-assisted, model-directed tool-assisted, and hybrid paths where supported.
+8. Preserve privacy/consent boundaries: local processing remains local; any Cloud video/frame transmission must follow existing explicit Cloud selection, attachment and data-handling safeguards. Do not silently upload video content.
+9. Do not mark this amendment complete until focused tests, full regression/build validation and source review pass. Workflow dispatch, paid provider requests, credential changes and device testing still require separate approval.
+
