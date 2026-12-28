@@ -274,6 +274,9 @@ class OpenRouterEmbeddingProviderFactory @Inject constructor(
   private val credentials: CloudCredentialStore,
 ) {
   fun create(model: OpenRouterEmbeddingModel): EmbeddingProvider {
+    require("/api/v1/embeddings" in model.endpointPaths) {
+      "The selected OpenRouter model does not have exact dedicated embeddings endpoint evidence."
+    }
     require(EmbeddingModality.TEXT in model.galleryExecutableInputModalities) {
       "The selected OpenRouter embedding model does not have verified text input support."
     }
