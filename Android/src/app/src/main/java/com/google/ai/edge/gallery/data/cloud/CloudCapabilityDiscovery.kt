@@ -802,6 +802,30 @@ class CloudCapabilityDiscoveryEngine(
     if (definition.endpointTemplate.isNullOrBlank()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, listOf(definition.evidenceSource), "Provider documentation does not establish a routable operation contract.")
     }
+    if (model.provider == CloudProvider.GEMINI_DEVELOPER && operation == CloudOperation.VIDEO_GENERATION) {
+      if (model.id != GEMINI_OMNI_VIDEO_MODEL_ID) {
+        return evidence(
+          CloudEvidenceStatus.UNSUPPORTED,
+          identity,
+          listOf(definition.evidenceSource),
+          "Gemini Interactions video generation is restricted to the exact documented gemini-omni-1.2-flash model.",
+        )
+      }
+      if (modelEvidence.status != CloudEvidenceStatus.VERIFIED) {
+        return evidence(
+          modelEvidence.status,
+          identity,
+          listOf(definition.evidenceSource) + modelEvidence.sources,
+          "The exact Gemini Omni model is identified, but its verified text-input/video-output modality evidence is incomplete.",
+        )
+      }
+      return evidence(
+        CloudEvidenceStatus.VERIFIED,
+        identity,
+        listOf(definition.evidenceSource, GEMINI_INTERACTIONS_DOC),
+        "The exact gemini-omni-1.2-flash model and its documented Interactions video-generation route are verified.",
+      )
+    }
     if (model.provider == CloudProvider.OPENROUTER) {
       val endpointEvidence = openRouterEndpointEvidence(model, operation, identity)
       if (endpointEvidence.status != CloudEvidenceStatus.VERIFIED) return endpointEvidence
@@ -1133,6 +1157,9 @@ class CloudCapabilityDiscoveryEngine(
     const val OPENROUTER_PDF_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/pdfs"
     const val OPENROUTER_TOOL_CALLING_DOC = "https://openrouter.ai/docs/guides/features/tool-calling"
     const val GEMINI_CONTENT_DOC = "https://ai.google.dev/api/generate-content"
+    const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/get-started"
+    const val GEMINI_OMNI_VIDEO_DOC = "https://ai.google.dev/gemini-api/docs/get-started"
+    const val GEMINI_OMNI_VIDEO_MODEL_ID = "gemini-omni-1.2-flash"
 
     internal fun defaultProviderOperations(): List<ProviderOperationDefinition> = buildList {
       fun gemini(
@@ -1183,14 +1210,14 @@ class CloudCapabilityDiscoveryEngine(
       )
       gemini(
         CloudOperation.VIDEO_GENERATION,
-        method = "interactions.create",
-        request = "Gemini Interactions API background task; exact-model output contract required",
-        response = "Stored Interaction resource; typed video artifact parsing and retrieval not yet implemented",
-        source = "https://ai.google.dev/gemini-api/docs/get-started",
-        lifecycle = "Background interaction submit/get/cancel; provider retention and artifact delivery policy required",
-        endpoint = null,
+        method = "interactions",
+        request = "Gemini Interactions background JSON; exact gemini-omni-1.2-flash model, video response_format and inline delivery",
+        response = "Interaction resource with model_output steps and typed inline video artifact references",
+        source = GEMINI_OMNI_VIDEO_DOC,
+        lifecycle = "Background submit/get/cancel/delete; stored interaction retention; no submit replay",
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions",
         streamingEndpoint = null,
-        apiFamily = CloudProviderApiFamily.UNKNOWN,
+        apiFamily = CloudProviderApiFamily.GEMINI_INTERACTIONS,
         exactModelMethods = emptySet(),
       )
       gemini(
@@ -1297,8 +1324,14 @@ class CloudCapabilityDiscoveryEngine(
           providerLifecycle = providerRoute?.lifecycle.orEmpty(),
           contentFormatting = format,
           responseParsing = parser,
-          resultDelivery = if (operation == CloudOperation.EMBEDDINGS) "Typed vectors are delivered to the shared semantic-retrieval EmbeddingProvider contract; vectors are not rendered as chat." else "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
-          streamingOrAsyncLifecycle = if (operation == CloudOperation.EMBEDDINGS) {
+          resultDelivery = when (operation) {
+            CloudOperation.EMBEDDINGS -> "Typed vectors are delivered to the shared semantic-retrieval EmbeddingProvider contract; vectors are not rendered as chat."
+            CloudOperation.VIDEO_GENERATION -> "Typed image/audio/video artifacts are delivered to Gallery-owned private artifact storage; inline bytes are bounded and provider URI delivery remains an explicit separate handoff."
+            else -> "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed."
+          },
+          streamingOrAsyncLifecycle = if (operation == CloudOperation.VIDEO_GENERATION) {
+            "Background Interactions submit/get/cancel/delete; durable local handle reconciliation; bounded caller-driven polling; no automatic submit replay."
+          } else if (operation == CloudOperation.EMBEDDINGS) {
             "Single JSON response; no streaming; coroutine cancellation propagates through Ktor."
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
@@ -1306,7 +1339,11 @@ class CloudCapabilityDiscoveryEngine(
             "Chat Completions JSON and SSE; bounded retry before visible output, then no replay; coroutine cancellation."
           },
           errorHandling = "Normalize provider status, request ID, retry-after, and safe provider error details; malformed/incomplete streams fail closed.",
-          cancellationBehavior = "Cancellation propagates through the Ktor request; cancellation is never retried.",
+          cancellationBehavior = if (operation == CloudOperation.VIDEO_GENERATION) {
+            "Coroutine cancellation stops the current HTTP request; explicit provider cancel is a separate operation and does not reverse completed billable work."
+          } else {
+            "Cancellation propagates through the Ktor request; cancellation is never retried."
+          },
           authenticationRequirement = "Provider-specific configured credential required before request dispatch.",
           consentRequirement = "Required user consent is checked by the caller before dispatch.",
           costRequirement = "Paid or unknown pricing requires the existing explicit first-use acknowledgement.",
@@ -1359,6 +1396,16 @@ class CloudCapabilityDiscoveryEngine(
         "Strict ordered vector parser; exact response count, 768 finite values per vector and L2-normalized vector-space identity",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS),
         listOf("https://ai.google.dev/gemini-api/docs/embeddings"))
+      adapter(
+        CloudProvider.GEMINI_DEVELOPER,
+        CloudOperation.VIDEO_GENERATION,
+        setOf(ModelModality.TEXT),
+        "Gemini Interactions text prompt with explicit inline video response format",
+        "One-shot POST /v1beta/interactions with background=true and store=true; exact Omni model policy",
+        "Stored Interaction status parser plus typed model_output image/audio/video artifact references",
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION),
+        listOf(GEMINI_INTERACTIONS_DOC, GEMINI_OMNI_VIDEO_DOC),
+      )
       adapter(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT),
         "OpenRouter Embeddings JSON input array; text-only Gallery execution in G5-B",
         "Dedicated /api/v1/embeddings serializer with exact model ID and float encoding",
