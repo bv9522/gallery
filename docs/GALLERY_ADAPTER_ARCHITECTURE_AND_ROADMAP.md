@@ -1,0 +1,216 @@
+# Gallery Adapter Architecture and Incremental Roadmap
+
+**Branch:** `fix/full-unit-suite-baseline`  
+**Audit date:** 2026-12-27  
+**Status:** Architecture/source audit completed; no runtime implementation changes made by this audit.
+
+## 1. Project boundary: Gallery Adapter vs. Gallery features
+
+Gallery has two related but independently managed engineering projects:
+
+### Project A — Gallery Adapter
+
+The Gallery Adapter is the reusable provider-integration and execution boundary. It is responsible for translating Gallery's provider-neutral requests into provider-specific API calls, validating that a route is usable, handling authentication and account access, normalizing responses/errors, and returning results in forms Gallery can consume.
+
+Its scope includes:
+- Provider-neutral request/response/stream contracts.
+- Provider-specific HTTP transports and serialization.
+- Provider operation/endpoint definitions.
+- Exact-model capability and provider-operation evidence.
+- Adapter registration and operation-level eligibility.
+- Credential, account-access, consent and cost preflight.
+- Function/tool-call transport and correlation (not execution of Gallery tools).
+- Upload/file, asynchronous-job and artifact contracts when a concrete capability requires them.
+- Transport, contract, lifecycle and regression tests.
+
+### Project B — Individual Gallery features
+
+Video Moment, Ask Image, Audio Scribe, Agent Chat and AI Chat are consumers of the adapter. Each feature owns its user experience, domain logic, state, persistence and feature-specific orchestration.
+
+A feature may expose a missing adapter requirement, but it does not own a provider-specific transport implementation. Adapter improvements should be reusable where that reuse is real.
+
+**Boundary rule:** The adapter transports and integrates provider capabilities; Gallery features decide how to use those capabilities to deliver a user workflow. Do not merge the two roadmaps or use a feature's completion as proof that the entire adapter is complete.
+
+## 2. Current adapter architecture
+
+| Component | Current responsibility | Audit assessment |
+|---|---|---|
+| `CloudInferenceContract.kt` | Provider-neutral chat request, message, tool, attachment, result, usage, stream and error types; bounded retry helpers | Useful foundation, but currently chat-centric |
+| `CloudInferenceSources.kt` | Gemini Developer API and OpenRouter Ktor transports; JSON/SSE serialization and parsing | Working transport implementations exist for a defined operation subset |
+| `CloudCapabilityDiscovery.kt` | Provider operation definitions, adapter contract registry, required test declarations and exact-model capability discovery | Strong separation of evidence layers; test status proof is insufficient |
+| `CloudOperations.kt` | Operation identity, preflight resolution and endpoint selection | Centralized fail-closed routing |
+| `CloudCredentialStore.kt` | Encrypted provider credential storage | Existing foundation |
+| `CloudRuntimeAccountEligibility.kt` | Runtime account/model access check | Existing foundation |
+| `AppModule.kt` | Shared Ktor client and DI bindings for cloud credential/access/catalog dependencies | Existing foundation |
+| `CloudAgentModelAdapter.kt` | Bridges Cloud inference into Gallery Agent Coordinator | Feature/orchestration bridge; provider transport does not execute tools |
+
+The provider-neutral contract deliberately does not execute Android tools. Tool calls are returned with provider correlation data; Gallery's Agent Coordinator and tool registry own authorization and execution. This is the correct separation.
+
+## 3. Implemented adapter coverage at audit time
+
+The default adapter registry contains operation contracts for the following provider/operation pairs:
+
+| Operation | Gemini Developer | OpenRouter |
+|---|---|---|
+| Text conversation / analysis / generation | Implemented transport | Implemented transport |
+| Image understanding | Implemented transport | Implemented transport |
+| Audio transcription / understanding | Implemented transport | Implemented transport |
+| Video understanding / analysis | Implemented transport | Implemented transport |
+| PDF/document analysis | Implemented transport | Implemented transport |
+| Function Calling | Optional extension to text transport; separate coverage gate | Optional extension to text transport; separate coverage gate |
+| Embeddings | Provider endpoint definition only; no Gallery adapter | Provider endpoint definition only; no Gallery adapter |
+| Image editing/generation | Provider route metadata exists for some Gemini paths; no Gallery output adapter | No verified route/adapter |
+| Audio generation | Provider route metadata exists; no Gallery output adapter | No verified route/adapter |
+| Video generation | Gemini async route metadata exists; no Gallery job/artifact adapter | No verified route/adapter |
+| Video editing | No Gallery adapter | No verified route |
+| Audio editing | No Gallery adapter | No verified route |
+
+"Implemented transport" means the source contains a request/response path and offline MockEngine transport tests are declared for it. It does **not** mean every model supports the operation, that a provider account can access it, or that the complete end-user feature workflow exists.
+
+The provider operation registry already describes Gemini `embedContent` and OpenRouter `/api/v1/embeddings`, but no corresponding Gallery embedding adapter contract is registered. This is an intentional current gap, not a reason to mislabel embeddings as implemented.
+
+## 4. What is already strong
+
+1. **Provider-neutral boundary:** UI and callers use normalized Gallery types rather than raw Gemini/OpenRouter payloads.
+2. **Provider-specific transport:** Gemini and OpenRouter serializers/parsers are distinct and preserve provider-native details where necessary.
+3. **Exact identity:** Capability evidence is tied to provider plus exact model ID; stale or mismatched evidence fails closed.
+4. **Independent evidence gates:** Provider route, exact-model capability, Gallery adapter status, credentials, account access, consent and cost are not treated as interchangeable.
+5. **Explicit operations:** Attachments do not silently select an operation. The requested operation is explicit and input modalities are checked before dispatch.
+6. **Function Calling separation:** A text adapter can be ready for ordinary chat while tool calling remains separately gated.
+7. **Streaming safety:** Stream retry is limited to failures before any event is emitted; cancellation is propagated and not retried.
+8. **Normalized failures:** HTTP status, provider request ID, retry-after and stable error categories are represented in provider-neutral types.
+9. **Offline transport coverage exists:** The transport test suite uses Ktor MockEngine for request serialization and response parsing; retry behavior has a separate test suite.
+10. **Credentials and access:** Provider keys are stored through the encrypted credential store and runtime account/model access is checked before dispatch.
+
+## 5. Adapter gaps and risks
+
+### A. Test status is self-declared, not execution-verified — highest priority
+
+`GalleryAdapterContract.completeAndTested` checks that the contract declares required enum test cases and that descriptive fields are populated. The discovery test then uses reflection to verify that each declared class/method exists and carries JUnit's `@Test` annotation.
+
+That proves the tests are declared, not that they executed successfully in the current source revision or CI run. The default registry can therefore label an adapter `IMPLEMENTED_AND_TESTED` without runtime evidence of successful execution.
+
+**Required improvement:** Separate implementation completeness from validation evidence. Adapter eligibility must consume trustworthy test evidence tied to the exact source revision and required test suite. At minimum, CI should execute the required tests and publish a machine-readable validation result for the revision; missing, stale, failed or mismatched evidence must fail closed. Keep local unit-test behavior deterministic and avoid a brittle runtime dependency on a previously run CI job.
+
+### B. The common contract is chat-centric
+
+Current `CloudInferenceRequest` and `CloudInferenceResult` are shaped around conversational messages, optional tools, text output and token usage. This is appropriate for chat, but not a universal contract for:
+- Embedding batches and vectors.
+- Provider file uploads and file references.
+- Long-running jobs with operation IDs, polling and cancellation.
+- Generated image/audio/video artifacts.
+- Structured media metadata, MIME types and artifact retrieval.
+
+**Required improvement:** Add independent, narrowly scoped contracts when a real capability requires them. Do not overload chat response types or add a speculative universal request object.
+
+### C. Attachment transport is bounded inline data only
+
+`CloudChatAttachment` carries a complete in-memory `ByteArray`, rejects empty inputs and caps each attachment at 12 MiB. Gemini uses inline data; OpenRouter serializes image/video data URLs, audio input parts and PDF file parts.
+
+There is no generic upload/file-reference lifecycle, chunked or resumable upload, bounded streaming from disk, or provider-managed file deletion lifecycle in this adapter surface. This is a material limitation for large media and long-running workflows, but it should be solved only when the chosen provider operation requires it.
+
+### D. Results are text/tool-call oriented
+
+`CloudInferenceResult` and `CloudStreamEvent` represent text, tool calls, usage and finish reason. They do not model generated media artifacts, file handles, structured embedding vectors, job states or typed multimodal result payloads. Provider routes that produce media must remain unavailable until Gallery can receive, validate, store and deliver their outputs.
+
+### E. Provider implementations are large and operation families share source classes
+
+The Gemini and OpenRouter sources each contain request serialization, stream parsing, non-stream parsing, errors and operation-specific attachment handling in large provider classes. This is workable for the current supported set, but new unrelated lifecycles (embeddings, upload jobs, generation artifacts) should not be inserted into the chat source classes.
+
+**Required improvement:** Preserve current sources for chat. Introduce a dedicated source/contract for a new API family when its request/response/lifecycle differs materially. Split existing classes only when a concrete maintenance or testability need is demonstrated.
+
+### F. Provider coverage is limited to two integrations
+
+The current transport implementations are Gemini Developer API and OpenRouter. The architecture should allow future providers without assuming OpenAI-compatible APIs are interchangeable. A new provider needs its own evidence, credential/access model, request/response behavior, error handling and contract tests.
+
+### G. Endpoint metadata and runtime implementation can diverge
+
+Provider operation definitions, Gallery adapter contracts and the actual source code each describe parts of the route. Their consistency is protected by tests and fail-closed endpoint selection, but the current contract descriptors include prose fields and static test declarations rather than generated/runtime-bound route metadata.
+
+**Required improvement:** Gradually make route contracts more mechanically checkable (HTTP method, endpoint family, auth/header policy, supported request/response modes, lifecycle type). Avoid building a code-generation framework unless repeated divergence demonstrates the need.
+
+### H. Limits, privacy and cost need operation-specific treatment
+
+The existing preflight handles exact operation evidence, credentials, account eligibility and paid/unknown pricing acknowledgement. Future file upload, embedding, batch and asynchronous operations may have different limits, billing, retention and deletion semantics. These must be explicit per operation/provider; do not assume chat safeguards automatically cover a new API family.
+
+## 6. Incremental Gallery Adapter development plan
+
+This is the adapter project's roadmap. It is independent of Video Moment's feature roadmap.
+
+### Slice 0 — Trustworthy validation status
+
+- Replace method-existence-only confidence with revision-bound CI test evidence.
+- Keep test coverage declarations as a list of what must be tested, not proof that it passed.
+- Ensure required suites actually execute for each supported provider/operation.
+- Add tests proving missing, stale, failed or wrong-revision evidence cannot enable an adapter.
+- Do not dispatch a workflow as part of this documentation/audit change.
+
+### Slice 1 — Strengthen the existing chat adapter
+
+- Review Gemini and OpenRouter request/response parity for text, images, audio, video and PDFs.
+- Verify limits, MIME handling, malformed responses, partial streams, stream termination, timeout, retry and cancellation.
+- Keep tool-call transport optional and separately validated.
+- Improve diagnostics without exposing credentials or unsafe raw provider payloads.
+- Avoid refactoring stable paths without a concrete defect or reusable requirement.
+
+### Slice 2 — Add reusable file transport only when needed
+
+- Define provider-neutral file source/reference contracts only when a feature requires provider-managed files.
+- Support size/duration preflight, MIME validation, bounded memory, upload progress, cancellation, retry/resume, remote file expiry and deletion where the provider exposes them.
+- Preserve inline attachment paths for small inputs.
+
+### Slice 3 — Add a dedicated Embeddings API family
+
+- Introduce a separate asynchronous embedding contract, not chat messages/results.
+- Implement one provider at a time, beginning with the provider required by an approved feature.
+- Support dynamic vector dimensions, batch inputs, response validation, model/task identity and cancellation.
+- Add dedicated provider catalog discovery where embedding models are not in the normal chat catalogue.
+- Keep Gallery-hosted embedding execution independent of whether the conversational model supports Function Calling.
+
+### Slice 4 — Add asynchronous jobs and media artifacts when a feature requires them
+
+- Define operation/job handles, status, polling/backoff, cancellation, expiry and resumability.
+- Define typed media artifact results, MIME/size validation, safe storage and user-visible delivery.
+- Implement one provider/operation lifecycle at a time; do not expose generation/editing merely because provider metadata lists an endpoint.
+
+### Slice 5 — Expand provider coverage selectively
+
+- Add providers only where they offer a concrete benefit to Gallery.
+- Require exact-model/provider evidence and full contract tests for every route.
+- Do not assume all OpenAI-compatible providers implement the same extensions or semantics.
+
+### Slice 6 — Operational quality
+
+- Add operation-specific limits and normalized quota/rate-limit reporting.
+- Add safe observability (request IDs, timings, usage) without logging prompts, media, credentials or sensitive content.
+- Define provider/version compatibility and evidence freshness policies.
+- Keep cost, consent, account entitlement and data-retention behavior visible to callers.
+
+## 7. How feature projects consume the adapter
+
+Each feature has its own roadmap and uses the adapter in increments:
+
+- **Video Moment:** will likely drive the need for asynchronous embeddings, index-space identity, and possibly file/upload lifecycle. Those become adapter slices only when confirmed by its implementation contract.
+- **Ask Image:** should reuse existing image-understanding transport; only add image-edit/output artifact contracts if the approved workflow requires them.
+- **Audio Scribe:** should reuse existing audio input transport; add transcription-specific structured results or generated-audio handling only if required.
+- **Agent Chat:** reuses the existing text transport and optional Function Calling bridge; Gallery tool execution remains owned by Agent Coordinator/Tool Registry.
+- **AI Chat:** uses ordinary text conversation and does not inherit Agent Chat's tool requirements.
+
+Feature completion and adapter completion are separate. A feature can be complete on one supported route while the adapter still lacks other operations/providers.
+
+## 8. Development rules
+
+1. Audit the existing adapter before each new provider/API integration.
+2. Identify the smallest missing reusable contract or transport capability.
+3. Implement one provider/API-family slice at a time.
+4. Keep provider-specific serialization and lifecycle logic behind provider-neutral contracts.
+5. Add focused tests before registering the new capability.
+6. Verify test execution against the exact revision before setting an implemented-and-tested status.
+7. Expose only complete, validated, exact-model-compatible operations.
+8. Carry proven reusable infrastructure into later features; do not prebuild speculative capabilities.
+9. Keep the adapter and each feature's implementation plan, test results and completion status separate.
+10. Live provider calls, paid inference, credential changes, workflow dispatch and device tests require separate user approval.
+
+## 9. Recommended next step
+
+Start with **Slice 0: trustworthy validation status**. It is a cross-cutting integrity issue in the adapter's current capability registry. Once that is addressed, improve existing chat transport only where the audit or subsequent feature work reveals a concrete gap. Then let Video Moment request the next adapter slice (most likely the dedicated asynchronous Embeddings API contract) as a separate project dependency.
