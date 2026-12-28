@@ -162,6 +162,12 @@ enum class CloudJobSubmissionIntentState { SUBMITTING, OUTCOME_UNKNOWN, ACCEPTED
 class CloudJobSubmissionNotDispatchedException(message: String, cause: Throwable? = null) :
   Exception(message, cause)
 
+/** Cancellation during preflight is still cancellation, but cannot have reached the provider POST. */
+class CloudJobSubmissionCancelledBeforeDispatchException(cause: kotlinx.coroutines.CancellationException) :
+  kotlinx.coroutines.CancellationException("Cloud job submission was cancelled before provider dispatch.") {
+  init { initCause(cause) }
+}
+
 /** Durable marker written before provider submission; contains no prompt or request body. */
 data class CloudJobSubmissionIntent(
   val id: String,
