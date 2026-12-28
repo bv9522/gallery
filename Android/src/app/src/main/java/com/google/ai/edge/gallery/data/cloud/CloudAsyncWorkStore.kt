@@ -145,10 +145,8 @@ class FileCloudAsyncWorkStore private constructor(
       val jobJson = encodeJob(snapshot).toString().toByteArray(Charsets.UTF_8)
       require(jobJson.size.toLong() <= MAX_JOB_METADATA_BYTES) { "Cloud job metadata exceeds Gallery's 2 MiB persistence limit." }
       writeAtomically(jobFile(snapshot.handle), jobJson)
-      writeAtomically(intentFile, encodeSubmissionIntent(intent.copy(
-        state = CloudJobSubmissionIntentState.ACCEPTED,
-        providerJobId = snapshot.handle.providerJobId,
-      )).toString().toByteArray(Charsets.UTF_8))
+      // The durable job snapshot is now the source of truth; the submission intent is no longer needed.
+      intentFile.delete()
     }
   }
 
@@ -176,8 +174,11 @@ class FileCloudAsyncWorkStore private constructor(
   override suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = withContext(Dispatchers.IO) {
     mutex.withLock {
       ensureDirectories()
-      submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
-        .mapNotNull(::readSubmissionIntent)
+      val intents = submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+        .mapNotNull { file -> readSubmissionIntent(file)?.let { file to it } }
+      // Clean legacy ACCEPTED records; the corresponding job snapshot is already durable.
+      intents.filter { it.second.state == CloudJobSubmissionIntentState.ACCEPTED }.forEach { it.first.delete() }
+      intents.map { it.second }
         .filter {
           it.state == CloudJobSubmissionIntentState.SUBMITTING ||
             it.state == CloudJobSubmissionIntentState.OUTCOME_UNKNOWN
@@ -334,6 +335,7 @@ class FileCloudAsyncWorkStore private constructor(
   override suspend fun list(): List<CloudStoredArtifact> = withContext(Dispatchers.IO) {
     mutex.withLock {
       ensureDirectories()
+      pruneArtifactStorageLocked(System.currentTimeMillis())
       artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
         .orEmpty()
         .asSequence()
