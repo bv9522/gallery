@@ -204,11 +204,11 @@ class GeminiInteractionsJobTransport @Inject constructor(
   ): List<CloudArtifactReference> {
     val steps = json["steps"] as? JsonArray ?: return emptyList()
     return buildList {
-      steps.forEachIndexed { stepIndex, stepElement ->
-        val step = stepElement as? JsonObject ?: return@forEachIndexed
+      steps.forEachIndexed stepLoop@ { stepIndex, stepElement ->
+        val step = stepElement as? JsonObject ?: return@stepLoop
         if (step.string("type") != "model_output") return@forEachIndexed
         val parts = step["content"] as? JsonArray ?: return@forEachIndexed
-        parts.forEachIndexed { contentIndex, partElement ->
+        parts.forEachIndexed partLoop@ { contentIndex, partElement ->
           val part = partElement as? JsonObject ?: return@forEachIndexed
           val kind = when (part.string("type")) {
             "image" -> CloudArtifactKind.IMAGE
