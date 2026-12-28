@@ -69,7 +69,7 @@ data class CloudChatAttachment(
 
 const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
 
-/** Maps only MIME families supported by Gallery's provider-native attachment serializers. */
+/** Removes optional MIME parameters and canonicalizes the media type for provider serializers. */
 internal fun normalizedCloudMimeType(mimeType: String): String =
   mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
 
