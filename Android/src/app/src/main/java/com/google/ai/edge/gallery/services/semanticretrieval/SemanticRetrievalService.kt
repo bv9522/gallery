@@ -54,6 +54,9 @@ private fun EmbedPart.toTaskPart(defaultImageUri: Uri): Part =
     is EmbedPart.Text -> TextPart(text)
     is EmbedPart.Image -> ImagePart(defaultImageUri, imageData)
     is EmbedPart.Audio -> AudioPart(toAudioData())
+    is EmbedPart.Video -> throw IllegalArgumentException(
+      "The existing Local semantic retrieval service does not support video parts.",
+    )
   }
 
 data class SemanticRetrievalResult(
