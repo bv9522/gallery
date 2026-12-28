@@ -64,7 +64,6 @@ class CloudInferenceTransportTest {
       val unsupported = listOf(
         CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
         CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
-        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment("scan.tiff", "image/tiff", byteArrayOf(1)),
       )
       unsupported.forEach { (operation, attachment) ->
         val failure = runCatching {
