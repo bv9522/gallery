@@ -297,6 +297,10 @@ enum class GalleryAdapterTestCase(
   GEMINI_EMBEDDING_RESPONSE_VALIDATION("GeminiEmbeddingApiTest", "embeddingResponseRejectsMissingVectorsWrongDimensionsAndNonFiniteValues"),
   GEMINI_EMBEDDING_ERROR_METADATA("GeminiEmbeddingApiTest", "embeddingHttpErrorsPreserveRateLimitAndRequestCorrelationMetadata"),
   GEMINI_EMBEDDING_FACTORY_EVIDENCE("GeminiEmbeddingApiTest", "embeddingFactoryRequiresExactGeminiModelAndEmbedMethodEvidence"),
+  OPENROUTER_EMBEDDING_CATALOG_PERSISTENCE("OpenRouterEmbeddingCatalogRepositoryTest", "cacheRoundTripPreservesDedicatedCatalogAndRejectsIncompleteSnapshots"),
+  GEMINI_EMBEDDING_PICKER_EVIDENCE("CloudEmbeddingSelectionTest", "geminiPickerRequiresExactModelAndEmbedContentMethod"),
+  OPENROUTER_EMBEDDING_PICKER_EVIDENCE("CloudEmbeddingSelectionTest", "openRouterPickerRequiresDedicatedEndpointAndExecutableTextInput"),
+  EMBEDDING_SELECTION_ACCESS_GATES("CloudEmbeddingSelectionTest", "embeddingSelectionRequiresIndependentCredentialAccountConsentAndCostGates"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
@@ -311,12 +315,17 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_EMBEDDING_RESPONSE_VALIDATION,
         GalleryAdapterTestCase.GEMINI_EMBEDDING_ERROR_METADATA,
         GalleryAdapterTestCase.GEMINI_EMBEDDING_FACTORY_EVIDENCE,
+        GalleryAdapterTestCase.GEMINI_EMBEDDING_PICKER_EVIDENCE,
+        GalleryAdapterTestCase.EMBEDDING_SELECTION_ACCESS_GATES,
       )
       CloudProvider.OPENROUTER -> setOf(
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_BATCH,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,
         GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG_PERSISTENCE,
+        GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PICKER_EVIDENCE,
+        GalleryAdapterTestCase.EMBEDDING_SELECTION_ACCESS_GATES,
       )
     }
   }
