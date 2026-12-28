@@ -55,14 +55,15 @@ sealed interface EmbedPart {
         throw IllegalArgumentException("Remote embedding image URL is malformed.", it)
       }
       val host = parsed.host?.lowercase()
+      val normalizedHost = host?.trimEnd('.')
       require(parsed.scheme.equals("https", ignoreCase = true) &&
-        !host.isNullOrBlank() && parsed.userInfo == null
+        !normalizedHost.isNullOrBlank() && parsed.userInfo == null
       ) {
         "Remote embedding images require an HTTPS URL with a host and no embedded credentials."
       }
-      require(host != "localhost" && !host.endsWith(".localhost") &&
-        !host.endsWith(".local") && !host.endsWith(".internal") &&
-        !host.matches(Regex("[0-9.]+")) && ':' !in host
+      require(normalizedHost != "localhost" && !normalizedHost.endsWith(".localhost") &&
+        !normalizedHost.endsWith(".local") && !normalizedHost.endsWith(".internal") &&
+        !normalizedHost.matches(Regex("[0-9.]+")) && ':' !in normalizedHost
       ) {
         "Remote embedding image URLs cannot target local, internal, or IP-literal hosts."
       }
