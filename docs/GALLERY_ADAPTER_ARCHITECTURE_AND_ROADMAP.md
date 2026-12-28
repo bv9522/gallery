@@ -302,7 +302,7 @@ Next G0 increments:
 
 ## 12. G0 implementation progress — runtime evidence and APK binding
 
-The next G0 increment now adds the runtime half of the validation chain:
+This increment adds the runtime half of the validation chain:
 
 - GalleryAdapterValidationEvidence reads the CI manifest from the APK asset `adapter-validation-evidence.json`; the app does not make a network request.
 - The manifest is accepted only when its schema, repository, workflow metadata, Gradle task, full commit SHA, result counts, error list, exact registered test IDs, class/method identities and per-test outcomes all validate.
