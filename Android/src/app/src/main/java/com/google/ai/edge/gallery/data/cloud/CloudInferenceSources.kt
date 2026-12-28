@@ -847,7 +847,7 @@ class OpenRouterInferenceSource @Inject constructor(
     )
     val usage = root["usage"] as? JsonObject
     return CloudInferenceResult(
-      text = message["content"]?.let { (it as? JsonPrimitive)?.content }.orEmpty(),
+      text = openRouterMessageText(message, requestId),
       toolCalls = toolCalls,
       usage = CloudTokenUsage(
         inputTokens = usage?.long("prompt_tokens"), outputTokens = usage?.long("completion_tokens"),
@@ -859,6 +859,35 @@ class OpenRouterInferenceSource @Inject constructor(
       providerRequestId = root.string("id") ?: requestId,
     )
   }
+}
+
+private fun openRouterMessageText(message: JsonObject, requestId: String?): String {
+  val content = message["content"] ?: return ""
+  if (content is kotlinx.serialization.json.JsonNull) return ""
+  if (content is JsonPrimitive) {
+    return if (content.isString) content.content else throw invalidCloudProviderResponse(
+      CloudProvider.OPENROUTER, "OpenRouter returned non-text message content.", requestId,
+    )
+  }
+  if (content is JsonArray) {
+    return buildString {
+      content.forEach { element ->
+        val part = element as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter returned a malformed message content block.", requestId,
+        )
+        val type = part.string("type")
+        if (type != "text") throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter returned an unsupported non-text output block '$type'.", requestId,
+        )
+        append(part.string("text") ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter returned a text block without text.", requestId,
+        ))
+      }
+    }
+  }
+  throw invalidCloudProviderResponse(
+    CloudProvider.OPENROUTER, "OpenRouter returned an unsupported message content shape.", requestId,
+  )
 }
 
 private fun openRouterAudioFormat(mimeType: String): String? =
