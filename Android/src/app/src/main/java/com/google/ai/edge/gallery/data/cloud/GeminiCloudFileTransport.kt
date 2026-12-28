@@ -111,7 +111,7 @@ class GeminiCloudFileTransport @Inject constructor(
       withContext(NonCancellable) { runCatching { delete(initial) } }
       throw cancelled
     } catch (failure: Exception) {
-      withContext(NonCancellable) { runCatching { delete(initial.id) } }
+      withContext(NonCancellable) { runCatching { delete(initial) } }
       throw failure
     }
   }
