@@ -990,3 +990,16 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 **Correction committed:** added the explicit `com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality` import. The parser continues to use explicitly typed JSON arrays and the existing enum-name serialization format; no cache schema or capability behavior changed.
 
 **Validation boundary:** #1056 did not execute JVM test cases, revision-bound evidence generation, APK compilation/signing or emulator instrumentation. The import correction is committed but remains unvalidated until the next user-dispatched workflow run. No passing test or build result is claimed.
+
+
+## Workflow #1057 — Kotlin compilation blockers
+
+- Run: `52388117304` on `fix/full-unit-suite-baseline` at `154ccbcd7e3d71c4066df75dd31e145051b30fc8`.
+- Fast static checks passed; Gradle reached `:app:compileShizukuDebugKotlin` as part of the complete unit-suite task. Compilation failed before any JVM tests ran. Adapter evidence generation, APK build/signing and API 35 instrumentation were skipped.
+- Compiler findings and source corrections:
+  - `CloudAsyncWorkStore.kt`: `completeSubmission` accidentally inferred `Boolean` from `File.delete()` despite the `CloudJobStore` contract returning `Unit`; explicitly return `Unit` after deleting the durable intent.
+  - `CloudHttpResponseLimits.kt` and `CloudInferenceSources.kt`: import Ktor's `io.ktor.utils.io.readAvailable` extension used by bounded response readers.
+  - `CloudInferenceSources.kt`: replace the unsupported compound `&&` condition in the Kotlin `when` branch with a nullable Boolean expression for Gemini content-filter finish reasons.
+  - `OpenRouterEmbeddingCatalogRepository.kt`: wrap nullable strings and the nullable context length as `JsonPrimitive` before falling back to `JsonNull`, preserving the `JsonElement` type expected by serialization builders.
+- These are compile-contract/type-resolution corrections only. They do not change persistence state transitions, response byte ceilings, finish-reason classification, or cached catalog schema/values.
+- Validation remains pending until the next manually dispatched workflow. No unit tests, evidence generation, APK build/signing, or instrumentation passed in #1057.
