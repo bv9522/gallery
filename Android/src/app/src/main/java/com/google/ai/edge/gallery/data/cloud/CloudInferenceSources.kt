@@ -167,7 +167,8 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         )
       if (candidate != null) sawCandidate = true
       val rawContent = candidate?.get("content")
-      val candidateIsBlocked = candidate?.string("finishReason") in setOf(
+      val candidateFinishReason = candidate?.string("finishReason")
+      val candidateIsBlocked = candidateFinishReason != null && candidateFinishReason in setOf(
         "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION",
       )
       val content = rawContent as? JsonObject ?: when {
