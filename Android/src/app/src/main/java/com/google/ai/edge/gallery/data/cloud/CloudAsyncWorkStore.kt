@@ -314,6 +314,8 @@ class FileCloudAsyncWorkStore private constructor(
         return@withLock null
       }
       if (stored.reference.byteLength != null && stored.reference.byteLength > MAX_STORED_ARTIFACT_BYTES) {
+        metadataFile.delete()
+        bytesFile.delete()
         return@withLock null
       }
       if (bytesFile.length() !in 1L..MAX_STORED_ARTIFACT_BYTES) {
