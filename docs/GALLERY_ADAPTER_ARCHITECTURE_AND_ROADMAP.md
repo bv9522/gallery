@@ -351,3 +351,24 @@ The existing 12 MiB per-attachment cap is unchanged.
 - Streaming parsers normalize I/O/timeout failures, but malformed SSE JSON and some malformed provider payload shapes can escape as raw parser/runtime exceptions rather than a stable provider-neutral error.
 - OpenRouter's streaming parser correctly requires `[DONE]` and tolerates non-data SSE lines, but multi-line data, comment-only heartbeats, malformed event payloads, and provider error events need explicit regression coverage.
 - Provider MIME support is not identical: the shared contract currently classifies MIME families broadly, while the OpenRouter audio serializer accepts a narrower explicit format list. G1 should make provider-specific preflight failures clear and consistent rather than discovering unsupported subtypes during serialization.
+
+
+## 12. G1 implementation log — strict non-streaming response validation
+
+**Status:** Source and regression cases committed; tests remain intentionally unrun.
+
+- Gemini non-streaming now requires valid JSON, a candidate, content-parts array and recognized terminal finish reason. Prompt-level safety blocks use the CONTENT_POLICY error category.
+- Gemini function-call entries are validated rather than silently dropped; names and object arguments are required.
+- OpenRouter non-streaming requires a valid completion choice, message object and recognized finish reason. Provider error envelopes are normalized.
+- OpenRouter tool-call arrays, function objects, names and JSON-object arguments are validated.
+- Successful results and normalized failures retain provider request IDs where available.
+- Gemini safety finish reasons are aligned across streaming and non-streaming, including RECITATION. Streaming safety blocks now use CONTENT_POLICY.
+- Streaming JSON and argument-validation failures are normalized to stable malformed-response errors; cancellation remains explicitly rethrown.
+- Added registered regression coverage for blocked/malformed Gemini responses and malformed OpenRouter completions.
+
+### Remaining review
+
+- Review stream event framing and malformed provider payload behavior; expand tests for provider error events.
+- Verify tool-call argument compatibility against provider response formats and existing function-calling flows.
+- Continue provider-specific MIME/audio preflight and retry/timeout audit.
+- No tests, builds, live API calls or workflow dispatches have been run.
