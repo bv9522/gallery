@@ -602,9 +602,9 @@ Implement OpenRouter first as the first Cloud provider slice:
 
 Implement Gemini Developer API as the second Cloud provider slice:
 - Add a dedicated `embedContent` / `batchEmbedContents` source with Gemini API-key authentication and provider-native Content/Part serialization.
-- Start with exact `gemini-embedding-2` evidence and support text, image, audio, video and PDF only within the provider's documented limits and the exact operation's verified evidence.
+- Start with exact `gemini-embedding-2` identity and the model catalog's `embedContent` method evidence. The first Gallery slice supports the shared contract's text, PNG/JPEG image and PCM-audio inputs. Video and PDF remain deferred because `EmbedPart` has no corresponding typed parts and the feature's media/file handoff belongs to Video Moment integration.
 - Preserve the distinction between multiple input parts aggregated into one embedding and multiple Content items producing separate embeddings. This is important for Video Moment's one-vector-per-window design.
-- Support explicit `output_dimensionality`; record the actual returned dimension and normalization behavior in embedding-space identity.
+- Use an explicit 768-dimensional output initially to align with Gallery's current vector-store dimension while retaining a distinct provider/model embedding-space identity. Gemini Embedding 2 auto-normalizes reduced-dimension outputs; record that as L2 normalization. A later configurable-dimension slice can be added when the index contract supports it.
 - Validate every returned vector, including non-empty values on successful HTTP responses. Do not silently accept zero-length vectors.
 - Treat the Files API handoff as a separate capability check. G4's file handle being valid for GenerateContent does not by itself prove that the embedding endpoint accepts that reference. The current public documentation describes Files API media input, but there are recent community reports of `fileData` failures on `embedContent`; do not make large-file embedding depend on that handoff without a separately verified implementation path. Inline media remains a distinct documented path.
 
@@ -639,7 +639,7 @@ The Video Moment feature should consume the shared embedding/index contract; it 
 ### Recommended G5 implementation order
 
 1. G5-A: define the shared asynchronous embedding contract, immutable embedding-space identity and Local Gemma adapter; keep Local behavior unchanged.
-2. G5-B: add the OpenRouter embedding model catalog and text/image transport with dedicated offline regression coverage.
+2. G5-B: add the dedicated OpenRouter embedding model catalog and text-only transport with dedicated offline regression coverage.
 3. G5-C: add Gemini Embedding 2 direct transport, multimodal serialization, aggregation/batch semantics and strict vector validation.
 4. G5-D: integrate exact-model evidence, dedicated catalog persistence, Picker EMBEDDING capability and independent preflight gates.
 5. G5-E: hand the contract to the separate Video Moment feature project for Cloud indexing/retrieval integration.
@@ -667,3 +667,27 @@ Each increment must be source-reviewed and registered for the eventual single co
 - No live provider request, paid inference, build, test, APK generation or workflow dispatch was performed.
 
 **Current source audit:** 66 registered adapter test cases; the four new OpenRouter embedding test methods are present and referenced exactly once. The transport also rejects a response that identifies a different model than the exact requested catalog ID. This is source/registry inspection only. G5-B remains unvalidated and non-executable until the final revision-bound G0 evidence proves the registered tests passed.
+
+
+### G5-C implementation status — source implementation complete, execution validation deferred
+
+**Implemented on `fix/full-unit-suite-baseline`:**
+
+- Added `GeminiEmbeddingProviderFactory` and `GeminiEmbeddingProvider` using the existing Gemini Developer API credential store and model catalog. The factory requires the exact stable model ID `gemini-embedding-2` and exact catalog evidence that `embedContent` is supported.
+- Registered a separate Gemini Embeddings provider route and executable transport profile. The route uses `POST /v1beta/models/{model}:batchEmbedContents`; the exact-model catalog evidence remains tied to the documented `embedContent` model capability. The batch endpoint accepts independent `EmbedContentRequest` items.
+- Each Gallery `EmbeddingItem` becomes one Gemini `Content` object. Multiple ordered parts within an item are aggregated into one vector; separate request items return separate vectors in the same order. This matches the shared contract's one-vector-per-item guarantee.
+- Added text parts, PNG/JPEG image inline data, and mono PCM audio converted to WAV. Mixed text/image/audio parts are supported in one item. Preflight enforces at most six images per item and no more than 180 seconds of aggregate audio per item.
+- Uses explicit `embedContentConfig.outputDimensionality = 768` and `autoTruncate = false`. Gemini Embedding 2 automatically L2-normalizes reduced-dimensional outputs; the embedding-space identity records 768 dimensions and L2 normalization. The provider/model identity remains separate from Local Gemma even though both currently use 768 dimensions.
+- Strictly validates HTTP success, response vector count, 768 values per vector, numeric/finite values and request order. Empty or malformed vectors fail closed. HTTP errors retain normalized status, Retry-After, request ID and request timing. Cancellation propagates; no automatic replay is performed.
+- Added five offline regression methods to the authoritative adapter registry: mixed-part batching/order, unsupported-image and provider-limit preflight, malformed vector validation, rate-limit/request-correlation metadata, and exact model/method factory evidence.
+
+**Deliberate G5-C boundaries:**
+
+- Gemini Embedding 2 supports video and PDF at the provider API level, but the shared `EmbedPart` contract currently has no Video or Document part. G5-C does not invent an implicit conversion. Add those typed inputs with the Video Moment media pipeline, where G4's reusable file transport and provider-specific Files API handoff can be validated.
+- The current Gallery audio part is mono PCM. It is converted to a WAV container for the documented Gemini audio input format; no lossy transcoding or guessed source MIME type is used.
+- Gemini Embedding 2 does not use the `taskType` request field. Text-only task instructions are caller-level formatting; the adapter does not rewrite text because multimodal task-prefix guidance differs and the shared contract does not yet distinguish query from document roles.
+- The first implementation fixes output dimensionality at 768. It is a separate embedding space from Local Gemma and OpenRouter; matching dimension does not mean vectors can be mixed. No existing Local index is migrated or modified.
+- The Gemini model catalog already exists in Gallery; no second Gemini-only model catalog was created. Exact model/method evidence gates adapter construction.
+- No live provider request, paid inference, build, test, APK generation or workflow dispatch was performed.
+
+**Current source audit:** 71 registered adapter test cases. The five Gemini embedding test methods are registered exactly once. G5-C remains unvalidated and unavailable as a tested/executable operation until revision-bound G0 evidence confirms its required tests passed.
