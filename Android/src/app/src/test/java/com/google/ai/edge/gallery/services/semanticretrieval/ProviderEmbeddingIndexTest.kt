@@ -117,6 +117,42 @@ class ProviderEmbeddingIndexTest {
   }
 
   @Test
+  fun remoteImageUrlCapabilityDoesNotCountAsLocalFrameSupport() = runBlocking {
+    val provider = FakeProvider(
+      capabilities = EmbeddingCapabilities(
+        inputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+        supportsMixedModalities = true,
+        supportsBatchRequests = true,
+        supportsLocalImageBytes = false,
+        supportsRemoteImageUrls = true,
+      ),
+    )
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+
+    assertFalse(index.supportsImageEmbedding() == true)
+    val localFrameFailure = runCatching {
+      index.addMultimodalRecord(
+        id = "project/local-frame",
+        parts = listOf(EmbedPart.Image(byteArrayOf(1, 2, 3))),
+      )
+    }.exceptionOrNull()
+    assertTrue(localFrameFailure is IllegalArgumentException)
+    assertEquals(0, provider.callCount)
+
+    index.addMultimodalRecord(
+      id = "project/remote-image",
+      parts = listOf(EmbedPart.RemoteImageUrl("https://images.example.test/frame.jpg")),
+    )
+    assertEquals(1, provider.callCount)
+    index.close()
+  }
+
+  @Test
   fun providerIndexEnforcesPerItemImageLimitsBeforeCallingProvider() = runBlocking {
     val provider = FakeProvider(
       capabilities = EmbeddingCapabilities(
