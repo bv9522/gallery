@@ -153,9 +153,33 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
       blockedReason =
         (root["promptFeedback"] as? JsonObject)?.string("blockReason") ?: blockedReason
-      val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
+      val rawCandidates = root["candidates"]
+      val candidates = rawCandidates as? JsonArray
+        ?: if (rawCandidates == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed candidates field.",
+          response.headers["x-request-id"] ?: response.headers["request-id"],
+        )
+      val rawCandidate = candidates?.firstOrNull()
+      val candidate = rawCandidate as? JsonObject
+        ?: if (rawCandidate == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed candidate.",
+          response.headers["x-request-id"] ?: response.headers["request-id"],
+        )
       if (candidate != null) sawCandidate = true
-      val parts = (candidate?.get("content") as? JsonObject)?.get("parts") as? JsonArray
+      val rawContent = candidate?.get("content")
+      val content = rawContent as? JsonObject
+        ?: if (rawContent == null && candidate?.string("finishReason") in setOf(
+          "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION",
+        )) null else if (rawContent == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed candidate content.",
+          response.headers["x-request-id"] ?: response.headers["request-id"],
+        )
+      val rawParts = content?.get("parts")
+      val parts = rawParts as? JsonArray
+        ?: if (rawParts == null && content == null) null else if (rawParts == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed content parts.",
+          response.headers["x-request-id"] ?: response.headers["request-id"],
+        )
       parts.orEmpty().forEachIndexed { index, part ->
         val item = part as? JsonObject ?: return@forEachIndexed
         item.string("text")?.takeIf { it.isNotEmpty() }?.let { delta ->
@@ -489,7 +513,17 @@ class OpenRouterInferenceSource @Inject constructor(
           errorKindOverride = status?.let { openRouterProviderErrorKind(it, providerMessage) },
         )
       }
-      val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+      val rawChoices = root["choices"]
+      val choices = rawChoices as? JsonArray
+        ?: if (rawChoices == null && root["usage"] != null) JsonArray(emptyList())
+        else throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a malformed choices field.", requestId,
+        )
+      val rawChoice = choices.firstOrNull()
+      val choice = rawChoice as? JsonObject
+        ?: if (rawChoice == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a malformed choice.", requestId,
+        )
       val choiceError = choice?.get("error") as? JsonObject
       if (choiceError != null) {
         val message = choiceError.string("message") ?: "OpenRouter returned a streaming completion error."
@@ -503,12 +537,24 @@ class OpenRouterInferenceSource @Inject constructor(
           errorKindOverride = status?.let { openRouterProviderErrorKind(it, message) },
         )
       }
-      val delta = choice?.get("delta") as? JsonObject
+      val rawDelta = choice?.get("delta")
+      val delta = rawDelta as? JsonObject
+        ?: if (rawDelta == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a malformed delta.", requestId,
+        )
+      val rawContent = delta?.get("content")
+      if (rawContent != null && rawContent !is JsonPrimitive) throw invalidCloudProviderResponse(
+        CloudProvider.OPENROUTER, "OpenRouter streamed non-text content in a text response.", requestId,
+      )
       delta?.string("content")?.takeIf { it.isNotEmpty() }?.let {
         text.append(it)
         emit(CloudStreamEvent.TextDelta(it))
       }
-      val fragments = delta?.get("tool_calls") as? JsonArray
+      val rawFragments = delta?.get("tool_calls")
+      val fragments = rawFragments as? JsonArray
+        ?: if (rawFragments == null) null else throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a malformed tool-call list.", requestId,
+        )
       fragments.orEmpty().forEach { element ->
         val fragment = element as? JsonObject ?: throw invalidCloudProviderResponse(
           CloudProvider.OPENROUTER, "OpenRouter streamed a malformed tool-call fragment.", requestId,
@@ -518,7 +564,11 @@ class OpenRouterInferenceSource @Inject constructor(
         )
         val partial = partialCalls.getOrPut(index) { PartialCall() }
         fragment.string("id")?.let { if (partial.id.isBlank()) partial.id = it }
-        val function = fragment["function"] as? JsonObject
+        val rawFunction = fragment["function"]
+        val function = rawFunction as? JsonObject
+          ?: if (rawFunction == null) null else throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter streamed a malformed function fragment.", requestId,
+          )
         function?.string("name")?.let { partial.name += it }
         function?.string("arguments")?.let { partial.arguments.append(it) }
       }
