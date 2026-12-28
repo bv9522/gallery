@@ -85,6 +85,9 @@ internal fun providerAdapterRouteConsistencyIssues(
     add("Required-header policy differs between route and adapter.")
   }
   if (route.apiFamily != adapter.apiFamily) add("API family differs between route and adapter.")
+  if (route.requestFormat != adapter.providerRequestFormat) add("Request format/mode differs between route and adapter.")
+  if (route.responseFormat != adapter.providerResponseFormat) add("Response format/mode differs between route and adapter.")
+  if (route.lifecycle != adapter.providerLifecycle) add("Lifecycle contract differs between route and adapter.")
   fun inferFamily(template: String?): CloudProviderApiFamily? {
     val value = template ?: return null
     return when {
@@ -248,6 +251,9 @@ data class GalleryAdapterContract(
   val requestSerialization: String,
   val inputRequirements: Set<ModelModality>,
   val apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.UNKNOWN,
+  val providerRequestFormat: String = "",
+  val providerResponseFormat: String = "",
+  val providerLifecycle: String = "",
   val contentFormatting: String,
   val responseParsing: String,
   val resultDelivery: String,
@@ -1037,6 +1043,9 @@ class CloudCapabilityDiscoveryEngine(
           inputRequirements = input,
           apiFamily = ProviderOperationRegistry.default.definition(provider, operation)?.apiFamily
             ?: CloudProviderApiFamily.UNKNOWN,
+          providerRequestFormat = ProviderOperationRegistry.default.definition(provider, operation)?.requestFormat.orEmpty(),
+          providerResponseFormat = ProviderOperationRegistry.default.definition(provider, operation)?.responseFormat.orEmpty(),
+          providerLifecycle = ProviderOperationRegistry.default.definition(provider, operation)?.lifecycle.orEmpty(),
           contentFormatting = format,
           responseParsing = parser,
           resultDelivery = "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
