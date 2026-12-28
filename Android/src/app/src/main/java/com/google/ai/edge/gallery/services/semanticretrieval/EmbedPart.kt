@@ -44,6 +44,20 @@ sealed interface EmbedPart {
     override fun toString(): String = "Image(${imageData.size} bytes)"
   }
 
+  /**
+   * An already-hosted image reference for providers whose documented API accepts image URLs.
+   * This is deliberately distinct from [Image]: Gallery must never upload or host local media
+   * implicitly just to turn bytes into a URL.
+   */
+  data class RemoteImageUrl(val url: String) : EmbedPart {
+    init {
+      require(url.startsWith("https://", ignoreCase = true)) {
+        "Remote embedding images must use HTTPS URLs."
+      }
+      require(url.length <= 8_192) { "Remote embedding image URL is too long." }
+    }
+  }
+
   /** A short encoded video clip with its source MIME type and measured duration. */
   class Video(
     val videoData: ByteArray,
