@@ -464,7 +464,8 @@ class OpenRouterInferenceSource @Inject constructor(
           providerMessage?.let { append(" ").append(it) }
         },
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId = response.headers["X-Generation-Id"]
+          ?: response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
     }
@@ -483,7 +484,7 @@ class OpenRouterInferenceSource @Inject constructor(
       data.clear()
       if (payload == "[DONE]") { sawDone = true; return }
       val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
-      requestId = root.string("id") ?: requestId
+      requestId = requestId ?: root.string("id")
       (root["error"] as? JsonObject)?.let { providerError ->
         val status = providerError["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
         val providerMessage = providerError.string("message")
@@ -719,7 +720,8 @@ class OpenRouterInferenceSource @Inject constructor(
           providerMessage?.let { append(" ").append(it) }
         },
         retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        providerRequestId = response.headers["X-Generation-Id"]
+          ?: response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
     }
