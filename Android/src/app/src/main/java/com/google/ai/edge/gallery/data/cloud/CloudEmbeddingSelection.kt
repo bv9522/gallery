@@ -37,6 +37,30 @@ data class CloudEmbeddingModelChoice(
 object CloudEmbeddingModelProjection {
   private const val GEMINI_EMBEDDING_2_ID = "gemini-embedding-2"
 
+  private fun attachEmbeddingOperationEvidence(
+    model: CloudModel,
+    sources: List<String>,
+    adapterReady: Boolean,
+    adapterStatus: GalleryAdapterImplementationStatus,
+  ): CloudModel = model.copy(
+    operationSupport = mapOf(
+      CloudOperation.EMBEDDINGS to CloudOperationSupport(
+        providerAdvertises = CapabilitySupport.SUPPORTED,
+        modelEvidence = CapabilitySupport.SUPPORTED,
+        galleryAdapter = if (adapterReady) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+        accountAccess = CapabilitySupport.UNKNOWN,
+        providerEvidenceSources = sources,
+        modelEvidenceSources = sources,
+        galleryAdapterEvidence = "Dedicated EmbeddingProvider contract and exact provider endpoint.",
+        evidenceNote = if (adapterReady) null else "Adapter validation evidence is pending.",
+        modelEvidenceStatus = CloudEvidenceStatus.VERIFIED,
+        providerOperationStatus = CloudEvidenceStatus.VERIFIED,
+        galleryAdapterStatus = adapterStatus,
+      ),
+    ),
+    operationEvidenceModelIdentity = "${model.provider}:${model.id}",
+  )
+
   fun fromGeminiCatalog(
     snapshot: CloudCatalogSnapshot?,
     adapterRegistry: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
@@ -57,13 +81,22 @@ object CloudEmbeddingModelProjection {
         !model.generationMethodsReported ||
         "embedContent" !in model.supportedGenerationMethods
       ) return@mapNotNull null
-      val projected = model.copy(
-        capabilities = model.capabilities.copy(
-          inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO),
-          outputModalities = setOf(ModelModality.EMBEDDING),
+      val exactSources = listOf(
+        CloudCapabilityDiscoveryEngine.GEMINI_CONTENT_DOC,
+        "https://ai.google.dev/gemini-api/docs/embeddings",
+      )
+      val projected = attachEmbeddingOperationEvidence(
+        model.copy(
+          capabilities = model.capabilities.copy(
+            inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO),
+            outputModalities = setOf(ModelModality.EMBEDDING),
+          ),
+          modelType = CloudModelType.EMBEDDING,
+          chatCompatibility = CloudChatCompatibility.SPECIALIZED,
         ),
-        modelType = CloudModelType.EMBEDDING,
-        chatCompatibility = CloudChatCompatibility.SPECIALIZED,
+        exactSources,
+        adapterReady,
+        adapterStatus,
       )
       CloudEmbeddingModelChoice(
         model = projected,
@@ -106,7 +139,7 @@ object CloudEmbeddingModelProjection {
         promptPrice == 0.0 -> PricingClass.FREE
         else -> PricingClass.PAID
       }
-      val model = CloudModel(
+      val model = attachEmbeddingOperationEvidence(CloudModel(
         provider = CloudProvider.OPENROUTER,
         id = entry.id,
         displayName = entry.name,
@@ -132,7 +165,8 @@ object CloudEmbeddingModelProjection {
         availabilitySourceUrl = "https://openrouter.ai/api/v1/embeddings/models",
         modelType = CloudModelType.EMBEDDING,
         chatCompatibility = CloudChatCompatibility.SPECIALIZED,
-      )
+      ), listOf(catalog.sourceUrl, "https://openrouter.ai/docs/api_reference/embeddings"),
+        adapterReady, adapterStatus)
       CloudEmbeddingModelChoice(
         model = model,
         catalogSource = CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG,
