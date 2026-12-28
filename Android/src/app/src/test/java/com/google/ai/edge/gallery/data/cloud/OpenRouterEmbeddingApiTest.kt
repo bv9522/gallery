@@ -43,6 +43,23 @@ class OpenRouterEmbeddingApiTest {
     } finally {
       client.close()
     }
+
+    val incompleteClient = HttpClient(MockEngine {
+      respond(
+        """{"data":[{"id":"openai/text-embedding-3-small","name":"Text Embedding 3 Small","architecture":{"input_modalities":["text"],"output_modalities":["embeddings"]},"endpoints":["/api/v1/embeddings"]}],"total_count":2,"links":{"next":null}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val failure = runCatching {
+        OpenRouterEmbeddingCatalogSource(incompleteClient, FakeEmbeddingCredentialStore()).retrieve()
+      }.exceptionOrNull()
+      assertTrue(failure is OpenRouterEmbeddingCatalogException)
+      assertEquals("INCOMPLETE_CATALOG", (failure as OpenRouterEmbeddingCatalogException).code)
+    } finally {
+      incompleteClient.close()
+    }
   }
 
   @Test
