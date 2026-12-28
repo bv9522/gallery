@@ -473,7 +473,8 @@ class OpenRouterInferenceSource @Inject constructor(
     val text = StringBuilder()
     var usage = CloudTokenUsage()
     var finishReason = CloudFinishReason.UNKNOWN
-    var requestId: String? = response.headers["x-request-id"] ?: response.headers["request-id"]
+    var requestId: String? = response.headers["X-Generation-Id"]
+      ?: response.headers["x-request-id"] ?: response.headers["request-id"]
     var sawDone = false
     val data = StringBuilder()
     suspend fun dispatchEvent() {
@@ -496,6 +497,19 @@ class OpenRouterInferenceSource @Inject constructor(
         )
       }
       val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
+      val choiceError = choice?.get("error") as? JsonObject
+      if (choiceError != null) {
+        val message = choiceError.string("message") ?: "OpenRouter returned a streaming completion error."
+        val status = choiceError["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+        throw CloudProviderException(
+          provider = CloudProvider.OPENROUTER,
+          statusCode = status,
+          message = message,
+          retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+          providerRequestId = requestId,
+          errorKindOverride = status?.let { openRouterProviderErrorKind(it, message) },
+        )
+      }
       val delta = choice?.get("delta") as? JsonObject
       delta?.string("content")?.takeIf { it.isNotEmpty() }?.let {
         text.append(it)
@@ -709,7 +723,8 @@ class OpenRouterInferenceSource @Inject constructor(
         errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
     }
-    val requestId = response.headers["x-request-id"] ?: response.headers["request-id"]
+    val requestId = response.headers["X-Generation-Id"]
+      ?: response.headers["x-request-id"] ?: response.headers["request-id"]
     val root = parseCloudProviderResponseObject(CloudProvider.OPENROUTER, responseText, requestId, "OpenRouter")
     val providerError = root["error"] as? JsonObject
     if (providerError != null) {
@@ -723,6 +738,17 @@ class OpenRouterInferenceSource @Inject constructor(
     }
     val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
       ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter returned no completion choice.", requestId)
+    val choiceError = choice["error"] as? JsonObject
+    if (choiceError != null || choice.string("finish_reason") == "error") {
+      val error = choiceError ?: JsonObject(emptyMap())
+      val errorMessage = error.string("message") ?: "OpenRouter reported a completion error."
+      val status = error["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER, statusCode = status, message = errorMessage,
+        providerRequestId = requestId ?: root.string("id"),
+        errorKindOverride = status?.let { openRouterProviderErrorKind(it, errorMessage) },
+      )
+    }
     val message = choice["message"] as? JsonObject
       ?: throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter completion contained no message object.", requestId)
     val toolCalls = mutableListOf<CloudToolCall>()
