@@ -1215,7 +1215,7 @@ class CloudCapabilityDiscoveryEngine(
       gemini(
         CloudOperation.VIDEO_GENERATION,
         method = "interactions",
-        request = "Gemini Interactions background JSON; exact gemini-omni-1.2-flash model, video response_format and inline delivery",
+        request = "Gemini Interactions background JSON; exact gemini-omni-1.2-flash model, text-only prompt, 3–10s 360p/720p video response and inline delivery",
         response = "Interaction resource with model_output steps and typed inline video artifact references",
         source = GEMINI_OMNI_VIDEO_DOC,
         lifecycle = "Background submit/get/cancel/delete; stored interaction retention; no submit replay",
@@ -1404,7 +1404,7 @@ class CloudCapabilityDiscoveryEngine(
         CloudProvider.GEMINI_DEVELOPER,
         CloudOperation.VIDEO_GENERATION,
         setOf(ModelModality.TEXT),
-        "Gemini Interactions text prompt with explicit inline video response format",
+        "Gemini Interactions text-only prompt with explicit bounded inline video response format",
         "One-shot POST /v1beta/interactions with background=true and store=true; exact Omni model policy",
         "Stored Interaction status parser plus typed model_output image/audio/video artifact references",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION),
