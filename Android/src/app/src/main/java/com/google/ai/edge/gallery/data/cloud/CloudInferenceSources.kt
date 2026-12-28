@@ -397,13 +397,27 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
       ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned no candidate.", requestId)
     val candidateFinishReason = candidate.string("finishReason")
-    if ((candidateFinishReason != null && candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS) ||
-      candidateFinishReason == "PUP_LIMITED_DISABLED"
-    ) {
+    if (candidateFinishReason == "PUP_LIMITED_DISABLED") {
       geminiFinishReason(candidateFinishReason, hasToolCalls = false, requestId = requestId)
     }
-    val parts = ((candidate["content"] as? JsonObject)?.get("parts") as? JsonArray)
-      ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained no valid parts array.", requestId)
+    val rawContent = candidate["content"]
+    val content = rawContent as? JsonObject
+    if (rawContent != null && content == null) {
+      throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained malformed content.", requestId,
+      )
+    }
+    val rawParts = content?.get("parts")
+    val parts = rawParts as? JsonArray ?: when {
+      rawParts != null -> throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained malformed content parts.", requestId,
+      )
+      candidateFinishReason != null && candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS ->
+        JsonArray(emptyList())
+      else -> throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained no valid parts array.", requestId,
+      )
+    }
     val text = StringBuilder()
     val toolCalls = mutableListOf<CloudToolCall>()
     parts.forEachIndexed { index, element ->
