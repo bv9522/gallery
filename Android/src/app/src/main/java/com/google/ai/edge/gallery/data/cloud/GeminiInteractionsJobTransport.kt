@@ -293,23 +293,40 @@ class GeminiInteractionsJobTransport @Inject constructor(
             )
           }
           val encoded = part.string("data")
-            ?: throw CloudProviderException(
-              CloudProvider.GEMINI_DEVELOPER, 501,
-              "Gemini returned URI media delivery; a separate storage handoff is required.",
-            )
-          val padding = encoded.takeLastWhile { it == '=' }.length
-          val base64Characters = encoded.dropLast(padding)
-          if (encoded.length % 4 != 0 || padding > 2 ||
-            base64Characters.any { it !in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" }
-          ) {
+          val storageUri = part.string("uri")
+          if ((encoded == null) == (storageUri == null)) {
             throw CloudProviderException(
-              CloudProvider.GEMINI_DEVELOPER, 502, "Gemini returned a malformed inline media artifact.",
+              CloudProvider.GEMINI_DEVELOPER, 502,
+              "Gemini media output must contain exactly one inline data field or Cloud Storage URI.",
             )
           }
-          val byteLength = (encoded.length.toLong() / 4L * 3L - padding).coerceAtLeast(0L)
-          if (byteLength <= 0L || byteLength > MAX_INLINE_ARTIFACT_BYTES) {
+          val delivery = if (storageUri != null) {
+            if (!storageUri.startsWith("gs://") || storageUri.any(Char::isWhitespace) ||
+              storageUri.contains('?') || storageUri.contains('#')
+            ) {
+              throw CloudProviderException(
+                CloudProvider.GEMINI_DEVELOPER, 502, "Gemini returned an unsupported media URI; only gs:// references are retained.",
+              )
+            }
+            CloudArtifactDelivery.CLOUD_STORAGE_URI
+          } else {
+            CloudArtifactDelivery.INLINE_BASE64
+          }
+          val byteLength = encoded?.let { value ->
+            val padding = value.takeLastWhile { it == '=' }.length
+            val base64Characters = value.dropLast(padding)
+            if (value.length % 4 != 0 || padding > 2 ||
+              base64Characters.any { it !in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/" }
+            ) {
+              throw CloudProviderException(
+                CloudProvider.GEMINI_DEVELOPER, 502, "Gemini returned a malformed inline media artifact.",
+              )
+            }
+            (value.length.toLong() / 4L * 3L - padding).coerceAtLeast(0L)
+          }
+          if (byteLength == 0L) {
             throw CloudProviderException(
-              CloudProvider.GEMINI_DEVELOPER, 413, "Gemini inline media artifact exceeds Gallery's bounded artifact limit.",
+              CloudProvider.GEMINI_DEVELOPER, 502, "Gemini returned an empty inline media artifact.",
             )
           }
           add(
@@ -321,6 +338,8 @@ class GeminiInteractionsJobTransport @Inject constructor(
               byteLength = byteLength,
               expiresAtEpochMillis = handle.expiresAtEpochMillis,
               providerRequestId = requestId ?: handle.providerRequestId,
+              delivery = delivery,
+              providerStorageUri = storageUri,
             ),
           )
         }
@@ -393,6 +412,5 @@ class GeminiInteractionsJobTransport @Inject constructor(
     const val REQUEST_ID_HEADER = "x-goog-request-id"
     const val INTERACTION_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1_000L
     const val MAX_INTERACTION_RESPONSE_BYTES = 64L * 1024L * 1024L
-    const val MAX_INLINE_ARTIFACT_BYTES = 45L * 1024L * 1024L
   }
 }
