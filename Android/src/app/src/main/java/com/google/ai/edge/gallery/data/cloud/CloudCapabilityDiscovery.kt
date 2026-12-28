@@ -253,6 +253,9 @@ enum class GalleryAdapterTestCase(
   CANCELLATION_BOUNDARY("CloudInferenceRetryTest", "cancellationIsNeverRetried"),
   ROUTE_CONTRACT_CONSISTENCY("CloudCapabilityDiscoveryTest", "providerRouteAndAdapterMetadataMustRemainMechanicallyConsistent"),
   ROUTE_CONTRACT_DRIFT("CloudCapabilityDiscoveryTest", "providerRouteHeaderAndEndpointFamilyDriftAreRejected"),
+  FILE_TRANSPORT_GEMINI_CONSTRAINTS("CloudFileTransportContractTest", "geminiFileConstraintsAllowVideoAndUseExpiringResumableLifecycle"),
+  FILE_TRANSPORT_OPENROUTER_CONSTRAINTS("CloudFileTransportContractTest", "openRouterFileConstraintsRejectMovAndUsePersistentNonResumableLifecycle"),
+  FILE_TRANSPORT_SOURCE_VALIDATION("CloudFileTransportContractTest", "uploadSourceValidationRejectsEmptyFilesOversizeAndUnsupportedMime"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
