@@ -92,9 +92,18 @@ internal object CloudOperationProjection {
       }
       return model.copy(operationSupport = stale)
     }
+    val discovered = CloudOperation.entries.associateWith { operation ->
+      toSupport(discovery.discover(model, operation))
+    }
+    // Dedicated embedding catalogs carry exact API-family evidence outside the chat Registry.
+    // Preserve that typed projection only for its exact model identity; never copy it to another ID.
+    val dedicatedEmbeddingEvidence = model.operationSupport[CloudOperation.EMBEDDINGS]
+      ?.takeIf { model.modelType == CloudModelType.EMBEDDING && model.operationEvidenceModelIdentity == identity }
     return model.copy(
-      operationSupport = CloudOperation.entries.associateWith { operation ->
-        toSupport(discovery.discover(model, operation))
+      operationSupport = if (dedicatedEmbeddingEvidence != null) {
+        discovered + (CloudOperation.EMBEDDINGS to dedicatedEmbeddingEvidence)
+      } else {
+        discovered
       },
       operationEvidenceModelIdentity = identity,
     )
@@ -159,6 +168,7 @@ fun CloudModel.supportsAnyCapability(groups: Set<CloudCapabilityGroup>): Boolean
 fun CloudModel.supportsGalleryOperation(operation: CloudOperation): Boolean {
   val expectedIdentity = "$provider:$id"
   if (operationEvidenceModelIdentity != null && operationEvidenceModelIdentity != expectedIdentity) return false
+  if (operation == CloudOperation.EMBEDDINGS) return supportsCapabilityGroup(CloudCapabilityGroup.EMBEDDING)
   return CloudCapabilityDiscoveryEngine().discover(this, operation).eligible
 }
 
