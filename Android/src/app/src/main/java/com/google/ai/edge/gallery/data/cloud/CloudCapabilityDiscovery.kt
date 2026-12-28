@@ -185,8 +185,12 @@ internal fun providerAdapterRouteConsistencyIssues(
   }
   if (route.endpointTemplate.isNullOrBlank()) add("Executable adapter has no non-streaming endpoint.")
   if (route.streamingEndpointTemplate.isNullOrBlank() && route.streamingHeaders.isNotEmpty()) add("Streaming headers are declared without a streaming endpoint.")
-  if (inferFamily(route.endpointTemplate) != route.apiFamily) add("Non-streaming endpoint does not match its declared API family.")
-  if (route.streamingEndpointTemplate != null && inferFamily(route.streamingEndpointTemplate) != route.apiFamily) add("Streaming endpoint does not match its declared API family.")
+  if (!route.endpointTemplate.isNullOrBlank() && inferFamily(route.endpointTemplate) != route.apiFamily) {
+    add("Non-streaming endpoint does not match its declared API family.")
+  }
+  if (!route.streamingEndpointTemplate.isNullOrBlank() && inferFamily(route.streamingEndpointTemplate) != route.apiFamily) {
+    add("Streaming endpoint does not match its declared API family.")
+  }
   if (route.requestFormat.isBlank() || route.responseFormat.isBlank() || route.lifecycle.isBlank()) {
     add("Request, response, and lifecycle metadata must all be present.")
   }
