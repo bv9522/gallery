@@ -114,7 +114,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       contentType(ContentType.Application.Json)
       setBody("{}")
     }
-    val body = response.bodyAsText()
+    val body = response.readBodyBounded()
     if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], body)
     return snapshot(parseResponse(body), handle, response.headers[REQUEST_ID_HEADER])
   }
