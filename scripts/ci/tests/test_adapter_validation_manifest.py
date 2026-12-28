@@ -21,10 +21,10 @@ class AdapterValidationManifestTest(unittest.TestCase):
         self.source.parent.mkdir(parents=True)
         self.results.mkdir()
         self.source.write_text(
-            'enum class GalleryAdapterTestCase(\\n'
-            '  GEMINI_TEXT("CloudInferenceTransportTest", "geminiText"),\\n'
-            '  OPENROUTER_TEXT("CloudInferenceTransportTest", "openRouterText"),\\n'
-            '}\\n',
+            'enum class GalleryAdapterTestCase(\n'
+            '  GEMINI_TEXT("CloudInferenceTransportTest", "geminiText"),\n'
+            '  OPENROUTER_TEXT("CloudInferenceTransportTest", "openRouterText"),\n'
+            '}\n',
             encoding="utf-8",
         )
 
