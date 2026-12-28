@@ -337,6 +337,8 @@ enum class GalleryAdapterTestCase(
   GEMINI_INTERACTIONS_URI_ARTIFACT("GeminiInteractionsJobTransportTest", "completedInteractionPreservesCloudStorageUriArtifactWithoutFetchingIt"),
   GEMINI_ARTIFACT_URI_REJECTION("GeminiInteractionsArtifactTransportTest", "cloudStorageUriIsNotFetchedByApiKeyTransport"),
   GEMINI_JOB_DELETE_STATE("GeminiInteractionsJobTransportTest", "deleteRejectsNonTerminalInteractionBeforeRemoteDelete"),
+  GEMINI_VIDEO_EXACT_MODEL_GATE("GeminiInteractionsOperationPolicyTest", "videoGenerationRequiresExactOmniModelAndVideoResponseFormat"),
+  GEMINI_INTERACTIONS_TEXT_MODEL_GATE("GeminiInteractionsOperationPolicyTest", "backgroundTextJobsRequireExactDocumentedModelAndSupportedOperation"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
