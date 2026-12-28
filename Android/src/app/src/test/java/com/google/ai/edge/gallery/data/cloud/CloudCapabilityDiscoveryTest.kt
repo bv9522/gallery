@@ -9,9 +9,26 @@ package com.google.ai.edge.gallery.data.cloud
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class CloudCapabilityDiscoveryTest {
+  @Before
+  fun installPassingValidationEvidence() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidence() {
+    GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   private val now = System.currentTimeMillis()
   private val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
 
