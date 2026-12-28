@@ -298,7 +298,7 @@ data: [DONE]
 
     val languageBlockedClient = HttpClient(MockEngine {
       respond(
-        """{"candidates":[{"content":{"parts":[]},"finishReason":"LANGUAGE"}]}""",
+        """{"candidates":[{"finishReason":"LANGUAGE"}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -313,7 +313,7 @@ data: [DONE]
 
     val accountLimitedClient = HttpClient(MockEngine {
       respond(
-        """{"candidates":[{"content":{"parts":[]},"finishReason":"PUP_LIMITED_DISABLED"}]}""",
+        """{"candidates":[{"finishReason":"PUP_LIMITED_DISABLED"}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
