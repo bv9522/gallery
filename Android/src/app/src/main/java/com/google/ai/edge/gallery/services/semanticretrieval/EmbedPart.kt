@@ -61,7 +61,8 @@ sealed interface EmbedPart {
         "Remote embedding images require an HTTPS URL with a host and no embedded credentials."
       }
       require(host != "localhost" && !host.endsWith(".localhost") &&
-        !host.endsWith(".local") && !host.endsWith(".internal")
+        !host.endsWith(".local") && !host.endsWith(".internal") &&
+        !host.matches(Regex("[0-9.]+")) && ':' !in host
       ) {
         "Remote embedding image URLs cannot target local or internal hosts."
       }
