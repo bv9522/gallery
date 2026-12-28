@@ -150,7 +150,7 @@ class LocalEmbeddingProvider(
       inputModalities = buildSet {
         add(EmbeddingModality.TEXT)
         add(EmbeddingModality.IMAGE)
-        if (embedder.supportsAudio()) add(EmbeddingModality.AUDIO)
+        if (embedder.supportsAudio() && embedder.supportsMultimodal()) add(EmbeddingModality.AUDIO)
       },
       supportsMixedModalities = embedder.supportsMultimodal(),
       supportsBatchRequests = true,
