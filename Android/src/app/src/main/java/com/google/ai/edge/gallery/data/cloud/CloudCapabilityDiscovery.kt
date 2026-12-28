@@ -260,6 +260,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_FILE_UPLOAD("CloudFileTransportTest", "openRouterUploadUsesMultipartAndDoesNotInventProviderUriOrExpiry"),
   FILE_TRANSPORT_REGISTRY("CloudFileTransportTest", "registrySelectsExactlyOneTransportForEachProvider"),
   GEMINI_REMOTE_FILE_HANDOFF("CloudFileTransportTest", "geminiInferenceMessageUsesRemoteFileUriWithoutInliningBytes"),
+  OPENROUTER_FILE_REFERENCE_REJECTION("CloudInferenceTransportTest", "openRouterRejectsWorkspaceFileIdsBeforeChatCompletionsDispatch"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
