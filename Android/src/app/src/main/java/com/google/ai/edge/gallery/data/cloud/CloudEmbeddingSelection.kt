@@ -44,19 +44,24 @@ object CloudEmbeddingModelProjection {
     sources: List<String>,
     adapterReady: Boolean,
     adapterStatus: GalleryAdapterImplementationStatus,
+    catalogFresh: Boolean,
   ): CloudModel = model.copy(
     operationSupport = mapOf(
       CloudOperation.EMBEDDINGS to CloudOperationSupport(
-        providerAdvertises = CapabilitySupport.SUPPORTED,
-        modelEvidence = CapabilitySupport.SUPPORTED,
+        providerAdvertises = if (catalogFresh) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+        modelEvidence = if (catalogFresh) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
         galleryAdapter = if (adapterReady) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
         accountAccess = CapabilitySupport.UNKNOWN,
         providerEvidenceSources = sources,
         modelEvidenceSources = sources,
         galleryAdapterEvidence = "Dedicated EmbeddingProvider contract and exact provider endpoint.",
-        evidenceNote = if (adapterReady) null else "Adapter validation evidence is pending.",
-        modelEvidenceStatus = CloudEvidenceStatus.VERIFIED,
-        providerOperationStatus = CloudEvidenceStatus.VERIFIED,
+        evidenceNote = when {
+          !catalogFresh -> "Embedding catalog evidence is stale."
+          !adapterReady -> "Adapter validation evidence is pending."
+          else -> null
+        },
+        modelEvidenceStatus = if (catalogFresh) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNKNOWN,
+        providerOperationStatus = if (catalogFresh) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNKNOWN,
         galleryAdapterStatus = adapterStatus,
       ),
     ),
@@ -99,6 +104,7 @@ object CloudEmbeddingModelProjection {
         exactSources,
         adapterReady,
         adapterStatus,
+        catalogFresh = !catalog.isStale,
       )
       CloudEmbeddingModelChoice(
         model = projected,
@@ -168,7 +174,7 @@ object CloudEmbeddingModelProjection {
         modelType = CloudModelType.EMBEDDING,
         chatCompatibility = CloudChatCompatibility.SPECIALIZED,
       ), listOf(catalog.sourceUrl, "https://openrouter.ai/docs/api_reference/embeddings"),
-        adapterReady, adapterStatus)
+        adapterReady, adapterStatus, catalogFresh = !catalog.isStale)
       CloudEmbeddingModelChoice(
         model = model,
         catalogSource = CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG,
