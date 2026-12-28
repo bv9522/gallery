@@ -295,8 +295,12 @@ private class OpenRouterEmbeddingProvider(
     taskType = "semantic_retrieval",
     normalization = EmbeddingNormalization.NONE,
     preprocessingVersion = "gallery-openrouter-text-v1",
-    configurationFingerprint = "openrouter-embeddings-float-default",
-    modalityProfile = "text-only-v1",
+    configurationFingerprint = "openrouter-embeddings-float-default-remote-image-url-v1",
+    modalityProfile = if (EmbeddingModality.IMAGE in model.galleryExecutableInputModalities) {
+      "text-remote-image-url-v1"
+    } else {
+      "text-only-v1"
+    },
   )
   @Volatile private var resolvedDimensions: Int? = null
   private val dimensionLock = Any()
