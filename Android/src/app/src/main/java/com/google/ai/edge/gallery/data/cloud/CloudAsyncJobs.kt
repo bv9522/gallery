@@ -156,7 +156,7 @@ data class CloudJobSubmission(
 
 const val MAX_CLOUD_JOB_REQUEST_BYTES = 2 * 1024 * 1024
 
-enum class CloudJobSubmissionIntentState { SUBMITTING, OUTCOME_UNKNOWN, ACCEPTED }
+enum class CloudJobSubmissionIntentState { SUBMITTING, OUTCOME_UNKNOWN, ACCEPTED, NOT_DISPATCHED, REJECTED }
 
 /** Durable marker written before provider submission; contains no prompt or request body. */
 data class CloudJobSubmissionIntent(
