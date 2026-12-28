@@ -204,7 +204,10 @@ class CloudAsyncWorkStoreTest {
         "NOT_DISPATCHED", false,
       )
       verifyFailureState(
-        CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 400, "Provider rejected request."),
+        CloudJobSubmissionRejectedException(
+          "Provider rejected request.",
+          CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 400, "Provider rejected request."),
+        ),
         "REJECTED", false,
       )
       verifyFailureState(IllegalStateException("Connection dropped."), "OUTCOME_UNKNOWN", true)
