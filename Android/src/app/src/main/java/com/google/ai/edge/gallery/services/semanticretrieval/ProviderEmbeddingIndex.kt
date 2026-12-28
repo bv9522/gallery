@@ -191,6 +191,8 @@ class ProviderEmbeddingIndex(
     }
   }
 
+  override fun maxImagesPerEmbeddingItem(): Int? = provider.capabilities.maxImagesPerItem
+
   override fun supportsImageEmbedding(): Boolean =
     EmbeddingModality.IMAGE in provider.capabilities.inputModalities
 
