@@ -120,7 +120,7 @@ class GeminiCloudFileTransport @Inject constructor(
 
   override suspend fun delete(fileId: String) {
     val apiKey = requireApiKey()
-    val resourceName = normalizeFileResourceName(fileId)
+    val resourceName = normalizeFileId(fileId)
     val response = httpClient.delete("$FILES_ENDPOINT/$resourceName") {
       header(GEMINI_API_KEY_HEADER, apiKey)
     }
