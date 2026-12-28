@@ -179,7 +179,15 @@ class GeminiInteractionsJobTransport @Inject constructor(
       setBody(body.toString())
     }
     val responseBody = response.readBodyBounded()
-    if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], responseBody)
+    if (!response.status.isSuccess()) {
+      val providerFailure = failure(response.status.value, response.headers[REQUEST_ID_HEADER], responseBody)
+      if (response.status.value in 400..499 && response.status.value != 408) {
+        throw CloudJobSubmissionRejectedException(
+          "Gemini rejected the background-job submission.", providerFailure,
+        )
+      }
+      throw providerFailure
+    }
     val json = parseResponse(responseBody)
     return snapshot(json, request, response.headers[REQUEST_ID_HEADER])
   }
