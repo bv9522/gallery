@@ -471,7 +471,7 @@ G2 binds the provider route catalogue to the executable Gallery adapter contract
 
 - Provider routes now declare a typed API family: Gemini GenerateContent, Gemini predict, Gemini embeddings, OpenRouter Chat Completions, or OpenRouter embeddings.
 - Executable adapter metadata is derived from the provider route for HTTP method, required-header policy, API family, request format, response format, and lifecycle. The provider route remains the single source of truth for endpoint templates.
-- Route consistency checks compare provider/operation identity, method, normalized header names, API family, request/response modes, lifecycle, endpoint-family classification, streaming/non-streaming endpoint availability, and evidence metadata.
+- Route consistency checks compare provider/operation identity, method, normalized header names, API family, request/response modes, lifecycle, endpoint-family classification, streaming/non-streaming endpoint availability, Gemini exact-model method declarations, and evidence metadata. Concrete transport profiles independently constrain supported methods, header sets, request/response markers, and streaming lifecycle; endpoint templates are matched exactly rather than by loose URL prefixes.
 - The current concrete Ktor transports implement POST only. A route declaring another method is rejected before dispatch.
 - The current Gallery chat adapters require both streaming and non-streaming endpoints. A route missing either endpoint cannot be exposed as an executable chat adapter.
 - OpenRouter's actual transport sends Authorization, Content-Type, HTTP-Referer, and X-Title; the provider route and adapter metadata now describe the same header set. Gemini uses x-goog-api-key and Content-Type.
