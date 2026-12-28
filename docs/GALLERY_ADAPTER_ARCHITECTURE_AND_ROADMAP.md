@@ -384,3 +384,10 @@ The current OpenRouter Chat Completions documentation confirms two important res
 The adapter now normalizes both top-level and choice-level error events in streaming and non-streaming responses, retains X-Generation-Id, and classifies the returned status through the existing provider-neutral error model. Regression coverage exercises both stream error shapes and the non-streaming partial-response error shape.
 
 Source: https://openrouter.ai/docs/api_reference/errors-and-debugging
+
+
+## 14. G1 provider-input preflight — OpenRouter attachment formats
+
+OpenRouter documents a finite set of common image/video formats, while audio format support is provider/model dependent. The current Chat Completions serializer already had an explicit audio-format mapping, but unsupported audio formats reached a raw serializer exception; video and image MIME subtypes were accepted too broadly. The adapter now validates attachment MIME before credential/account eligibility checks and before serialization: image inputs are restricted to JPEG/PNG/WebP/GIF; video inputs to MP4/MPEG/MOV/WebM; audio inputs to the formats currently mapped by this Chat Completions serializer; PDF remains application/pdf. Unsupported formats fail with a normalized INVALID_REQUEST and no HTTP dispatch. The existing 12 MiB attachment limit is unchanged.
+
+Sources: https://openrouter.ai/docs/guides/overview/multimodal/overview ; https://openrouter.ai/docs/guides/overview/multimodal/videos ; https://openrouter.ai/docs/guides/overview/multimodal/audio
