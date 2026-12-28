@@ -88,11 +88,11 @@ class GeminiCloudFileTransport @Inject constructor(
       try {
         finalized = uploadFromOffset(uploadUrl, source, offset, onProgress)
       } catch (cancelled: CancellationException) {
-        withContext(NonCancellable) { runCatching { cancelUploadSession(uploadUrl) } }
+        withContext(NonCancellable) { runCatching { cleanupUploadSession(uploadUrl) } }
         throw cancelled
       } catch (failure: Exception) {
         if (!failure.isResumableGeminiUploadFailure() || recoveries >= MAX_UPLOAD_RECOVERIES) {
-          withContext(NonCancellable) { runCatching { cancelUploadSession(uploadUrl) } }
+          withContext(NonCancellable) { runCatching { cleanupUploadSession(uploadUrl) } }
           throw failure
         }
         recoveries++
@@ -216,6 +216,25 @@ class GeminiCloudFileTransport @Inject constructor(
 
   private suspend fun cancelUploadSession(uploadUrl: String) {
     httpClient.post(uploadUrl) { header("X-Goog-Upload-Command", "cancel") }
+  }
+
+  /** Cancels an unfinished session, or deletes the file if cancellation raced with finalization. */
+  private suspend fun cleanupUploadSession(uploadUrl: String) {
+    val finalized = try {
+      queryUploadOffset(uploadUrl)
+      null
+    } catch (alreadyFinalized: GeminiUploadAlreadyFinalized) {
+      alreadyFinalized.file
+    } catch (_: Exception) {
+      null
+    }
+    if (finalized != null) {
+      val file = runCatching { parseGeminiFile(finalized, fallback = null) }.getOrNull()
+      if (file != null) delete(file.copy(ownership = CloudRemoteFileOwnership.GALLERY_MANAGED))
+      else cancelUploadSession(uploadUrl)
+    } else {
+      cancelUploadSession(uploadUrl)
+    }
   }
 
   private suspend fun queryUploadOffset(uploadUrl: String): Long {
