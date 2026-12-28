@@ -513,7 +513,7 @@ class CloudJobCoordinator @Inject constructor(
   private suspend fun persistAcceptedSnapshot(snapshot: CloudJobSnapshot) {
     try {
       withContext(NonCancellable) { store.save(snapshot) }
-    } catch (failure: Throwable) {
+    } catch (failure: Exception) {
       throw CloudJobPersistenceException(snapshot, failure)
     }
   }
