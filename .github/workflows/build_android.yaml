@@ -110,12 +110,15 @@ jobs:
       - name: Generate revision-bound Gallery adapter validation evidence
         id: adapter_validation_evidence
         run: |
+          evidence_asset="$GITHUB_WORKSPACE/Android/src/app/build/generated/adapterValidationAssets/adapter-validation-evidence.json"
+          mkdir -p "$(dirname "$evidence_asset")"
           python3 "$GITHUB_WORKSPACE/scripts/ci/generate_adapter_validation_manifest.py" \
             --project-root "$GITHUB_WORKSPACE/Android/src/app" \
             --results-dir "$GITHUB_WORKSPACE/Android/src/app/build/test-results/testShizukuDebugUnitTest" \
-            --output "$GITHUB_WORKSPACE/ci-diagnostics/adapter-validation-evidence.json" \
+            --output "$evidence_asset" \
             --commit "$GITHUB_SHA" \
             --run-id "$GITHUB_RUN_ID"
+          cp "$evidence_asset" "$GITHUB_WORKSPACE/ci-diagnostics/adapter-validation-evidence.json"
       # These repository Actions secrets must contain the existing local debug
       # keystore (base64) and its credentials. Never commit the keystore itself.
       - name: Prepare update-compatible signing key
