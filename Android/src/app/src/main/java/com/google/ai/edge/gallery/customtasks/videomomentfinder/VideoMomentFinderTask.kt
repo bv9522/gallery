@@ -30,6 +30,8 @@ import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.services.semanticretrieval.GemmaEmbeddingModelStore
+import com.google.ai.edge.gallery.services.semanticretrieval.ProviderEmbeddingIndex
+import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import com.google.ai.edge.litertlm.Contents
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -59,31 +61,35 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
     systemInstruction: Contents?,
     onDone: (String) -> Unit,
   ) {
-    // Creates the semantic retrieval service backing frame indexing and search. The service owns
-    // the vector database (stored in the model directory) and the shared Gemma embedder.
+    // The Local Gemma runtime remains model-managed, but Video Moment now consumes it through
+    // the same asynchronous, provider-neutral embedding/index contract used by Cloud providers.
+    // Its vector database is namespaced by the complete embedding-space identity rather than
+    // being coupled to the Gemma model directory.
     //
     // Declared out here so the catch can still clean up, but resolved inside the try: anything
     // that escapes this method skips onDone, which leaves the model stuck initializing with no
     // error ever surfaced to the user.
     var modelPath: String? = null
+    var index: ProviderEmbeddingIndex? = null
     try {
       modelPath = model.getPath(context)
-      val service =
-        GemmaEmbeddingModelStore.makeService(
+      val embedder =
+        GemmaEmbeddingModelStore.getOrCreateEmbedder(
+          modelPath = modelPath,
+          accelerator = GemmaEmbeddingModelStore.getDefaultAccelerator(model),
           context = context,
-          model = model,
-          databaseName = DATABASE_NAME,
           maxInputSequenceLength = MAX_INPUT_SEQUENCE_LENGTH,
           visionTokenBudget = VISION_TOKEN_BUDGET,
           visionAccelerator = model.backendSpec.visionAccelerator,
-          // Defaulted rather than left unset: the embedding bundles constrain their audio encoder
-          // to CPU, and an unset audio delegate inherits the main one (e.g. GPU), which the engine
-          // rejects while validating backend constraints, failing to create the engine at all.
+          // The embedding bundles constrain their audio encoder to CPU. An unset delegate would
+          // inherit the main delegate (e.g. GPU), which can fail engine backend validation.
           audioAccelerator = model.backendSpec.audioAccelerator ?: Accelerator.CPU,
         )
       // Rethrow so the failure reaches onDone below instead of being swallowed into a Toast.
-      service.initializeEmbedder(onError = { throw it })
-      model.instance = service
+      embedder.initialize()
+      val provider = GemmaEmbeddingModelStore.createEmbeddingProvider(embedder)
+      index = ProviderEmbeddingIndex(context = context, provider = provider)
+      model.instance = index
       onDone("")
     } catch (e: Throwable) {
       Log.e(TAG, "Failed to initialize Gemma embedder", e)
@@ -93,9 +99,11 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
         e.message,
       )
       // Null only when getPath itself failed, in which case nothing can have been registered.
+      index?.close()
+      model.instance = null
       modelPath?.let { path ->
         GemmaEmbeddingModelStore.closeServices(path)
-        val unused = GemmaEmbeddingModelStore.removeEmbedders(path)
+        GemmaEmbeddingModelStore.removeEmbedders(path)
       }
       onDone(e.message ?: "Failed to initialize Gemma embedder")
     }
@@ -107,9 +115,12 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
     model: Model,
     onDone: () -> Unit,
   ) {
+    // Close the feature-owned index before releasing its shared Local embedder. This also makes
+    // cleanup safe if initialization is interrupted after the index was attached to the model.
+    (model.instance as? VideoMomentIndex)?.close()
     val modelPath = model.getPath(context)
     GemmaEmbeddingModelStore.closeServices(modelPath)
-    val unused = GemmaEmbeddingModelStore.removeEmbedders(modelPath)
+    GemmaEmbeddingModelStore.removeEmbedders(modelPath)
     model.instance = null
     onDone()
   }
