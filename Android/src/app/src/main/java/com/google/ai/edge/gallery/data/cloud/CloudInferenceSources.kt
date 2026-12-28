@@ -368,25 +368,25 @@ class OpenRouterInferenceSource @Inject constructor(
                 }
                 message.attachments.forEach { attachment ->
                   when {
-                    attachment.mimeType.startsWith("image/") -> add(buildJsonObject {
+                    normalizedCloudMimeType(attachment.mimeType).startsWith("image/") -> add(buildJsonObject {
                       put("type", "image_url")
                       putJsonObject("image_url") {
-                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
-                    attachment.mimeType.startsWith("video/") -> add(buildJsonObject {
+                    normalizedCloudMimeType(attachment.mimeType).startsWith("video/") -> add(buildJsonObject {
                       put("type", "video_url")
                       putJsonObject("video_url") {
-                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
-                    attachment.mimeType.startsWith("audio/") -> add(buildJsonObject {
+                    normalizedCloudMimeType(attachment.mimeType).startsWith("audio/") -> add(buildJsonObject {
                       put("type", "input_audio")
                       putJsonObject("input_audio") {
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
                         put(
                           "format",
-                          when (attachment.mimeType.lowercase()) {
+                          when (normalizedCloudMimeType(attachment.mimeType)) {
                             "audio/wav", "audio/x-wav" -> "wav"
                             "audio/mpeg", "audio/mp3" -> "mp3"
                             "audio/mp4", "audio/x-m4a" -> "m4a"
@@ -399,7 +399,7 @@ class OpenRouterInferenceSource @Inject constructor(
                         )
                       }
                     })
-                    attachment.mimeType.equals("application/pdf", ignoreCase = true) -> add(openRouterPdfPart(attachment))
+                    normalizedCloudMimeType(attachment.mimeType) == "application/pdf" -> add(openRouterPdfPart(attachment))
                     else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
                   }
                 }
@@ -594,25 +594,25 @@ class OpenRouterInferenceSource @Inject constructor(
                 }
                 message.attachments.forEach { attachment ->
                   when {
-                    attachment.mimeType.startsWith("image/") -> add(buildJsonObject {
+                    normalizedCloudMimeType(attachment.mimeType).startsWith("image/") -> add(buildJsonObject {
                       put("type", "image_url")
                       putJsonObject("image_url") {
-                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
-                    attachment.mimeType.startsWith("video/") -> add(buildJsonObject {
+                    normalizedCloudMimeType(attachment.mimeType).startsWith("video/") -> add(buildJsonObject {
                       put("type", "video_url")
                       putJsonObject("video_url") {
-                        put("url", "data:${attachment.mimeType};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
-                    attachment.mimeType.startsWith("audio/") -> add(buildJsonObject {
+                    normalizedCloudMimeType(attachment.mimeType).startsWith("audio/") -> add(buildJsonObject {
                       put("type", "input_audio")
                       putJsonObject("input_audio") {
                         put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
                         put(
                           "format",
-                          when (attachment.mimeType.lowercase()) {
+                          when (normalizedCloudMimeType(attachment.mimeType)) {
                             "audio/wav", "audio/x-wav" -> "wav"
                             "audio/mpeg", "audio/mp3" -> "mp3"
                             "audio/mp4", "audio/x-m4a" -> "m4a"
@@ -625,7 +625,7 @@ class OpenRouterInferenceSource @Inject constructor(
                         )
                       }
                     })
-                    attachment.mimeType.equals("application/pdf", ignoreCase = true) -> add(openRouterPdfPart(attachment))
+                    normalizedCloudMimeType(attachment.mimeType) == "application/pdf" -> add(openRouterPdfPart(attachment))
                     else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
                   }
                 }
@@ -760,6 +760,17 @@ private suspend fun preflightCloudRequest(
   credentials: CloudCredentialStore,
   accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ): String {
+  val misplacedAttachment = request.messages.firstOrNull { message ->
+    message.attachments.isNotEmpty() && message.role != CloudMessageRole.USER
+  }
+  if (misplacedAttachment != null) {
+    throw CloudProviderException(
+      provider = adapterProvider,
+      statusCode = null,
+      message = "Cloud attachments must be supplied in user messages. No request was sent.",
+      errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+    )
+  }
   val apiKey = credentials.getApiKey(adapterProvider)
   val credentialCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
@@ -1052,7 +1063,7 @@ internal fun geminiContents(messages: List<CloudChatMessage>, modelId: String): 
             message.attachments.forEach { attachment ->
               add(buildJsonObject {
                 putJsonObject("inlineData") {
-                  put("mimeType", attachment.mimeType)
+                  put("mimeType", normalizedCloudMimeType(attachment.mimeType))
                   put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
                 }
               })
