@@ -228,6 +228,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_SSE_FRAMING("CloudInferenceTransportTest", "openRouterHandlesSseCommentsMultilineDataAndUsageChunks"),
   OPENROUTER_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedStreamedToolCallFragments"),
   OPENROUTER_ERROR_EVENT("CloudInferenceTransportTest", "openRouterNormalizesInBandErrorEventsAndGenerationIds"),
+  OPENROUTER_RATE_LIMIT_METADATA("CloudInferenceTransportTest", "openRouterReturnsRateLimitHeadersAndRequestTiming"),
   OPENROUTER_ATTACHMENT_MIME_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch"),
   OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsAttachmentsOnNonUserMessagesBeforeDispatch"),
   OPENROUTER_MIME_NORMALIZATION("CloudInferenceTransportTest", "openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization"),
@@ -247,6 +248,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_TOOL_JSON("CloudInferenceTransportTest", "openRouterNonStreamingReusesProviderIdsForAssistantCallsAndToolResults"),
   GEMINI_RETRY_BOUNDARY("CloudInferenceRetryTest", "streamRetriesServerFailureBeforeAnyEvent"),
   OPENROUTER_RETRY_BOUNDARY("CloudInferenceRetryTest", "streamRetriesTransientRateLimitBeforeAnyEvent"),
+  RATE_LIMIT_DO_NOT_RETRY("CloudInferenceRetryTest", "streamHonorsProviderDoNotRetryRateLimitSignal"),
   RETRY_AFTER_PARSING("CloudInferenceRetryTest", "retryAfterSupportsDeltaSecondsAndHttpDates"),
   CANCELLATION_BOUNDARY("CloudInferenceRetryTest", "cancellationIsNeverRetried"),
   ROUTE_CONTRACT_CONSISTENCY("CloudCapabilityDiscoveryTest", "providerRouteAndAdapterMetadataMustRemainMechanicallyConsistent"),
@@ -267,11 +269,13 @@ private fun requiredGalleryAdapterTestCoverage(
       GalleryAdapterTestCase.OPENROUTER_ACCESS_FAILURE,
       GalleryAdapterTestCase.OPENROUTER_STREAM_TERMINATION,
       GalleryAdapterTestCase.OPENROUTER_RETRY_BOUNDARY,
+      GalleryAdapterTestCase.OPENROUTER_RATE_LIMIT_METADATA,
     )
   } + setOf(
     GalleryAdapterTestCase.STREAM_IDLE_TIMEOUT,
     GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
     GalleryAdapterTestCase.RETRY_AFTER_PARSING,
+    GalleryAdapterTestCase.RATE_LIMIT_DO_NOT_RETRY,
     GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY,
     GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT,
   )
