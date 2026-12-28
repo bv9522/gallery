@@ -520,7 +520,7 @@ data: [DONE]
   fun openRouterTextOperationsCompleteJsonRoundTrip() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        """{"choices":[{"message":{"content":"OpenRouter reply."},"finish_reason":"stop"}]}""",
+        """{"id":"openrouter-json-generation-id","choices":[{"message":{"content":"OpenRouter reply."},"finish_reason":"stop"}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -536,6 +536,7 @@ data: [DONE]
           operation = operation,
         ))
         assertEquals("OpenRouter reply.", result.text)
+        assertEquals("openrouter-json-generation-id", result.providerRequestId)
       }
     } finally {
       client.close()
