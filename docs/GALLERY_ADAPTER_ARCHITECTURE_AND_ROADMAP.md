@@ -893,7 +893,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 
 ## Slice 6 operational hardening — 2026-12-27
 
-**Priority 1 and Priority 2 source remediation: initial increment committed; validation deferred.**
+**Priority 1 and Priority 2 source remediation: source implementation committed; execution validation deferred.**
 
 - Cloud inference requests now carry an explicit `consentGranted` flag. Consent defaults to UNKNOWN in `CloudOperationAccess`, and both preflight passes require it. The Cloud Agent session factory marks consent only when the user explicitly opens the selected Cloud chat session. Cost acknowledgement remains a separate gate.
 - Cloud chat attachments have a 24 MiB aggregate per-request byte ceiling, in addition to the 12 MiB per-attachment ceiling.
