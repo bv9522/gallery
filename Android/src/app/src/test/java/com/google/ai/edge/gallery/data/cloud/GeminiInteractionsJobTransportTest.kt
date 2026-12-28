@@ -1,0 +1,183 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpRequest
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.http.content.TextContent
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class GeminiInteractionsJobTransportTest {
+  private class Credentials : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? =
+      if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-test-key" else null
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+
+  private fun submission() = CloudJobSubmission(
+    provider = CloudProvider.GEMINI_DEVELOPER,
+    operation = CloudOperation.VIDEO_GENERATION,
+    modelId = "gemini-omni-1.2-flash",
+    requestJson = """{"input":"Create a short video","response_format":{"type":"video","delivery":"inline"}}""",
+    consentGranted = true,
+    paidOrUnknownCostAcknowledged = true,
+  )
+
+  private fun client(handler: suspend (io.ktor.client.request.HttpRequestData) -> io.ktor.client.engine.mock.MockRequestHandleScope.() -> io.ktor.client.engine.mock.HttpResponseData): HttpClient =
+    HttpClient(MockEngine { request -> handler(request).invoke(this) })
+
+  @Test
+  fun submitCreatesStoredBackgroundInteractionWithExactModelAndApiKey() = runBlocking {
+    var method = ""
+    var path = ""
+    var body = ""
+    var apiKey = ""
+    val http = HttpClient(MockEngine { request ->
+      method = request.method.value
+      path = request.url.encodedPath
+      body = (request.body as TextContent).text
+      apiKey = request.headers["x-goog-api-key"].orEmpty()
+      respond(
+        """{"id":"interaction_123","status":"in_progress","created":"2026-12-27T12:00:00Z"}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val result = GeminiInteractionsJobTransport(http, Credentials()).submit(submission())
+      assertEquals("POST", method)
+      assertEquals("/v1beta/interactions", path)
+      assertEquals("gemini-test-key", apiKey)
+      assertTrue(body.contains("\"model\":\"gemini-omni-1.2-flash\""))
+      assertTrue(body.contains("\"background\":true"))
+      assertTrue(body.contains("\"store\":true"))
+      assertEquals("interaction_123", result.handle.providerJobId)
+      assertEquals(CloudJobState.RUNNING, result.state)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
+  fun getReconcilesExistingInteractionWithoutResubmission() = runBlocking {
+    var method = ""
+    var path = ""
+    val http = HttpClient(MockEngine { request ->
+      method = request.method.value
+      path = request.url.encodedPath
+      respond(
+        """{"id":"interaction_123","status":"completed","created":"2026-12-27T12:00:00Z","updated":"2026-12-27T12:00:08Z"}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val original = GeminiInteractionsJobTransport(http, Credentials()).submit(
+        submission().copy(requestJson = """{"input":"Create a short video"}"""),
+      )
+      val result = GeminiInteractionsJobTransport(http, Credentials()).get(original.handle)
+      assertEquals("GET", method)
+      assertEquals("/v1beta/interactions/interaction_123", path)
+      assertEquals(CloudJobState.SUCCEEDED, result.state)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
+  fun cancelUsesProviderCancellationEndpointAndNormalizesState() = runBlocking {
+    var method = ""
+    var path = ""
+    val http = HttpClient(MockEngine { request ->
+      method = request.method.value
+      path = request.url.encodedPath
+      respond(
+        """{"id":"interaction_123","status":"cancelled","created":"2026-12-27T12:00:00Z","updated":"2026-12-27T12:00:03Z"}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+      )
+      val result = GeminiInteractionsJobTransport(http, Credentials()).cancel(handle)
+      assertEquals("POST", method)
+      assertEquals("/v1beta/interactions/interaction_123/cancel", path)
+      assertEquals(CloudJobState.CANCELLED, result.state)
+      assertTrue(result.state.isTerminal)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
+  fun deleteRemovesOnlyTheStoredInteractionResource() = runBlocking {
+    var method = ""
+    var path = ""
+    val http = HttpClient(MockEngine { request ->
+      method = request.method.value
+      path = request.url.encodedPath
+      respond("", HttpStatusCode.NoContent)
+    })
+    try {
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+      )
+      GeminiInteractionsJobTransport(http, Credentials()).delete(handle)
+      assertEquals("DELETE", method)
+      assertEquals("/v1beta/interactions/interaction_123", path)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
+  fun providerErrorsRemainNormalizedAndAreNotAutomaticallyRetried() = runBlocking {
+    val http = HttpClient(MockEngine {
+      respond(
+        """{"error":{"message":"Too many requests"}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val failure = runCatching {
+        GeminiInteractionsJobTransport(http, Credentials()).submit(submission())
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.RATE_LIMIT, failure.normalizedError.kind)
+      assertFalse(failure.normalizedError.message.contains("gemini-test-key"))
+    } finally {
+      http.close()
+    }
+  }
+}
