@@ -19,14 +19,9 @@ package com.google.ai.edge.gallery.data.cloud
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
-import io.ktor.client.request.HttpRequestData
-import io.ktor.client.request.HttpRequest
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import io.ktor.http.content.TextContent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,9 +44,6 @@ class GeminiInteractionsJobTransportTest {
     consentGranted = true,
     paidOrUnknownCostAcknowledged = true,
   )
-
-  private fun client(handler: suspend (io.ktor.client.request.HttpRequestData) -> io.ktor.client.engine.mock.MockRequestHandleScope.() -> io.ktor.client.engine.mock.HttpResponseData): HttpClient =
-    HttpClient(MockEngine { request -> handler(request).invoke(this) })
 
   @Test
   fun submitCreatesStoredBackgroundInteractionWithExactModelAndApiKey() = runBlocking {
@@ -99,10 +91,11 @@ class GeminiInteractionsJobTransportTest {
       )
     })
     try {
-      val original = GeminiInteractionsJobTransport(http, Credentials()).submit(
-        submission().copy(requestJson = """{"input":"Create a short video"}"""),
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
       )
-      val result = GeminiInteractionsJobTransport(http, Credentials()).get(original.handle)
+      val result = GeminiInteractionsJobTransport(http, Credentials()).get(handle)
       assertEquals("GET", method)
       assertEquals("/v1beta/interactions/interaction_123", path)
       assertEquals(CloudJobState.SUCCEEDED, result.state)
