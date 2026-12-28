@@ -171,6 +171,22 @@ class CloudInferenceTransportTest {
       assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
       assertTrue(failure.message.orEmpty().contains("malformed"))
     } finally { client.close() }
+
+    val languageBlockedClient = HttpClient(MockEngine {
+      respond(
+        """data: {"candidates":[{"finishReason":"LANGUAGE"}]}
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = geminiSource(languageBlockedClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
+    } finally { languageBlockedClient.close() }
   }
 
   @Test
@@ -193,6 +209,44 @@ data: [DONE]
       assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
       assertTrue(failure.message.orEmpty().contains("without an index"))
     } finally { client.close() }
+
+    val nonObjectClient = HttpClient(MockEngine {
+      respond(
+        """data: [1,2]
+
+data: [DONE]
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = openRouterSource(nonObjectClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.OPENROUTER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("non-object"))
+    } finally { nonObjectClient.close() }
+
+    val unknownFinishClient = HttpClient(MockEngine {
+      respond(
+        """data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"future_reason"}]}
+
+data: [DONE]
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = openRouterSource(unknownFinishClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.OPENROUTER)).toList() }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("unsupported finish reason"))
+    } finally { unknownFinishClient.close() }
   }
 
   @Test
@@ -342,7 +396,7 @@ data: [DONE]
 
   @Test
   fun openRouterRejectsMalformedNonStreamingResponses() = runBlocking {
-    listOf("""{"choices":[]}""", """{"choices":[{"message":{"content":"No finish"}}]}""",
+    listOf("""{"choices":[]}""", """{"choices":[{"message":{"content":"No finish"}}]}""", "[]",
       """{"choices":[{"message":{"tool_calls":[{"function":{"name":"lookup","arguments":"[]"}}]},"finish_reason":"tool_calls"}]}""",
       "not-json").forEach { body ->
       val client = HttpClient(MockEngine {
