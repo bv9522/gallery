@@ -259,7 +259,7 @@ private class OpenRouterEmbeddingProvider(
   private val credentials: CloudCredentialStore,
   private val model: OpenRouterEmbeddingModel,
 ) : EmbeddingProvider {
-  override val space = EmbeddingSpaceIdentity(
+  private val baseSpace = EmbeddingSpaceIdentity(
     providerId = "openrouter",
     modelId = model.id,
     modelVersion = model.canonicalSlug,
@@ -268,6 +268,11 @@ private class OpenRouterEmbeddingProvider(
     normalization = EmbeddingNormalization.NONE,
     preprocessingVersion = "gallery-openrouter-text-v1",
   )
+  @Volatile private var resolvedDimensions: Int? = null
+  private val dimensionLock = Any()
+
+  override val space: EmbeddingSpaceIdentity
+    get() = baseSpace.copy(dimensions = resolvedDimensions)
 
   override val capabilities = EmbeddingCapabilities(
     inputModalities = setOf(EmbeddingModality.TEXT),
@@ -305,10 +310,14 @@ private class OpenRouterEmbeddingProvider(
     val duration = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L)
     val responseBody = response.bodyAsText()
     if (!response.status.isSuccess()) {
+      val rateLimit = parseOpenRouterRateLimitMetadata(response.headers, responseBody)
       throw CloudProviderException(
         CloudProvider.OPENROUTER,
         response.status.value,
         "OpenRouter embedding request returned HTTP ${response.status.value}.",
+        retryAfterSeconds = rateLimit?.retryAfterSeconds,
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        rateLimit = rateLimit,
         requestDurationMillis = duration,
       )
     }
@@ -360,9 +369,15 @@ private class OpenRouterEmbeddingProvider(
         errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
         requestDurationMillis = duration)
     }
-    val resolvedSpace = space.copy(dimensions = dimensions)
+    synchronized(dimensionLock) {
+      val previousDimensions = resolvedDimensions
+      require(previousDimensions == null || previousDimensions == dimensions) {
+        "OpenRouter embedding model changed vector dimensions from $previousDimensions to $dimensions; a new embedding space is required."
+      }
+      resolvedDimensions = dimensions
+    }
     return EmbeddingResult(
-      space = resolvedSpace,
+      space = space,
       vectors = indexed.map { (index, values) -> EmbeddingVector(index, values) },
       requestDurationMillis = duration,
     )
