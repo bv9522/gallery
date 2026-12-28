@@ -152,7 +152,5 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
     const val MAX_INPUT_SEQUENCE_LENGTH = 1024
     const val VISION_TOKEN_BUDGET = 70
 
-    /** Vector database for indexed video frame windows, stored in the model directory. */
-    const val DATABASE_NAME = "video_moment_finder_vectors.db"
   }
 }
