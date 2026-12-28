@@ -48,6 +48,11 @@ import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private val GEMINI_CONTENT_FILTER_FINISH_REASONS = setOf(
+  "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR",
+  "RECITATION", "LANGUAGE", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION", "ESCALATION",
+)
+
 internal fun openRouterProviderErrorMessage(body: String): String? {
   val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
     ?: return null
@@ -169,7 +174,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       val payload = data.toString().trim()
       data.clear()
       if (payload == "[DONE]") return
-      val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
+      val root = Json.parseToJsonElement(payload) as? JsonObject
+        ?: throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a non-object event payload.", providerRequestId,
+        )
       providerRequestId = providerRequestId ?: root.string("responseId")
       blockedReason =
         (root["promptFeedback"] as? JsonObject)?.string("blockReason") ?: blockedReason
@@ -188,9 +196,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       if (candidate != null) sawCandidate = true
       val rawContent = candidate?.get("content")
       val candidateFinishReason = candidate?.string("finishReason")
-      val candidateIsBlocked = candidateFinishReason != null && candidateFinishReason in setOf(
-        "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR", "RECITATION",
-      )
+      val candidateIsBlocked = candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS
+      if (candidateFinishReason == "PUP_LIMITED_DISABLED") {
+        geminiFinishReason(candidateFinishReason, hasToolCalls = false, providerRequestId)
+      }
       val content = rawContent as? JsonObject ?: when {
         rawContent != null -> throw invalidCloudProviderResponse(
           CloudProvider.GEMINI_DEVELOPER, "Gemini streamed malformed candidate content.",
@@ -386,6 +395,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     )
     val candidate = (root["candidates"] as? JsonArray)?.firstOrNull() as? JsonObject
       ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned no candidate.", requestId)
+    val candidateFinishReason = candidate.string("finishReason")
+    if (candidateFinishReason in GEMINI_CONTENT_FILTER_FINISH_REASONS || candidateFinishReason == "PUP_LIMITED_DISABLED") {
+      geminiFinishReason(candidateFinishReason, hasToolCalls = false, requestId)
+    }
     val parts = ((candidate["content"] as? JsonObject)?.get("parts") as? JsonArray)
       ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini candidate contained no valid parts array.", requestId)
     val text = StringBuilder()
@@ -542,7 +555,10 @@ class OpenRouterInferenceSource @Inject constructor(
       val payload = data.toString().trim()
       data.clear()
       if (payload == "[DONE]") { sawDone = true; return }
-      val root = Json.parseToJsonElement(payload) as? JsonObject ?: return
+      val root = Json.parseToJsonElement(payload) as? JsonObject
+        ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed a non-object event payload.", requestId,
+        )
       requestId = requestId ?: root.string("id")
       (root["error"] as? JsonObject)?.let { providerError ->
         val status = providerError["code"]?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
@@ -618,12 +634,24 @@ class OpenRouterInferenceSource @Inject constructor(
         function?.string("name")?.let { partial.name += it }
         function?.string("arguments")?.let { partial.arguments.append(it) }
       }
-      finishReason = when (choice?.string("finish_reason")) {
-        "stop" -> CloudFinishReason.STOP
-        "length" -> CloudFinishReason.LENGTH
-        "tool_calls" -> CloudFinishReason.TOOL_CALLS
-        "content_filter" -> CloudFinishReason.CONTENT_FILTER
-        else -> finishReason
+      val rawFinishReason = choice?.get("finish_reason")
+      if (rawFinishReason != null && rawFinishReason !is kotlinx.serialization.json.JsonNull) {
+        val providerFinishReason = (rawFinishReason as? JsonPrimitive)?.takeIf { it.isString }?.content
+          ?: throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter streamed a malformed finish reason.", requestId,
+          )
+        finishReason = when (providerFinishReason) {
+          "stop" -> CloudFinishReason.STOP
+          "length" -> CloudFinishReason.LENGTH
+          "tool_calls" -> CloudFinishReason.TOOL_CALLS
+          "content_filter" -> CloudFinishReason.CONTENT_FILTER
+          "error" -> throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter stream ended with an error finish reason but no error details.", requestId,
+          )
+          else -> throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter streamed an unsupported finish reason.", requestId,
+          )
+        }
       }
       val usageJson = root["usage"] as? JsonObject
       if (usageJson != null) usage = CloudTokenUsage(
@@ -1113,9 +1141,7 @@ private fun geminiFinishReason(
 ): CloudFinishReason = when (reason) {
   "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
   "MAX_TOKENS" -> CloudFinishReason.LENGTH
-  "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR",
-  "RECITATION", "LANGUAGE", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION",
-  "ESCALATION" -> CloudFinishReason.CONTENT_FILTER
+  in GEMINI_CONTENT_FILTER_FINISH_REASONS -> CloudFinishReason.CONTENT_FILTER
   "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
     provider = CloudProvider.GEMINI_DEVELOPER,
     statusCode = null,
