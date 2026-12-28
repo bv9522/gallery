@@ -19,9 +19,26 @@ package com.google.ai.edge.gallery.data.cloud
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class CloudOperationsTest {
+  @Before
+  fun installPassingValidationEvidenceForTests() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidenceAfterTests() {
+    GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   @Test
   fun onlyExactModelEvidenceEstablishesOperationSupport() {
     val exact = model(
