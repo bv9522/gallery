@@ -22,7 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Stable provider-neutral identity for one vector space. */
+/** Stable provider-neutral identity for one vector space. A null dimension is permitted only until a provider returns its first vector. */
 data class EmbeddingSpaceIdentity(
   val providerId: String,
   val modelId: String,
