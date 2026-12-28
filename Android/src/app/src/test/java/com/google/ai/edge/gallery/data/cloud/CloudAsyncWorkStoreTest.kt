@@ -42,6 +42,49 @@ class CloudAsyncWorkStoreTest {
     updatedAtEpochMillis = 2_000L,
   )
 
+  private class AcceptingInteractionTransport : CloudJobTransport {
+    var submissions = 0
+    private var latest: CloudJobSnapshot? = null
+
+    override suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot {
+      submissions++
+      val now = System.currentTimeMillis()
+      return CloudJobSnapshot(
+        handle = CloudJobHandle(
+          provider = request.provider,
+          operation = request.operation,
+          providerJobId = "interaction_coordinator_123",
+          modelId = request.modelId,
+          createdAtEpochMillis = now,
+        ),
+        state = CloudJobState.RUNNING,
+        safeStatusMessage = "Accepted",
+        updatedAtEpochMillis = now,
+      ).also { latest = it }
+    }
+
+    override suspend fun get(handle: CloudJobHandle): CloudJobSnapshot =
+      latest ?: error("No accepted job exists.")
+
+    override suspend fun cancel(handle: CloudJobHandle): CloudJobSnapshot =
+      (latest ?: error("No accepted job exists.")).copy(
+        state = CloudJobState.CANCELLED,
+        safeStatusMessage = "Cancelled",
+        updatedAtEpochMillis = System.currentTimeMillis(),
+      ).also { latest = it }
+
+    override suspend fun delete(handle: CloudJobHandle) = Unit
+  }
+
+  private class StaticArtifactTransport : CloudArtifactTransport {
+    var downloads = 0
+    override suspend fun download(reference: CloudArtifactReference, maxBytes: Long): CloudArtifactContent {
+      downloads++
+      require(4L <= maxBytes)
+      return CloudArtifactContent(reference.copy(byteLength = 4L), byteArrayOf(9, 8, 7, 6))
+    }
+  }
+
   private class MissingInteractionTransport : CloudJobTransport {
     override suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot =
       error("Submission is not part of this reconciliation test.")
@@ -99,6 +142,57 @@ class CloudAsyncWorkStoreTest {
       assertEquals(1, repository.pruneExpiredJobs(2_001L))
       assertEquals(CloudJobState.EXPIRED, repository.get(original.handle)?.state)
       assertTrue(repository.listNonTerminal().isEmpty())
+    } finally {
+      root.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun coordinatorPersistsAcceptedJobBeforeReturningAndDoesNotResubmitOnRecreation() = runBlocking {
+    val root = Files.createTempDirectory("gallery-cloud-job-coordinator").toFile()
+    try {
+      val repository = store(root)
+      val transport = AcceptingInteractionTransport()
+      val coordinator = CloudJobCoordinator(transport, repository)
+      val request = CloudJobSubmission(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        operation = CloudOperation.TEXT_GENERATION,
+        modelId = GeminiInteractionsOperationPolicy.BACKGROUND_TEXT_MODEL_ID,
+        requestJson = """{"input":"Do a long-running task"}""",
+        consentGranted = true,
+        paidOrUnknownCostAcknowledged = true,
+      )
+      val accepted = coordinator.submit(request)
+      val recreated = CloudJobCoordinator(transport, store(root))
+      assertEquals(accepted, recreated.find(accepted.handle))
+      assertEquals(listOf(accepted), recreated.pendingJobs())
+      assertEquals(1, transport.submissions)
+    } finally {
+      root.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun artifactRepositoryDownloadsAndPersistsWithExplicitGalleryRetention() = runBlocking {
+    val root = Files.createTempDirectory("gallery-cloud-artifact-repository").toFile()
+    try {
+      val transport = StaticArtifactTransport()
+      val repository = CloudArtifactRepository(transport, store(root))
+      val reference = CloudArtifactReference(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        kind = CloudArtifactKind.IMAGE,
+        providerArtifactId = "interaction_123#0#0",
+        mimeType = "image/png",
+      )
+      val stored = repository.downloadAndStore(
+        reference = reference,
+        maxBytes = 4L,
+        retainUntilEpochMillis = System.currentTimeMillis() + 60_000L,
+      )
+      assertEquals(1, transport.downloads)
+      assertArrayEquals(byteArrayOf(9, 8, 7, 6), repository.get(stored.id)?.bytes)
+      repository.delete(stored.id)
+      assertNull(repository.get(stored.id))
     } finally {
       root.deleteRecursively()
     }
