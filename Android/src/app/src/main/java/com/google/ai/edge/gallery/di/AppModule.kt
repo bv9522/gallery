@@ -32,6 +32,9 @@ import com.google.ai.edge.gallery.SkillsSerializer
 import com.google.ai.edge.gallery.UserDataSerializer
 import com.google.ai.edge.gallery.data.cloud.AssetCloudModelRegistrySeedSource
 import com.google.ai.edge.gallery.data.cloud.CloudCredentialStore
+import com.google.ai.edge.gallery.data.cloud.CloudFileTransportRegistry
+import com.google.ai.edge.gallery.data.cloud.GeminiCloudFileTransport
+import com.google.ai.edge.gallery.data.cloud.OpenRouterCloudFileTransport
 import com.google.ai.edge.gallery.data.cloud.CloudCatalogResolverSource
 import com.google.ai.edge.gallery.data.cloud.CloudRuntimeAccountEligibilityChecker
 import com.google.ai.edge.gallery.data.cloud.ProviderCloudRuntimeAccountEligibilityChecker
@@ -96,6 +99,13 @@ internal object AppModule {
   @Singleton
   @javax.inject.Named("OpenRouterCloudCatalogResolver")
   fun provideOpenRouterCloudCatalogResolverSource(source: OpenRouterCloudCatalogResolverSource): CloudCatalogResolverSource = source
+
+  @Provides
+  @Singleton
+  fun provideCloudFileTransportRegistry(
+    gemini: GeminiCloudFileTransport,
+    openRouter: OpenRouterCloudFileTransport,
+  ): CloudFileTransportRegistry = CloudFileTransportRegistry(listOf(gemini, openRouter))
 
   @Provides
   @Singleton
