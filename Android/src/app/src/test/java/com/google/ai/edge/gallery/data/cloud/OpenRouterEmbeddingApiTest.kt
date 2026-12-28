@@ -1,0 +1,153 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingItem
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OpenRouterEmbeddingApiTest {
+  @Test
+  fun dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination() = runBlocking {
+    var requestPath = ""
+    val client = HttpClient(MockEngine { request ->
+      requestPath = request.url.encodedPath
+      respond(
+        """{"data":[{"id":"openai/text-embedding-3-small","canonical_slug":"openai/text-embedding-3-small","name":"Text Embedding 3 Small","description":"Text embedding model","architecture":{"input_modalities":["text"],"output_modalities":["embeddings"]},"endpoints":["/api/v1/embeddings"],"context_length":8192,"pricing":{"prompt":"0.00000002"}}],"total_count":1,"links":{"next":null}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val snapshot = OpenRouterEmbeddingCatalogSource(client, FakeEmbeddingCredentialStore()).retrieve()
+      assertEquals("/api/v1/embeddings/models", requestPath)
+      assertEquals(1, snapshot.totalCount)
+      assertEquals("openai/text-embedding-3-small", snapshot.models.single().id)
+      assertTrue(snapshot.models.single().galleryExecutableInputModalities.contains(
+        com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportSendsTextBatchAndPreservesResponseOrder() = runBlocking {
+    var requestPath = ""
+    var requestBody = ""
+    val client = HttpClient(MockEngine { request ->
+      requestPath = request.url.encodedPath
+      requestBody = (request.body as TextContent).text
+      respond(
+        """{"data":[{"object":"embedding","index":1,"embedding":[0.3,0.4]},{"object":"embedding","index":0,"embedding":[0.1,0.2]}],"model":"openai/text-embedding-3-small","usage":{"prompt_tokens":4,"total_tokens":4}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val credentials = FakeEmbeddingCredentialStore("test-key")
+      val model = testModel()
+      val provider = OpenRouterEmbeddingProviderFactory(client, credentials).create(model)
+      val result = provider.embed(EmbeddingRequest(listOf(
+        EmbeddingItem(listOf(EmbedPart.Text("first"))),
+        EmbeddingItem(listOf(EmbedPart.Text("second"))),
+      )))
+      assertEquals("/api/v1/embeddings", requestPath)
+      assertTrue(requestBody.contains("\"model\":\"openai/text-embedding-3-small\""))
+      assertTrue(requestBody.contains("\"encoding_format\":\"float\""))
+      assertEquals(2, result.vectors.size)
+      assertEquals(listOf(0, 1), result.vectors.map { it.itemIndex })
+      assertEquals(2, result.space.dimensions)
+      assertEquals(listOf(0.1f, 0.2f), result.vectors[0].values.toList())
+      assertEquals(listOf(0.3f, 0.4f), result.vectors[1].values.toList())
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch() = runBlocking {
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        client, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      val unsupported = listOf(
+        EmbedPart.Image(byteArrayOf(1, 2, 3)),
+        EmbedPart.Audio(shortArrayOf(1, 2, 3)),
+      )
+      unsupported.forEach { part ->
+        val failure = runCatching {
+          provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(part)))))
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+      }
+      assertEquals(0, requests)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportRejectsMissingIndicesAndInconsistentVectors() = runBlocking {
+    val responses = ArrayDeque(listOf(
+      """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":0,"embedding":[0.3,0.4]}]}""",
+      """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]}""",
+    ))
+    val client = HttpClient(MockEngine {
+      respond(responses.removeFirst(), HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val provider = OpenRouterEmbeddingProviderFactory(
+        client, FakeEmbeddingCredentialStore("test-key"),
+      ).create(testModel())
+      repeat(2) {
+        val failure = runCatching {
+          provider.embed(EmbeddingRequest(listOf(
+            EmbeddingItem(listOf(EmbedPart.Text("first"))),
+            EmbeddingItem(listOf(EmbedPart.Text("second"))),
+          )))
+        }.exceptionOrNull()
+        assertTrue(failure is CloudProviderException)
+      }
+    } finally {
+      client.close()
+    }
+  }
+
+  private fun testModel() = OpenRouterEmbeddingModel(
+    id = "openai/text-embedding-3-small",
+    canonicalSlug = "openai/text-embedding-3-small",
+    name = "Text Embedding 3 Small",
+    description = null,
+    contextLength = 8192,
+    providerInputModalities = setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT),
+    promptPricePerToken = "0.00000002",
+    endpointPaths = setOf("/api/v1/embeddings"),
+  )
+
+  private class FakeEmbeddingCredentialStore(private val key: String? = null) : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? = key
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+}
