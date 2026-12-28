@@ -203,8 +203,8 @@ constructor(
   fun setVideoMomentIndex(index: VideoMomentIndex?) {
     val previous = videoMomentIndex
     videoMomentIndex = index
-    if (previous !== index && previous is ProviderEmbeddingIndex) {
-      previous.close()
+    if (previous !== index) {
+      previous?.close()
     }
     if (index != null) {
       viewModelScope.launch { markUnindexedProjectsAsUnprocessed(index) }
@@ -214,7 +214,7 @@ constructor(
   }
 
   override fun onCleared() {
-    (videoMomentIndex as? ProviderEmbeddingIndex)?.close()
+    videoMomentIndex?.close()
     videoMomentIndex = null
     super.onCleared()
   }
