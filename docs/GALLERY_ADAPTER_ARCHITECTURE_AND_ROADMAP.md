@@ -953,3 +953,12 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 - No test cases or registry identities were changed. The comprehensive JVM and Android instrumentation suites remain unchanged.
 
 **Validation boundary:** actionlint has been added but not executed; no tests, builds, APK generation, emulator runs, workflow dispatches, provider calls or paid inference have been performed. The next user-dispatched workflow run will exercise the new semantic lint step before the existing validation stages.
+
+
+## CI workflow lint correction — 2026-12-28
+
+**Workflow #1053 diagnosis:** the fast static-check job failed in the pinned actionlint v1.7.7 step before any JVM tests, APK builds or emulator instrumentation ran. Actionlint invoked ShellCheck and reported SC2086 on the Android SDK Platform 37 installation command because `$ANDROID_HOME` was unquoted.
+
+**Correction committed:** quote the SDK Manager executable path (`"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"`) while retaining the quoted platform package argument. This prevents shell word splitting and pathname expansion without changing the installed SDK component or build behavior.
+
+**Validation boundary:** this is a targeted workflow-lint correction. Workflow #1053 did not execute the Android build or test stages. The corrected workflow has not yet been rerun; actionlint and the comprehensive test/build/instrumentation validation remain pending.
