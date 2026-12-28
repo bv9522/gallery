@@ -33,6 +33,73 @@ class CloudCapabilityDiscoveryTest {
   private val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
 
   @Test
+  fun providerRouteAndAdapterMetadataMustRemainMechanicallyConsistent() {
+    val defaults = ProviderOperationRegistry.default
+    GalleryAdapterRegistry.default.all().forEach { adapter ->
+      assertTrue(
+        "${adapter.provider}/${adapter.operation}: ${defaults.routeConsistencyIssues(adapter)}",
+        defaults.routeConsistencyIssues(adapter).isEmpty(),
+      )
+    }
+
+    val mismatchedRoutes = ProviderOperationRegistry(
+      defaults.all().map { route ->
+        if (route.provider == CloudProvider.OPENROUTER &&
+          route.operation == CloudOperation.TEXT_CONVERSATION
+        ) route.copy(httpMethod = "GET") else route
+      },
+    )
+    val mismatchedEngine = CloudCapabilityDiscoveryEngine(
+      providers = mismatchedRoutes,
+      adapters = GalleryAdapterRegistry.default,
+      nowEpochMillis = { now },
+    )
+    val result = mismatchedEngine.discover(model(), CloudOperation.TEXT_CONVERSATION)
+
+    assertFalse("A route using a method the transport does not implement must not be eligible.", result.eligible)
+    assertEquals(GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED, result.adapterStatus)
+    assertTrue(result.routeConsistencyIssues.any { it.contains("HTTP method") })
+    assertEquals(
+      null,
+      cloudOperationEndpoint(
+        CloudProvider.OPENROUTER,
+        CloudOperation.TEXT_CONVERSATION,
+        "openai/exact-test-model",
+        streaming = false,
+        providerOperations = mismatchedRoutes,
+      ),
+    )
+  }
+
+  @Test
+  fun providerRouteHeaderAndEndpointFamilyDriftAreRejected() {
+    val route = ProviderOperationRegistry.default.definition(
+      CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION,
+    )!!
+    val adapter = GalleryAdapterRegistry.default.contract(
+      CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION,
+    )!!
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(requiredHeaders = setOf("Authorization", "Content-Type")),
+        adapter,
+      ).any { it.contains("header") },
+    )
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(apiFamily = CloudProviderApiFamily.OPENROUTER_EMBEDDINGS),
+        adapter,
+      ).any { it.contains("API family") },
+    )
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(streamingEndpointTemplate = null),
+        adapter,
+      ).any { it.contains("streaming endpoint") },
+    )
+  }
+
+  @Test
   fun composerDiagnosticPrioritizesAdapterAndProviderFailures() {
     val eligibility = CloudInterfaceEligibility(
       interfaceId = CloudGalleryInterface.AI_CHAT,
