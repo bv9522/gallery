@@ -51,6 +51,10 @@ class GeminiEmbeddingApiTest {
         setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE, EmbeddingModality.AUDIO, EmbeddingModality.VIDEO),
         provider.capabilities.inputModalities,
       )
+      assertEquals(6, provider.capabilities.maxImagesPerItem)
+      assertEquals(180, provider.capabilities.maxAudioDurationSecondsPerItem)
+      assertEquals(120, provider.capabilities.maxVideoDurationSecondsPerItem)
+      assertEquals(20_000_000L, provider.capabilities.maxInlineRequestBytes)
       val result = provider.embed(EmbeddingRequest(listOf(
         EmbeddingItem(listOf(
           EmbedPart.Text("a frame from a video"),
