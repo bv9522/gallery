@@ -223,13 +223,14 @@ class CloudFileTransportRegistry(transports: Collection<CloudFileTransport>) {
       require(transport.route.provider == transport.provider) {
         "Cloud file route provider does not match its transport."
       }
-      require(
-        transport.route.uploadProtocol == if (transport.constraints.capabilities.resumableUpload) {
-          CloudFileUploadProtocol.RESUMABLE_CHUNKS
-        } else {
-          CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART
-        },
-      ) { "Cloud file upload protocol does not match the transport's declared capabilities." }
+      val expectedProtocol = if (transport.constraints.capabilities.resumableUpload) {
+        CloudFileUploadProtocol.RESUMABLE_CHUNKS
+      } else {
+        CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART
+      }
+      require(transport.route.uploadProtocol == expectedProtocol) {
+        "Cloud file upload protocol does not match the transport's declared capabilities."
+      }
     }
   }
 
