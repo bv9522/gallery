@@ -94,10 +94,15 @@ class CloudInferenceTransportTest {
       "Bearer [redacted] and [redacted]",
       sanitizedOpenRouterProviderMessage("Bearer sk-or-v1-1234567890 and AIza1234567890"),
     )
-    assertEquals(
-      CloudProviderErrorKind.QUOTA_EXHAUSTED,
-      openRouterProviderErrorKind(429, "Request failed.", "insufficient_quota"),
-    )
+    assertEquals(CloudProviderErrorKind.AUTHENTICATION, openRouterProviderErrorKind(401, "Unauthorized", "authentication"))
+    assertEquals(CloudProviderErrorKind.PERMISSION, openRouterProviderErrorKind(403, "Forbidden", "permission_denied"))
+    assertEquals(CloudProviderErrorKind.QUOTA_EXHAUSTED, openRouterProviderErrorKind(402, "No credits", "payment_required"))
+    assertEquals(CloudProviderErrorKind.RATE_LIMIT, openRouterProviderErrorKind(429, "Slow down", "rate_limit_exceeded"))
+    assertEquals(CloudProviderErrorKind.NETWORK, openRouterProviderErrorKind(504, "Timed out", "timeout"))
+    assertEquals(CloudProviderErrorKind.SERVER, openRouterProviderErrorKind(503, "Busy", "provider_overloaded"))
+    assertEquals(CloudProviderErrorKind.MODEL_UNAVAILABLE, openRouterProviderErrorKind(404, "Missing", "not_found"))
+    assertEquals(CloudProviderErrorKind.CONTENT_POLICY, openRouterProviderErrorKind(403, "Blocked", "content_policy_violation"))
+    assertEquals(CloudProviderErrorKind.INVALID_REQUEST, openRouterProviderErrorKind(400, "Bad input", "invalid_prompt"))
     val topLevelStreamClient = HttpClient(MockEngine {
       respond(
         """data: {"id":"gen-top","error":{"code":502,"message":"Provider disconnected"},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}
