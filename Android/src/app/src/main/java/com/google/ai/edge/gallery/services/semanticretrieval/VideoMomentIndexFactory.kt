@@ -24,10 +24,17 @@ class VideoMomentIndexFactory @Inject constructor(
   @ApplicationContext private val context: Context,
   @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-  fun create(provider: EmbeddingProvider): VideoMomentIndex =
-    ProviderEmbeddingIndex(
+  fun create(provider: EmbeddingProvider): VideoMomentIndex {
+    require(EmbeddingModality.TEXT in provider.capabilities.inputModalities) {
+      "Video Moment search requires an embedding provider that supports text queries."
+    }
+    require(EmbeddingModality.IMAGE in provider.capabilities.inputModalities) {
+      "Video Moment indexing requires an embedding provider that supports sampled image frames."
+    }
+    return ProviderEmbeddingIndex(
       context = context,
       provider = provider,
       ioDispatcher = ioDispatcher,
     )
+  }
 }
