@@ -7,7 +7,10 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import android.content.Context
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Runtime proof that the adapter's registered contract tests passed for this exact APK revision.
@@ -48,41 +51,43 @@ class GalleryAdapterValidationEvidence private constructor(
       GalleryAdapterValidationEvidence(commitSha, caseIds)
 
     internal fun parse(json: String, expectedCommitSha: String): GalleryAdapterValidationEvidence {
-      val root = JSONObject(json)
-      require(root.getString("repository") == "bv9522/gallery") { "Adapter evidence repository is incorrect." }
-      require(root.getString("workflowRunId").isNotBlank()) { "Adapter evidence workflow run ID is missing." }
-      require(root.getString("sourceOfRequirements") == "CloudCapabilityDiscovery.kt:GalleryAdapterTestCase") {
+      val root = Json.parseToJsonElement(json).jsonObject
+      fun string(key: String) = root.getValue(key).jsonPrimitive.content
+      fun int(key: String) = string(key).toInt()
+      require(string("repository") == "bv9522/gallery") { "Adapter evidence repository is incorrect." }
+      require(string("workflowRunId").isNotBlank()) { "Adapter evidence workflow run ID is missing." }
+      require(string("sourceOfRequirements") == "CloudCapabilityDiscovery.kt:GalleryAdapterTestCase") {
         "Adapter evidence test registry is unexpected."
       }
-      require(root.getInt("schemaVersion") == 1) { "Unsupported adapter evidence schema." }
-      val commit = root.getString("commitSha")
+      require(int("schemaVersion") == 1) { "Unsupported adapter evidence schema." }
+      val commit = string("commitSha")
       require(commit.matches(Regex("[0-9a-f]{40}")) && commit == expectedCommitSha) {
         "Adapter evidence does not match the APK source revision."
       }
-      require(root.getString("overallStatus") == "passed") { "Adapter validation did not pass." }
-      require(root.getString("gradleTask") == ":app:testShizukuDebugUnitTest") {
+      require(string("overallStatus") == "passed") { "Adapter validation did not pass." }
+      require(string("gradleTask") == ":app:testShizukuDebugUnitTest") {
         "Adapter evidence came from an unexpected test task."
       }
-      val tests = root.getJSONArray("tests")
-      require(tests.length() == root.getInt("requiredTestCount")) { "Adapter evidence test count is inconsistent." }
-      require(root.getInt("passedTestCount") == tests.length()) { "Not all required adapter tests passed." }
-      require(root.getJSONArray("errors").length() == 0) { "Adapter evidence contains validation errors." }
+      val tests = root.getValue("tests").jsonArray
+      require(tests.size == int("requiredTestCount")) { "Adapter evidence test count is inconsistent." }
+      require(int("passedTestCount") == tests.size) { "Not all required adapter tests passed." }
+      require(root.getValue("errors").jsonArray.isEmpty()) { "Adapter evidence contains validation errors." }
       val expectedCases = GalleryAdapterTestCase.entries.associateBy { it.name }
       val ids = linkedSetOf<String>()
-      for (index in 0 until tests.length()) {
-        val test = tests.getJSONObject(index)
-        require(test.getString("status") == "passed") { "A required adapter test did not pass." }
-        val registered = expectedCases[test.getString("id")]
+      tests.forEach { element ->
+        val test = element.jsonObject
+        fun field(key: String) = test.getValue(key).jsonPrimitive.content
+        require(field("status") == "passed") { "A required adapter test did not pass." }
+        val registered = expectedCases[field("id")]
           ?: error("Adapter evidence contains an unknown test identifier.")
-        require(test.getString("class") == registered.testClassSimpleName &&
-          test.getString("method") == registered.testMethodName) {
+        require(field("class") == registered.testClassSimpleName &&
+          field("method") == registered.testMethodName) {
           "Adapter evidence test identity does not match the registered test."
         }
-        require(test.getString("resultFile").endsWith(".xml")) { "Adapter test result file is missing." }
-        require(ids.add(test.getString("id"))) { "Adapter evidence contains duplicate test identifiers." }
+        require(field("resultFile").endsWith(".xml")) { "Adapter test result file is missing." }
+        require(ids.add(field("id"))) { "Adapter evidence contains duplicate test identifiers." }
       }
-      val expectedIds = expectedCases.keys
-      require(ids == expectedIds) { "Adapter evidence does not exactly match the current required test registry." }
+      require(ids == expectedCases.keys) { "Adapter evidence does not exactly match the current required test registry." }
       return GalleryAdapterValidationEvidence(commit, ids)
     }
   }
