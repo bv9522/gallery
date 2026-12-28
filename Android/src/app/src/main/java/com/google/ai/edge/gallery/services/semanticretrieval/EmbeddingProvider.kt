@@ -83,6 +83,10 @@ data class EmbeddingCapabilities(
   val maxVideoDurationSecondsPerItem: Int? = null,
   /** Maximum serialized inline request size, when the provider documents a hard ceiling. */
   val maxInlineRequestBytes: Long? = null,
+  /** Whether Gallery may pass locally held encoded image bytes directly to this provider. */
+  val supportsLocalImageBytes: Boolean = true,
+  /** Whether callers may pass an already-hosted HTTPS image URL without Gallery uploading it. */
+  val supportsRemoteImageUrls: Boolean = false,
 ) {
   init {
     require(inputModalities.isNotEmpty()) { "At least one embedding input modality is required." }
@@ -219,6 +223,7 @@ class LocalEmbeddingProvider(
       when (part) {
         is EmbedPart.Text -> EmbeddingModality.TEXT
         is EmbedPart.Image -> EmbeddingModality.IMAGE
+        is EmbedPart.RemoteImageUrl -> EmbeddingModality.IMAGE
         is EmbedPart.Audio -> EmbeddingModality.AUDIO
         is EmbedPart.Video -> EmbeddingModality.VIDEO
       }
@@ -241,8 +246,13 @@ class LocalEmbeddingProvider(
           checkNotNull(embedder.generateImageEmbedding(part.imageData)) {
             "Local image embedding failed."
           }
+        is EmbedPart.RemoteImageUrl ->
+          error("Local embedding providers cannot consume remote image URLs.")
         is EmbedPart.Audio -> {
-          require(embedder.supportsMultimodal()) {
+          require(parts.none { it is EmbedPart.RemoteImageUrl }) {
+      "Local embedding providers cannot consume remote image URLs."
+    }
+    require(embedder.supportsMultimodal()) {
             "The active Local embedding model cannot embed audio parts."
           }
           checkNotNull(embedder.generateMultimodalEmbedding(parts)) {
