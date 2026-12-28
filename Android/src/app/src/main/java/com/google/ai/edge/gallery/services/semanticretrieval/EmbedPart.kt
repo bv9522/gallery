@@ -49,13 +49,32 @@ sealed interface EmbedPart {
    * This is deliberately distinct from [Image]: Gallery must never upload or host local media
    * implicitly just to turn bytes into a URL.
    */
-  data class RemoteImageUrl(val url: String) : EmbedPart {
+  class RemoteImageUrl(val url: String) : EmbedPart {
     init {
-      require(url.startsWith("https://", ignoreCase = true)) {
-        "Remote embedding images must use HTTPS URLs."
+      val parsed = runCatching { java.net.URI(url) }.getOrElse {
+        throw IllegalArgumentException("Remote embedding image URL is malformed.", it)
+      }
+      val host = parsed.host?.lowercase()
+      require(parsed.scheme.equals("https", ignoreCase = true) &&
+        !host.isNullOrBlank() && parsed.userInfo == null
+      ) {
+        "Remote embedding images require an HTTPS URL with a host and no embedded credentials."
+      }
+      require(host != "localhost" && !host.endsWith(".localhost") &&
+        !host.endsWith(".local") && !host.endsWith(".internal")
+      ) {
+        "Remote embedding image URLs cannot target local or internal hosts."
       }
       require(url.length <= 8_192) { "Remote embedding image URL is too long." }
     }
+
+    override fun equals(other: Any?): Boolean =
+      this === other || (other is RemoteImageUrl && url == other.url)
+
+    override fun hashCode(): Int = url.hashCode()
+
+    // Signed query parameters may contain access credentials; never echo them in logs.
+    override fun toString(): String = "RemoteImageUrl(HTTPS URL)"
   }
 
   /** A short encoded video clip with its source MIME type and measured duration. */
