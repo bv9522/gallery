@@ -820,7 +820,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 - Artifact retrieval rejects expired references, caller size-limit violations, malformed base64 and changed MIME/identity. Inline downloads and Gallery-owned persistence are capped at 12 MiB. GCS URI references are retained but deliberately not fetched: they require a separate scoped Cloud Storage credential/project handoff.
 - Added a singleton `CloudArtifactTransport` DI binding and four new regression declarations: completed-interaction artifact extraction, exact inline artifact retrieval, size preflight and expiry preflight.
 - The completed Interaction response itself is bounded to 64 MiB before JSON parsing, preventing unbounded response allocation in the job transport.
-- The authoritative adapter test registry now contains 103 registered cases, including 25 G5-E contract/job/artifact/route cases. Static source inspection only; no tests have been executed.
+- The authoritative adapter test registry now contains 104 registered cases, including 26 G5-E contract/job/artifact/route cases. Static source inspection only; no tests have been executed.
 
 ### G5-E4 implementation progress — durable jobs and Gallery-owned artifact storage
 
