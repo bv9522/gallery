@@ -164,6 +164,7 @@ class GeminiParallelRoundTripTransportTest {
               providerToolCallId = "provider-call-2",
             ),
           ),
+          consentGranted = true,
           stream = false,
         ),
       )
