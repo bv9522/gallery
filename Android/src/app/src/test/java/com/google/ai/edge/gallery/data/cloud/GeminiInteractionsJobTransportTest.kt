@@ -135,12 +135,18 @@ class GeminiInteractionsJobTransportTest {
 
   @Test
   fun deleteRemovesOnlyTheStoredInteractionResource() = runBlocking {
-    var method = ""
-    var path = ""
+    val requests = mutableListOf<Pair<String, String>>()
     val http = HttpClient(MockEngine { request ->
-      method = request.method.value
-      path = request.url.encodedPath
-      respond("", HttpStatusCode.NoContent)
+      requests += request.method.value to request.url.encodedPath
+      if (request.method.value == "GET") {
+        respond(
+          """{"id":"interaction_123","status":"completed","created":"2026-12-27T12:00:00Z","updated":"2026-12-27T12:00:08Z"}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+      } else {
+        respond("", HttpStatusCode.NoContent)
+      }
     })
     try {
       val handle = CloudJobHandle(
@@ -148,8 +154,13 @@ class GeminiInteractionsJobTransportTest {
         "interaction_123", "gemini-3.8-flash", 1_000L,
       )
       GeminiInteractionsJobTransport(http, Credentials()).delete(handle)
-      assertEquals("DELETE", method)
-      assertEquals("/v1beta/interactions/interaction_123", path)
+      assertEquals(
+        listOf(
+          "GET" to "/v1beta/interactions/interaction_123",
+          "DELETE" to "/v1beta/interactions/interaction_123",
+        ),
+        requests,
+      )
     } finally {
       http.close()
     }
