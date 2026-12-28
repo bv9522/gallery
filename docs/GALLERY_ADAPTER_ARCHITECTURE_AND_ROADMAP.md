@@ -1034,3 +1034,17 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
   - `GeminiInteractionsJobTransportTest` (1): updated the 429 test to assert the explicit `CloudJobSubmissionRejectedException` marker and inspect its normalized `CloudProviderException` cause. This preserves the coordinator's distinction between definitive provider rejection and uncertain submission outcome.
 - No production fail-closed checks, adapter coverage requirements, provider retry policy, or transport behavior were weakened. These are test fixture and contract-expectation corrections.
 - Validation boundary: #1060 did execute the JVM suite, but it failed with 29 tests. The corrections above are committed and await the next manually dispatched workflow. No passing unit suite, adapter evidence, APK build/signing or instrumentation result is claimed.
+
+
+## Workflow #1060 — first complete JVM execution and test-suite remediation — 2026-12-28
+
+- Run: `52391435905` on `fix/full-unit-suite-baseline` at `cbd86d9e0d930b9c650c6502760e8c498e753413`.
+- Fast static checks passed. Main and test Kotlin compilation both passed. The complete JVM task executed **826 tests across 112 reports: 29 failures, 0 errors, 0 skipped**. Revision-bound adapter evidence generation, APK build/signing, and Android 15 instrumentation were skipped because the unit task failed.
+- This is the first run in the #1053–#1060 sequence to execute JUnit tests. The 29 failures are distributed across several suites and must not be treated as one production regression. Diagnostics were downloaded and inspected, including the per-class JUnit XML reports.
+- Confirmed stale/incorrect test assumptions and corrections committed:
+  - `CloudCapabilityDiscoveryTest` expected the Gemini Embeddings contract to be absent even though G5-C/G5-D registered and tested it. The negative assertion now targets the genuinely unimplemented Gemini audio-generation operation.
+  - `CloudOperationsTest` synthetic Registry evidence omitted field observation timestamps. The fixture now timestamps its exact-model identity, modality, and endpoint evidence so freshness checks evaluate the intended evidence rather than treating it as unobserved.
+  - `CloudModelPickerFiltersTest` synthetic exact-model identity evidence likewise omitted its observation timestamp; the fixture now supplies it.
+  - `CloudAgentModelAdapterTest`'s synthetic OpenRouter chat model omitted its chat compatibility and primary model type, so the adapter rejected the fixture before the intended coordinator behavior could execute. The fixture now declares its intended text-chat classification.
+- Remaining failures identified in #1060 still require targeted diagnosis/correction: OpenRouter multipart progress callback expectations; OpenRouter MIME normalization; OpenRouter multiline SSE framing; Gemini 3 thought-signature rejection; async submission rejection exception assertion; adapter eligibility/evidence setup for the Gemini parallel tool round-trip; and the remaining Cloud Agent / operation / Picker expectations. The complete list and stack traces are retained in the run's `android-ci-diagnostics-52391435905` artifact.
+- Validation boundary: the #1060 JVM suite did execute, but 29 tests failed. No adapter evidence, APK, signing, or instrumentation validation passed. The corrections above are source/test edits only and are not validated until the next user-dispatched workflow. Do not mark G0–G5 or Priority 1/2 execution validation complete based on this run.
