@@ -123,7 +123,7 @@ data class CloudRemoteFileReference(
     require(sizeBytes > 0L) { "Remote file size must be positive." }
   }
 
-  /** A processing or unknown file cannot be attached to inference yet. */
+  /** A processing or unknown file cannot be used by any provider file operation yet. */
   val readyForProviderUse: Boolean
     get() = state == CloudRemoteFileState.ACTIVE
 }
