@@ -24,6 +24,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.HttpResponse
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
+import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
@@ -1346,7 +1347,7 @@ private fun geminiFinishReason(
 ): CloudFinishReason = when (reason) {
   "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
   "MAX_TOKENS" -> CloudFinishReason.LENGTH
-  reason != null && reason in GEMINI_CONTENT_FILTER_FINISH_REASONS -> CloudFinishReason.CONTENT_FILTER
+  reason?.let(GEMINI_CONTENT_FILTER_FINISH_REASONS::contains) == true -> CloudFinishReason.CONTENT_FILTER
   "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
     provider = CloudProvider.GEMINI_DEVELOPER,
     statusCode = null,
