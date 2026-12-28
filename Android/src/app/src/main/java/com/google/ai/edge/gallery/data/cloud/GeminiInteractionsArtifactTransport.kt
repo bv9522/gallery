@@ -59,6 +59,11 @@ class GeminiInteractionsArtifactTransport @Inject constructor(
         CloudProvider.GEMINI_DEVELOPER, 413, "Media artifact exceeds the caller's download limit.",
       )
     }
+    if (reference.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
+      throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 410, "Gemini interaction artifact has expired.",
+      )
+    }
     val locator = parseLocator(reference.providerArtifactId)
     val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
       ?.takeIf(String::isNotBlank)
