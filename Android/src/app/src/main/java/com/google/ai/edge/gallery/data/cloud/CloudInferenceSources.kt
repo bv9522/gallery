@@ -25,6 +25,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
 import java.io.IOException
+import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -1176,6 +1177,21 @@ private suspend fun preflightCloudRequest(
       throw CloudProviderException(
         provider = adapterProvider, statusCode = null,
         message = "The remote file is not active or does not expose a model-input URI. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+    val parsedFileUri = file.uri?.let { runCatching { URI(it) }.getOrNull() }
+    if (adapterProvider == CloudProvider.GEMINI_DEVELOPER &&
+      (parsedFileUri?.scheme != "https" ||
+        parsedFileUri.host != "generativelanguage.googleapis.com" ||
+        parsedFileUri.path != "/v1beta/${file.id}" ||
+        parsedFileUri.userInfo != null ||
+        parsedFileUri.query != null ||
+        parsedFileUri.fragment != null)
+    ) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "The Gemini remote file URI does not match its provider file resource. No request was sent.",
         errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
       )
     }
