@@ -67,7 +67,7 @@ data class SemanticRetrievalResult(
 )
 
 /** In-memory [VectorStore] implementation for unit tests and JVM / fallback environments. */
-private class InMemoryVectorStore : VectorStore {
+internal class InMemoryVectorStore : VectorStore {
   private val records = ConcurrentHashMap<String, RetrievalRecord>()
 
   val allIds: Set<String>
@@ -218,7 +218,7 @@ open class SemanticRetrievalService(
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
   private val customSemanticRetriever: SemanticRetriever? = null,
   private val customVectorStore: VectorStore? = null,
-) : AutoCloseable {
+) : VideoMomentIndex {
   companion object {
     const val DEFAULT_DATABASE_NAME = "semantic_retrieval.db"
     private val inMemoryVectorStores = ConcurrentHashMap<String, InMemoryVectorStore>()
@@ -328,7 +328,7 @@ open class SemanticRetrievalService(
   }
 
   private val _indexedIds = MutableStateFlow<Set<String>>(emptySet())
-  val indexedIds: StateFlow<Set<String>> = _indexedIds.asStateFlow()
+  override val indexedIds: StateFlow<Set<String>> = _indexedIds.asStateFlow()
 
   /** Guards the one-time load performed by [ensureIndexLoaded]. */
   private val loadMutex = Mutex()
@@ -419,7 +419,7 @@ open class SemanticRetrievalService(
 
   fun getIndexedRecordCount(): Int = _indexedIds.value.size
 
-  suspend fun fetchRecordIdentifiers(): Set<String> {
+  override suspend fun fetchRecordIdentifiers(): Set<String> {
     ensureIndexLoaded()
     return withContext(ioDispatcher) { _indexedIds.value }
   }
@@ -463,10 +463,10 @@ open class SemanticRetrievalService(
    * Everything other than the embedding call matches the image-only [addRecord]: the stored record,
    * its metadata encoding, and [indexedIds] bookkeeping are modality agnostic.
    */
-  suspend fun addMultimodalRecord(
+  override suspend fun addMultimodalRecord(
     id: String,
     parts: List<EmbedPart>,
-    metadata: Map<String, String> = emptyMap(),
+    metadata: Map<String, String>,
   ) {
     ensureIndexLoaded()
     withContext(ioDispatcher) {
@@ -512,7 +512,7 @@ open class SemanticRetrievalService(
    * Callers must treat null as "unknown" rather than "no": reading it as a definite no would, for
    * example, make an index built with audio look stale purely because the model was unavailable.
    */
-  fun supportsAudioEmbedding(): Boolean? {
+  override fun supportsAudioEmbedding(): Boolean? {
     val embedder = onDeviceEmbedder ?: return null
     if (!embedder.isAvailable()) return null
     return embedder.supportsAudio()
@@ -555,7 +555,7 @@ open class SemanticRetrievalService(
    * Deleting by ID (rather than by metadata filter) keeps [indexedIds] exactly in sync, since the
    * underlying store's metadata-delete API does not report which rows it removed.
    */
-  suspend fun deleteRecordsWithIdPrefix(idPrefix: String): Int {
+  override suspend fun deleteRecordsWithIdPrefix(idPrefix: String): Int {
     ensureIndexLoaded()
     return withContext(ioDispatcher) {
       val ids = _indexedIds.value.filter { it.startsWith(idPrefix) }
@@ -589,10 +589,10 @@ open class SemanticRetrievalService(
    * to a single video. The filter is applied inside the vector store, so [limit] applies to the
    * filtered candidate set rather than to the whole database.
    */
-  open suspend fun retrieveEntities(
+  override suspend fun retrieveEntities(
     queryText: String,
     metadataFilter: Map<String, String>,
-    limit: Int = 1000,
+    limit: Int,
   ): List<SemanticRetrievalResult> =
     if (metadataFilter.isEmpty()) {
       retrieveEntities(queryText, limit)
