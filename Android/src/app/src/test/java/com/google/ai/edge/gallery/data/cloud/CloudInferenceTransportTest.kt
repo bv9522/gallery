@@ -18,13 +18,17 @@ package com.google.ai.edge.gallery.data.cloud
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.utils.io.ByteChannel
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -213,6 +217,22 @@ data: [DONE]
   }
 
 
+
+  @Test
+  fun readCloudSseLineEnforcesIdleTimeoutAndPropagatesCancellation() = runBlocking {
+    val idleChannel = ByteChannel(autoFlush = true)
+    val timeout = runCatching { readCloudSseLine(idleChannel, idleTimeoutMillis = 10) }.exceptionOrNull()
+    assertTrue(timeout is IOException)
+    assertTrue(timeout?.message.orEmpty().contains("idle"))
+    idleChannel.cancel()
+
+    val cancelledChannel = ByteChannel(autoFlush = true)
+    val read = async { readCloudSseLine(cancelledChannel, idleTimeoutMillis = 30_000) }
+    read.cancel()
+    val cancellation = runCatching { read.await() }.exceptionOrNull()
+    assertTrue(cancellation is CancellationException)
+    cancelledChannel.cancel()
+  }
 
   @Test
   fun geminiHandlesSseCommentsAndMultilineData() = runBlocking {
