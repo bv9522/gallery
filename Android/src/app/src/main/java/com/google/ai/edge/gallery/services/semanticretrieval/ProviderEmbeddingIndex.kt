@@ -220,7 +220,8 @@ class ProviderEmbeddingIndex(
   override fun maxImagesPerEmbeddingItem(): Int? = provider.capabilities.maxImagesPerItem
 
   override fun supportsImageEmbedding(): Boolean =
-    EmbeddingModality.IMAGE in provider.capabilities.inputModalities
+    EmbeddingModality.IMAGE in provider.capabilities.inputModalities &&
+      provider.capabilities.supportsLocalImageBytes
 
   override fun supportsAudioEmbedding(): Boolean =
     EmbeddingModality.AUDIO in provider.capabilities.inputModalities
@@ -230,10 +231,19 @@ class ProviderEmbeddingIndex(
       when (part) {
         is EmbedPart.Text -> EmbeddingModality.TEXT
         is EmbedPart.Image -> EmbeddingModality.IMAGE
+        is EmbedPart.RemoteImageUrl -> EmbeddingModality.IMAGE
         is EmbedPart.Audio -> EmbeddingModality.AUDIO
         is EmbedPart.Video -> EmbeddingModality.VIDEO
       }
     }.toSet()
+    require(parts.none { it is EmbedPart.RemoteImageUrl } ||
+      provider.capabilities.supportsRemoteImageUrls) {
+      "The selected embedding provider does not accept remote image URL inputs."
+    }
+    require(parts.none { it is EmbedPart.Image } ||
+      provider.capabilities.supportsLocalImageBytes) {
+      "The selected embedding provider does not accept locally held image bytes."
+    }
     require(modalities.all { it in provider.capabilities.inputModalities }) {
       "The selected embedding provider does not support all modalities in this Video Moment window."
     }
