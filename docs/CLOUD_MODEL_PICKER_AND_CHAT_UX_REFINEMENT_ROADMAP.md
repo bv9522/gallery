@@ -628,3 +628,50 @@ This amendment supersedes any earlier roadmap statement that Function Calling is
 8. Preserve privacy/consent boundaries: local processing remains local; any Cloud video/frame transmission must follow existing explicit Cloud selection, attachment and data-handling safeguards. Do not silently upload video content.
 9. Do not mark this amendment complete until focused tests, full regression/build validation and source review pass. Workflow dispatch, paid provider requests, credential changes and device testing still require separate approval.
 
+
+
+---
+
+## Roadmap amendment (2026-12-27) — feature-driven incremental Gallery adapter development
+
+**Approval:** Brian approved incremental, feature-driven adapter development on 2026-12-27. This policy applies to Video Moment first and then to subsequent Cloud feature integrations.
+
+### Development policy
+
+Build and extend the Gallery adapter **alongside the feature that needs it**, rather than attempting a speculative, comprehensive provider-adapter implementation in advance.
+
+For each feature, use this sequence:
+
+1. **Establish the feature contract.** Audit the working Local implementation and define the required user-visible behavior, inputs, outputs, persistence, lifecycle, cancellation, errors, and privacy boundaries.
+2. **Investigate provider/API capabilities.** Examine relevant official provider documentation and exact API routes, model-specific support, request/response formats, asynchronous lifecycle, limits, and account requirements. Provider catalog presence alone is not proof of an executable route.
+3. **Identify the concrete adapter gap.** Compare the feature contract with existing provider-neutral contracts, provider integrations, Gallery orchestration, and verified tests. Record what already works, what is reusable, and what is genuinely missing.
+4. **Implement only the necessary slice.** Extend shared contracts where reuse is real; implement provider-specific serialization, endpoint selection, response parsing, streaming/job lifecycle, artifact handling, errors and cancellation as required by this feature. Do not add speculative operations merely because an API advertises them.
+5. **Test the complete feature path.** Add focused unit/contract tests and integration-level coverage appropriate to the route. A declared test-method name or self-reported adapter status is not proof that the tests executed successfully. Adapter eligibility must be grounded in trustworthy implementation and validation evidence.
+6. **Register only verified executable capabilities.** Keep provider offering, exact-model capability, Gallery implementation/validation, and account/consent/cost access as distinct gates. Expose only operations whose complete route is implemented and verified.
+7. **Carry forward proven reusable components.** Reuse shared contracts and tested utilities in later features without forcing every feature to adopt irrelevant provider-specific behavior.
+
+### Architectural guardrails
+
+- The Gallery adapter is an integration boundary, not a substitute for a model's native capability and not a mechanism for inventing provider endpoints.
+- Prefer provider-neutral contracts with provider-specific adapters. Avoid leaking Gemini/OpenRouter request formats into shared UI or feature orchestration.
+- Keep operation-level support independent: support for analysis does not imply editing or generation, and support for one provider does not imply support for another.
+- Support multiple providers incrementally. OpenRouter's model breadth is an opportunity to investigate exact routes, not a reason to assume uniform model behavior.
+- Host-managed Gallery orchestration may provide workflows that do not require model Function Calling. Model-directed tool invocation requires verified Function Calling or an equivalent supported mechanism.
+- Keep the shared Picker interface-agnostic. Feature eligibility is determined upstream from exact, verified, Gallery-executable operations.
+- Do not claim an adapter is implemented-and-tested based solely on declared coverage metadata or the presence of test methods. Validation evidence must reflect tests actually executed successfully in the applicable build/CI context.
+- No live provider requests, credential changes, paid inference, workflow dispatch, or device operations are authorized by this methodology; those continue to require separate approval.
+
+### Application: Video Moment — discovery before implementation
+
+Apply the sequence above to Video Moment before writing feature implementation code.
+
+1. Map the complete Local Video Moment user workflow and its existing processing, MediaPipe embedding, vector storage, metadata, search, saved moments, and clip-editing behavior.
+2. Define a shared Local/Cloud processing contract and identify which Local components can be reused without retaining Gemma-specific ownership or initialization assumptions.
+3. Audit the current Cloud video-analysis route separately for Gemini and OpenRouter, including exact-model evidence, payload size/format constraints, frame or native-video transport, response parsing, cancellation, and privacy/consent handling.
+4. Determine whether Cloud Video Moment needs Gallery-managed video upload/file references, frame extraction/sampling, audio extraction, asynchronous job tracking, artifact retrieval, or any other host-side processing. Add only what the chosen provider routes require.
+5. Reuse the existing embedding/retrieval API for host-managed indexing and search. Keep its embedding space/version/dimensions consistent between content and query vectors. Native Cloud model Embedding remains optional and distinct from Gallery's embedding service.
+6. Treat video analysis, editing, and generation as separate operations. Investigate editing/generation routes, but do not implement or expose them until a concrete Video Moment requirement and a complete provider-specific API lifecycle justify the work.
+7. Preserve the Local experience while introducing Cloud and hybrid execution paths. Keep the Local/Cloud UI consistent and avoid silent Cloud uploads.
+8. Produce a reviewed implementation-gap checklist and staged plan before beginning the next implementation slice.
+
+**Completion gate:** Video Moment is not complete until Local and Cloud workflows meet the approved parity requirements, relevant provider/adapter routes are independently verified, focused tests and full regression/build validation pass, and source review confirms privacy, lifecycle, cancellation, persistence, and error handling. This amendment does not authorize workflow dispatch or live provider/device testing.
