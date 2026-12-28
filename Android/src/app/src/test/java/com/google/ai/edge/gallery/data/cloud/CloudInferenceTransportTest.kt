@@ -196,6 +196,38 @@ data: [DONE]
     }
   }
 
+
+  @Test
+  fun openRouterParsesTextContentBlocksAndRejectsUnsupportedOutput() = runBlocking {
+    val textClient = HttpClient(MockEngine {
+      respond(
+        """{"choices":[{"message":{"content":[{"type":"text","text":"First "},{"type":"text","text":"second."}]},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(textClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val result = source.generate(request(CloudProvider.OPENROUTER).copy(stream = false))
+      assertEquals("First second.", result.text)
+    } finally { textClient.close() }
+
+    val unsupportedClient = HttpClient(MockEngine {
+      respond(
+        """{"choices":[{"message":{"content":[{"type":"image","image_url":{"url":"data:image/png;base64,AQI="}}]},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(unsupportedClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.generate(request(CloudProvider.OPENROUTER).copy(stream = false)) }
+        .exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.UNKNOWN, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("unsupported non-text output block"))
+    } finally { unsupportedClient.close() }
+  }
+
   @Test
   fun openRouterRejectsMalformedNonStreamingResponses() = runBlocking {
     listOf("""{"choices":[]}""", """{"choices":[{"message":{"content":"No finish"}}]}""",
