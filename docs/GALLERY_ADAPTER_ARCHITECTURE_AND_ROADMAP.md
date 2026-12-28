@@ -558,7 +558,7 @@ No tests, builds, APK generation, live provider calls, or GitHub Actions workflo
 
 ## 23. G5 dedicated API families — readiness audit and implementation plan
 
-**Status: G5-A through G5-D source implementation is in progress/completed as documented below; G5-E (original Slice 4) and G6 (original Slice 5) remain. Execution validation remains deferred until the agreed comprehensive validation phase.**
+**Status: G5-A through G5-D source implementation complete; G5-E (original Slice 4) and G6 (original Slice 5) remain. Execution validation remains deferred until the agreed comprehensive validation phase.**
 
 G5 introduces dedicated API-family contracts. It is not a generic abstraction project: each family is added only when a concrete Gallery operation requires it. Embeddings is the current focus. G5-E completes the reusable asynchronous-job and typed-media-artifact lifecycle from original Slice 4 before the separate Video Moment feature project begins.
 
