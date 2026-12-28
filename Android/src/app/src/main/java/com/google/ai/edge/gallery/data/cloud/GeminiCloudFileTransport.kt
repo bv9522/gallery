@@ -108,7 +108,7 @@ class GeminiCloudFileTransport @Inject constructor(
     return try {
       awaitReadyFile(initial, apiKey)
     } catch (cancelled: CancellationException) {
-      withContext(NonCancellable) { runCatching { delete(initial.id) } }
+      withContext(NonCancellable) { runCatching { delete(initial) } }
       throw cancelled
     } catch (failure: Exception) {
       withContext(NonCancellable) { runCatching { delete(initial.id) } }
