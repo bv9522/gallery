@@ -42,9 +42,15 @@ enum class CloudGalleryInterface {
   VIDEO_MOMENT,
 }
 
+enum class CloudProviderApiFamily {
+  GEMINI_CONTENT_GENERATION, GEMINI_PREDICT, GEMINI_EMBEDDINGS,
+  OPENROUTER_CHAT_COMPLETIONS, OPENROUTER_EMBEDDINGS, UNKNOWN,
+}
+
 data class ProviderOperationDefinition(
   val provider: CloudProvider,
   val operation: CloudOperation,
+  val apiFamily: CloudProviderApiFamily,
   /** Route documented by the provider. `{model}` is substituted only for exact-model routes. */
   val endpointTemplate: String?,
   val httpMethod: String = "POST",
@@ -57,6 +63,49 @@ data class ProviderOperationDefinition(
   val lifecycle: String,
 )
 
+/**
+ * Mechanical checks between the provider route catalogue and the executable transport contract.
+ * The concrete Ktor adapters currently implement POST, Gemini GenerateContent, and
+ * OpenRouter Chat Completions. Unsupported API families remain non-executable.
+ */
+internal fun providerAdapterRouteConsistencyIssues(
+  route: ProviderOperationDefinition,
+  adapter: GalleryAdapterContract,
+): List<String> = buildList {
+  if (route.provider != adapter.provider || route.operation != adapter.operation) {
+    add("Provider and operation identity differs between route and adapter.")
+  }
+  if (!route.httpMethod.equals(adapter.httpMethod, ignoreCase = true) || route.httpMethod.uppercase() != "POST") {
+    add("HTTP method differs from the POST-only concrete transport.")
+  }
+  fun headerNames(headers: Set<String>) = headers.mapNotNull {
+    it.substringBefore(':').trim().lowercase().takeIf(String::isNotBlank)
+  }.toSet()
+  if (headerNames(route.requiredHeaders) != headerNames(adapter.requiredHeaders)) {
+    add("Required-header policy differs between route and adapter.")
+  }
+  if (route.apiFamily != adapter.apiFamily) add("API family differs between route and adapter.")
+  fun inferFamily(template: String?): CloudProviderApiFamily? {
+    val value = template ?: return null
+    return when {
+      value.startsWith("https://generativelanguage.googleapis.com/") && value.endsWith(":predict") -> CloudProviderApiFamily.GEMINI_PREDICT
+      value.startsWith("https://generativelanguage.googleapis.com/") && value.endsWith(":embedContent") -> CloudProviderApiFamily.GEMINI_EMBEDDINGS
+      value.startsWith("https://generativelanguage.googleapis.com/") && value.contains("/models/{model}:") -> CloudProviderApiFamily.GEMINI_CONTENT_GENERATION
+      value.startsWith("https://openrouter.ai/api/v1/chat/completions") -> CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS
+      value.startsWith("https://openrouter.ai/api/v1/embeddings") -> CloudProviderApiFamily.OPENROUTER_EMBEDDINGS
+      else -> null
+    }
+  }
+  if (route.endpointTemplate.isNullOrBlank()) add("Executable adapter has no non-streaming endpoint.")
+  if (route.streamingEndpointTemplate.isNullOrBlank()) add("Executable adapter has no streaming endpoint.")
+  if (inferFamily(route.endpointTemplate) != route.apiFamily) add("Non-streaming endpoint does not match its declared API family.")
+  if (inferFamily(route.streamingEndpointTemplate) != route.apiFamily) add("Streaming endpoint does not match its declared API family.")
+  if (route.requestFormat.isBlank() || route.responseFormat.isBlank() || route.lifecycle.isBlank()) {
+    add("Request, response, and lifecycle metadata must all be present.")
+  }
+  if (route.evidenceSource.isBlank()) add("Provider route evidence source is missing.")
+}
+
 /** Provider exposure is separate from Gallery implementation. Unknown routes stay unknown. */
 class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinition>) {
   private val definitionsByKey = definitions.associateBy { it.provider to it.operation }.also {
@@ -67,6 +116,12 @@ class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinit
     definitionsByKey[provider to operation]
 
   fun all(): List<ProviderOperationDefinition> = definitionsByKey.values.toList()
+
+  fun routeConsistencyIssues(adapter: GalleryAdapterContract): List<String> {
+    val route = definition(adapter.provider, adapter.operation)
+      ?: return listOf("No provider route definition exists for this adapter operation.")
+    return providerAdapterRouteConsistencyIssues(route, adapter)
+  }
 
   companion object {
     val default = ProviderOperationRegistry(CloudCapabilityDiscoveryEngine.defaultProviderOperations())
@@ -192,6 +247,7 @@ data class GalleryAdapterContract(
   val requiredHeaders: Set<String>,
   val requestSerialization: String,
   val inputRequirements: Set<ModelModality>,
+  val apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.UNKNOWN,
   val contentFormatting: String,
   val responseParsing: String,
   val resultDelivery: String,
@@ -213,7 +269,8 @@ data class GalleryAdapterContract(
       testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, operation)) &&
       GalleryAdapterValidationEvidence.current?.covers(
         requiredGalleryAdapterTestCoverage(provider, operation),
-      ) == true && evidenceSources.isNotEmpty() &&
+      ) == true && ProviderOperationRegistry.default.routeConsistencyIssues(this).isEmpty() &&
+      evidenceSources.isNotEmpty() &&
       modelMatchingRule.isNotBlank() && endpointSelection.isNotBlank() && httpMethod.isNotBlank() &&
       requiredHeaders.isNotEmpty() && requestSerialization.isNotBlank() && inputRequirements.isNotEmpty() &&
       contentFormatting.isNotBlank() && responseParsing.isNotBlank() && resultDelivery.isNotBlank() &&
@@ -327,8 +384,10 @@ class CloudCapabilityDiscoveryEngine(
         explanation = "Provider evidence was rejected because the cached model identity changed.")
     } else providerOperationEvidence(model, operation, identity, evidence)
     val adapter = adapters.contract(model.provider, operation)
+    val routeIssues = adapter?.let { providers.routeConsistencyIssues(it) }.orEmpty()
     val adapterStatus = when {
       adapter == null -> GalleryAdapterImplementationStatus.NOT_IMPLEMENTED
+      routeIssues.isNotEmpty() -> GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
       adapter.completeAndTested -> GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
       adapter.implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED ->
         GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
@@ -339,6 +398,7 @@ class CloudCapabilityDiscoveryEngine(
       if (identity == null) add("Exact provider/model identity is missing; operation matching is unsafe.")
       add(evidence.explanation)
       add(providerEvidence.explanation)
+      routeIssues.forEach { add("Provider route/adapter mismatch: $it") }
       when (adapterStatus) {
         GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED -> Unit
         GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED ->
@@ -835,9 +895,10 @@ class CloudCapabilityDiscoveryEngine(
         lifecycle: String = "Single response or streamGenerateContent SSE; Ktor cancellation propagates to the request",
         endpoint: String? = "https://generativelanguage.googleapis.com/v1beta/models/{model}:$method",
         streamingEndpoint: String? = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse",
+        apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.GEMINI_CONTENT_GENERATION,
       ) {
         add(ProviderOperationDefinition(
-          CloudProvider.GEMINI_DEVELOPER, operation, endpoint,
+          CloudProvider.GEMINI_DEVELOPER, operation, apiFamily, endpoint,
           streamingEndpointTemplate = streamingEndpoint,
           requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
           requestFormat = request,
@@ -877,6 +938,7 @@ class CloudCapabilityDiscoveryEngine(
         lifecycle = "Asynchronous operation polling/cancellation and media retrieval required",
         endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict",
         streamingEndpoint = null,
+        apiFamily = CloudProviderApiFamily.GEMINI_PREDICT,
       )
       gemini(
         CloudOperation.EMBEDDINGS,
@@ -887,6 +949,7 @@ class CloudCapabilityDiscoveryEngine(
         lifecycle = "Single response; no streaming",
         endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
         streamingEndpoint = null,
+        apiFamily = CloudProviderApiFamily.GEMINI_EMBEDDINGS,
       )
 
       fun openRouter(
@@ -896,13 +959,22 @@ class CloudCapabilityDiscoveryEngine(
         request: String,
         response: String = "OpenAI-compatible JSON/SSE; text/tool-call parsing is operation-specific",
         lifecycle: String = "Single response or SSE; stream cancellation propagates through Ktor",
+        apiFamily: CloudProviderApiFamily = when {
+          endpoint?.endsWith("/chat/completions") == true -> CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS
+          endpoint?.endsWith("/embeddings") == true -> CloudProviderApiFamily.OPENROUTER_EMBEDDINGS
+          else -> CloudProviderApiFamily.UNKNOWN
+        },
       ) {
         add(ProviderOperationDefinition(
           CloudProvider.OPENROUTER,
           operation,
+          apiFamily,
           endpoint,
           streamingEndpointTemplate = if (endpoint?.endsWith("/chat/completions") == true) endpoint else null,
-          requiredHeaders = setOf("Authorization: Bearer <configured key>", "Content-Type: application/json"),
+          requiredHeaders = setOf(
+            "Authorization: Bearer <configured key>", "Content-Type: application/json",
+            "HTTP-Referer", "X-Title",
+          ),
           requestFormat = request,
           responseFormat = response,
           evidenceSource = source,
@@ -934,7 +1006,8 @@ class CloudCapabilityDiscoveryEngine(
         "No verified OpenRouter video-generation route is registered", "Unknown video-generation response contract",
         "No verified provider operation route; asynchronous lifecycle and Gallery media rendering are unsupported")
       openRouter(CloudOperation.EMBEDDINGS, "https://openrouter.ai/api/v1/embeddings", "https://openrouter.ai/docs/api_reference/embeddings",
-        "OpenAI-compatible embedding request", "Embedding vector response; Gallery result surface absent", "Single response; no streaming")
+        "OpenAI-compatible embedding request", "Embedding vector response; Gallery result surface absent", "Single response; no streaming",
+        CloudProviderApiFamily.OPENROUTER_EMBEDDINGS)
       openRouter(CloudOperation.AUDIO_EDITING, null, OPENROUTER_MULTIMODAL_DOC,
         "No verified provider operation route registered", "Unknown audio-editing response contract")
     }
@@ -955,14 +1028,12 @@ class CloudCapabilityDiscoveryEngine(
           operation = operation,
           modelMatchingRule = "Exact provider + exact catalog model ID + VERIFIED operation evidence; no family inheritance.",
           endpointSelection = "Resolve only the exact route registered by ProviderOperationRegistry for this operation.",
-          httpMethod = "POST",
-          requiredHeaders = if (provider == CloudProvider.GEMINI_DEVELOPER) {
-            setOf("x-goog-api-key", "Content-Type: application/json")
-          } else {
-            setOf("Authorization: Bearer configured OpenRouter key", "Content-Type: application/json", "HTTP-Referer", "X-Title")
-          },
+          httpMethod = ProviderOperationRegistry.default.definition(provider, operation)?.httpMethod ?: "POST",
+          requiredHeaders = ProviderOperationRegistry.default.definition(provider, operation)?.requiredHeaders.orEmpty(),
           requestSerialization = serializer,
           inputRequirements = input,
+          apiFamily = ProviderOperationRegistry.default.definition(provider, operation)?.apiFamily
+            ?: CloudProviderApiFamily.UNKNOWN,
           contentFormatting = format,
           responseParsing = parser,
           resultDelivery = "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
