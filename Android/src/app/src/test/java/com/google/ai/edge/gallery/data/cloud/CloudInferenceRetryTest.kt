@@ -117,6 +117,23 @@ class CloudInferenceRetryTest {
       runBlocking { source.streamWithBoundedRetry(request, maxAttempts = 3).toList() }
     }
     assertEquals(1, attempts)
+
+    var longWindowAttempts = 0
+    val longWindowSource = fakeSource(
+      stream = {
+        longWindowAttempts++
+        throw CloudProviderException(
+          provider = CloudProvider.OPENROUTER,
+          statusCode = 429,
+          message = "Rate limit reset is beyond the automatic retry window.",
+          retryAfterSeconds = 120L,
+        )
+      },
+    )
+    assertThrows(CloudProviderException::class.java) {
+      runBlocking { longWindowSource.streamWithBoundedRetry(request, maxAttempts = 3).toList() }
+    }
+    assertEquals(1, longWindowAttempts)
   }
 
   @Test
