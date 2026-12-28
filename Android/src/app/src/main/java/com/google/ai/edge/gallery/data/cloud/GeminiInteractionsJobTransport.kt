@@ -33,6 +33,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -112,6 +113,19 @@ class GeminiInteractionsJobTransport @Inject constructor(
     val body = response.bodyAsText()
     if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], body)
     return snapshot(parseResponse(body), handle, response.headers[REQUEST_ID_HEADER])
+  }
+
+  override suspend fun delete(handle: CloudJobHandle) {
+    require(handle.provider == CloudProvider.GEMINI_DEVELOPER) { "Job handle belongs to another provider." }
+    require(handle.operation.isNotBlank()) { "Job operation identity is required." }
+    val apiKey = requireApiKey()
+    val response = httpClient.delete("$INTERACTIONS_ENDPOINT/${handle.providerJobId.urlPathSegment()}") {
+      header("x-goog-api-key", apiKey)
+      header("Api-Revision", API_REVISION)
+    }
+    if (!response.status.isSuccess()) {
+      throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], response.bodyAsText())
+    }
   }
 
   private fun requireApiKey(): String = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
