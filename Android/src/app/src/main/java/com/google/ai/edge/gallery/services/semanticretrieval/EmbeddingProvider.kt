@@ -147,6 +147,10 @@ class LocalEmbeddingProvider(
   override val space: EmbeddingSpaceIdentity,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : EmbeddingProvider {
+  init {
+    require(space.dimensions != null) { "Local embedding spaces must declare their dimensions before inference." }
+  }
+
   override val capabilities: EmbeddingCapabilities
     get() = EmbeddingCapabilities(
       inputModalities = buildSet {
