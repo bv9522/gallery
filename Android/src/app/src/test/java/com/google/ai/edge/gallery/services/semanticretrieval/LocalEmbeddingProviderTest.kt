@@ -102,6 +102,13 @@ class LocalEmbeddingProviderTest {
     }.exceptionOrNull()
     assertTrue(failure is IllegalArgumentException)
     assertTrue(EmbeddingModality.VIDEO !in provider.capabilities.inputModalities)
+
+    val remoteImageFailure = runCatching {
+      provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(
+        EmbedPart.RemoteImageUrl("https://images.example.test/frame.jpg"),
+      )))))
+    }.exceptionOrNull()
+    assertTrue(remoteImageFailure is IllegalStateException)
     assertTrue(embedder.calls.isEmpty())
   }
 
