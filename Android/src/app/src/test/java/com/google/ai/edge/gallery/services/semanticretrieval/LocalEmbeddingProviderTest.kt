@@ -52,7 +52,7 @@ class LocalEmbeddingProviderTest {
 
     assertEquals(listOf("text", "image", "images:2", "multimodal:3"), embedder.calls)
     assertEquals(listOf(0, 1, 2, 3), result.vectors.map { it.itemIndex })
-    assertEquals(listOf(1f, 2f, 3f), result.vectors.map { it.values[0] })
+    assertEquals(listOf(1f, 2f, 3f, 4f), result.vectors.map { it.values[0] })
     assertEquals(testSpace(), result.space)
     assertTrue(result.requestDurationMillis >= 0)
     assertTrue(provider.capabilities.inputModalities.containsAll(
