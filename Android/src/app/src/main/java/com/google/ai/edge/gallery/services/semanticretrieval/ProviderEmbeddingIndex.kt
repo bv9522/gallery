@@ -47,8 +47,8 @@ private fun cosineSimilarity(left: FloatArray, right: FloatArray): Float {
  *
  * Unlike [SemanticRetrievalService], this implementation does not use MediaPipe's synchronous
  * SemanticRetriever embedding callback. It asks the injected provider for vectors directly and
- * stores them in a dimension-specific VectorStore. This is the Cloud path today and also provides
- * a reusable path for future Local providers without changing Video Moment orchestration.
+ * stores them in a dimension-specific VectorStore. This is shared by Local and Cloud providers
+ * without changing Video Moment orchestration.
  *
  * Every embedding identity receives a deterministic, separate database name. The existing Local
  * Gemma database and its 768-dimensional rows are never opened, migrated, or mixed by this class.
