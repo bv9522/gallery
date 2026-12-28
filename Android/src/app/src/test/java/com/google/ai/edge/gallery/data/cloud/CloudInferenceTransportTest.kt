@@ -203,6 +203,22 @@ data: [DONE]
       assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
       assertTrue(failure.message.orEmpty().contains("SAFETY"))
     } finally { blockedClient.close() }
+
+    val languageBlockedClient = HttpClient(MockEngine {
+      respond(
+        """{"candidates":[{"content":{"parts":[]},"finishReason":"LANGUAGE"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(languageBlockedClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
+      val failure = runCatching {
+        source.generate(request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false))
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
+    } finally { languageBlockedClient.close() }
+
     listOf("""{"candidates":[]}""", """{"candidates":[{"content":{"parts":[{"text":"No finish"}]}}]}""", "not-json").forEach { body ->
       val client = HttpClient(MockEngine {
         respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
