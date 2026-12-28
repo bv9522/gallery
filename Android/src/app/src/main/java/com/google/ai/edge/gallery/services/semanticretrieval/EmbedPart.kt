@@ -62,9 +62,12 @@ sealed interface EmbedPart {
       ) {
         "Remote embedding images require an HTTPS URL with a host and no embedded credentials."
       }
+      val numericAddressHost = normalizedHost.matches(
+        Regex("(?:0x[0-9a-f]+|[0-9]+)(?:\\.(?:0x[0-9a-f]+|[0-9]+))*", RegexOption.IGNORE_CASE),
+      )
       require(normalizedHost != "localhost" && !normalizedHost.endsWith(".localhost") &&
         !normalizedHost.endsWith(".local") && !normalizedHost.endsWith(".internal") &&
-        !normalizedHost.matches(Regex("[0-9.]+")) && ':' !in normalizedHost
+        !numericAddressHost && ':' !in normalizedHost
       ) {
         "Remote embedding image URLs cannot use localhost, local/internal suffixes, or IP-literal hosts."
       }
