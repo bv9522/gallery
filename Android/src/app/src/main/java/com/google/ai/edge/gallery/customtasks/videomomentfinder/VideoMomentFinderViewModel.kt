@@ -174,7 +174,7 @@ constructor(
   private val _uiState = MutableStateFlow(VideoMomentFinderUiState())
   val uiState = _uiState.asStateFlow()
 
-  @Volatile private var semanticRetrievalService: VideoMomentIndex? = null
+  @Volatile private var videoMomentIndex: VideoMomentIndex? = null
   private var processJob: Job? = null
   @Volatile private var processingProjectId: String? = null
 
@@ -197,7 +197,7 @@ constructor(
    * search over them. Supplied by the task once the embedding model is initialized.
    */
   fun setVideoMomentIndex(index: VideoMomentIndex?) {
-    this.semanticRetrievalService = index
+    this.videoMomentIndex = index
     if (index != null) {
       viewModelScope.launch { markUnindexedProjectsAsUnprocessed(index) }
     } else {
@@ -519,7 +519,7 @@ constructor(
         // abort the rest of the deletion, otherwise the user's delete silently does nothing and
         // the video files are orphaned on disk.
         try {
-          val service = semanticRetrievalService
+          val service = videoMomentIndex
           if (service == null) {
             Log.w(
               TAG,
@@ -716,7 +716,7 @@ constructor(
       try {
         withContext(ioDispatcher) {
           // Step 2: Ensure the retrieval service is available.
-          val service = semanticRetrievalService
+          val service = videoMomentIndex
           if (service == null) {
             Log.w(TAG, "Semantic retrieval service is not available for search")
             logErrorToFirebase(
@@ -1212,7 +1212,7 @@ constructor(
           return@withContext
         }
 
-        val service = semanticRetrievalService
+        val service = videoMomentIndex
         if (service == null) {
           Log.e(TAG, "Semantic retrieval service is not available to process project ${project.id}")
           markProcessingFailed(project.id, "videomomentfinder_process_service_unavailable")
