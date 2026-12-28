@@ -338,6 +338,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_INTERACTIONS_URI_ARTIFACT("GeminiInteractionsJobTransportTest", "completedInteractionPreservesCloudStorageUriArtifactWithoutFetchingIt"),
   GEMINI_ARTIFACT_URI_REJECTION("GeminiInteractionsArtifactTransportTest", "cloudStorageUriIsNotFetchedByApiKeyTransport"),
   GEMINI_JOB_DELETE_STATE("GeminiInteractionsJobTransportTest", "deleteRejectsNonTerminalInteractionBeforeRemoteDelete"),
+  GEMINI_INTERACTION_ASYNC_ERROR_NORMALIZATION("GeminiInteractionsJobTransportTest", "failedInteractionNormalizesAsyncQuotaWithoutExposingProviderMessage"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
@@ -370,6 +371,7 @@ private fun requiredGalleryAdapterTestCoverage(
       GalleryAdapterTestCase.GEMINI_INTERACTIONS_URI_ARTIFACT,
       GalleryAdapterTestCase.GEMINI_ARTIFACT_URI_REJECTION,
       GalleryAdapterTestCase.GEMINI_JOB_DELETE_STATE,
+      GalleryAdapterTestCase.GEMINI_INTERACTION_ASYNC_ERROR_NORMALIZATION,
       GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY,
       GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT,
       GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
