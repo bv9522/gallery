@@ -1027,9 +1027,13 @@ private fun openRouterMessageText(message: JsonObject, requestId: String?): Stri
   val content = message["content"] ?: return ""
   if (content is kotlinx.serialization.json.JsonNull) return ""
   if (content is JsonPrimitive) {
-    return if (content.isString) content.content else throw invalidCloudProviderResponse(
+    if (!content.isString) throw invalidCloudProviderResponse(
       CloudProvider.OPENROUTER, "OpenRouter returned non-text message content.", requestId,
     )
+    if (content.content.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(
+      CloudProvider.OPENROUTER, "OpenRouter response exceeded Gallery's 8 MiB text limit.", requestId,
+    )
+    return content.content
   }
   if (content is JsonArray) {
     return buildString {
@@ -1044,6 +1048,9 @@ private fun openRouterMessageText(message: JsonObject, requestId: String?): Stri
         val text = part["text"] as? JsonPrimitive
         if (text == null || !text.isString) throw invalidCloudProviderResponse(
           CloudProvider.OPENROUTER, "OpenRouter returned a text block without string text.", requestId,
+        )
+        if (length.toLong() + text.content.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter response exceeded Gallery's 8 MiB text limit.", requestId,
         )
         append(text.content)
       }

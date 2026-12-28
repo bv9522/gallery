@@ -235,8 +235,17 @@ class FileCloudAsyncWorkStore private constructor(
     require(retainUntilEpochMillis > now) { "Artifact retention deadline must be in the future." }
     mutex.withLock {
       ensureDirectories()
+      // Expired/corrupt metadata and its bytes no longer consume the active retention quota.
+      artifactsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty().forEach { metadata ->
+        val stored = readStoredArtifact(metadata)
+        if (stored == null || stored.retainUntilEpochMillis <= now) {
+          val id = metadata.name.removeSuffix(".json")
+          metadata.delete()
+          artifactBytesFile(id).delete()
+        }
+      }
       val existingBytes = artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }.orEmpty().sumOf { it.length() }
-      require(existingBytes + content.bytes.size.toLong() <= MAX_TOTAL_STORED_ARTIFACT_BYTES) { "Gallery's 100 MiB aggregate Cloud artifact-storage quota is full. Delete or allow retained artifacts to expire before storing more." }
+      require(existingBytes + content.bytes.size.toLong() <= MAX_TOTAL_STORED_ARTIFACT_BYTES) { "Gallery's 100 MiB aggregate Cloud artifact-storage quota is full. Delete retained artifacts before storing more." }
       val id = UUID.randomUUID().toString()
       val digest = sha256(content.bytes)
       val stored = CloudStoredArtifact(id, content.reference, now, retainUntilEpochMillis, digest)
