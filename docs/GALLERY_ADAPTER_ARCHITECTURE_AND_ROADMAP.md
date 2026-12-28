@@ -962,3 +962,12 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 **Correction committed:** quote the SDK Manager executable path (`"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"`) while retaining the quoted platform package argument. This prevents shell word splitting and pathname expansion without changing the installed SDK component or build behavior.
 
 **Validation boundary:** this is a targeted workflow-lint correction. Workflow #1053 did not execute the Android build or test stages. The corrected workflow has not yet been rerun; actionlint and the comprehensive test/build/instrumentation validation remain pending.
+
+
+## Gradle generated-assets source registration correction — 2026-12-28
+
+**Workflow #1054 diagnosis:** static checks, including actionlint, passed. Gradle then failed during app project configuration at `Android/src/app/build.gradle.kts:33`, before the unit-test task began. AGP 9 rejected passing a Gradle `Provider<Directory>` directly to the legacy Android SourceSet assets API: `You cannot add Provider instances to the Android SourceSet API.`
+
+**Correction committed:** resolve the generated adapter-validation assets directory provider to its concrete `File` at configuration time using `layout.buildDirectory.dir(...).get().asFile` before registering it with `sourceSets.main.assets.srcDir`. The CI sequence still generates the revision-bound JSON after the JVM suite and before APK packaging; the path remains under the app build directory. No test identities, evidence format, runtime evidence checks or CI execution order were changed.
+
+**Validation boundary:** workflow #1054 did not execute JVM tests, APK compilation, signing, or emulator instrumentation. This Gradle configuration correction has not yet been validated by a subsequent workflow run. No passing build or test result is claimed.
