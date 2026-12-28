@@ -7,7 +7,10 @@
 
 package com.google.ai.edge.gallery.services.semanticretrieval
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -143,6 +146,30 @@ class ProviderEmbeddingIndexTest {
   }
 
   @Test
+  fun cancellingIndexingWhileProviderIsEmbeddingDoesNotPersistAPartialRecord() = runBlocking {
+    val provider = SuspendingProvider()
+    val index = ProviderEmbeddingIndex(
+      context = null,
+      provider = provider,
+      ioDispatcher = Dispatchers.Unconfined,
+      customVectorStore = InMemoryVectorStore(),
+    )
+
+    val indexingJob = launch {
+      index.addMultimodalRecord(
+        id = "project/0-2000",
+        parts = listOf(EmbedPart.Image(byteArrayOf(1))),
+        metadata = mapOf("parent_id" to "project"),
+      )
+    }
+    provider.embeddingStarted.await()
+    indexingJob.cancelAndJoin()
+
+    assertEquals(0, index.fetchRecordIdentifiers().size)
+    index.close()
+  }
+
+  @Test
   fun databaseIdentityChangesWhenAnyEmbeddingSpaceIdentityChanges() {
     val original = testSpace()
     assertNotEquals(
@@ -198,6 +225,21 @@ class ProviderEmbeddingIndexTest {
       configurationFingerprint = "test-config-v1",
       modalityProfile = "text-image-v1",
     )
+  }
+
+  private class SuspendingProvider : EmbeddingProvider {
+    override val space = testSpace()
+    override val capabilities = EmbeddingCapabilities(
+      inputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+      supportsMixedModalities = true,
+      supportsBatchRequests = true,
+    )
+    val embeddingStarted = CompletableDeferred<Unit>()
+
+    override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
+      embeddingStarted.complete(Unit)
+      kotlinx.coroutines.awaitCancellation()
+    }
   }
 
   private class FakeProvider(
