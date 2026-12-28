@@ -1003,3 +1003,12 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
   - `OpenRouterEmbeddingCatalogRepository.kt`: wrap nullable strings and the nullable context length as `JsonPrimitive` before falling back to `JsonNull`, preserving the `JsonElement` type expected by serialization builders.
 - These are compile-contract/type-resolution corrections only. They do not change persistence state transitions, response byte ceilings, finish-reason classification, or cached catalog schema/values.
 - Validation remains pending until the next manually dispatched workflow. No unit tests, evidence generation, APK build/signing, or instrumentation passed in #1057.
+
+
+## Workflow #1058 — Gemini finish-reason branch correction
+
+- Run: `52389207958` on `fix/full-unit-suite-baseline` at `f82ae25eb6be864a5d8df9176cc324dc55bdace5`.
+- Fast static checks passed and Gradle reached `:app:compileShizukuDebugKotlin`. Compilation failed before JVM tests began. The compiler reported that the Boolean expression used for the Gemini content-filter branch was being interpreted as a branch value in `when (reason)`, producing an incompatible `String?` versus `Boolean` diagnostic.
+- Correction committed: convert `geminiFinishReason` to a subjectless `when` and express each finish-reason match as a Boolean condition, including the null-safe content-filter membership check. The existing STOP, MAX_TOKENS, content-filter, limited/disabled, and unknown-reason outcomes are preserved.
+- This corrects the prior #1057 source edit; it does not alter provider finish-reason semantics.
+- Validation remains pending. #1058 did not execute JVM test cases, revision-bound evidence generation, APK build/signing or Android 15 instrumentation. No passing build or test result is claimed.
