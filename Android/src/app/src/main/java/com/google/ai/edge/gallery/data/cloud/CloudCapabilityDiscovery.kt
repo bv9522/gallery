@@ -282,7 +282,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_EMBEDDING_CATALOG("OpenRouterEmbeddingApiTest", "dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination"),
   OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),
   OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),
-  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMissingIndicesAndInconsistentVectors"),
+  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMalformedIndicesDimensionsAndModelIdentity"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
