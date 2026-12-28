@@ -334,7 +334,9 @@ The existing 12 MiB per-attachment cap is unchanged.
 2. Applied normalized MIME values consistently to modality detection, Gemini inline data, and OpenRouter image/audio/video/PDF serialization.
 3. Moved a provider-neutral attachment-role guard into shared preflight so both adapters reject non-user attachments before account-access checks or HTTP dispatch.
 4. Added dedicated test declarations for the new provider/operation cases so the final revision-bound evidence includes these regressions.
-5. Added offline transport test cases for Gemini/OpenRouter role parity and OpenRouter MIME normalization. These tests have **not** been run.
+5. Added offline transport test cases for Gemini/OpenRouter role parity and MIME normalization. OpenRouter normalization is exercised through both streaming and non-streaming serializers.
+6. Added an explicit test-only validation-evidence fixture to the transport test class. Without it, G0's fail-closed runtime gate would prevent the transport tests needed to generate the next CI evidence manifest. The fixture is synthetic, scoped to the test class, and cleared after each test.
+7. These tests have **not** been run.
 
 ### Remaining G1 audit
 
