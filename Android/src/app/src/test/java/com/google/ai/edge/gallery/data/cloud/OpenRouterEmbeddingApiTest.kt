@@ -166,9 +166,14 @@ class OpenRouterEmbeddingApiTest {
       respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
     })
     try {
-      val provider = OpenRouterEmbeddingProviderFactory(
+      val factory = OpenRouterEmbeddingProviderFactory(
         client, FakeEmbeddingCredentialStore("test-key"),
-      ).create(testModel())
+      )
+      val missingEndpoint = runCatching {
+        factory.create(testModel().copy(endpointPaths = setOf("/api/v1/chat/completions")))
+      }.exceptionOrNull()
+      assertTrue(missingEndpoint is IllegalArgumentException)
+      val provider = factory.create(testModel())
       val unsupported = listOf(
         EmbedPart.Image(byteArrayOf(1, 2, 3)),
         EmbedPart.RemoteImageUrl("https://images.example.test/not-enabled.jpg"),
