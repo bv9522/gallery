@@ -67,7 +67,7 @@ import com.google.ai.edge.gallery.common.logButtonClick
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.proto.VideoClip
 import com.google.ai.edge.gallery.proto.VideoMomentProject
-import com.google.ai.edge.gallery.services.semanticretrieval.SemanticRetrievalService
+import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 
 data class ClipEditorArgs(
@@ -97,7 +97,7 @@ fun VideoMomentFinderScreen(
   }
 
   LaunchedEffect(model.instance) {
-    viewModel.setSemanticRetrievalService(model.instance as? SemanticRetrievalService)
+    viewModel.setSemanticRetrievalService(model.instance as? VideoMomentIndex)
   }
 
   val selectedProject = uiState.selectedProject
