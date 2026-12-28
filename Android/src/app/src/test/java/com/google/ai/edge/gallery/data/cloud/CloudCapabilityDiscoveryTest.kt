@@ -129,6 +129,13 @@ class CloudCapabilityDiscoveryTest {
         adapter,
       ).any { it.contains("Lifecycle") },
     )
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(lifecycle = "Single response or SSE"),
+        adapter,
+      ).any { it.contains("concrete transport lifecycle") },
+    )
+
   }
 
   @Test
