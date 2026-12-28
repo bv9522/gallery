@@ -926,6 +926,107 @@ data: [DONE]
   }
 
   @Test
+  fun geminiRejectsAttachmentsOnNonUserMessagesBeforeDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      listOf(CloudMessageRole.SYSTEM, CloudMessageRole.ASSISTANT, CloudMessageRole.TOOL).forEach { role ->
+        val base = attachmentRequest(
+          CloudProvider.GEMINI_DEVELOPER,
+          CloudOperation.IMAGE_UNDERSTANDING,
+          CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+        )
+        val failure = runCatching {
+          source.generate(base.copy(messages = listOf(
+            CloudChatMessage(role, "Describe this.", attachments = base.messages.single().attachments),
+          )))
+        }.exceptionOrNull() as CloudProviderException
+        assertTrue(failure.message.orEmpty().contains("user messages"))
+      }
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterRejectsAttachmentsOnNonUserMessagesBeforeDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      listOf(CloudMessageRole.SYSTEM, CloudMessageRole.ASSISTANT, CloudMessageRole.TOOL).forEach { role ->
+        val base = attachmentRequest(
+          CloudProvider.OPENROUTER,
+          CloudOperation.IMAGE_UNDERSTANDING,
+          CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+        )
+        val failure = runCatching {
+          source.generate(base.copy(messages = listOf(
+            CloudChatMessage(role, "Describe this.", attachments = base.messages.single().attachments),
+          )))
+        }.exceptionOrNull() as CloudProviderException
+        assertTrue(failure.message.orEmpty().contains("user messages"))
+      }
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization() = runBlocking {
+    val capturedBodies = mutableListOf<String>()
+    val client = HttpClient(MockEngine { request ->
+      capturedBodies += (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"Accepted."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val attachments = listOf(
+        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment(
+          "photo.png", "IMAGE/PNG; charset=binary", byteArrayOf(1, 2),
+        ),
+        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment(
+          "voice.wav", "AUDIO/WAV; codecs=1", byteArrayOf(1, 2),
+        ),
+        CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment(
+          "notes.pdf", "APPLICATION/PDF; version=1.7", byteArrayOf(1, 2),
+        ),
+      )
+      attachments.forEach { (operation, attachment) ->
+        source.generate(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment))
+      }
+      assertEquals(3, capturedBodies.size)
+      assertTrue(capturedBodies[0].contains("data:image/png;base64,AQI="))
+      assertTrue(capturedBodies[1].contains("\"format\":\"wav\""))
+      assertTrue(capturedBodies[2].contains("data:application/pdf;base64,AQI="))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun fluxAndHappyHorseSpecializedCatalogModelsCannotFallBackToChat() = runBlocking {
     val attemptedPaths = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
