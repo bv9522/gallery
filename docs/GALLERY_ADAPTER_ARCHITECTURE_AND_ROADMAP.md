@@ -565,7 +565,7 @@ G5 introduces dedicated API-family contracts. It is not a generic abstraction pr
 ### Current source baseline
 
 - `CloudOperation.EMBEDDINGS`, `GEMINI_EMBEDDINGS`, and `OPENROUTER_EMBEDDINGS` already exist in the provider operation catalogue. Gemini `embedContent` and OpenRouter `/api/v1/embeddings` routes are documented, but the executable transport profile deliberately returns no implementation for either family.
-- There is no Gallery embedding request/result contract, no dedicated embedding transport, and no embedding-specific adapter test coverage. The current `requiredGalleryAdapterTestCoverage` returns no cases for EMBEDDINGS, so the route cannot become executable accidentally.
+- G5-A now supplies the Gallery embedding request/result contract and Local Gemma adapter, with three registered offline regression cases. No Cloud embedding transport or dedicated Cloud embedding catalog source exists yet. The current `requiredGalleryAdapterTestCoverage` still returns no cases for EMBEDDINGS, so neither provider route can become executable accidentally.
 - OpenRouter's current catalog source calls `/api/v1/models?output_modalities=all`. The dedicated embeddings catalogue is `GET /api/v1/embeddings/models`; it publishes exact embedding model IDs and typed input/output modality metadata. The existing chat catalogue must not be treated as the authoritative embedding catalogue.
 - Gemini's existing `/v1beta/models` catalogue already exposes supported generation methods, which can establish whether an exact model offers `embedContent`. Exact model identity and documented modality evidence still need to be checked separately.
 - Local embedding is implemented by `OnDeviceEmbedder` and `UniversalOnDeviceEmbedder` in `services/semanticretrieval/OnDeviceEmbedder.kt`. It is synchronous, with nullable vector results, and currently handles text, images, image batches, and supported multimodal combinations including audio.
@@ -586,19 +586,6 @@ G5 introduces dedicated API-family contracts. It is not a generic abstraction pr
 
 **Preservation boundary:** the existing `SemanticRetrievalService`, Smart Album and Video Moment Local paths are intentionally unchanged in G5-A. The new provider is the reusable seam for the later Video Moment feature integration; no index migration, database path change, Local model lifecycle change or Picker work is included here.
 
-Create a dedicated provider-neutral asynchronous embedding contract. Do not extend `CloudInferenceRequest` or `CloudInferenceResult`.
-
-The contract should represent:
-- Typed inputs: text, image, audio and video/media sources, with explicit MIME and bounded source semantics. A request can contain multiple parts where the provider supports aggregation.
-- Batch requests and stable per-input result ordering where the provider supports batching.
-- Explicit model identity, requested output dimensionality, task/purpose settings and provider-specific options only where supported.
-- Results containing one vector per requested item (or one documented aggregate vector for a multi-part item), exact dimensions, usage/cost metadata and an immutable embedding-space identity.
-- Coroutine cancellation, bounded provider retry, request correlation, safe diagnostics and no streaming assumption.
-- Strict response checks: expected result count/order, non-empty vectors, finite values, consistent dimensions and provider-reported usage. An HTTP-success response with an empty vector is a failure, never a successful empty embedding.
-
-Define an `EmbeddingSpaceIdentity` that distinguishes at least provider, exact model ID/version where available, actual vector dimension, task/purpose configuration, normalization/representation settings, and relevant preprocessing version. Equal dimensions do not make two models' vectors comparable. Never mix vectors from different identities in one index.
-
-Adapt the existing synchronous `OnDeviceEmbedder` behind this shared suspendable interface using the existing IO execution boundary. Preserve its MediaPipe initialization, accelerator selection, Gemma model lifecycle, audio behavior and Local database behavior. Do not force MediaPipe itself to become a Cloud-aware component.
 
 ### G5-B — OpenRouter dedicated embeddings adapter
 
