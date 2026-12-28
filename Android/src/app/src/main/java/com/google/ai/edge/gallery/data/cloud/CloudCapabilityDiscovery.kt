@@ -323,10 +323,12 @@ data class CloudOperationDiscovery(
   val accountAccess: CloudCapabilityEvidence,
   val eligible: Boolean,
   val reasons: List<String>,
+  val routeConsistencyIssues: List<String> = emptyList(),
 ) {
   val adapterStatus: GalleryAdapterImplementationStatus
     get() = when {
       adapter == null -> GalleryAdapterImplementationStatus.NOT_IMPLEMENTED
+      routeConsistencyIssues.isNotEmpty() -> GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
       adapter.completeAndTested -> GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
       adapter.implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED ->
         GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
@@ -431,6 +433,7 @@ class CloudCapabilityDiscoveryEngine(
       accountAccess = accountAccess,
       eligible = eligible,
       reasons = if (eligible) listOf("Exact model capability, provider operation, and tested Gallery adapter are verified.") else reasons,
+      routeConsistencyIssues = routeIssues,
     )
   }
 
