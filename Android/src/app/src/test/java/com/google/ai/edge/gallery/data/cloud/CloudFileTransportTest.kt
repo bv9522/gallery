@@ -319,6 +319,11 @@ class CloudFileTransportTest {
       registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.uploadProtocol)
     assertEquals(CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART,
       registry.transport(CloudProvider.OPENROUTER)?.route?.uploadProtocol)
+    assertEquals("POST", registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.uploadMethod)
+    assertEquals("GET", registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.metadataMethod)
+    assertEquals("DELETE", registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.deleteMethod)
+    assertEquals("x-goog-api-key", registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.authenticationHeader)
+    assertEquals("Authorization", registry.transport(CloudProvider.OPENROUTER)?.route?.authenticationHeader)
   }
 
   private class FakeFileCredentialStore(
