@@ -783,7 +783,6 @@ class OpenRouterInferenceSource @Inject constructor(
       if (streamBytes > MAX_CLOUD_STREAM_RESPONSE_BYTES) throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "Cloud provider stream exceeded Gallery's 16 MiB response limit.", requestId)
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
-        if (data.isNotEmpty()) data.append('\n')
         appendCloudSseEventData(data, line.removePrefix("data:").trimStart(), CloudProvider.OPENROUTER)
       }
     }
