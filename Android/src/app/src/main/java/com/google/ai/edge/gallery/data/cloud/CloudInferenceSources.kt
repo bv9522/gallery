@@ -257,15 +257,20 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       )
     }
     val completeCalls = toolCalls.map { (index, partial) ->
-      require(partial.name.isNotBlank()) {
-        "Gemini streamed function call at part $index has no function name."
-      }
+      if (partial.name.isBlank()) throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without a name.",
+        response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
       val part = partial.originalPart
       val functionCall = part["functionCall"] as? JsonObject
-        ?: error("Gemini streamed function call at part $index has no original function-call part.")
-      require(functionCall.string("name") == partial.name) {
-        "Gemini streamed function call at part $index changed its name while assembling the response."
-      }
+        ?: throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call without its original function-call part.",
+          response.headers["x-request-id"] ?: response.headers["request-id"],
+        )
+      if (functionCall.string("name") != partial.name) throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a function call whose name changed during assembly.",
+        response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
       CloudToolCall(
         id = functionCall.string("id") ?: "gemini-$index-${partial.name}",
         name = partial.name,
@@ -274,7 +279,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         providerCallPartJson = part.toString(),
       )
     }
-    validateGeminiFunctionCallSignatureBatch(request.model.id, completeCalls)
+    try {
+      validateGeminiFunctionCallSignatureBatch(request.model.id, completeCalls)
+    } catch (_: IllegalArgumentException) {
+      throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini streamed an invalid function-call signature batch.",
+        response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
     completeCalls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     emit(CloudStreamEvent.Completed(
       CloudInferenceResult(text.toString(), completeCalls, usage, finishReason,
@@ -366,7 +378,13 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         providerCallPartJson = part.toString(),
       )
     }
-    validateGeminiFunctionCallSignatureBatch(request.model.id, toolCalls)
+    try {
+      validateGeminiFunctionCallSignatureBatch(request.model.id, toolCalls)
+    } catch (_: IllegalArgumentException) {
+      throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER, "Gemini returned an invalid function-call signature batch.", requestId,
+      )
+    }
     val finishReason = when (candidate.string("finishReason")) {
       "STOP" -> if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
       "MAX_TOKENS" -> CloudFinishReason.LENGTH
@@ -624,10 +642,14 @@ class OpenRouterInferenceSource @Inject constructor(
       )
     }
     val calls = partialCalls.map { (index, partial) ->
-      require(partial.name.isNotBlank()) { "OpenRouter streamed tool call $index has no function name." }
+      if (partial.name.isBlank()) throw invalidCloudProviderResponse(
+        CloudProvider.OPENROUTER, "OpenRouter streamed a tool call without a function name.", requestId,
+      )
       val arguments = partial.arguments.toString().ifBlank { "{}" }
-      val parsed = Json.parseToJsonElement(arguments)
-      require(parsed is JsonObject) { "OpenRouter streamed tool arguments must be a JSON object." }
+      val parsed = runCatching { Json.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
+        ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter streamed malformed tool-call arguments.", requestId,
+        )
       CloudToolCall(
         id = partial.id.ifBlank { "openrouter-$index" },
         name = partial.name,
@@ -1152,8 +1174,7 @@ private fun Flow<CloudStreamEvent>.normalizeCloudStreamTransportErrors(
         errorKindOverride = CloudProviderErrorKind.NETWORK,
       )
     }
-    failure is kotlinx.serialization.SerializationException ||
-      failure is IllegalArgumentException || failure is IllegalStateException -> {
+    failure is kotlinx.serialization.SerializationException -> {
       throw invalidCloudProviderResponse(provider, "Cloud provider returned a malformed streaming response.", null)
     }
     else -> throw failure
