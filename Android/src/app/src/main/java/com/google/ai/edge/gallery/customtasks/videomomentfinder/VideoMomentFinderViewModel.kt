@@ -41,7 +41,7 @@ import com.google.ai.edge.gallery.proto.copy
 import com.google.ai.edge.gallery.proto.videoClip
 import com.google.ai.edge.gallery.proto.videoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
-import com.google.ai.edge.gallery.services.semanticretrieval.SemanticRetrievalService
+import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
@@ -174,7 +174,7 @@ constructor(
   private val _uiState = MutableStateFlow(VideoMomentFinderUiState())
   val uiState = _uiState.asStateFlow()
 
-  @Volatile private var semanticRetrievalService: SemanticRetrievalService? = null
+  @Volatile private var semanticRetrievalService: VideoMomentIndex? = null
   private var processJob: Job? = null
   @Volatile private var processingProjectId: String? = null
 
@@ -196,7 +196,7 @@ constructor(
    * Sets the [SemanticRetrievalService] used to index video frame windows and to run semantic
    * search over them. Supplied by the task once the embedding model is initialized.
    */
-  fun setSemanticRetrievalService(service: SemanticRetrievalService?) {
+  fun setSemanticRetrievalService(service: VideoMomentIndex?) {
     this.semanticRetrievalService = service
     if (service != null) {
       viewModelScope.launch { markUnindexedProjectsAsUnprocessed(service) }
@@ -1064,7 +1064,7 @@ constructor(
    * from frames alone are not comparable within one vector space, so a model swap that adds or
    * removes audio support silently degrades ranking until the project is rebuilt.
    */
-  private suspend fun markUnindexedProjectsAsUnprocessed(service: SemanticRetrievalService) {
+  private suspend fun markUnindexedProjectsAsUnprocessed(service: VideoMomentIndex) {
     // Fetched rather than read from the state flow: the service loads its IDs from disk lazily, and
     // treating a not-yet-loaded (empty) set as truth would unprocess every project below.
     val indexedIds = service.fetchRecordIdentifiers()
@@ -1571,7 +1571,7 @@ constructor(
    * can decide whether to retry it without audio or abort the pass.
    */
   private suspend fun indexWindow(
-    service: SemanticRetrievalService,
+    service: VideoMomentIndex,
     recordId: String,
     parts: List<EmbedPart>,
     metadata: Map<String, String>,
