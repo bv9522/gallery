@@ -65,11 +65,31 @@ data class EmbeddingCapabilities(
   val supportsMixedModalities: Boolean,
   val supportsBatchRequests: Boolean,
   val maxBatchSize: Int? = null,
+  /** Maximum still images accepted inside one aggregated embedding item, when documented. */
+  val maxImagesPerItem: Int? = null,
+  /** Maximum aggregate audio duration accepted inside one embedding item, when documented. */
+  val maxAudioDurationSecondsPerItem: Int? = null,
+  /** Maximum aggregate video duration accepted inside one embedding item, when documented. */
+  val maxVideoDurationSecondsPerItem: Int? = null,
+  /** Maximum serialized inline request size, when the provider documents a hard ceiling. */
+  val maxInlineRequestBytes: Long? = null,
 ) {
   init {
     require(inputModalities.isNotEmpty()) { "At least one embedding input modality is required." }
     require(maxBatchSize == null || maxBatchSize > 0) {
       "Embedding max batch size must be positive when specified."
+    }
+    require(maxImagesPerItem == null || maxImagesPerItem > 0) {
+      "Embedding image limit must be positive when specified."
+    }
+    require(maxAudioDurationSecondsPerItem == null || maxAudioDurationSecondsPerItem > 0) {
+      "Embedding audio duration limit must be positive when specified."
+    }
+    require(maxVideoDurationSecondsPerItem == null || maxVideoDurationSecondsPerItem > 0) {
+      "Embedding video duration limit must be positive when specified."
+    }
+    require(maxInlineRequestBytes == null || maxInlineRequestBytes > 0L) {
+      "Embedding inline request size limit must be positive when specified."
     }
   }
 }
