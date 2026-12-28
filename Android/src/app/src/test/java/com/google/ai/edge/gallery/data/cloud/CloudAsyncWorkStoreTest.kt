@@ -198,6 +198,10 @@ class CloudAsyncWorkStoreTest {
         "NOT_DISPATCHED", false,
       )
       verifyFailureState(
+        CloudJobSubmissionCancelledBeforeDispatchException(java.util.concurrent.CancellationException("cancelled")),
+        "NOT_DISPATCHED", false,
+      )
+      verifyFailureState(
         CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 400, "Provider rejected request."),
         "REJECTED", false,
       )
