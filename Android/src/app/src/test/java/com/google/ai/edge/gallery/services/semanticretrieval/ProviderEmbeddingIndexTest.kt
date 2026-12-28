@@ -29,7 +29,11 @@ class ProviderEmbeddingIndexTest {
     index.addMultimodalRecord(
       id = "project-a/0-2000",
       parts = listOf(EmbedPart.Image(byteArrayOf(1, 2, 3))),
-      metadata = mapOf("parent_id" to "project-a", "start_time_ms" to "0"),
+      metadata = mapOf(
+        "parent_id" to "project-a",
+        "start_time_ms" to "0",
+        "end_time_ms" to "2000",
+      ),
     )
     index.addMultimodalRecord(
       id = "project-b/0-2000",
@@ -46,6 +50,7 @@ class ProviderEmbeddingIndexTest {
     assertEquals(listOf("project-a/0-2000"), results.map { it.id })
     assertEquals("project-a", results.single().metadata["parent_id"])
     assertEquals("0", results.single().metadata["start_time_ms"])
+    assertEquals("2000", results.single().metadata["end_time_ms"])
     assertEquals(setOf("project-a/0-2000", "project-b/0-2000"), index.fetchRecordIdentifiers())
     assertTrue(index.supportsImageEmbedding() == true)
     assertFalse(index.supportsAudioEmbedding() == true)
@@ -155,6 +160,26 @@ class ProviderEmbeddingIndexTest {
     assertNotEquals(
       ProviderEmbeddingIndex.databaseNameFor(original),
       ProviderEmbeddingIndex.databaseNameFor(original.copy(modalityProfile = "text-only-v1")),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(providerId = "other-provider")),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(modelVersion = "v2")),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(dimensions = 4)),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(taskType = "different-task")),
+    )
+    assertNotEquals(
+      ProviderEmbeddingIndex.databaseNameFor(original),
+      ProviderEmbeddingIndex.databaseNameFor(original.copy(normalization = EmbeddingNormalization.NONE)),
     )
   }
 
