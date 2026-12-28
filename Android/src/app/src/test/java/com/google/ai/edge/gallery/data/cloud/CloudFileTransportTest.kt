@@ -139,10 +139,10 @@ class CloudFileTransportTest {
       "gemini-test",
     ).toString()
 
-    assertTrue(payload.contains("\\"fileData\\":"))
-    assertTrue(payload.contains("\\"fileUri\\":\\"https://generativelanguage.googleapis.com/v1beta/files/video-123\\""))
-    assertTrue(payload.contains("\\"mimeType\\":\\"video/mp4\\""))
-    assertTrue(!payload.contains("\\"inlineData\\":"))
+    assertTrue(payload.contains("\"fileData\":"))
+    assertTrue(payload.contains("\"fileUri\":\"https://generativelanguage.googleapis.com/v1beta/files/video-123\""))
+    assertTrue(payload.contains("\"mimeType\":\"video/mp4\""))
+    assertTrue(!payload.contains("\"inlineData\":"))
   }
 
   @Test
