@@ -67,17 +67,21 @@ class GalleryAdapterValidationEvidence private constructor(
       require(tests.length() == root.getInt("requiredTestCount")) { "Adapter evidence test count is inconsistent." }
       require(root.getInt("passedTestCount") == tests.length()) { "Not all required adapter tests passed." }
       require(root.getJSONArray("errors").length() == 0) { "Adapter evidence contains validation errors." }
+      val expectedCases = GalleryAdapterTestCase.entries.associateBy { it.name }
       val ids = linkedSetOf<String>()
       for (index in 0 until tests.length()) {
         val test = tests.getJSONObject(index)
         require(test.getString("status") == "passed") { "A required adapter test did not pass." }
-        require(test.getString("class").isNotBlank() && test.getString("method").isNotBlank()) {
-          "Adapter evidence contains an incomplete test identity."
+        val registered = expectedCases[test.getString("id")]
+          ?: error("Adapter evidence contains an unknown test identifier.")
+        require(test.getString("class") == registered.testClassSimpleName &&
+          test.getString("method") == registered.testMethodName) {
+          "Adapter evidence test identity does not match the registered test."
         }
         require(test.getString("resultFile").endsWith(".xml")) { "Adapter test result file is missing." }
         require(ids.add(test.getString("id"))) { "Adapter evidence contains duplicate test identifiers." }
       }
-      val expectedIds = GalleryAdapterTestCase.entries.map { it.name }.toSet()
+      val expectedIds = expectedCases.keys
       require(ids == expectedIds) { "Adapter evidence does not exactly match the current required test registry." }
       return GalleryAdapterValidationEvidence(commit, ids)
     }
