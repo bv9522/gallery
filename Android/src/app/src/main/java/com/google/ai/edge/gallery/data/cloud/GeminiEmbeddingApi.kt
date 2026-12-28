@@ -94,6 +94,10 @@ private class GeminiEmbeddingProvider(
     ),
     supportsMixedModalities = true,
     supportsBatchRequests = true,
+    maxImagesPerItem = 6,
+    maxAudioDurationSecondsPerItem = 180,
+    maxVideoDurationSecondsPerItem = 120,
+    maxInlineRequestBytes = GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES.toLong(),
   )
 
   override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
