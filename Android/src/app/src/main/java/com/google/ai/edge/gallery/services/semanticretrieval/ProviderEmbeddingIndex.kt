@@ -194,7 +194,14 @@ class ProviderEmbeddingIndex(
     EmbeddingModality.AUDIO in provider.capabilities.inputModalities
 
   private fun ensureSupported(parts: List<EmbedPart>) {
-    val modalities = parts.map { it.modality }.toSet()
+    val modalities = parts.map { part ->
+      when (part) {
+        is EmbedPart.Text -> EmbeddingModality.TEXT
+        is EmbedPart.Image -> EmbeddingModality.IMAGE
+        is EmbedPart.Audio -> EmbeddingModality.AUDIO
+        is EmbedPart.Video -> EmbeddingModality.VIDEO
+      }
+    }.toSet()
     require(modalities.all { it in provider.capabilities.inputModalities }) {
       "The selected embedding provider does not support all modalities in this Video Moment window."
     }
@@ -255,7 +262,7 @@ class ProviderEmbeddingIndex(
         ).joinToString("\u001f")
       val digest = MessageDigest.getInstance("SHA-256")
         .digest(canonical.toByteArray(StandardCharsets.UTF_8))
-      return digest.take(16).joinToString("") { "%02x".format(it) }
+      return digest.take(16).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
   }
 }
