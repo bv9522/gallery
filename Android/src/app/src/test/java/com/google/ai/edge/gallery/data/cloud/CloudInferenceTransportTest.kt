@@ -598,6 +598,40 @@ data: [DONE]
     assertEquals(20L, errorMetadata?.requests?.limit)
     assertEquals(0L, errorMetadata?.requests?.remaining)
     assertEquals("openrouter_new_account", errorMetadata?.limitSource)
+
+    val limitedClient = HttpClient(MockEngine {
+      respond(
+        """{"error":{"code":429,"message":"Rate limit exceeded","metadata":{"error_type":"rate_limit_exceeded","limit_source":"openrouter_guardrail_rate_limit"}}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf(
+          HttpHeaders.ContentType to listOf("application/json"),
+          "Retry-After" to listOf("12"),
+          "X-Should-Retry" to listOf("false"),
+          "X-Ratelimit-Limit-Tokens" to listOf("1000"),
+          "X-Ratelimit-Remaining-Tokens" to listOf("0"),
+          "X-Ratelimit-Reset-Tokens" to listOf("12s"),
+        ),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        limitedClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val failure = runCatching {
+        source.generate(request(CloudProvider.OPENROUTER).copy(stream = false))
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.RATE_LIMIT, failure.normalizedError.kind)
+      assertEquals(false, failure.normalizedError.rateLimit?.shouldRetry)
+      assertEquals("openrouter_guardrail_rate_limit", failure.normalizedError.rateLimit?.limitSource)
+      assertEquals(0L, failure.normalizedError.rateLimit?.tokens?.remaining)
+      assertEquals(12L, failure.normalizedError.retryAfterSeconds)
+      assertTrue(
+        failure.normalizedError.requestDurationMillis != null &&
+          failure.normalizedError.requestDurationMillis >= 0L,
+      )
+    } finally {
+      limitedClient.close()
+    }
   }
 
   @Test
