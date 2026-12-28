@@ -666,4 +666,4 @@ Each increment must be source-reviewed and registered for the eventual single co
 - The catalog is retrieved as its own complete snapshot source. Durable persistence and Picker integration remain G5-D.
 - No live provider request, paid inference, build, test, APK generation or workflow dispatch was performed.
 
-**Current source audit:** 62 registered adapter test cases; the four new OpenRouter embedding test methods are present and referenced exactly once. This is source/registry inspection only. G5-B remains unvalidated and non-executable until the final revision-bound G0 evidence proves the registered tests passed.
+**Current source audit:** 66 registered adapter test cases; the four new OpenRouter embedding test methods are present and referenced exactly once. The transport also rejects a response that identifies a different model than the exact requested catalog ID. This is source/registry inspection only. G5-B remains unvalidated and non-executable until the final revision-bound G0 evidence proves the registered tests passed.
