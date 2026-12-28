@@ -31,6 +31,10 @@ data class EmbeddingSpaceIdentity(
   val taskType: String,
   val normalization: EmbeddingNormalization,
   val preprocessingVersion: String,
+  /** Stable fingerprint for provider/model options that can change generated vectors. */
+  val configurationFingerprint: String = "default",
+  /** Explicit input-modality/task profile used to prevent incompatible index reuse. */
+  val modalityProfile: String = "unspecified",
 ) {
   init {
     require(providerId.isNotBlank()) { "Embedding provider ID must not be blank." }
@@ -42,6 +46,12 @@ data class EmbeddingSpaceIdentity(
     require(taskType.isNotBlank()) { "Embedding task type must not be blank." }
     require(preprocessingVersion.isNotBlank()) {
       "Embedding preprocessing version must not be blank."
+    }
+    require(configurationFingerprint.isNotBlank()) {
+      "Embedding configuration fingerprint must not be blank."
+    }
+    require(modalityProfile.isNotBlank()) {
+      "Embedding modality profile must not be blank."
     }
   }
 }
