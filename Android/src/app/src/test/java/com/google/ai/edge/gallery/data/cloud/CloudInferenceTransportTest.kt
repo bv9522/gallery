@@ -1267,6 +1267,9 @@ data: [DONE]
         CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment(
           "photo.png", "IMAGE/PNG; charset=binary", byteArrayOf(1, 2),
         ),
+        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment(
+          "voice.wav", "AUDIO/WAV; codecs=1", byteArrayOf(1, 2),
+        ),
         CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment(
           "notes.pdf", "APPLICATION/PDF; version=1.7", byteArrayOf(1, 2),
         ),
@@ -1277,9 +1280,11 @@ data: [DONE]
       attachments.forEach { (operation, attachment) ->
         source.generate(attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment))
       }
-      assertEquals(2, capturedBodies.size)
+      assertEquals(4, capturedBodies.size)
       assertTrue(capturedBodies[0].contains("\"mimeType\":\"image/png\""))
-      assertTrue(capturedBodies[1].contains("\"mimeType\":\"application/pdf\""))
+      assertTrue(capturedBodies[1].contains("\"mimeType\":\"audio/wav\""))
+      assertTrue(capturedBodies[2].contains("\"mimeType\":\"application/pdf\""))
+      assertTrue(capturedBodies[3].contains("\"mimeType\":\"video/quicktime\""))
     } finally {
       client.close()
     }
@@ -1350,6 +1355,9 @@ data: [DONE]
         ),
         CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment(
           "notes.pdf", "APPLICATION/PDF; version=1.7", byteArrayOf(1, 2),
+        ),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment(
+          "clip.mov", "VIDEO/QUICKTIME; codecs=1", byteArrayOf(1, 2),
         ),
       )
       attachments.forEach { (operation, attachment) ->
