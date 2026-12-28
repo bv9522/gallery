@@ -28,6 +28,20 @@ import kotlinx.coroutines.withContext
 private const val TAG = "ProviderEmbeddingIndex"
 private const val METADATA_KEY_EMBEDDING_SPACE = "gallery_embedding_space"
 
+private fun cosineSimilarity(left: FloatArray, right: FloatArray): Float {
+  if (left.size != right.size || left.isEmpty()) return 0f
+  var dot = 0f
+  var leftNorm = 0f
+  var rightNorm = 0f
+  for (index in left.indices) {
+    dot += left[index] * right[index]
+    leftNorm += left[index] * left[index]
+    rightNorm += right[index] * right[index]
+  }
+  val denominator = Math.sqrt(leftNorm.toDouble()) * Math.sqrt(rightNorm.toDouble())
+  return if (denominator > 0.0) (dot / denominator).toFloat() else 0f
+}
+
 /**
  * Vector index backed by any Gallery [EmbeddingProvider].
  *
@@ -105,7 +119,7 @@ class ProviderEmbeddingIndex(
     withContext(ioDispatcher) {
       check(!closed) { "Video Moment embedding index is closed." }
       val storedMetadata =
-        SemanticRetrievalService.encodeMetadataForStore(
+        SemanticRetrievalMetadata.encodeForStore(
           metadata + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
         )
       vectorStore.upsert(
@@ -165,7 +179,7 @@ class ProviderEmbeddingIndex(
     return withContext(ioDispatcher) {
       check(!closed) { "Video Moment embedding index is closed." }
       val filter =
-        SemanticRetrievalService.encodeMetadataForStore(
+        SemanticRetrievalMetadata.encodeForStore(
           metadataFilter + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
         )
       val records =
@@ -179,11 +193,11 @@ class ProviderEmbeddingIndex(
             id = record.id,
             embeddings = vector,
             metadata =
-              SemanticRetrievalService.decodeMetadataFromStore(record.metadata.orEmpty())
+              SemanticRetrievalMetadata.decodeFromStore(record.metadata.orEmpty())
                 .filterKeys { it != METADATA_KEY_EMBEDDING_SPACE },
             similarityScore =
               if (vector.size == queryVector.size) {
-                SemanticRetrievalService.cosineSimilarity(queryVector, vector)
+                cosineSimilarity(queryVector, vector)
               } else {
                 null
               },
