@@ -443,6 +443,14 @@ data: [DONE]
       assertEquals(7L, result.usage.inputTokens)
       assertEquals(3L, result.usage.outputTokens)
       assertEquals("gen-framed", result.providerRequestId)
+
+      val multibyteEvent = StringBuilder()
+      val oversizedUtf8 = "界".repeat((MAX_CLOUD_SSE_EVENT_BYTES / 3) + 1)
+      val eventFailure = runCatching {
+        appendCloudSseEventData(multibyteEvent, oversizedUtf8, CloudProvider.OPENROUTER)
+      }.exceptionOrNull()
+      assertTrue("SSE event size must be measured in UTF-8 bytes, not UTF-16 characters.",
+        eventFailure is CloudProviderException)
     } finally { client.close() }
   }
 
