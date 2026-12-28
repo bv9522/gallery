@@ -194,7 +194,7 @@ class GeminiEmbeddingApiTest {
   )
 
   private fun embeddingResponse(count: Int): String {
-    val values = List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) { "0.25" }.joinToString(",")
+    val values = List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) { "0.03608439182435161" }.joinToString(",")
     val embeddings = List(count) { """{"values":[$values]}""" }.joinToString(",")
     return """{"embeddings":[$embeddings]}"""
   }
