@@ -168,7 +168,12 @@ class GeminiCloudFileTransport @Inject constructor(
         errorKindOverride = CloudProviderErrorKind.SERVER,
       )
     val parsed = runCatching { URI(uploadUrl) }.getOrNull()
-    if (parsed?.scheme != "https" || parsed.host != GEMINI_UPLOAD_HOST) {
+    if (parsed?.scheme != "https" ||
+      parsed?.host != GEMINI_UPLOAD_HOST ||
+      (parsed?.port != -1 && parsed?.port != 443) ||
+      parsed?.userInfo != null ||
+      parsed?.fragment != null
+    ) {
       throw CloudProviderException(
         provider, null, "Gemini returned an invalid resumable upload endpoint.",
         errorKindOverride = CloudProviderErrorKind.SERVER,
