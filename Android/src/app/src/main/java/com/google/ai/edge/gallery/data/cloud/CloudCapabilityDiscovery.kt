@@ -814,7 +814,7 @@ class CloudCapabilityDiscoveryEngine(
     val apiMethods = apiRoot["api_methods"] as? JsonArray
     val explicitEndpoints = (apiRoot["endpoints"] as? JsonArray)?.let(::parseStringArray)
     val listedMethods = apiMethods?.let(::parseStringArray)
-      ?: if (operation == CloudOperation.EMBEDDINGS) explicitEndpoints else null
+      ?: (if (operation == CloudOperation.EMBEDDINGS) explicitEndpoints else null)
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API methods are missing or malformed.")
     if (apiRoot.containsKey("endpoints") &&
       (explicitEndpoints == null || (apiMethods != null && explicitEndpoints.toSet() != listedMethods.toSet()))
