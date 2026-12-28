@@ -506,49 +506,53 @@ Sources:
 No tests, builds, APK generation, live provider calls, or GitHub Actions workflows were run. G0/G1/G2/G3 validation remains deferred to the single comprehensive validation pass after adapter implementation is complete and explicitly approved.
 
 
-## 22. G4 reusable file transport — contract foundation
+## 22. G4 reusable file transport — implementation
 
-**Status: provider-neutral contract foundation committed; provider transport implementations and execution validation remain pending.**
+**Status: provider-neutral contract, Gemini and OpenRouter transports, DI registration, and Gemini inference handoff are committed. Execution validation remains intentionally deferred.**
 
-G4 is driven by Video Moment's large-media requirement but remains a reusable Gallery Adapter capability. It does not change the Video Moment UI or processing pipeline.
+G4 is driven by Video Moment's large-media requirement but remains a reusable Gallery Adapter capability. It does not change the Video Moment UI or processing/indexing pipeline.
 
-### Provider findings
+### Provider findings and non-interchangeable lifecycles
 
-- Gemini Files API supports a resumable upload protocol, file metadata retrieval, explicit deletion, and provider-managed expiry. Current Files API documentation and cookbook material identify a 2 GiB per-file ceiling, 20 GiB project storage, and a 48-hour file lifetime. The resumable protocol uses a start request to obtain an upload URL, offset-based chunk uploads, and a finalize command. The upload session URL is an authorization-bearing secret and must remain transient; it must never be written to logs or ordinary app storage.
-- Gemini's separate inline-file input limits and external URL/GCS input support are distinct from the Files API upload limit. Gallery must not conflate these paths.
+- Gemini Files API supports resumable upload, metadata retrieval, explicit deletion, and provider-managed expiry. Current Files API documentation and cookbook material identify a 2 GiB per-file ceiling, 20 GiB project storage, and a 48-hour file lifetime. The resumable protocol uses a start request to obtain an upload URL, offset-based chunk uploads, a query command for the server's received offset, and a finalize command.
+- Gemini's separate inline-file input limits and external URL/GCS input support are distinct from the Files API upload limit. Gallery does not conflate these paths.
 - OpenRouter Files API is beta, global-endpoint-only, accepts multipart uploads up to 100 MiB, supports metadata retrieval and explicit deletion, and retains workspace files until deleted. It has no documented resumable upload protocol. Its accepted file types are content-inspected; MP4 is supported but QuickTime/MOV and WebM are not. Account storage is shared across workspaces.
-- OpenRouter upload limits and retention differ materially from Gemini. A single shared numeric limit, expiry assumption, or retry policy would be incorrect.
+- OpenRouter workspace file IDs are documented for hosted-container `file_ids` attachments. The current Files API documentation does not establish that an uploaded workspace file ID can be placed directly into Chat Completions model input. Gallery explicitly rejects that unsupported handoff instead of fabricating a URL or assuming that an opaque ID is a model-input URI.
 
-### Contract increment
+### Implemented contract and transport layer
 
-- Added `CloudFileUploadSource`, a re-openable local stream source with an explicit byte length. Each retry must obtain a fresh stream; implementations must not materialize the entire file in memory.
-- Added provider-specific `CloudFileProviderConstraints` for size and MIME preflight. Gemini accepts documented image/audio/video families plus PDF; OpenRouter uses its explicit content-type allowlist and rejects MOV/WebM.
-- Added normalized remote file references and processing states. Only an ACTIVE file is ready for inference; PROCESSING, FAILED, and UNKNOWN remain unavailable.
-- Added byte-based progress reporting, provider lifecycle capabilities, retention policy, and the provider-neutral `CloudFileTransport` lifecycle interface (upload, retrieve, delete).
-- Gemini is marked resumable and provider-expiring; OpenRouter is marked non-resumable and persistent-until-deleted. These are API facts, not claims that the concrete transport implementations are already wired.
-- Added three G4 contract regression cases to the authoritative `GalleryAdapterTestCase` registry. They are not yet executed.
+- Added `CloudFileUploadSource`, a re-openable local stream source with an explicit byte length. Implementations stream from the source and never materialize the entire file in memory.
+- Added provider-specific `CloudFileProviderConstraints` for maximum size and MIME preflight, plus capabilities for resumable upload, metadata retrieval, deletion, direct model-input references, hosted-container references, and retention policy.
+- Added normalized remote file references and processing states. Only ACTIVE files are provider-ready; PROCESSING, FAILED, and UNKNOWN remain unavailable.
+- Added byte-based progress reporting and the provider-neutral `CloudFileTransport` lifecycle interface (upload, retrieve, delete), with a provider registry registered in Hilt.
+- Gemini transport uses 4 MiB chunks, offset-based resumable upload, bounded recovery through the provider's query command, progress reporting, cancellation of the resumable session, metadata polling until ACTIVE/FAILED, expiry parsing, and explicit deletion. The API key is sent in a header rather than embedded in the upload URL; the returned upload-session URL remains transient and is never logged or persisted.
+- OpenRouter transport streams multipart content through a 256 KiB buffer, reports byte progress, propagates request cancellation, retrieves metadata, and supports explicit deletion. It does not retry an interrupted one-shot upload or claim resumability/expiry.
+- Gemini remote file references can now be serialized into GenerateContent as `fileData.fileUri` parts without base64 re-encoding. Preflight checks provider identity, ACTIVE state, URI presence, expiry, MIME family, and provider size constraints.
+- OpenRouter workspace file IDs are explicitly marked as hosted-container references rather than direct model-input references. Chat Completions preflight rejects them before HTTP dispatch. A future hosted-container adapter is a separate capability and is not implied by this Files API transport.
+- Added G4 regression cases for provider constraints, source validation, Gemini resumable upload, OpenRouter multipart upload, registry selection, Gemini remote-file serialization, and OpenRouter direct-reference rejection. These cases are registered in the authoritative `GalleryAdapterTestCase` registry but have not been executed.
 
-### Explicitly not implemented in this increment
+### Boundaries retained
 
-- No concrete HTTP upload implementation is exposed yet.
-- No upload session URL is persisted.
-- No provider file reference is substituted into chat or Video Moment requests yet.
-- No remote file cleanup scheduler, retention policy UI, or local source deletion is introduced.
-- No change to the existing 12 MiB inline chat attachment cap.
-- No arbitrary aggregate request-memory limit is introduced.
+- No change to the existing 12 MiB inline chat attachment cap; small attachments retain their existing inline path.
+- No upload session URL persistence, background upload service, retry across process death, or local source deletion.
+- No provider account storage usage query, file listing UI, automatic remote cleanup scheduler, or retention-policy UI.
+- No automatic retry for OpenRouter multipart uploads because the API does not document resumable semantics.
+- No Video Moment indexing, segmentation, embedding, or UI changes in this Gallery Adapter increment.
 
-### Next G4 slices
+### Remaining G4 work
 
-1. Gemini Files API transport: bounded offset-based chunks, progress, resumable session recovery, cancellation, metadata polling until ACTIVE/FAILED, expiry parsing, and explicit deletion.
-2. OpenRouter Files API transport: bounded multipart streaming, provider-specific type/size preflight, progress, cancellation, metadata retrieval, and explicit deletion. Do not claim resumability or automatic expiry.
-3. File-reference handoff contracts for provider inference requests, keeping the current inline attachment route intact as a small-file fallback.
-4. Privacy-safe diagnostics and cleanup behavior, including safe handling of orphaned remote files and transient upload session URLs.
-5. Add full transport regression coverage and route/contract consistency checks. Validation remains deferred to the agreed single final workflow after all adapter work is complete.
+1. Add transport regressions for Gemini offset recovery, finalization recovery, cancellation, metadata polling, expiry, and deletion.
+2. Add OpenRouter multipart byte-stream, cancellation, metadata retrieval, and deletion regressions, including a test proving no automatic replay after an interrupted upload.
+3. Review the concrete Ktor request-body streaming behavior and Hilt wiring in the final compile/test pass; no runtime behavior is considered verified yet.
+4. Add explicit cleanup/ownership semantics for remote files so feature code can delete provider objects on success, failure, cancellation, and project deletion without deleting user-owned local sources.
+5. Add mechanical consistency checks for file-route endpoints, HTTP methods, auth policy, upload mode, and lifecycle metadata.
+6. Keep provider file-reference handoff distinct from Video Moment's future cloud indexing strategy. Gemini can consume its Files API URI directly; OpenRouter's workspace file ID is currently useful only through its documented hosted-container path, not as a Chat Completions attachment.
 
 Provider documentation:
 - Gemini Files API: https://ai.google.dev/api/files
 - Gemini file upload quickstart: https://ai.google.dev/gemini-api/docs/files
 - Gemini file-size and URL input update: https://blog.google/innovation-and-ai/technology/developers-tools/gemini-api-new-file-limits/
 - OpenRouter Files API: https://openrouter.ai/docs/guides/features/files-api
+- OpenRouter hosted container file attachment: https://openrouter.ai/docs/guides/features/containers
 
 No tests, builds, APK generation, live provider calls, or GitHub Actions workflows were run.
