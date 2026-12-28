@@ -473,35 +473,7 @@ class OpenRouterInferenceSource @Inject constructor(
                 if (message.content.isNotEmpty()) {
                   add(buildJsonObject { put("type", "text"); put("text", message.content) })
                 }
-                message.attachments.forEach { attachment ->
-                  when {
-                    normalizedCloudMimeType(attachment.mimeType).startsWith("image/") -> add(buildJsonObject {
-                      put("type", "image_url")
-                      putJsonObject("image_url") {
-                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
-                      }
-                    })
-                    normalizedCloudMimeType(attachment.mimeType).startsWith("video/") -> add(buildJsonObject {
-                      put("type", "video_url")
-                      putJsonObject("video_url") {
-                        put("url", "data:${openRouterVideoMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
-                      }
-                    })
-                    normalizedCloudMimeType(attachment.mimeType).startsWith("audio/") -> add(buildJsonObject {
-                      put("type", "input_audio")
-                      putJsonObject("input_audio") {
-                        put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
-                        put(
-                          "format",
-                          openRouterAudioFormat(attachment.mimeType)
-                            ?: error("OpenRouter audio MIME type passed preflight without a format mapping."),
-                        )
-                      }
-                    })
-                    normalizedCloudMimeType(attachment.mimeType) == "application/pdf" -> add(openRouterPdfPart(attachment))
-                    else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
-                  }
-                }
+                message.attachments.forEach { attachment -> add(openRouterAttachmentPart(attachment)) }
               }
             }
             (message.providerToolCallId ?: message.toolCallId)?.let { put("tool_call_id", it) }
@@ -749,35 +721,7 @@ class OpenRouterInferenceSource @Inject constructor(
                 if (message.content.isNotEmpty()) {
                   add(buildJsonObject { put("type", "text"); put("text", message.content) })
                 }
-                message.attachments.forEach { attachment ->
-                  when {
-                    normalizedCloudMimeType(attachment.mimeType).startsWith("image/") -> add(buildJsonObject {
-                      put("type", "image_url")
-                      putJsonObject("image_url") {
-                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
-                      }
-                    })
-                    normalizedCloudMimeType(attachment.mimeType).startsWith("video/") -> add(buildJsonObject {
-                      put("type", "video_url")
-                      putJsonObject("video_url") {
-                        put("url", "data:${openRouterVideoMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
-                      }
-                    })
-                    normalizedCloudMimeType(attachment.mimeType).startsWith("audio/") -> add(buildJsonObject {
-                      put("type", "input_audio")
-                      putJsonObject("input_audio") {
-                        put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
-                        put(
-                          "format",
-                          openRouterAudioFormat(attachment.mimeType)
-                            ?: error("OpenRouter audio MIME type passed preflight without a format mapping."),
-                        )
-                      }
-                    })
-                    normalizedCloudMimeType(attachment.mimeType) == "application/pdf" -> add(openRouterPdfPart(attachment))
-                    else -> error("OpenRouter cloud input does not support attachment type ${attachment.mimeType} in this adapter.")
-                  }
-                }
+                message.attachments.forEach { attachment -> add(openRouterAttachmentPart(attachment)) }
               }
             }
             (message.providerToolCallId ?: message.toolCallId)?.let { put("tool_call_id", it) }
@@ -984,6 +928,35 @@ private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
     normalized.startsWith("audio/") -> openRouterAudioFormat(normalized) != null
     normalized == "application/pdf" -> true
     else -> false
+  }
+}
+
+private fun openRouterAttachmentPart(attachment: CloudChatAttachment): JsonObject {
+  val mimeType = normalizedCloudMimeType(attachment.mimeType)
+  val encoded = java.util.Base64.getEncoder().encodeToString(attachment.bytes)
+  return when {
+    mimeType.startsWith("image/") -> buildJsonObject {
+      put("type", "image_url")
+      putJsonObject("image_url") {
+        put("url", "data:$mimeType;base64,$encoded")
+      }
+    }
+    mimeType.startsWith("video/") -> buildJsonObject {
+      put("type", "video_url")
+      putJsonObject("video_url") {
+        put("url", "data:${openRouterVideoMimeType(mimeType)};base64,$encoded")
+      }
+    }
+    mimeType.startsWith("audio/") -> buildJsonObject {
+      put("type", "input_audio")
+      putJsonObject("input_audio") {
+        put("data", encoded)
+        put("format", openRouterAudioFormat(mimeType)
+          ?: error("OpenRouter audio MIME type passed preflight without a format mapping."))
+      }
+    }
+    mimeType == "application/pdf" -> openRouterPdfPart(attachment)
+    else -> error("OpenRouter attachment MIME type passed preflight without a serializer.")
   }
 }
 
