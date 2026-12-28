@@ -1012,3 +1012,11 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 - Correction committed: convert `geminiFinishReason` to a subjectless `when` and express each finish-reason match as a Boolean condition, including the null-safe content-filter membership check. The existing STOP, MAX_TOKENS, content-filter, limited/disabled, and unknown-reason outcomes are preserved.
 - This corrects the prior #1057 source edit; it does not alter provider finish-reason semantics.
 - Validation remains pending. #1058 did not execute JVM test cases, revision-bound evidence generation, APK build/signing or Android 15 instrumentation. No passing build or test result is claimed.
+
+
+## Workflow #1059 — multiline SSE fixture Kotlin syntax correction
+
+- Run: `52389902276` on `fix/full-unit-suite-baseline` at `c77d0cbf05447631e7a7394e2e2d9993f25a7582`.
+- Fast static checks passed. Main Shizuku Kotlin compilation succeeded, but the complete unit-suite task failed while compiling test sources at `:app:compileShizukuDebugUnitTestKotlin`; no JUnit tests executed. The diagnostics pointed to malformed escaped JSON/SSE string literals in `CloudInferenceTransportTest.kt` at the Gemini and OpenRouter multiline SSE fixture tests. The over-escaped regular Kotlin strings emitted literal backslash sequences and prematurely terminated around JSON property quotes, causing cascading unresolved-reference and syntax errors.
+- Correction committed: replace both fixtures with Kotlin raw triple-quoted strings containing actual SSE line boundaries. Preserve the intended protocol coverage: comment/heartbeat line ignored; multiple `data:` lines joined into one JSON event; OpenRouter usage-only event retained; `[DONE]` terminates the stream. No production parser or provider behavior changed.
+- Validation boundary: #1059 did not execute JUnit tests, revision-bound adapter evidence generation, APK compilation/signing or Android 15 instrumentation. The fixture correction is committed but awaits the next user-dispatched workflow; no passing tests/build are claimed.
