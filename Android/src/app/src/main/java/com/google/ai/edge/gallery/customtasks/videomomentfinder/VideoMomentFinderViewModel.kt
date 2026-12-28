@@ -538,9 +538,9 @@ constructor(
             Log.w(
               TAG,
               "Retrieval service unavailable while deleting project ${project.id}; its indexed" +
-                " windows leak in ${VideoMomentFinderTask.DATABASE_NAME} until the model" +
-                " directory holding that database is deleted, since this project is about to be" +
-                " removed from DataStore and can never be reprocessed",
+                " windows remain in the embedding-space-specific database until app data is" +
+                " cleared, since this project is about to be removed from DataStore and can never" +
+                " be reprocessed",
             )
           } else {
             val deletedRecordCount =
@@ -1066,9 +1066,9 @@ constructor(
    * the vector store holds none of them, or they were embedded against a model whose audio support
    * differs from the current one.
    *
-   * The flag lives in [dataStore] while the vectors live in the model directory, so deleting the
-   * model wipes the vectors without touching the flag. Reconciling against the store each time a
-   * service is attached makes that divergence self-healing, whatever caused it.
+   * The flag lives in [dataStore] while vectors live in an embedding-space-specific database, so
+   * losing that database does not touch the flag. Reconciling against the store each time an index
+   * is attached makes that divergence self-healing, whatever caused it.
    *
    * The empty case is unambiguous because a successfully processed project always has at least one
    * indexed window: [processProject] aborts without setting the flag when it indexes none. So
