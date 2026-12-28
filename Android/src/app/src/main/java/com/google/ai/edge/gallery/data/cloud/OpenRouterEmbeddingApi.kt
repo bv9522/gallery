@@ -17,6 +17,7 @@ import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingSpaceIdent
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingVector
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
 import io.ktor.client.HttpClient
+import java.io.IOException
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -32,6 +33,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -318,44 +320,70 @@ private class OpenRouterEmbeddingProvider(
     val bodyText = body.toString()
     require(bodyText.toByteArray(Charsets.UTF_8).size.toLong() <= MAX_CLOUD_EMBEDDING_REQUEST_BYTES) { "OpenRouter embedding request exceeds Gallery's 16 MiB serialized request limit." }
     val startedAt = System.nanoTime()
-    val response = try {
-      httpClient.post(OPENROUTER_EMBEDDINGS_URL) {
-        contentType(ContentType.Application.Json)
-        header(HttpHeaders.Authorization, "Bearer $apiKey")
-        header("HTTP-Referer", "https://github.com/bv9522/gallery")
-        header("X-Title", "Google AI Edge Gallery")
-        setBody(bodyText)
+    var responseBody: String? = null
+    var responseRequestId: String? = null
+    var attempt = 0
+    while (responseBody == null) {
+      attempt++
+      currentCoroutineContext().ensureActive()
+      val response = try {
+        httpClient.post(OPENROUTER_EMBEDDINGS_URL) {
+          contentType(ContentType.Application.Json)
+          header(HttpHeaders.Authorization, "Bearer $apiKey")
+          header("HTTP-Referer", "https://github.com/bv9522/gallery")
+          header("X-Title", "Google AI Edge Gallery")
+          setBody(bodyText)
+        }
+      } catch (failure: CancellationException) {
+        throw failure
+      } catch (failure: Throwable) {
+        if (attempt < OPENROUTER_EMBEDDING_MAX_ATTEMPTS && failure.isRetryableOpenRouterNetworkFailure()) {
+          delay(OPENROUTER_EMBEDDING_RETRY_DELAY_MILLIS)
+          continue
+        }
+        throw CloudProviderException(
+          CloudProvider.OPENROUTER,
+          null,
+          "OpenRouter embedding request failed before a response was received.",
+          errorKindOverride = CloudProviderErrorKind.NETWORK,
+          requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
+        )
       }
-    } catch (failure: CancellationException) {
-      throw failure
-    } catch (failure: Throwable) {
-      throw CloudProviderException(CloudProvider.OPENROUTER, null,
-        "OpenRouter embedding request failed before a response was received.",
-        errorKindOverride = CloudProviderErrorKind.NETWORK,
-        requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L))
+
+      val body = response.readBoundedCloudResponseText(CloudProvider.OPENROUTER)
+      responseRequestId = response.headers["x-request-id"] ?: response.headers["request-id"]
+      if (!response.status.isSuccess()) {
+        val rateLimit = parseOpenRouterRateLimitMetadata(response.headers, body)
+        val retryableStatus = response.status.value == 429 || response.status.value in 500..599
+        val retryAfter = rateLimit?.retryAfterSeconds
+        val retryPermitted = rateLimit?.shouldRetry != false && (retryAfter == null || retryAfter <= OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS)
+        if (attempt < OPENROUTER_EMBEDDING_MAX_ATTEMPTS && retryableStatus && retryPermitted) {
+          delay((retryAfter ?: 1L).coerceIn(0L, OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS) * 1_000L)
+          continue
+        }
+        throw CloudProviderException(
+          CloudProvider.OPENROUTER,
+          response.status.value,
+          "OpenRouter embedding request returned HTTP ${response.status.value}.",
+          retryAfterSeconds = retryAfter,
+          providerRequestId = responseRequestId,
+          rateLimit = rateLimit,
+          requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
+        )
+      }
+      responseBody = body
     }
+    currentCoroutineContext().ensureActive()
     val duration = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L)
-    val responseBody = response.readBoundedCloudResponseText(CloudProvider.OPENROUTER)
-    if (!response.status.isSuccess()) {
-      val rateLimit = parseOpenRouterRateLimitMetadata(response.headers, responseBody)
-      throw CloudProviderException(
-        CloudProvider.OPENROUTER,
-        response.status.value,
-        "OpenRouter embedding request returned HTTP ${response.status.value}.",
-        retryAfterSeconds = rateLimit?.retryAfterSeconds,
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
-        rateLimit = rateLimit,
-        requestDurationMillis = duration,
-      )
-    }
     val root = try {
-      parseObject(responseBody, "MALFORMED_EMBEDDING_RESPONSE")
+      parseObject(checkNotNull(responseBody), "MALFORMED_EMBEDDING_RESPONSE")
     } catch (failure: OpenRouterEmbeddingCatalogException) {
       throw CloudProviderException(
         CloudProvider.OPENROUTER,
         null,
         "OpenRouter embedding response was malformed.",
         errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+        providerRequestId = responseRequestId,
         requestDurationMillis = duration,
       )
     }
@@ -435,6 +463,25 @@ private class OpenRouterEmbeddingProvider(
       require(it.isNotBlank()) { "Embedding text input cannot be blank." }
     }
   }
+}
+
+private const val OPENROUTER_EMBEDDING_MAX_ATTEMPTS = 2
+private const val OPENROUTER_EMBEDDING_RETRY_DELAY_MILLIS = 1_000L
+private const val OPENROUTER_EMBEDDING_MAX_RETRY_AFTER_SECONDS = 60L
+
+private fun Throwable.isRetryableOpenRouterNetworkFailure(): Boolean {
+  var current: Throwable? = this
+  while (current != null) {
+    if (current is IOException) return true
+    if (current.javaClass.simpleName in setOf(
+        "ConnectTimeoutException",
+        "HttpRequestTimeoutException",
+        "SocketTimeoutException",
+      )
+    ) return true
+    current = current.cause
+  }
+  return false
 }
 
 private fun parseObject(body: String, code: String): JsonObject = try {
