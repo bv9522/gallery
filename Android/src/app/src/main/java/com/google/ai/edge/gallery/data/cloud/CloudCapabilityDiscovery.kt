@@ -183,7 +183,10 @@ data class GalleryAdapterContract(
   val completeAndTested: Boolean
     get() = implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED &&
       requiredGalleryAdapterTestCoverage(provider, operation).isNotEmpty() &&
-      testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, operation)) && evidenceSources.isNotEmpty() &&
+      testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, operation)) &&
+      GalleryAdapterValidationEvidence.current?.covers(
+        provider, operation, requiredGalleryAdapterTestCoverage(provider, operation),
+      ) == true && evidenceSources.isNotEmpty() &&
       modelMatchingRule.isNotBlank() && endpointSelection.isNotBlank() && httpMethod.isNotBlank() &&
       requiredHeaders.isNotEmpty() && requestSerialization.isNotBlank() && inputRequirements.isNotEmpty() &&
       contentFormatting.isNotBlank() && responseParsing.isNotBlank() && resultDelivery.isNotBlank() &&
@@ -194,7 +197,9 @@ data class GalleryAdapterContract(
   val toolCallingCompleteAndTested: Boolean
     get() = operation in setOf(
       CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
-    ) && completeAndTested && testCoverage.containsAll(requiredFunctionCallingTestCoverage(provider))
+    ) && completeAndTested &&
+      testCoverage.containsAll(requiredFunctionCallingTestCoverage(provider)) &&
+      GalleryAdapterValidationEvidence.current?.coversCases(requiredFunctionCallingTestCoverage(provider)) == true
 }
 
 /** Runtime registry has no eligibility cache: replacement registrations are visible immediately. */
