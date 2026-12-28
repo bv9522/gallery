@@ -26,6 +26,21 @@ class GalleryAdapterValidationEvidenceTest {
   }
 
   @Test
+  fun adapterCannotClaimTestedStatusWithoutMatchingRuntimeEvidence() {
+    val contract = GalleryAdapterRegistry.default.contract(
+      CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION,
+    )!!
+    GalleryAdapterValidationEvidence.installForTest(null)
+    assertFalse(contract.completeAndTested)
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        sha, contract.testCoverage.map { it.name }.toSet(),
+      ),
+    )
+    assertTrue(contract.completeAndTested)
+  }
+
+  @Test
   fun validEvidenceCoversOnlyPassedRegisteredCases() {
     val evidence = GalleryAdapterValidationEvidence.validForTest(sha, setOf(GalleryAdapterTestCase.GEMINI_TEXT_JSON.name))
     assertTrue(evidence.coversCases(setOf(GalleryAdapterTestCase.GEMINI_TEXT_JSON)))
