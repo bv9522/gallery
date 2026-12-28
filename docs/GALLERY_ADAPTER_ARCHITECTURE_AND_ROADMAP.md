@@ -555,3 +555,94 @@ Provider documentation:
 - OpenRouter hosted container file attachment: https://openrouter.ai/docs/guides/features/containers
 
 No tests, builds, APK generation, live provider calls, or GitHub Actions workflows were run.
+
+## 23. G5 dedicated API families — readiness audit and implementation plan
+
+**Status: architecture and source audit complete; no G5 runtime implementation changes made. Execution validation remains deferred until the agreed comprehensive validation phase.**
+
+G5 introduces dedicated API-family contracts. It is not a generic abstraction project: each family is added only when a concrete Gallery feature needs it. Embeddings is first because it is the immediate dependency for Cloud Video Moment. Asynchronous jobs and typed artifacts remain deferred until a feature requires those lifecycles.
+
+### Current source baseline
+
+- `CloudOperation.EMBEDDINGS`, `GEMINI_EMBEDDINGS`, and `OPENROUTER_EMBEDDINGS` already exist in the provider operation catalogue. Gemini `embedContent` and OpenRouter `/api/v1/embeddings` routes are documented, but the executable transport profile deliberately returns no implementation for either family.
+- There is no Gallery embedding request/result contract, no dedicated embedding transport, and no embedding-specific adapter test coverage. The current `requiredGalleryAdapterTestCoverage` returns no cases for EMBEDDINGS, so the route cannot become executable accidentally.
+- OpenRouter's current catalog source calls `/api/v1/models?output_modalities=all`. The dedicated embeddings catalogue is `GET /api/v1/embeddings/models`; it publishes exact embedding model IDs and typed input/output modality metadata. The existing chat catalogue must not be treated as the authoritative embedding catalogue.
+- Gemini's existing `/v1beta/models` catalogue already exposes supported generation methods, which can establish whether an exact model offers `embedContent`. Exact model identity and documented modality evidence still need to be checked separately.
+- Local embedding is implemented by `OnDeviceEmbedder` and `UniversalOnDeviceEmbedder` in `services/semanticretrieval/OnDeviceEmbedder.kt`. It is synchronous, with nullable vector results, and currently handles text, images, image batches, and supported multimodal combinations including audio.
+- `SemanticRetrievalService` owns MediaPipe's `SemanticRetriever` and `VectorStore`, delegates embedding through a private `DelegatingEmbeddingProvider`, and creates `SqliteVectorStore` with the fixed `GemmaEmbeddingModelStore.DEFAULT_EMBEDDING_DIMENSION = 768`. Video Moment currently holds this concrete service directly. This is the key Local/Gemma coupling to remove from the shared feature boundary, without changing Local's behavior.
+- The current OpenRouter model Picker has capability groups ANALYSIS, EDITING and GENERATION. EMBEDDINGS is an operation but has no Picker group. Adding an EMBEDDING group must be paired with a real dedicated embedding catalogue and exact-model operation evidence; a UI-only filter would be misleading.
+
+### G5-A — Shared embedding contract and index-space identity
+
+Create a dedicated provider-neutral asynchronous embedding contract. Do not extend `CloudInferenceRequest` or `CloudInferenceResult`.
+
+The contract should represent:
+- Typed inputs: text, image, audio and video/media sources, with explicit MIME and bounded source semantics. A request can contain multiple parts where the provider supports aggregation.
+- Batch requests and stable per-input result ordering where the provider supports batching.
+- Explicit model identity, requested output dimensionality, task/purpose settings and provider-specific options only where supported.
+- Results containing one vector per requested item (or one documented aggregate vector for a multi-part item), exact dimensions, usage/cost metadata and an immutable embedding-space identity.
+- Coroutine cancellation, bounded provider retry, request correlation, safe diagnostics and no streaming assumption.
+- Strict response checks: expected result count/order, non-empty vectors, finite values, consistent dimensions and provider-reported usage. An HTTP-success response with an empty vector is a failure, never a successful empty embedding.
+
+Define an `EmbeddingSpaceIdentity` that distinguishes at least provider, exact model ID/version where available, actual vector dimension, task/purpose configuration, normalization/representation settings, and relevant preprocessing version. Equal dimensions do not make two models' vectors comparable. Never mix vectors from different identities in one index.
+
+Adapt the existing synchronous `OnDeviceEmbedder` behind this shared suspendable interface using the existing IO execution boundary. Preserve its MediaPipe initialization, accelerator selection, Gemma model lifecycle, audio behavior and Local database behavior. Do not force MediaPipe itself to become a Cloud-aware component.
+
+### G5-B — OpenRouter dedicated embeddings adapter
+
+Implement OpenRouter first as the first Cloud provider slice:
+- Add a dedicated source for `GET /api/v1/embeddings/models`; do not infer embedding model availability from the chat model catalogue.
+- Retain exact model IDs, canonical/version identity where supplied, input modalities, output modality, context length, supported encoding parameters and model-specific metadata. Treat optional modality arrays as optional, not malformed by omission.
+- Add a dedicated `POST /api/v1/embeddings` transport with OpenRouter authentication, request IDs, rate-limit/usage normalization, bounded retries and cancellation.
+- Initial Gallery support is text and image input only, subject to the exact model's advertised modalities and supported input shape. Do not claim universal audio or video support for OpenRouter embedding models.
+- Validate response count, indices, vector presence, finite numeric values and consistent dimensions. Capture actual dimension from returned vectors; never assume a universal OpenRouter dimension.
+- Do not add streaming; OpenRouter's documented Embeddings API returns complete responses.
+- Keep this transport separate from OpenRouter Chat Completions and from the OpenRouter Files API. Uploaded workspace file IDs are not established as direct embedding input references.
+
+### G5-C — Gemini Embedding 2 adapter
+
+Implement Gemini Developer API as the second Cloud provider slice:
+- Add a dedicated `embedContent` / `batchEmbedContents` source with Gemini API-key authentication and provider-native Content/Part serialization.
+- Start with exact `gemini-embedding-2` evidence and support text, image, audio, video and PDF only within the provider's documented limits and the exact operation's verified evidence.
+- Preserve the distinction between multiple input parts aggregated into one embedding and multiple Content items producing separate embeddings. This is important for Video Moment's one-vector-per-window design.
+- Support explicit `output_dimensionality`; record the actual returned dimension and normalization behavior in embedding-space identity.
+- Validate every returned vector, including non-empty values on successful HTTP responses. Do not silently accept zero-length vectors.
+- Treat the Files API handoff as a separate capability check. G4's file handle being valid for GenerateContent does not by itself prove that the embedding endpoint accepts that reference. The current public documentation describes Files API media input, but there are recent community reports of `fileData` failures on `embedContent`; do not make large-file embedding depend on that handoff without a separately verified implementation path. Inline media remains a distinct documented path.
+
+### G5-D — Registry, Picker and eligibility
+
+- Add EMBEDDING as an independent capability group in the shared, interface-agnostic Cloud Picker. It must be backed by the dedicated embedding catalog and exact-model evidence, not inferred from chat text/image/video support.
+- Preserve separate catalog identity and completeness for OpenRouter embedding models. Do not silently merge the embedding endpoint's model list into the existing chat snapshot or let a chat catalog refresh falsely mark embedding models as disappeared. The same Picker can present both catalog families through a unified view while retaining their source identity.
+- Keep the conversational/video-analysis model and the embedding model as separate choices. A Cloud Video Moment analysis model does not need native embedding support if Gallery supplies a separate verified embedding provider.
+- Native model Embedding capability is independent from Gallery-managed embedding availability. Gallery-hosted indexing/retrieval does not require Function Calling. Only a model-directed embedding/search tool invocation requires verified Function Calling or an equivalent tool mechanism.
+- Keep credential, account-access, consent, cost, modality, exact-model and Gallery-adapter gates separate. A model's advertised embedding modality alone does not make a Gallery embedding operation executable.
+
+### G5-E — Video Moment integration boundary (separate feature project)
+
+The Video Moment feature should consume the shared embedding/index contract; it should not contain Gemini or OpenRouter request serializers.
+
+- Preserve the current Local Gemma path and its existing project metadata, frame/audio segmentation, timestamps, saved moments, retrieval and clip-editing behavior.
+- Make the embedding provider injectable so the same indexing and retrieval workflow can use Local or Cloud embeddings.
+- Decouple vector-index ownership from `GemmaEmbeddingModelStore`. Each index must be created for one immutable `EmbeddingSpaceIdentity`, with the actual dimension supplied to the vector store.
+- Keep Local Gemma's existing database path and 768-dimensional data intact. Cloud embedding spaces use separate index identities/databases; no in-place mixing or implicit migration.
+- Keep Video Moment eligibility tied to verified video analysis/handling and the complete Gallery workflow, not to the selected conversational model having native embedding output.
+- Keep Gallery-managed indexing/retrieval available to models without Function Calling. Tool-based model-directed search remains a separate optional capability.
+
+### Explicitly deferred beyond G5 Embeddings
+
+- Generic asynchronous job transport and job polling/cancellation: implement only for a concrete provider operation that needs it.
+- Typed generated image/audio/video artifact contracts and storage/delivery: implement only when an approved feature needs them.
+- OpenRouter audio/video embedding support beyond exact-model evidence and a demonstrated request format.
+- OpenRouter Files API to Embeddings API reference handoff.
+- Automatic migration of existing Gemma vectors into a Cloud embedding space. Different embedding spaces require re-embedding from original source material.
+- Live provider calls, paid inference, Android device tests, Gradle builds and GitHub Actions execution remain outside this source-planning increment and require the separately agreed approval.
+
+### Recommended G5 implementation order
+
+1. G5-A: define the shared asynchronous embedding contract, immutable embedding-space identity and Local Gemma adapter; keep Local behavior unchanged.
+2. G5-B: add the OpenRouter embedding model catalog and text/image transport with dedicated offline regression coverage.
+3. G5-C: add Gemini Embedding 2 direct transport, multimodal serialization, aggregation/batch semantics and strict vector validation.
+4. G5-D: integrate exact-model evidence, dedicated catalog persistence, Picker EMBEDDING capability and independent preflight gates.
+5. G5-E: hand the contract to the separate Video Moment feature project for Cloud indexing/retrieval integration.
+
+Each increment must be source-reviewed and registered for the eventual single comprehensive validation pass. No G5 adapter is considered tested or executable until the revision-bound G0 evidence confirms its required tests passed.
