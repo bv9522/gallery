@@ -626,14 +626,9 @@ class CloudJobCoordinator @Inject constructor(
     } catch (failure: CloudJobSubmissionNotDispatchedException) {
       withContext(NonCancellable) { store.markSubmissionNotDispatched(intent.id) }
       throw failure.cause ?: failure
-    } catch (failure: CloudProviderException) {
-      val status = failure.normalizedError.httpStatus
-      if (status in 400..499 && status != 408) {
-        withContext(NonCancellable) { store.markSubmissionRejected(intent.id) }
-      } else {
-        withContext(NonCancellable) { store.markSubmissionOutcomeUnknown(intent.id) }
-      }
-      throw failure
+    } catch (failure: CloudJobSubmissionRejectedException) {
+      withContext(NonCancellable) { store.markSubmissionRejected(intent.id) }
+      throw failure.cause ?: failure
     } catch (failure: Exception) {
       withContext(NonCancellable) { store.markSubmissionOutcomeUnknown(intent.id) }
       throw failure
