@@ -128,6 +128,35 @@ data class CloudRemoteFileReference(
     get() = state == CloudRemoteFileState.ACTIVE
 }
 
+
+enum class CloudFileUploadProtocol {
+  RESUMABLE_CHUNKS,
+  SINGLE_REQUEST_MULTIPART,
+}
+
+/** Explicit file-route metadata, separate from model inference operation routes. */
+data class CloudFileTransportRoute(
+  val provider: CloudProvider,
+  val uploadEndpoint: String,
+  val metadataEndpoint: String,
+  val deleteEndpoint: String,
+  val uploadMethod: String,
+  val metadataMethod: String,
+  val deleteMethod: String,
+  val uploadProtocol: CloudFileUploadProtocol,
+  val authenticationHeader: String,
+) {
+  init {
+    require(uploadEndpoint.startsWith("https://"))
+    require(metadataEndpoint.startsWith("https://"))
+    require(deleteEndpoint.startsWith("https://"))
+    require(uploadMethod == "POST")
+    require(metadataMethod == "GET")
+    require(deleteMethod == "DELETE")
+    require(authenticationHeader.isNotBlank())
+  }
+}
+
 /**
  * Provider-neutral file lifecycle. Implementations own provider-specific upload framing,
  * authentication, retry/resume rules, metadata parsing, and deletion semantics.
@@ -135,6 +164,7 @@ data class CloudRemoteFileReference(
 interface CloudFileTransport {
   val provider: CloudProvider
   val constraints: CloudFileProviderConstraints
+  val route: CloudFileTransportRoute
 
   suspend fun upload(
     source: CloudFileUploadSource,
@@ -189,6 +219,18 @@ internal val OPENROUTER_FILE_CONSTRAINTS = CloudFileProviderConstraints(
 class CloudFileTransportRegistry(transports: Collection<CloudFileTransport>) {
   private val byProvider = transports.associateBy { it.provider }.also { indexed ->
     require(indexed.size == transports.size) { "Cloud file transport registry contains duplicate providers." }
+    transports.forEach { transport ->
+      require(transport.route.provider == transport.provider) {
+        "Cloud file route provider does not match its transport."
+      }
+      require(
+        transport.route.uploadProtocol == if (transport.constraints.capabilities.resumableUpload) {
+          CloudFileUploadProtocol.RESUMABLE_CHUNKS
+        } else {
+          CloudFileUploadProtocol.SINGLE_REQUEST_MULTIPART
+        },
+      ) { "Cloud file upload protocol does not match the transport's declared capabilities." }
+    }
   }
 
   fun transport(provider: CloudProvider): CloudFileTransport? = byProvider[provider]
