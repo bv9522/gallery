@@ -223,53 +223,16 @@ open class SemanticRetrievalService(
     const val DEFAULT_DATABASE_NAME = "semantic_retrieval.db"
     private val inMemoryVectorStores = ConcurrentHashMap<String, InMemoryVectorStore>()
 
-    /**
-     * Column names used in MediaPipe's `SqliteVectorStore` (`rag_vector_store` table).
-     *
-     * Since MediaPipe's `SqliteMemoryStore::ToMemoryRecord` merges both SQLite column values and
-     * parsed JSON user metadata into a single `Metadata` proto before
-     * `SqliteVectorStore.toMetadataMap` builds an `ImmutableMap`, user metadata keys matching any
-     * of these column names cause an `IllegalArgumentException: Multiple entries with same key`
-     * crash unless escaped in the stored JSON.
-     */
-    val SQLITE_RESERVED_METADATA_KEYS =
-      setOf(
-        "ROWID",
-        "text",
-        "embeddings",
-        "record_id",
-        "content_type",
-        "parent_id",
-        "parent_text",
-        "child_ids",
-        "metadata",
-      )
+    /** Reserved MediaPipe columns retained for compatibility with existing Local callers. */
+    val SQLITE_RESERVED_METADATA_KEYS = SemanticRetrievalMetadata.SQLITE_RESERVED_METADATA_KEYS
 
-    const val USER_METADATA_KEY_PREFIX = "_user_"
+    const val USER_METADATA_KEY_PREFIX = SemanticRetrievalMetadata.USER_METADATA_KEY_PREFIX
 
     fun encodeMetadataForStore(metadata: Map<String, String>): Map<String, String> =
-      metadata.mapKeys { (key, _) ->
-        if (key in SQLITE_RESERVED_METADATA_KEYS || key.startsWith(USER_METADATA_KEY_PREFIX)) {
-          "$USER_METADATA_KEY_PREFIX$key"
-        } else {
-          key
-        }
-      }
+      SemanticRetrievalMetadata.encodeForStore(metadata)
 
-    fun decodeMetadataFromStore(metadata: Map<String, String>): Map<String, String> = buildMap {
-      for ((key, value) in metadata) {
-        if (
-          !key.startsWith(USER_METADATA_KEY_PREFIX) && "$USER_METADATA_KEY_PREFIX$key" !in metadata
-        ) {
-          put(key, value)
-        }
-      }
-      for ((key, value) in metadata) {
-        if (key.startsWith(USER_METADATA_KEY_PREFIX)) {
-          put(key.removePrefix(USER_METADATA_KEY_PREFIX), value)
-        }
-      }
-    }
+    fun decodeMetadataFromStore(metadata: Map<String, String>): Map<String, String> =
+      SemanticRetrievalMetadata.decodeFromStore(metadata)
 
     fun cosineSimilarity(v1: FloatArray, v2: FloatArray): Float {
       if (v1.size != v2.size || v1.isEmpty()) return 0f
