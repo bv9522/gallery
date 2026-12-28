@@ -44,7 +44,7 @@ enum class CloudGalleryInterface {
 }
 
 enum class CloudProviderApiFamily {
-  GEMINI_CONTENT_GENERATION, GEMINI_EMBEDDINGS,
+  GEMINI_CONTENT_GENERATION, GEMINI_EMBEDDINGS, GEMINI_INTERACTIONS,
   OPENROUTER_CHAT_COMPLETIONS, OPENROUTER_EMBEDDINGS, UNKNOWN,
 }
 
@@ -113,7 +113,14 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       responseFormatMarker = "Embedding vectors",
       lifecycleMarkers = setOf("single response", "cancellation"),
     )
-    CloudProviderApiFamily.GEMINI_PRED,
+    CloudProviderApiFamily.GEMINI_INTERACTIONS -> ExecutableTransportProfile(
+      httpMethod = "POST",
+      requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
+      streamingHeaderNames = emptySet(),
+      requestFormatMarker = "Gemini Interactions background JSON",
+      responseFormatMarker = "Interaction resource",
+      lifecycleMarkers = setOf("background submit/get/cancel/delete", "stored interaction retention"),
+    )
     CloudProviderApiFamily.UNKNOWN -> null
   }
 
@@ -171,6 +178,8 @@ internal fun providerAdapterRouteConsistencyIssues(
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents" ->
         CloudProviderApiFamily.GEMINI_EMBEDDINGS
+      "https://generativelanguage.googleapis.com/v1beta/interactions" ->
+        CloudProviderApiFamily.GEMINI_INTERACTIONS
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse" ->
         CloudProviderApiFamily.GEMINI_CONTENT_GENERATION
@@ -192,7 +201,7 @@ internal fun providerAdapterRouteConsistencyIssues(
   if (route.requestFormat.isBlank() || route.responseFormat.isBlank() || route.lifecycle.isBlank()) {
     add("Request, response, and lifecycle metadata must all be present.")
   }
-  if (route.provider == CloudProvider.GEMINI_DEVELOPER) {
+  if (route.provider == CloudProvider.GEMINI_DEVELOPER && route.apiFamily != CloudProviderApiFamily.GEMINI_INTERACTIONS) {
     val documentedMethod = route.endpointTemplate?.substringAfterLast(':')
     if (!route.endpointTemplate.isNullOrBlank() && documentedMethod !in route.exactModelMethods) {
       add("Gemini endpoint method does not match its exact-model method declaration.")
