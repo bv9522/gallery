@@ -17,6 +17,8 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import java.io.InputStream
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Provider-owned file retention is not interchangeable with Gallery's local source lifetime. */
 enum class CloudFileRetentionPolicy {
@@ -204,7 +206,7 @@ suspend fun <T> CloudFileTransport.withTemporaryUpload(
   } finally {
     if (file.ownership == CloudRemoteFileOwnership.GALLERY_MANAGED) {
       try {
-        delete(file)
+        withContext(NonCancellable) { delete(file) }
       } catch (cleanupFailure: Throwable) {
         if (operationFailure != null) {
           operationFailure.addSuppressed(cleanupFailure)
