@@ -49,6 +49,11 @@ class GalleryAdapterValidationEvidence private constructor(
 
     internal fun parse(json: String, expectedCommitSha: String): GalleryAdapterValidationEvidence {
       val root = JSONObject(json)
+      require(root.getString("repository") == "bv9522/gallery") { "Adapter evidence repository is incorrect." }
+      require(root.getString("workflowRunId").isNotBlank()) { "Adapter evidence workflow run ID is missing." }
+      require(root.getString("sourceOfRequirements") == "CloudCapabilityDiscovery.kt:GalleryAdapterTestCase") {
+        "Adapter evidence test registry is unexpected."
+      }
       require(root.getInt("schemaVersion") == 1) { "Unsupported adapter evidence schema." }
       val commit = root.getString("commitSha")
       require(commit.matches(Regex("[0-9a-f]{40}")) && commit == expectedCommitSha) {
@@ -72,7 +77,8 @@ class GalleryAdapterValidationEvidence private constructor(
         require(test.getString("resultFile").endsWith(".xml")) { "Adapter test result file is missing." }
         require(ids.add(test.getString("id"))) { "Adapter evidence contains duplicate test identifiers." }
       }
-      require(ids.isNotEmpty()) { "Adapter evidence contains no tests." }
+      val expectedIds = GalleryAdapterTestCase.entries.map { it.name }.toSet()
+      require(ids == expectedIds) { "Adapter evidence does not exactly match the current required test registry." }
       return GalleryAdapterValidationEvidence(commit, ids)
     }
   }
