@@ -282,7 +282,7 @@ class CloudModelPickerInstrumentedTest {
   }
 
   @Test
-  fun capabilitiesCategoryShowsThreeGeneralGroupsAndRejectsUnknownSupport() {
+  fun capabilitiesCategoryShowsFourGeneralGroupsAndRejectsUnknownSupport() {
     val imageAnalysis = model("image-analysis", "Image Analysis", PricingClass.FREE, imageInput = true,
       compatibility = CloudChatCompatibility.SPECIALIZED)
     val imageGenerationWithoutAdapter = model("image-generation", "Image Generation", PricingClass.FREE)
@@ -299,7 +299,7 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("filter_category_CAPABILITIES")
     composeRule.onNodeWithTag("filter_category_CAPABILITIES").performClick()
     composeRule.onNodeWithTag("filter_options_CAPABILITIES").assertExists()
-    listOf("ANALYSIS", "EDITING", "GENERATION").forEach { group ->
+    listOf("ANALYSIS", "EDITING", "GENERATION", "EMBEDDING").forEach { group ->
       composeRule.onNodeWithTag("filter_option_CAPABILITIES_$group").assertExists()
     }
     assertTrue(composeRule.onAllNodesWithTag("filter_category_MODEL_TYPE").fetchSemanticsNodes().isEmpty())
