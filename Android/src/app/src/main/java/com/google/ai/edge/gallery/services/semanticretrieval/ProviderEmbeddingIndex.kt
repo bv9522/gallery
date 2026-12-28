@@ -14,7 +14,6 @@ import com.google.mediapipe.tasks.retrieval.components.VectorStore
 import com.google.mediapipe.tasks.retrieval.model.RetrievalRecord
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +39,7 @@ private const val METADATA_KEY_EMBEDDING_SPACE = "gallery_embedding_space"
  * Gemma database and its 768-dimensional rows are never opened, migrated, or mixed by this class.
  */
 class ProviderEmbeddingIndex(
-  context: Context,
+  context: Context?,
   private val provider: EmbeddingProvider,
   private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
   customVectorStore: VectorStore? = null,
@@ -57,12 +56,12 @@ class ProviderEmbeddingIndex(
   val databaseName: String = databaseNameFor(space)
 
   private val vectorStore: VectorStore by lazy {
-    customVectorStore ?: try {
-      SqliteVectorStore(context, databaseName, dimensions)
-    } catch (failure: Throwable) {
-      Log.w(TAG, "SQLite vector index unavailable for $databaseName; using in-memory storage.", failure)
-      inMemoryStores.computeIfAbsent(databaseName) { InMemoryVectorStore() }
-    }
+    customVectorStore ?: SqliteVectorStore(
+      requireNotNull(context) { "A persistent Video Moment index requires an Android context." }
+        .applicationContext,
+      databaseName,
+      dimensions,
+    )
   }
 
   private val loadMutex = Mutex()
@@ -190,6 +189,9 @@ class ProviderEmbeddingIndex(
     }
   }
 
+  override fun supportsImageEmbedding(): Boolean =
+    EmbeddingModality.IMAGE in provider.capabilities.inputModalities
+
   override fun supportsAudioEmbedding(): Boolean =
     EmbeddingModality.AUDIO in provider.capabilities.inputModalities
 
@@ -239,8 +241,6 @@ class ProviderEmbeddingIndex(
   }
 
   companion object {
-    private val inMemoryStores = ConcurrentHashMap<String, InMemoryVectorStore>()
-
     /** Stable database identity derived from every field that can change vector compatibility. */
     fun databaseNameFor(space: EmbeddingSpaceIdentity): String {
       require(space.dimensions != null && space.dimensions > 0) {
