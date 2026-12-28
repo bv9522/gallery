@@ -1344,11 +1344,11 @@ private fun geminiFinishReason(
   reason: String?,
   hasToolCalls: Boolean,
   requestId: String?,
-): CloudFinishReason = when (reason) {
-  "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
-  "MAX_TOKENS" -> CloudFinishReason.LENGTH
-  reason?.let(GEMINI_CONTENT_FILTER_FINISH_REASONS::contains) == true -> CloudFinishReason.CONTENT_FILTER
-  "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
+): CloudFinishReason = when {
+  reason == "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
+  reason == "MAX_TOKENS" -> CloudFinishReason.LENGTH
+  reason != null && reason in GEMINI_CONTENT_FILTER_FINISH_REASONS -> CloudFinishReason.CONTENT_FILTER
+  reason == "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
     provider = CloudProvider.GEMINI_DEVELOPER,
     statusCode = null,
     message = "Gemini rejected the request because the account is limited or disabled.",
