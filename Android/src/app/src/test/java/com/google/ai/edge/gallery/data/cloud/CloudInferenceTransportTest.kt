@@ -218,7 +218,7 @@ data: [DONE]
   fun geminiHandlesSseCommentsAndMultilineData() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        ": keepalive\\n\\ndata: {\\ndata: \\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"Gemini framed.\\"}]},\\"finishReason\\":\\"STOP\\"}]}\\n\\n",
+        ": keepalive\\n\\ndata: {\\ndata: \\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"Gemini framed.\\"}]},\\"finishReason\\":\\"STOP\\"}],\\"responseId\\":\\"gemini-sse-response-id\\"}\\n\\n",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
       )
@@ -229,6 +229,7 @@ data: [DONE]
         .filterIsInstance<CloudStreamEvent.Completed>().single().result
       assertEquals("Gemini framed.", result.text)
       assertEquals(CloudFinishReason.STOP, result.finishReason)
+      assertEquals("gemini-sse-response-id", result.providerRequestId)
     } finally { client.close() }
   }
 
