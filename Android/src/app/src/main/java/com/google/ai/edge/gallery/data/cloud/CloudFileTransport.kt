@@ -38,6 +38,10 @@ data class CloudFileTransferCapabilities(
   val resumableUpload: Boolean,
   val remoteMetadata: Boolean,
   val remoteDeletion: Boolean,
+  /** True only when the returned handle can be placed directly in a model inference request. */
+  val directModelInputReference: Boolean,
+  /** True when the provider documents a separate hosted-container file attachment path. */
+  val hostedContainerReference: Boolean,
   val retentionPolicy: CloudFileRetentionPolicy,
 )
 
@@ -120,7 +124,7 @@ data class CloudRemoteFileReference(
   }
 
   /** A processing or unknown file cannot be attached to inference yet. */
-  val readyForInference: Boolean
+  val readyForProviderUse: Boolean
     get() = state == CloudRemoteFileState.ACTIVE
 }
 
@@ -151,6 +155,8 @@ internal val GEMINI_FILE_CONSTRAINTS = CloudFileProviderConstraints(
     resumableUpload = true,
     remoteMetadata = true,
     remoteDeletion = true,
+    directModelInputReference = true,
+    hostedContainerReference = false,
     retentionPolicy = CloudFileRetentionPolicy.PROVIDER_EXPIRING,
   ),
 )
@@ -173,6 +179,8 @@ internal val OPENROUTER_FILE_CONSTRAINTS = CloudFileProviderConstraints(
     resumableUpload = false,
     remoteMetadata = true,
     remoteDeletion = true,
+    directModelInputReference = false,
+    hostedContainerReference = true,
     retentionPolicy = CloudFileRetentionPolicy.PERSISTENT_UNTIL_DELETED,
   ),
 )
