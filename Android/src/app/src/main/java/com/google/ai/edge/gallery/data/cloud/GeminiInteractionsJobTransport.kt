@@ -206,15 +206,15 @@ class GeminiInteractionsJobTransport @Inject constructor(
     return buildList {
       steps.forEachIndexed stepLoop@ { stepIndex, stepElement ->
         val step = stepElement as? JsonObject ?: return@stepLoop
-        if (step.string("type") != "model_output") return@forEachIndexed
-        val parts = step["content"] as? JsonArray ?: return@forEachIndexed
+        if (step.string("type") != "model_output") return@stepLoop
+        val parts = step["content"] as? JsonArray ?: return@stepLoop
         parts.forEachIndexed partLoop@ { contentIndex, partElement ->
-          val part = partElement as? JsonObject ?: return@forEachIndexed
+          val part = partElement as? JsonObject ?: return@partLoop
           val kind = when (part.string("type")) {
             "image" -> CloudArtifactKind.IMAGE
             "audio" -> CloudArtifactKind.AUDIO
             "video" -> CloudArtifactKind.VIDEO
-            else -> return@forEachIndexed
+            else -> return@partLoop
           }
           val mimeType = part.string("mime_type")
             ?: throw CloudProviderException(
