@@ -68,7 +68,8 @@ class CloudFileTransportTest {
       assertEquals(CloudProvider.GEMINI_DEVELOPER, file.provider)
       assertEquals("files/video-123", file.id)
       assertEquals(CloudRemoteFileState.ACTIVE, file.state)
-      assertTrue(file.readyForInference)
+      assertTrue(file.readyForProviderUse)
+      assertTrue(transport.constraints.capabilities.directModelInputReference)
       assertEquals(2, requests.size)
       assertEquals("start", requests[0].headers["X-Goog-Upload-Command"])
       assertEquals("0", requests[1].headers["X-Goog-Upload-Offset"])
@@ -110,6 +111,9 @@ class CloudFileTransportTest {
       assertEquals(CloudRemoteFileState.ACTIVE, file.state)
       assertNull(file.uri)
       assertNull(file.expiresAtEpochMillis)
+      assertTrue(file.readyForProviderUse)
+      assertTrue(transport.constraints.capabilities.hostedContainerReference)
+      assertTrue(!transport.constraints.capabilities.directModelInputReference)
     } finally {
       client.close()
     }
