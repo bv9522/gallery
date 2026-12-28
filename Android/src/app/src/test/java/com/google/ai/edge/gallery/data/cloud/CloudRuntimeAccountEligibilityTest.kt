@@ -96,10 +96,11 @@ class CloudRuntimeAccountEligibilityTest {
 
   @Test
   fun embeddingAccountEligibilityUsesExactEmbeddingMethodAndUserFilteredModality() = runBlocking {
+    var geminiMethod = "embedContent"
     val geminiClient = HttpClient(MockEngine { request ->
       assertEquals("runtime-secret", request.headers["x-goog-api-key"])
       respond(
-        """{"models":[{"name":"models/gemini-embedding-2","supportedGenerationMethods":["embedContent"]}]}""",
+        """{"models":[{"name":"models/gemini-embedding-2","supportedGenerationMethods":["$geminiMethod"]}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -108,6 +109,16 @@ class CloudRuntimeAccountEligibilityTest {
       val checker = ProviderCloudRuntimeAccountEligibilityChecker(geminiClient)
       assertEquals(
         CapabilitySupport.SUPPORTED,
+        checker.check(
+          CloudProvider.GEMINI_DEVELOPER,
+          "gemini-embedding-2",
+          "runtime-secret",
+          CloudOperation.EMBEDDINGS,
+        ),
+      )
+      geminiMethod = "generateContent"
+      assertEquals(
+        CapabilitySupport.UNSUPPORTED,
         checker.check(
           CloudProvider.GEMINI_DEVELOPER,
           "gemini-embedding-2",
