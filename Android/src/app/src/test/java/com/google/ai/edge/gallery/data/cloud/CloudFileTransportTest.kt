@@ -460,6 +460,30 @@ class CloudFileTransportTest {
     assertEquals("DELETE", registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.deleteMethod)
     assertEquals("x-goog-api-key", registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.authenticationHeader)
     assertEquals("Authorization", registry.transport(CloudProvider.OPENROUTER)?.route?.authenticationHeader)
+    assertEquals(
+      "https://generativelanguage.googleapis.com/upload/v1beta/files",
+      registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.uploadEndpoint,
+    )
+    assertEquals(
+      "https://generativelanguage.googleapis.com/v1beta/files",
+      registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.metadataEndpoint,
+    )
+    assertEquals(
+      "https://generativelanguage.googleapis.com/v1beta/files",
+      registry.transport(CloudProvider.GEMINI_DEVELOPER)?.route?.deleteEndpoint,
+    )
+    assertEquals(
+      "https://openrouter.ai/api/v1/files",
+      registry.transport(CloudProvider.OPENROUTER)?.route?.uploadEndpoint,
+    )
+    assertEquals(
+      "https://openrouter.ai/api/v1/files",
+      registry.transport(CloudProvider.OPENROUTER)?.route?.metadataEndpoint,
+    )
+    assertEquals(
+      "https://openrouter.ai/api/v1/files",
+      registry.transport(CloudProvider.OPENROUTER)?.route?.deleteEndpoint,
+    )
   }
 
   private class FakeFileCredentialStore(
