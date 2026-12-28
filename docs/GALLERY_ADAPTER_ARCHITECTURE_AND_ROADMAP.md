@@ -803,9 +803,30 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 **Still pending in G5-E:**
 
 1. Add strict model/operation evidence and route/adapter registration for the exact Gemini Interactions video-generation operation. Do not infer support for every model that supports ordinary Interactions.
-2. Parse only documented completed media-output parts into typed `CloudArtifactReference` records, including MIME, size/expiry and provider identity.
-3. Implement a provider-specific bounded artifact retrieval path. Inline base64 output must be size-limited before allocation; GCS URI delivery must not be fetched with an arbitrary URL or without an explicitly supported credential/storage handoff.
-4. Define Gallery-side persistence, retention, deletion and user-delivery behavior independently of the provider's seven-day interaction retention.
-5. Complete route consistency checks and offline transport/artifact regression cases before registering video generation as executable.
+2. Define Gallery-side persistence, retention, deletion and user-delivery behavior independently of the provider's seven-day interaction retention.
+3. Complete route consistency checks and offline transport/artifact regression cases before registering video generation as executable.
 
 **Current status:** E1 shared job/artifact contracts and E2 Gemini Interactions job submit/get/cancel/delete transport are source-implemented. Typed artifact parsing/retrieval and exact operation registration remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
+
+
+### G5-E3 implementation progress — typed inline media artifacts
+
+**E3 source implementation: in progress; execution validation deferred.**
+
+- Completed Gemini Interactions are now inspected for `model_output.content` parts with documented media types `image`, `audio`, or `video`.
+- The parser requires an explicit MIME type and inline base64 `data`. It validates base64 structure, computes the decoded byte length without first allocating the decoded media, rejects empty artifacts and rejects any single artifact above 48 MiB.
+- Each returned `CloudArtifactReference` contains a provider-issued interaction ID plus exact output-step/content indices, media kind, MIME type, byte length, seven-day expiry hint and request correlation. No arbitrary URL is accepted.
+- Added `GeminiInteractionsArtifactTransport`. It re-fetches the exact stored interaction, resolves only the opaque interaction/step/content locator, verifies the output step, media type and MIME type, bounds the JSON response while streaming to at most the caller's decoded-size allowance plus bounded JSON overhead (capped at 64 MiB), then decodes and verifies the exact byte length.
+- Artifact retrieval rejects expired references, caller size-limit violations, malformed base64, changed MIME/identity and unsupported URI-only delivery. GCS URIs are deliberately not fetched: they require a separate Cloud Storage credential/project handoff and must not be treated as arbitrary URLs.
+- Added a singleton `CloudArtifactTransport` DI binding and four new regression declarations: completed-interaction artifact extraction, exact inline artifact retrieval, size preflight and expiry preflight.
+- The completed Interaction response itself is bounded to 64 MiB before JSON parsing, preventing unbounded response allocation in the job transport.
+- The authoritative adapter test registry now contains 93 registered cases, including 15 G5-E contract/job/artifact cases. Static source inspection only; no tests have been executed.
+
+**Remaining G5-E work:**
+
+1. Define Gallery-side persistence, retention, deletion and user-visible delivery behavior independently of provider interaction retention.
+2. Add exact model/operation evidence and a route/adapter contract for the current Gemini Interactions video-generation path. The job transport and artifact transport are reusable building blocks, but they do not make `VIDEO_GENERATION` selectable by themselves.
+3. Verify and support URI/GCS delivery only after an explicit, secure storage credential and project configuration flow exists; inline media remains the only executable artifact path.
+4. Complete route consistency checks and offline regression coverage for exact-model video generation before registering that operation as executable.
+
+**Current status:** E1 provider-neutral contracts, E2 Gemini Interactions job lifecycle, and E3 bounded inline media artifact extraction/retrieval are source-implemented. Gallery-side artifact persistence/delivery and exact-model operation registration remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
