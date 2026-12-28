@@ -63,19 +63,25 @@ class ProviderEmbeddingIndex(
     get() = _indexedIds.asStateFlow()
 
   private val _indexedIds = MutableStateFlow<Set<String>>(emptySet())
-  private val space = provider.space
-  private val dimensions = requireNotNull(space.dimensions) {
-    "A persistent Video Moment index requires a known embedding dimension."
-  }
-  private val spaceKey = identityKey(space)
-  val databaseName: String = databaseNameFor(space)
+  private val providerIdentity = provider.space.copy(dimensions = null)
+  @Volatile private var resolvedSpace: EmbeddingSpaceIdentity? =
+    provider.space.takeIf { it.dimensions != null }
+  @Volatile private var dimensions: Int? = resolvedSpace?.dimensions
+  @Volatile private var spaceKey: String? = resolvedSpace?.let(::identityKey)
+  val databaseName: String
+    get() = resolvedSpace?.let(::databaseNameFor)
+      ?: "video_moment_pending_${providerIdentity.providerId}_${providerIdentity.modelId}"
 
+  private val spaceResolutionLock = Any()
   private val vectorStoreDelegate = lazy {
+    val resolvedDimensions = requireNotNull(dimensions) {
+      "Embedding dimensions must be resolved by the first real embedding before opening the persistent index."
+    }
     customVectorStore ?: SqliteVectorStore(
       requireNotNull(context) { "A persistent Video Moment index requires an Android context." }
         .applicationContext,
       databaseName,
-      dimensions,
+      resolvedDimensions,
     )
   }
   private val vectorStore: VectorStore by vectorStoreDelegate
@@ -88,13 +94,15 @@ class ProviderEmbeddingIndex(
   @Volatile private var closed = false
 
   init {
-    require(dimensions > 0) { "Embedding dimensions must be positive." }
+    require(dimensions == null || dimensions!! > 0) { "Embedding dimensions must be positive." }
     require(provider.capabilities.inputModalities.isNotEmpty()) {
       "The embedding provider must advertise at least one supported input modality."
     }
   }
 
   override suspend fun fetchRecordIdentifiers(): Set<String> {
+    check(!closed) { "Video Moment embedding index is closed." }
+    if (dimensions == null) return emptySet()
     ensureIndexLoaded()
     return withContext(ioDispatcher) { _indexedIds.value }
   }
@@ -106,17 +114,16 @@ class ProviderEmbeddingIndex(
   ) {
     require(id.isNotBlank()) { "Video Moment record ID must not be blank." }
     require(parts.isNotEmpty()) { "Video Moment index records must contain at least one part." }
-    ensureIndexLoaded()
     ensureSupported(parts)
 
     val result = provider.embed(EmbeddingRequest(listOf(EmbeddingItem(parts))))
-    require(result.space == space) {
-      "Embedding provider returned a vector from a different embedding space."
-    }
+    resolveSpace(result.space)
+    ensureIndexLoaded()
     val vector = result.vectors.singleOrNull()
       ?: throw IllegalStateException("Embedding provider did not return exactly one vector.")
-    require(vector.values.size == dimensions) {
-      "Embedding dimension mismatch: expected $dimensions, received ${vector.values.size}."
+    val expectedDimensions = requireNotNull(dimensions)
+    require(vector.values.size == expectedDimensions) {
+      "Embedding dimension mismatch: expected $expectedDimensions, received ${vector.values.size}."
     }
 
     withContext(ioDispatcher) {
@@ -124,7 +131,7 @@ class ProviderEmbeddingIndex(
         check(!closed) { "Video Moment embedding index is closed." }
         val storedMetadata =
           SemanticRetrievalMetadata.encodeForStore(
-            metadata + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
+            metadata + (METADATA_KEY_EMBEDDING_SPACE to requireNotNull(spaceKey)),
           )
         vectorStore.upsert(
           listOf(
@@ -169,18 +176,16 @@ class ProviderEmbeddingIndex(
     require(EmbeddingModality.TEXT in provider.capabilities.inputModalities) {
       "The selected embedding provider does not support text search queries."
     }
-    ensureIndexLoaded()
-
     val result = provider.embed(
       EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text(queryText))))),
     )
-    require(result.space == space) {
-      "Embedding provider returned a query vector from a different embedding space."
-    }
+    resolveSpace(result.space)
+    ensureIndexLoaded()
     val queryVector = result.vectors.singleOrNull()?.values
       ?: throw IllegalStateException("Embedding provider did not return exactly one query vector.")
-    require(queryVector.size == dimensions) {
-      "Query embedding dimension mismatch: expected $dimensions, received ${queryVector.size}."
+    val expectedDimensions = requireNotNull(dimensions)
+    require(queryVector.size == expectedDimensions) {
+      "Query embedding dimension mismatch: expected $expectedDimensions, received ${queryVector.size}."
     }
 
     return withContext(ioDispatcher) {
@@ -188,7 +193,7 @@ class ProviderEmbeddingIndex(
         check(!closed) { "Video Moment embedding index is closed." }
         val filter =
           SemanticRetrievalMetadata.encodeForStore(
-            metadataFilter + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
+            metadataFilter + (METADATA_KEY_EMBEDDING_SPACE to requireNotNull(spaceKey)),
           )
         val records =
           if (filter.isEmpty()) vectorStore.search(queryVector, limit)
@@ -272,8 +277,32 @@ class ProviderEmbeddingIndex(
     }
   }
 
+  private fun resolveSpace(returnedSpace: EmbeddingSpaceIdentity) {
+    require(returnedSpace.dimensions != null && returnedSpace.dimensions > 0) {
+      "Embedding provider must return a positive vector dimension before persistent indexing."
+    }
+    require(returnedSpace.copy(dimensions = null) == providerIdentity) {
+      "Embedding provider returned a vector from a different embedding-space identity."
+    }
+    synchronized(spaceResolutionLock) {
+      val previous = resolvedSpace
+      if (previous != null) {
+        require(previous == returnedSpace) {
+          "Embedding provider changed its vector-space identity; a new index is required."
+        }
+        return
+      }
+      resolvedSpace = returnedSpace
+      dimensions = returnedSpace.dimensions
+      spaceKey = identityKey(returnedSpace)
+    }
+  }
+
   private suspend fun ensureIndexLoaded() {
     check(!closed) { "Video Moment embedding index is closed." }
+    check(dimensions != null && spaceKey != null) {
+      "Embedding dimensions must be resolved before loading the persistent index."
+    }
     if (indexLoaded) return
     loadMutex.withLock {
       check(!closed) { "Video Moment embedding index is closed." }
