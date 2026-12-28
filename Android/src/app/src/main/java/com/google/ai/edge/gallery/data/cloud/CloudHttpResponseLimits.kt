@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.data.cloud
 
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 
 internal const val MAX_CLOUD_EMBEDDING_BATCH_ITEMS = 32
