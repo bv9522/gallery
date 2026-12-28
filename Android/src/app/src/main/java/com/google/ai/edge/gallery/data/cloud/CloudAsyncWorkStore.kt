@@ -669,7 +669,9 @@ class CloudJobCoordinator @Inject constructor(
     return snapshot
   }
 
-  /** Indeterminate submissions are surfaced for reconciliation and never replayed. */
+  /** Submissions needing reconciliation are surfaced and never replayed. An ACCEPTED intent is
+   * returned only when its provider handle is known but the local job snapshot is not yet durable.
+   */
   suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = store.unresolvedSubmissions()
 
   suspend fun get(handle: CloudJobHandle): CloudJobSnapshot {
