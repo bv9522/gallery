@@ -40,11 +40,12 @@ jobs:
           bash -n scripts/ci/gradle_retry.sh
           bash -n scripts/ci/run_android_memory_experiments.sh
           echo "CI shell helper syntax is valid." | tee ci-diagnostics/shell-syntax.log
-      - name: Check CI Python helper syntax
+      - name: Check CI Python helper syntax and adapter evidence tests
         run: |
           set -euo pipefail
-          python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/ci/enrich_diagnostics.py").read_text(encoding="utf-8"))'
-          echo "scripts/ci/enrich_diagnostics.py syntax is valid." | tee ci-diagnostics/python-syntax.log
+          python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(encoding="utf-8")) for p in ("scripts/ci/enrich_diagnostics.py", "scripts/ci/generate_adapter_validation_manifest.py", "scripts/ci/tests/test_adapter_validation_manifest.py")]'
+          python3 -m unittest discover -s scripts/ci/tests -p 'test_*.py' -v 2>&1 | tee ci-diagnostics/python-helper-tests.log
+          echo "CI Python helper syntax and adapter evidence tests passed." | tee -a ci-diagnostics/python-syntax.log
       - name: Summarize static checks
         if: always()
         env:
