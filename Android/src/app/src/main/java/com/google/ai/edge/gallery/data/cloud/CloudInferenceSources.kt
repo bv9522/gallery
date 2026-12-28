@@ -142,7 +142,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         statusCode = response.status.value,
         message = geminiInferenceHttpError(response.status.value, providerBody),
         retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
-        providerRequestId = providerRequestId,
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
     data class PartialGeminiCall(
