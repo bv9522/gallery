@@ -41,7 +41,6 @@ import com.google.ai.edge.gallery.proto.copy
 import com.google.ai.edge.gallery.proto.videoClip
 import com.google.ai.edge.gallery.proto.videoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
-import com.google.ai.edge.gallery.services.semanticretrieval.ProviderEmbeddingIndex
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
