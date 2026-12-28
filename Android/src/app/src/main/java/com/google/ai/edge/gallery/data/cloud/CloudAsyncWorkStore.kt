@@ -62,15 +62,12 @@ data class CloudStoredArtifact(
   val sha256: String,
 ) {
   init {
-    require(id.matches(UUID_PATTERN))
+    require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
     require(storedAtEpochMillis >= 0L)
     require(retainUntilEpochMillis > storedAtEpochMillis)
     require(sha256.matches(Regex("[a-f0-9]{64}")))
   }
 
-  private companion object {
-    val UUID_PATTERN = Regex("[0-9a-fA-F-]{36}")
-  }
 }
 
 /** Gallery-owned, app-private artifact storage with explicit retention and integrity verification. */
@@ -207,7 +204,7 @@ class FileCloudAsyncWorkStore private constructor(
       val metadataFile = artifactMetadataFile(id)
       val bytesFile = artifactBytesFile(id)
       if (!metadataFile.isFile || !bytesFile.isFile) return@withLock null
-      val stored = readStoredArtifact(metadataFile) ?: return@withLock null
+      val stored = readStoredArtifact(metadataFile)?.takeIf { it.id == id } ?: return@withLock null
       if (stored.retainUntilEpochMillis <= System.currentTimeMillis()) {
         metadataFile.delete()
         bytesFile.delete()
@@ -230,7 +227,9 @@ class FileCloudAsyncWorkStore private constructor(
       artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
         .orEmpty()
         .asSequence()
-        .mapNotNull(::readStoredArtifact)
+        .mapNotNull { file ->
+          readStoredArtifact(file)?.takeIf { it.id == file.name.removeSuffix(".json") }
+        }
         .sortedByDescending { it.storedAtEpochMillis }
         .toList()
     }
@@ -414,7 +413,9 @@ class FileCloudAsyncWorkStore private constructor(
   }.getOrNull()
 
   private fun requireValidArtifactId(id: String) {
-    require(id.matches(Regex("[0-9a-fA-F-]{36}"))) { "Invalid local artifact ID." }
+    require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)) {
+      "Invalid local artifact ID."
+    }
   }
 
   private fun sha256(bytes: ByteArray): String =
