@@ -438,7 +438,7 @@ Keep the existing OpenRouter Chat Completions route for the current Gallery chat
 
 ### Final source-review refinements
 
-- Gemini content-filter finish reasons are defined once and applied consistently to streaming and non-streaming responses. LANGUAGE is handled as a content-policy result even when the provider omits candidate content; PUP_LIMITED_DISABLED is handled as an account-permission result before content parsing.
+- Gemini content-filter finish reasons are defined once and applied consistently to streaming and non-streaming responses. LANGUAGE and other candidate filters produce the same empty-content CONTENT_FILTER completion when Gemini omits candidate content; prompt-level blockReason remains a normalized CONTENT_POLICY exception. PUP_LIMITED_DISABLED is handled as an account-permission exception before content parsing.
 - Gemini and OpenRouter SSE parsers reject valid JSON values that are not event objects instead of silently ignoring them.
 - OpenRouter streaming rejects malformed and unknown explicit terminal finish reasons. A successful stream still requires the documented [DONE] marker and a recognized terminal outcome (with the existing narrowly scoped complete-tool-call fallback retained for compatible upstreams).
 - OpenRouter non-streaming success now falls back to the response body's generation ID when the generation-ID/request-ID headers are absent, matching the streaming path.
