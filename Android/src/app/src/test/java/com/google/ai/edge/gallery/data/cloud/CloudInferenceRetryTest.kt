@@ -38,6 +38,7 @@ class CloudInferenceRetryTest {
       pricing = CloudModelPricing(PricingClass.FREE),
     ),
     messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Hello")),
+    consentGranted = true,
   )
 
   @Test

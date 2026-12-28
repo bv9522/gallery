@@ -35,6 +35,7 @@ class CloudPricingAcknowledgementTest {
       ),
     ),
     messages = emptyList(),
+    consentGranted = true,
     paidOrUnknownAcknowledged = acknowledged,
   )
 

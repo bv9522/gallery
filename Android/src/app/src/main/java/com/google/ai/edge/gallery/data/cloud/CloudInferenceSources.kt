@@ -717,6 +717,7 @@ class OpenRouterInferenceSource @Inject constructor(
         CloudProvider.OPENROUTER, "OpenRouter streamed non-text content in a text response.", requestId,
       )
       delta?.string("content")?.takeIf { it.isNotEmpty() }?.let {
+        if (text.length.toLong() + it.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "OpenRouter streamed output exceeded Gallery's 8 MiB text limit.", requestId)
         text.append(it)
         emit(CloudStreamEvent.TextDelta(it))
       }
@@ -1682,7 +1683,7 @@ private suspend fun HttpResponse.readCloudBodyBounded(provider: CloudProvider): 
 private fun appendCloudSseEventData(data: StringBuilder, fragment: String, provider: CloudProvider) {
   val additional = fragment.length.toLong() + if (data.isEmpty()) 0L else 1L
   if (data.length.toLong() + additional > MAX_CLOUD_SSE_EVENT_BYTES) throw CloudProviderException(provider, 413, "Cloud provider SSE event exceeded Gallery's 1 MiB event limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
-  if (data.isNotEmpty()) data.append('\\n')
+  if (data.isNotEmpty()) data.append('\n')
   data.append(fragment)
 }
 internal const val CLOUD_STREAM_IDLE_TIMEOUT_MILLIS = 120_000L

@@ -903,7 +903,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 - Job metadata is rejected before persistence when it exceeds the existing 2 MiB read limit.
 - Gallery artifact storage enforces a 100 MiB aggregate quota in addition to the 12 MiB per-artifact cap. Artifact listing filters entries past their explicit retention deadline.
 
-**Still outstanding:** durable async pre-submit intent journaling. If process death or a lost HTTP response occurs after provider acceptance but before Gallery receives the provider job ID, the current adapter cannot reconcile that unknown submission. The transport never replays the request, but a durable pre-submit intent journal is still required to expose and track the indeterminate outcome. No tests, builds, APK generation, workflows or provider calls were performed; comprehensive validation remains deferred.
+**Remaining validation:** source-only journal and bounded-stream changes still require comprehensive execution validation. The journal exposes indeterminate SUBMITTING/OUTCOME_UNKNOWN records after process recreation; it does not claim exactly-once execution where the provider offers no idempotency or lookup-by-client-token mechanism. No tests, builds, APK generation, workflows or provider calls were performed; comprehensive validation remains deferred.
 
 
 ### Slice 6 — durable asynchronous submission journal

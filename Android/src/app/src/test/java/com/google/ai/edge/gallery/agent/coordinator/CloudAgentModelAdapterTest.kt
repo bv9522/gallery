@@ -77,6 +77,7 @@ class CloudAgentModelAdapterTest {
       inferenceSource = source,
       visibleTools = { registry },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
       systemInstruction = "Use registered tools only.",
     )
 
@@ -118,6 +119,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { registry },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
 
     AgentCoordinator(adapter, registry).run("Read status.")
@@ -149,6 +151,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { registry },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
 
     adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
@@ -169,6 +172,7 @@ class CloudAgentModelAdapterTest {
       inferenceSource = source,
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     val arguments = JsonObject().apply { addProperty("detail", true) }
 
@@ -213,6 +217,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
       initialCloudMessages = restoredHistory,
     )
 
@@ -236,6 +241,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
 
     adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "First question.")))
@@ -285,6 +291,7 @@ class CloudAgentModelAdapterTest {
       inferenceSource = source,
       visibleTools = { registry },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
 
     val result = AgentCoordinator(model, registry).run("Check device status.")
@@ -331,6 +338,7 @@ class CloudAgentModelAdapterTest {
       inferenceSource = source,
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
 
     val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello."))) {}
@@ -353,6 +361,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     adapter.setPendingAttachments(listOf(
       CloudChatAttachment("photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3)),
@@ -385,6 +394,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     adapter.setPendingAttachments(
       attachments = listOf(CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2, 3))),
@@ -438,6 +448,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { registry },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
 
     val failure = runCatching {
@@ -482,6 +493,7 @@ class CloudAgentModelAdapterTest {
       inferenceSource = source,
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     adapter.setPendingAttachments(listOf(attachment), CloudOperation.IMAGE_UNDERSTANDING)
     val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
@@ -537,6 +549,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     adapter.setPendingAttachments(listOf(pdf), CloudOperation.DOCUMENT_ANALYSIS)
 
@@ -554,6 +567,7 @@ class CloudAgentModelAdapterTest {
       inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "unused") },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     unsupported.setPendingAttachments(listOf(pdf), CloudOperation.DOCUMENT_ANALYSIS)
     val failure = runCatching {
@@ -582,6 +596,7 @@ class CloudAgentModelAdapterTest {
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
     )
     adapter.setPendingAttachments(listOf(attachment), CloudOperation.IMAGE_UNDERSTANDING)
     val userMessage = AgentMessage(AgentMessage.Role.USER, "Inspect this photo.")
@@ -617,6 +632,7 @@ class CloudAgentModelAdapterTest {
         },
         visibleTools = { AgentToolRegistry(emptyList()) },
         paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
       )
 
       val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))

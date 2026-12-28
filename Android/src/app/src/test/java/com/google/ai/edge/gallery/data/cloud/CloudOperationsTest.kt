@@ -248,6 +248,7 @@ class CloudOperationsTest {
   private val verifiedAccess = CloudOperationAccess(
     credential = CapabilitySupport.SUPPORTED,
     accountEligibility = CapabilitySupport.SUPPORTED,
+    consent = CapabilitySupport.SUPPORTED,
   )
 
   private fun resolve(

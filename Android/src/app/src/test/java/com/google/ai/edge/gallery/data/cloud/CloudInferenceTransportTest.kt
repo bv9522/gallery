@@ -1862,6 +1862,7 @@ data: [DONE]
     return CloudInferenceRequest(
     model = CloudOperationProjection.project(model),
     messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Say hello")),
+    consentGranted = true,
     stream = true,
     )
   }
