@@ -244,8 +244,9 @@ internal fun cloudOperationEndpoint(
   if (!adapter.completeAndTested) return null
   val providerOperation = providerOperations.definition(provider, operation)
     ?: return null
+  if (providerAdapterRouteConsistencyIssues(providerOperation, adapter).isNotEmpty()) return null
   val template = (if (streaming) providerOperation.streamingEndpointTemplate else providerOperation.endpointTemplate)
-    ?: return null
+    ?.takeIf(String::isNotBlank) ?: return null
   return template.replace("{model}", modelId)
 }
 
