@@ -469,8 +469,15 @@ private class OpenRouterEmbeddingProvider(
     }
     synchronized(dimensionLock) {
       val previousDimensions = resolvedDimensions
-      require(previousDimensions == null || previousDimensions == dimensions) {
-        "OpenRouter embedding model changed vector dimensions from $previousDimensions to $dimensions; a new embedding space is required."
+      if (previousDimensions != null && previousDimensions != dimensions) {
+        throw CloudProviderException(
+          CloudProvider.OPENROUTER,
+          null,
+          "OpenRouter embedding model changed vector dimensions from $previousDimensions to $dimensions; a new embedding space is required.",
+          errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+          providerRequestId = responseRequestId,
+          requestDurationMillis = duration,
+        )
       }
       resolvedDimensions = dimensions
     }
