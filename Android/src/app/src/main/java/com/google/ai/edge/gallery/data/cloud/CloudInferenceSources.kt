@@ -221,6 +221,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         message = geminiInferenceHttpError(response.status.value, providerBody),
         retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
       )
     }
     data class PartialGeminiCall(
@@ -453,6 +454,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         message = geminiInferenceHttpError(response.status.value, responseText),
         retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
       )
     }
     val headerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"]
@@ -629,6 +631,7 @@ class OpenRouterInferenceSource @Inject constructor(
           response.status.value, providerMessage, providerErrorType,
         ),
         rateLimit = parseOpenRouterRateLimitMetadata(response.headers, providerBody),
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
       )
     }
     data class PartialCall(var id: String = "", var name: String = "", val arguments: StringBuilder = StringBuilder())
@@ -663,6 +666,7 @@ class OpenRouterInferenceSource @Inject constructor(
           rateLimit = parseOpenRouterRateLimitMetadata(
             response.headers, buildJsonObject { put("error", providerError) }.toString(),
           ),
+          requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
         )
       }
       val rawChoices = root["choices"]
@@ -691,6 +695,7 @@ class OpenRouterInferenceSource @Inject constructor(
           rateLimit = parseOpenRouterRateLimitMetadata(
             response.headers, buildJsonObject { put("error", choiceError) }.toString(),
           ),
+          requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
         )
       }
       val rawDelta = choice?.get("delta")
@@ -913,6 +918,7 @@ class OpenRouterInferenceSource @Inject constructor(
             ?.let { (it["error"] as? JsonObject) ?: it }?.let(::openRouterProviderErrorType),
         ),
         rateLimit = parseOpenRouterRateLimitMetadata(response.headers, responseText),
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
       )
     }
     val headerRequestId = response.headers["X-Generation-Id"]
@@ -933,6 +939,7 @@ class OpenRouterInferenceSource @Inject constructor(
         rateLimit = parseOpenRouterRateLimitMetadata(
           response.headers, buildJsonObject { put("error", providerError) }.toString(),
         ),
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
       )
     }
     val choice = (root["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
@@ -950,6 +957,7 @@ class OpenRouterInferenceSource @Inject constructor(
         rateLimit = parseOpenRouterRateLimitMetadata(
           response.headers, buildJsonObject { put("error", error) }.toString(),
         ),
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
       )
     }
     val message = choice["message"] as? JsonObject
