@@ -67,7 +67,7 @@ internal fun openRouterProviderErrorKind(
   providerErrorType: String? = null,
 ): CloudProviderErrorKind? {
   val errorType = providerErrorType.orEmpty().lowercase()
-  if (listOf("quota", "insufficient_credit", "billing_limit").any(errorType::contains)) {
+  if (listOf("quota", "insufficient_credit", "billing_limit").any { errorType.contains(it) }) {
     return CloudProviderErrorKind.QUOTA_EXHAUSTED
   }
   if (statusCode != 429) return null
