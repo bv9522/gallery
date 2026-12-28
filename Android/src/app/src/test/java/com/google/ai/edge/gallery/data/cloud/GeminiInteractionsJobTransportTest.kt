@@ -167,7 +167,7 @@ class GeminiInteractionsJobTransportTest {
     try {
       val handle = CloudJobHandle(
         CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
-        "interaction_123", "gemini-3.8-flash", 1_000L,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
       )
       val result = GeminiInteractionsJobTransport(http, Credentials()).get(handle)
       assertEquals(CloudJobState.SUCCEEDED, result.state)
