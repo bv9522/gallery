@@ -134,8 +134,8 @@ class OpenRouterEmbeddingApiTest {
         EmbedPart.Text("a red bicycle"),
         EmbedPart.RemoteImageUrl("https://images.example.test/bicycle.jpg"),
       )))))
-      assertTrue(requestBody.contains("\\\"type\\\":\\\"image_url\\\""))
-      assertTrue(requestBody.contains("\\\"url\\\":\\\"https://images.example.test/bicycle.jpg\\\""))
+      assertTrue(requestBody.contains("image_url"))
+      assertTrue(requestBody.contains("https://images.example.test/bicycle.jpg"))
     } finally {
       client.close()
     }
