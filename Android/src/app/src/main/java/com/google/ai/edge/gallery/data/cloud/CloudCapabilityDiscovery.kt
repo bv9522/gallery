@@ -89,6 +89,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_JSON_RESPONSE_VALIDATION("CloudInferenceTransportTest", "geminiRejectsBlockedAndMalformedNonStreamingResponses"),
   GEMINI_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "geminiRejectsMalformedStreamedFunctionCalls"),
   OPENROUTER_JSON_RESPONSE_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedNonStreamingResponses"),
+  OPENROUTER_TEXT_BLOCKS("CloudInferenceTransportTest", "openRouterParsesTextContentBlocksAndRejectsUnsupportedOutput"),
   OPENROUTER_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedStreamedToolCallFragments"),
   OPENROUTER_ERROR_EVENT("CloudInferenceTransportTest", "openRouterNormalizesInBandErrorEventsAndGenerationIds"),
   OPENROUTER_ATTACHMENT_MIME_PREFLIGHT("CloudInferenceTransportTest", "openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch"),
@@ -148,6 +149,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM,
         GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
         GalleryAdapterTestCase.OPENROUTER_JSON_RESPONSE_VALIDATION,
+        GalleryAdapterTestCase.OPENROUTER_TEXT_BLOCKS,
         GalleryAdapterTestCase.OPENROUTER_STREAM_TOOL_VALIDATION,
         GalleryAdapterTestCase.OPENROUTER_ERROR_EVENT,
       )
