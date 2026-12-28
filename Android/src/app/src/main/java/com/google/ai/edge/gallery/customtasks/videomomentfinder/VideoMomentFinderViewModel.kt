@@ -1218,6 +1218,16 @@ constructor(
           markProcessingFailed(project.id, "videomomentfinder_process_service_unavailable")
           return@withContext
         }
+        // Video Moment indexes sampled frames, so text-only embedding endpoints (including the
+        // initial OpenRouter embeddings slice) are not eligible for this workflow.
+        if (service.supportsImageEmbedding() != true) {
+          Log.w(TAG, "Selected Video Moment embedding provider cannot embed sampled image frames")
+          markProcessingFailed(
+            project.id,
+            "videomomentfinder_process_image_embedding_unsupported",
+          )
+          return@withContext
+        }
 
         // Drop any previously indexed windows so reprocessing cannot leave orphaned records
         // behind when the window parameters change. Progress was already set to 0%, so a failure
