@@ -126,5 +126,15 @@ class CloudAsyncJobsContractTest {
         paidOrUnknownCostAcknowledged = false,
       )
     }
+    val freeJob = CloudJobSubmission(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      operation = CloudOperation.TEXT_GENERATION,
+      modelId = "gemini-3.8-flash",
+      requestJson = """{"input":"test"}""",
+      consentGranted = true,
+      paidOrUnknownCostAcknowledged = false,
+      costAcknowledgementRequired = false,
+    )
+    assertTrue(freeJob.consentGranted)
   }
 }
