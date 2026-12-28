@@ -256,6 +256,9 @@ enum class GalleryAdapterTestCase(
   FILE_TRANSPORT_GEMINI_CONSTRAINTS("CloudFileTransportContractTest", "geminiFileConstraintsAllowVideoAndUseExpiringResumableLifecycle"),
   FILE_TRANSPORT_OPENROUTER_CONSTRAINTS("CloudFileTransportContractTest", "openRouterFileConstraintsRejectMovAndUsePersistentNonResumableLifecycle"),
   FILE_TRANSPORT_SOURCE_VALIDATION("CloudFileTransportContractTest", "uploadSourceValidationRejectsEmptyFilesOversizeAndUnsupportedMime"),
+  GEMINI_FILE_UPLOAD("CloudFileTransportTest", "geminiResumableUploadStreamsAndReturnsActiveFileReference"),
+  OPENROUTER_FILE_UPLOAD("CloudFileTransportTest", "openRouterUploadUsesMultipartAndDoesNotInventProviderUriOrExpiry"),
+  FILE_TRANSPORT_REGISTRY("CloudFileTransportTest", "registrySelectsExactlyOneTransportForEachProvider"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
