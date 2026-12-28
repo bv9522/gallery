@@ -1064,3 +1064,13 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
   - `b14ed9b053109fc055422cbc3ce708b7186838c6` — separate OpenRouter usage and `[DONE]` SSE events in the fixture.
   - `68022f678892916d7a874ea1700a699964dc38cd` — grant consent in the Gemini round-trip fixture.
 - Validation boundary: these edits have not yet been exercised by another workflow. #1061 remains a failed JVM run; adapter evidence generation, APK build/signing, and Android 15 instrumentation did not run. Do not mark the full suite or G0–G5 execution validation complete until a later user-dispatched workflow passes.
+
+## Workflow #1062 — final multipart request-header assertion
+
+- Run: `52395873456` on `fix/full-unit-suite-baseline` at `887ad88b6cdc500e49de07c66d8c74a2f2bb1114`.
+- Fast static checks passed. Production and test Kotlin compilation passed. The complete JVM suite executed **826 tests across 112 reports: 1 failure, 0 errors, 0 skipped**. The sole failure was `CloudFileTransportTest.openRouterUploadUsesMultipartAndDoesNotInventProviderUriOrExpiry`, at the assertion that the actual MockEngine request headers contain a `multipart/form-data; boundary=...` Content-Type.
+- The previous #1061 correction attached the multipart content type to the Ktor request builder through the content-type helper, but the MockEngine still observed no matching request header. The transport now explicitly writes `HttpHeaders.ContentType` from the multipart body's `contentType.toString()` after assigning the outgoing body. This makes the wire header explicit rather than relying on Ktor's outgoing-content header propagation. The test's strict header assertion and streaming/progress checks remain intact; no assertion was weakened.
+- Commits:
+  - `0484ba55280b619e4f939cd185868f917e0ad7da` — explicitly set the OpenRouter multipart request header.
+  - `c715c394076221ebcc508c84003967e014a41181` — remove the now-unused content-type helper import.
+- Validation boundary: the fix has not yet been exercised by a subsequent workflow. #1062 remains a failed JVM run. Adapter evidence generation, APK compilation/signing, and Android 15 instrumentation were skipped. No full-suite pass or downstream validation is claimed.
