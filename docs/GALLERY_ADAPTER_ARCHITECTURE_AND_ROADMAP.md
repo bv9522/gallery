@@ -982,3 +982,11 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 **Corrections committed:** the cache parser now gives the input-modality and endpoint-path JSON arrays explicit `JsonArray` types with typed empty fallbacks before mapping their elements. The existing Local semantic retrieval provider now rejects video parts explicitly before multimodal dispatch, preserving the established Local capability boundary; the single-part sealed-type branch also handles `EmbedPart.Video` explicitly. This does not add Local video embedding support or change Cloud Gemini Embedding 2 behavior.
 
 **Validation boundary:** #1055 did not execute JVM test cases, revision-bound evidence generation, APK compilation/signing or emulator instrumentation. These source corrections are committed but not yet validated by a subsequent workflow run. No passing test or build result is claimed.
+
+## Workflow #1056 Kotlin import correction — 2026-12-28
+
+**Workflow #1056 diagnosis:** static checks and Gradle configuration passed. Kotlin compilation then failed in `OpenRouterEmbeddingCatalogRepository.kt`: the cache parser referenced `EmbeddingModality` without importing its declaration from `services.semanticretrieval`. The unresolved symbol also caused cascading type-inference diagnostics on the modality mapping expression. The prior #1055 change had made the JSON array types explicit but omitted this required import.
+
+**Correction committed:** added the explicit `com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality` import. The parser continues to use explicitly typed JSON arrays and the existing enum-name serialization format; no cache schema or capability behavior changed.
+
+**Validation boundary:** #1056 did not execute JVM test cases, revision-bound evidence generation, APK compilation/signing or emulator instrumentation. The import correction is committed but remains unvalidated until the next user-dispatched workflow run. No passing test or build result is claimed.
