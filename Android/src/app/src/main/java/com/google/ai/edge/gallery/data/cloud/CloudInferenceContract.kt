@@ -113,6 +113,8 @@ data class CloudInferenceRequest(
   /** Only emitted for models with an explicit provider-documented supported level. */
   val thinkingLevel: CloudThinkingLevel? = null,
   val stream: Boolean = false,
+  /** Explicit user authorization to transmit this conversation and attachments to the provider. */
+  val consentGranted: Boolean = false,
   /** Explicitly scoped user confirmation for this provider/model pair. */
   val paidOrUnknownAcknowledged: Boolean = false,
   /** Explicit normalized operation; attachment presence never silently changes the requested route. */

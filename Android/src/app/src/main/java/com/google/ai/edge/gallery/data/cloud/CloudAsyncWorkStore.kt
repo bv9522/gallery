@@ -103,6 +103,7 @@ class FileCloudAsyncWorkStore private constructor(
     mutex.withLock {
       ensureDirectories()
       val json = encodeJob(snapshot).toString().toByteArray(Charsets.UTF_8)
+      require(json.size.toLong() <= MAX_JOB_METADATA_BYTES) { "Cloud job metadata exceeds Gallery's 2 MiB persistence limit." }
       writeAtomically(jobFile(snapshot.handle), json)
     }
   }
@@ -182,6 +183,8 @@ class FileCloudAsyncWorkStore private constructor(
     require(retainUntilEpochMillis > now) { "Artifact retention deadline must be in the future." }
     mutex.withLock {
       ensureDirectories()
+      val existingBytes = artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }.orEmpty().sumOf { it.length() }
+      require(existingBytes + content.bytes.size.toLong() <= MAX_TOTAL_STORED_ARTIFACT_BYTES) { "Gallery's 100 MiB aggregate Cloud artifact-storage quota is full. Delete or allow retained artifacts to expire before storing more." }
       val id = UUID.randomUUID().toString()
       val digest = sha256(content.bytes)
       val stored = CloudStoredArtifact(id, content.reference, now, retainUntilEpochMillis, digest)
@@ -228,7 +231,7 @@ class FileCloudAsyncWorkStore private constructor(
         .orEmpty()
         .asSequence()
         .mapNotNull { file ->
-          readStoredArtifact(file)?.takeIf { it.id == file.name.removeSuffix(".json") }
+          readStoredArtifact(file)?.takeIf { it.id == file.name.removeSuffix(".json") && it.retainUntilEpochMillis > System.currentTimeMillis() }
         }
         .sortedByDescending { it.storedAtEpochMillis }
         .toList()
@@ -442,6 +445,7 @@ class FileCloudAsyncWorkStore private constructor(
     const val MAX_JOB_METADATA_BYTES = 2L * 1024L * 1024L
     const val MAX_ARTIFACT_METADATA_BYTES = 256L * 1024L
     const val MAX_STORED_ARTIFACT_BYTES = 12L * 1024L * 1024L
+    const val MAX_TOTAL_STORED_ARTIFACT_BYTES = 100L * 1024L * 1024L
   }
 }
 

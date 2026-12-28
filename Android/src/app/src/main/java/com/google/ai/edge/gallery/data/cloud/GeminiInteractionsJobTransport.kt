@@ -78,21 +78,12 @@ internal object GeminiInteractionsOperationPolicy {
         require(delivery == "inline") {
           "Gemini video generation currently requires inline delivery; Cloud Storage delivery needs a separate credential handoff."
         }
-        format.stringValue("duration")?.let { duration ->
-          require(duration.matches(Regex("(?:[3-9]|10)s"))) {
-            "Gallery currently bounds Gemini Omni video duration to 3–10 seconds."
-          }
-        }
-        format.stringValue("resolution")?.let { resolution ->
-          require(resolution in setOf("360p", "720p")) {
-            "Gallery currently bounds Gemini Omni video output to 360p or 720p."
-          }
-        }
-        format.stringValue("aspect_ratio")?.let { aspect ->
-          require(aspect in setOf("16:9", "9:16")) {
-            "Gemini Omni video aspect ratio must be 16:9 or 9:16."
-          }
-        }
+        val duration = format.stringValue("duration") ?: throw IllegalArgumentException("Gemini video generation requires an explicit duration.")
+        require(duration.matches(Regex("(?:[3-9]|10)s"))) { "Gallery currently bounds Gemini Omni video duration to 3–10 seconds." }
+        val resolution = format.stringValue("resolution") ?: throw IllegalArgumentException("Gemini video generation requires an explicit resolution.")
+        require(resolution in setOf("360p", "720p")) { "Gallery currently bounds Gemini Omni video output to 360p or 720p." }
+        val aspect = format.stringValue("aspect_ratio") ?: throw IllegalArgumentException("Gemini video generation requires an explicit aspect ratio.")
+        require(aspect in setOf("16:9", "9:16")) { "Gemini Omni video aspect ratio must be 16:9 or 9:16." }
       }
       CloudOperation.TEXT_CONVERSATION,
       CloudOperation.TEXT_ANALYSIS,
@@ -147,6 +138,8 @@ class GeminiInteractionsJobTransport @Inject constructor(
         CloudProvider.GEMINI_DEVELOPER, 400, "Background job request must be a valid JSON object.",
       )
     GeminiInteractionsOperationPolicy.validate(request, input)
+    val accountAccess = ProviderCloudRuntimeAccountEligibilityChecker(httpClient).check(CloudProvider.GEMINI_DEVELOPER, request.modelId, apiKey, request.operation)
+    if (accountAccess != CapabilitySupport.SUPPORTED || credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER) != apiKey) throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 403, "The current Gemini account has not been verified for this exact model and operation. No background job was submitted.", errorKindOverride = CloudProviderErrorKind.PERMISSION)
     require(input["input"] != null) { "Gemini Interactions request must include input." }
     require(input["background"] == null || input["background"].toString() == "true") {
       "Gemini Interactions background must be enabled for asynchronous jobs."

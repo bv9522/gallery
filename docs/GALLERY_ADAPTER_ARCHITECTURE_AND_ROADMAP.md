@@ -889,3 +889,18 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 - OpenAI tools and remote MCP: https://developers.openai.com/api/docs/guides/tools-connectors-mcp
 - Anthropic Messages API: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
 - Mistral OCR: https://docs.mistral.ai/studio/document-processing
+
+
+## Slice 6 operational hardening — 2026-12-27
+
+**Priority 1 and Priority 2 source remediation: initial increment committed; validation deferred.**
+
+- Cloud inference requests now carry an explicit `consentGranted` flag. Consent defaults to UNKNOWN in `CloudOperationAccess`, and both preflight passes require it. The Cloud Agent session factory marks consent only when the user explicitly opens the selected Cloud chat session. Cost acknowledgement remains a separate gate.
+- Cloud chat attachments have a 24 MiB aggregate per-request byte ceiling, in addition to the 12 MiB per-attachment ceiling.
+- SSE line reads are capped at 64 KiB, individual event payloads at 1 MiB, accumulated generated text at 8 MiB, and non-streaming provider response bodies at 16 MiB.
+- Account eligibility now receives the actual requested `CloudOperation` for inference preflight, and Gemini Interactions job submission performs exact-model, operation-specific account verification before POST.
+- Gemini Interactions video generation requires explicit duration, resolution and aspect ratio within Gallery's conservative supported envelope.
+- Job metadata is rejected before persistence when it exceeds the existing 2 MiB read limit.
+- Gallery artifact storage enforces a 100 MiB aggregate quota in addition to the 12 MiB per-artifact cap. Artifact listing filters entries past their explicit retention deadline.
+
+**Still outstanding:** durable async pre-submit intent journaling. If process death or a lost HTTP response occurs after provider acceptance but before Gallery receives the provider job ID, the current adapter cannot reconcile that unknown submission. The transport never replays the request, but a durable pre-submit intent journal is still required to expose and track the indeterminate outcome. No tests, builds, APK generation, workflows or provider calls were performed; comprehensive validation remains deferred.

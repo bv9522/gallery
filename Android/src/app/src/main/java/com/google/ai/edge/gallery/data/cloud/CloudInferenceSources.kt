@@ -20,10 +20,11 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.HttpResponse
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.util.Locale
@@ -216,7 +217,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       header(HttpHeaders.Accept, "text/event-stream")
     }
     if (!response.status.isSuccess()) {
-      val providerBody = response.bodyAsText()
+      val providerBody = response.readCloudBodyBounded(CloudProvider.GEMINI_DEVELOPER)
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
@@ -307,6 +308,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           )
         }
         item.string("text")?.takeIf { it.isNotEmpty() }?.let { delta ->
+          if (text.length.toLong() + delta.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini streamed output exceeded Gallery's 8 MiB text limit.", providerRequestId)
           text.append(delta)
           emit(CloudStreamEvent.TextDelta(delta))
         }
@@ -342,7 +344,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
         if (data.isNotEmpty()) data.append('\n')
-        data.append(line.removePrefix("data:").trimStart())
+        appendCloudSseEventData(data, line.removePrefix("data:").trimStart(), CloudProvider.GEMINI_DEVELOPER)
       }
     }
     dispatchEvent()
@@ -448,7 +450,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       contentType(ContentType.Application.Json)
       setBody(body.toString())
     }
-    val responseText = response.bodyAsText()
+    val responseText = response.readCloudBodyBounded(CloudProvider.GEMINI_DEVELOPER)
     if (!response.status.isSuccess()) {
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
@@ -504,7 +506,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           CloudProvider.GEMINI_DEVELOPER, "Gemini returned a non-text text field.", requestId,
         )
       }
-      part.string("text")?.let(text::append)
+      part.string("text")?.let { value ->
+        if (text.length.toLong() + value.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini response exceeded Gallery's 8 MiB text limit.", requestId)
+        text.append(value)
+      }
       val rawFunctionCall = part["functionCall"]
       val functionCall = rawFunctionCall as? JsonObject
         ?: if (rawFunctionCall == null) null else throw invalidCloudProviderResponse(
@@ -614,7 +619,7 @@ class OpenRouterInferenceSource @Inject constructor(
       setBody(body.toString())
     }
     if (!response.status.isSuccess()) {
-      val providerBody = response.bodyAsText()
+      val providerBody = response.readCloudBodyBounded(CloudProvider.OPENROUTER)
       val providerMessage = openRouterProviderErrorMessage(providerBody)
       val providerErrorType = runCatching {
         Json.parseToJsonElement(providerBody) as? JsonObject
@@ -773,7 +778,7 @@ class OpenRouterInferenceSource @Inject constructor(
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
         if (data.isNotEmpty()) data.append('\n')
-        data.append(line.removePrefix("data:").trimStart())
+        appendCloudSseEventData(data, line.removePrefix("data:").trimStart(), CloudProvider.OPENROUTER)
       }
     }
     dispatchEvent()
@@ -901,7 +906,7 @@ class OpenRouterInferenceSource @Inject constructor(
       contentType(ContentType.Application.Json)
       setBody(body.toString())
     }
-    val responseText = response.bodyAsText()
+    val responseText = response.readCloudBodyBounded(CloudProvider.OPENROUTER)
     if (!response.status.isSuccess()) {
       val providerMessage = openRouterProviderErrorMessage(responseText)
       throw CloudProviderException(
@@ -1231,6 +1236,10 @@ private suspend fun preflightCloudRequest(
       )
     }
   }
+  val aggregateAttachmentBytes = attachments.sumOf { it.bytes.size.toLong() } + remoteFiles.sumOf { it.sizeBytes }
+  if (aggregateAttachmentBytes > MAX_CLOUD_REQUEST_ATTACHMENT_BYTES) {
+    throw CloudProviderException(adapterProvider, 413, "Combined cloud attachments exceed Gallery's 24 MiB per-request limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
+  }
   val actualInputs = (
     attachments.mapNotNull { attachmentModalityForMimeType(it.mimeType) } +
       remoteFiles.mapNotNull { attachmentModalityForMimeType(it.mimeType) }
@@ -1253,6 +1262,7 @@ private suspend fun preflightCloudRequest(
     credential = if (credentialCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
     // Resolve all technical, adapter, credential, consent, and cost checks before a live lookup.
     accountEligibility = CapabilitySupport.SUPPORTED,
+    consent = if (request.consentGranted) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
   )
   val preAccountDecision = CloudOperationResolver.resolve(
     model = request.model,
@@ -1267,7 +1277,7 @@ private suspend fun preflightCloudRequest(
   val accountEligibility = if (!credentialCurrent) {
     CapabilitySupport.UNKNOWN
   } else {
-    accountEligibilityChecker.check(adapterProvider, request.model.id, apiKey!!)
+    accountEligibilityChecker.check(adapterProvider, request.model.id, apiKey!!, request.operation)
   }
   val credentialStillCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
@@ -1278,6 +1288,7 @@ private suspend fun preflightCloudRequest(
     access = CloudOperationAccess(
       credential = if (credentialStillCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
       accountEligibility = accountEligibility,
+      consent = if (request.consentGranted) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
     ),
     paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
   )
@@ -1658,7 +1669,27 @@ internal fun geminiToolResponsePayload(content: String): JsonObject {
   }
 }
 
+private const val MAX_CLOUD_RESPONSE_BODY_BYTES = 16L * 1024L * 1024L
+private suspend fun HttpResponse.readCloudBodyBounded(provider: CloudProvider): String {
+  val channel = bodyAsChannel(); val output = ByteArrayOutputStream(); val buffer = ByteArray(8192); var total = 0L
+  while (true) { val count = channel.readAvailable(buffer, 0, buffer.size); if (count < 0) break; if (count == 0) continue
+    total += count
+    if (total > MAX_CLOUD_RESPONSE_BODY_BYTES) throw CloudProviderException(provider, 413, "Cloud provider response exceeded Gallery's 16 MiB response limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
+    output.write(buffer, 0, count)
+  }
+  return output.toByteArray().toString(Charsets.UTF_8)
+}
+private fun appendCloudSseEventData(data: StringBuilder, fragment: String, provider: CloudProvider) {
+  val additional = fragment.length.toLong() + if (data.isEmpty()) 0L else 1L
+  if (data.length.toLong() + additional > MAX_CLOUD_SSE_EVENT_BYTES) throw CloudProviderException(provider, 413, "Cloud provider SSE event exceeded Gallery's 1 MiB event limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
+  if (data.isNotEmpty()) data.append('\\n')
+  data.append(fragment)
+}
 internal const val CLOUD_STREAM_IDLE_TIMEOUT_MILLIS = 120_000L
+internal const val MAX_CLOUD_REQUEST_ATTACHMENT_BYTES = 24L * 1024L * 1024L
+internal const val MAX_CLOUD_SSE_LINE_BYTES = 64 * 1024
+internal const val MAX_CLOUD_SSE_EVENT_BYTES = 1024 * 1024
+internal const val MAX_CLOUD_STREAM_TEXT_CHARS = 8 * 1024 * 1024
 
 internal suspend fun readCloudSseLine(
   channel: ByteReadChannel,
@@ -1666,7 +1697,7 @@ internal suspend fun readCloudSseLine(
 ): String? =
   try {
     withTimeout(idleTimeoutMillis) {
-      channel.readUTF8Line()
+      channel.readUTF8Line(MAX_CLOUD_SSE_LINE_BYTES)
     }
   } catch (timeout: TimeoutCancellationException) {
     throw IOException("Cloud provider stream was idle for too long.", timeout)

@@ -176,7 +176,7 @@ fun CloudModel.supportsGalleryOperation(operation: CloudOperation): Boolean {
 data class CloudOperationAccess(
   val credential: CapabilitySupport,
   val accountEligibility: CapabilitySupport,
-  val consent: CapabilitySupport = CapabilitySupport.SUPPORTED,
+  val consent: CapabilitySupport = CapabilitySupport.UNKNOWN,
 )
 
 sealed interface CloudOperationResolution {

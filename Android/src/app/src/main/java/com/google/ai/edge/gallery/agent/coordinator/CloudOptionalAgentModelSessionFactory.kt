@@ -71,6 +71,8 @@ class CloudOptionalAgentModelSessionFactory @Inject constructor(
         AgentToolRegistry(projectedNative.all() + legacyTools)
       },
       paidOrUnknownAcknowledged = request.runtimeConfig.paidOrUnknownCloudCostAcknowledged,
+      // The Cloud chat session is created only after the user explicitly opens the selected provider.
+      cloudDataConsentGranted = true,
       systemInstruction = request.systemInstruction,
       initialCloudMessages = request.runtimeConfig.initialCloudMessages,
       maxOutputTokens = request.runtimeConfig.cloudMaxOutputTokens,

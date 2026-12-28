@@ -64,6 +64,7 @@ class CloudAgentModelAdapter(
   private val inferenceSource: CloudInferenceSource,
   private val visibleTools: () -> AgentToolRegistry,
   private val paidOrUnknownAcknowledged: Boolean,
+  private val cloudDataConsentGranted: Boolean = false,
   private val systemInstruction: String? = null,
   private val initialCloudMessages: List<CloudChatMessage> = emptyList(),
   private val maxOutputTokens: Int? = null,
@@ -222,6 +223,7 @@ class CloudAgentModelAdapter(
           ?.coerceAtMost(Int.MAX_VALUE.toLong())
           ?.toInt(),
         stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
+        consentGranted = cloudDataConsentGranted,
         paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
           model.pricing.classification == PricingClass.FREE,
         operation = activeTurnOperation ?: if (activeTurnAttachments.isEmpty()) {
