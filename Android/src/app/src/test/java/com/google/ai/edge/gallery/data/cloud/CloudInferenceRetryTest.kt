@@ -17,6 +17,9 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -36,6 +39,21 @@ class CloudInferenceRetryTest {
     ),
     messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Hello")),
   )
+
+  @Test
+  fun retryAfterSupportsDeltaSecondsAndHttpDates() {
+    val now = Instant.parse("2026-12-27T00:00:00Z")
+    val retryAt = now.plusSeconds(45)
+    val httpDate = DateTimeFormatter.RFC_1123_DATE_TIME.format(retryAt.atZone(ZoneOffset.UTC))
+    assertEquals(30L, parseCloudRetryAfterSeconds("30", now.toEpochMilli()))
+    assertEquals(0L, parseCloudRetryAfterSeconds("-5", now.toEpochMilli()))
+    assertEquals(45L, parseCloudRetryAfterSeconds(httpDate, now.toEpochMilli()))
+    assertEquals(0L, parseCloudRetryAfterSeconds(
+      DateTimeFormatter.RFC_1123_DATE_TIME.format(now.minusSeconds(5).atZone(ZoneOffset.UTC)),
+      now.toEpochMilli(),
+    ))
+    assertEquals(null, parseCloudRetryAfterSeconds("not-a-date", now.toEpochMilli()))
+  }
 
   @Test
   fun streamRetriesServerFailureBeforeAnyEvent() = runBlocking {
