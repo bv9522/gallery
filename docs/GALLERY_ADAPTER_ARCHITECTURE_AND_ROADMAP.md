@@ -404,3 +404,6 @@ Added provider-specific transport regressions covering comment/heartbeat lines a
 ## 16. G1 Retry-After parsing
 
 The adapter now accepts both standard Retry-After forms: delta-seconds and HTTP-date. Past dates and negative numeric values resolve to zero; malformed values fall back to the existing bounded default delay. The existing retry coordinator still caps waits at 60 seconds, retries only pre-commit network/rate-limit/server failures, and never retries cancellation or failures after visible stream output. A deterministic parser regression is registered for the final validation pass.
+
+
+Gemini response correlation now falls back to the responseId field returned in GenerateContentResponse chunks when no request-ID header is available. A response header remains authoritative when present. The streaming and non-streaming regression cases cover both fallback and header precedence.
