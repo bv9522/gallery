@@ -350,8 +350,25 @@ private class OpenRouterEmbeddingProvider(
         )
       }
 
-      val body = response.readBoundedCloudResponseText(CloudProvider.OPENROUTER)
       responseRequestId = response.headers["x-request-id"] ?: response.headers["request-id"]
+      val body = try {
+        response.readBoundedCloudResponseText(CloudProvider.OPENROUTER)
+      } catch (failure: CancellationException) {
+        throw failure
+      } catch (failure: Throwable) {
+        if (attempt < OPENROUTER_EMBEDDING_MAX_ATTEMPTS && failure.isRetryableOpenRouterNetworkFailure()) {
+          delay(OPENROUTER_EMBEDDING_RETRY_DELAY_MILLIS)
+          continue
+        }
+        throw CloudProviderException(
+          CloudProvider.OPENROUTER,
+          null,
+          "OpenRouter embedding response could not be read completely.",
+          errorKindOverride = CloudProviderErrorKind.NETWORK,
+          providerRequestId = responseRequestId,
+          requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L),
+        )
+      }
       if (!response.status.isSuccess()) {
         val rateLimit = parseOpenRouterRateLimitMetadata(response.headers, body)
         val retryableStatus = response.status.value == 429 || response.status.value in 500..599
