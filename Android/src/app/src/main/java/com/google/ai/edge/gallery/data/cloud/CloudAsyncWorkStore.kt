@@ -250,17 +250,22 @@ class FileCloudAsyncWorkStore private constructor(
     mutex.withLock {
       ensureDirectories()
       var removed = 0
-      artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
+      val metadataFiles = artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".json") }
         .orEmpty()
-        .forEach { metadataFile ->
-          val stored = readStoredArtifact(metadataFile)
-          if (stored == null || stored.retainUntilEpochMillis <= nowEpochMillis) {
-            val id = metadataFile.name.removeSuffix(".json")
-            metadataFile.delete()
-            artifactBytesFile(id).delete()
-            removed++
-          }
+      val knownIds = metadataFiles.map { it.name.removeSuffix(".json") }.toSet()
+      metadataFiles.forEach { metadataFile ->
+        val stored = readStoredArtifact(metadataFile)
+        if (stored == null || stored.retainUntilEpochMillis <= nowEpochMillis) {
+          val id = metadataFile.name.removeSuffix(".json")
+          metadataFile.delete()
+          artifactBytesFile(id).delete()
+          removed++
         }
+      }
+      artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }
+        .orEmpty()
+        .filter { it.name.removeSuffix(".bin") !in knownIds }
+        .forEach { if (it.delete()) removed++ }
       removed
     }
   }
@@ -268,6 +273,10 @@ class FileCloudAsyncWorkStore private constructor(
   private fun ensureDirectories() {
     check(jobsDirectory.isDirectory || jobsDirectory.mkdirs()) { "Unable to create private Cloud job storage." }
     check(artifactsDirectory.isDirectory || artifactsDirectory.mkdirs()) { "Unable to create private Cloud artifact storage." }
+    jobsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
+      .orEmpty().forEach(File::delete)
+    artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
+      .orEmpty().forEach(File::delete)
   }
 
   private fun jobFile(handle: CloudJobHandle): File {
