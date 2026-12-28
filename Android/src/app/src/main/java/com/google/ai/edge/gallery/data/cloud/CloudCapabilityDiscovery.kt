@@ -264,6 +264,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_FILE_METADATA_DELETE("CloudFileTransportTest", "geminiRetrieveAndDeleteUseCanonicalFilesResourcePath"),
   OPENROUTER_FILE_METADATA_DELETE("CloudFileTransportTest", "openRouterRetrieveAndDeleteUseWorkspaceFileId"),
   GEMINI_FILE_RESUME("CloudFileTransportTest", "geminiResumesFromProviderReportedOffsetAfterInterruptedChunk"),
+  GEMINI_FILE_PROCESSING_POLL("CloudFileTransportTest", "geminiWaitsForProcessingFileToBecomeActive"),
   GEMINI_FILE_FINALIZE_RECOVERY("CloudFileTransportTest", "geminiRecoversFileMetadataWhenFinalizeResponseIsLost"),
   GEMINI_FILE_CANCEL_CLEANUP("CloudFileTransportTest", "geminiCancellationAfterFinalizeCleansUpCreatedRemoteFile"),
   OPENROUTER_FILE_NO_REPLAY("CloudFileTransportTest", "openRouterInterruptedMultipartUploadIsNotAutomaticallyReplayed"),
