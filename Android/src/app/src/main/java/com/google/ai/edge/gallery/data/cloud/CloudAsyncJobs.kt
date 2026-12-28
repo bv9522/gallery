@@ -144,12 +144,17 @@ data class CloudJobSubmission(
   init {
     require(modelId.isNotBlank())
     require(requestJson.isNotBlank())
+    require(requestJson.toByteArray(Charsets.UTF_8).size <= MAX_CLOUD_JOB_REQUEST_BYTES) {
+      "Cloud background-job request exceeds Gallery's 2 MiB serialized request limit."
+    }
     require(consentGranted) { "Explicit user consent is required before job submission." }
     require(!costAcknowledgementRequired || paidOrUnknownCostAcknowledged) {
       "Cost acknowledgement is required before asynchronous job submission."
     }
   }
 }
+
+const val MAX_CLOUD_JOB_REQUEST_BYTES = 2 * 1024 * 1024
 
 enum class CloudJobSubmissionIntentState { SUBMITTING, OUTCOME_UNKNOWN, ACCEPTED }
 

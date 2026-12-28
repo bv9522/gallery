@@ -13,7 +13,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
+
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import javax.inject.Inject
@@ -85,7 +85,7 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
         token?.let { parameter("pageToken", it) }
       }
       if (!response.status.isSuccess()) return CapabilitySupport.UNKNOWN
-      val root = Json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+      val root = Json.parseToJsonElement(response.readBoundedCloudResponseText(CloudProvider.GEMINI_DEVELOPER)) as? JsonObject
         ?: return CapabilitySupport.UNKNOWN
       val models = root["models"] as? JsonArray ?: return CapabilitySupport.UNKNOWN
       for (element in models) {
@@ -144,7 +144,7 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
         parameter("offset", offset)
       }
       if (!response.status.isSuccess()) return CapabilitySupport.UNKNOWN
-      val root = Json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+      val root = Json.parseToJsonElement(response.readBoundedCloudResponseText(CloudProvider.OPENROUTER)) as? JsonObject
         ?: return CapabilitySupport.UNKNOWN
       val models = root["data"] as? JsonArray ?: return CapabilitySupport.UNKNOWN
       val total = (root["total_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()

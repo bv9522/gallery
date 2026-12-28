@@ -918,3 +918,12 @@ The coordinator now writes a local submission intent before the provider POST. T
 
 This narrows the process-death gap: if Android terminates Gallery during submission, the durable `SUBMITTING` intent remains visible after restart instead of disappearing without a trace. It does not claim exactly-once provider execution or automatic recovery when the provider offers no client idempotency key or lookup-by-client-token facility.
 
+
+
+### Additional resource-boundary hardening
+
+- Gemini and OpenRouter embedding batches are limited to 32 items per request. OpenRouter serialized embedding requests are capped at 16 MiB; Gemini retains its existing 20 MB inline request ceiling.
+- Gemini and OpenRouter embedding responses and account-eligibility catalog pages use a shared 16 MiB bounded response reader.
+- Streaming chat responses are capped at 16 MiB total in addition to the 64 KiB line, 1 MiB event and 8 MiB generated-text ceilings.
+- Gemini Interactions job request JSON is capped at 2 MiB before dispatch.
+

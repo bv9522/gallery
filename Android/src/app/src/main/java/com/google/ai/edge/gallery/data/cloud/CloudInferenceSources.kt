@@ -339,8 +339,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     val channel = response.bodyAsChannel()
+    var streamBytes = 0L
     while (true) {
       val line = readCloudSseLine(channel) ?: break
+      streamBytes += line.length.toLong() + 1L
+      if (streamBytes > MAX_CLOUD_STREAM_RESPONSE_BYTES) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Cloud provider stream exceeded Gallery's 16 MiB response limit.", providerRequestId)
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
         if (data.isNotEmpty()) data.append('\n')
@@ -774,8 +777,11 @@ class OpenRouterInferenceSource @Inject constructor(
       )
     }
     val channel = response.bodyAsChannel()
+    var streamBytes = 0L
     while (true) {
       val line = readCloudSseLine(channel) ?: break
+      streamBytes += line.length.toLong() + 1L
+      if (streamBytes > MAX_CLOUD_STREAM_RESPONSE_BYTES) throw invalidCloudProviderResponse(CloudProvider.OPENROUTER, "Cloud provider stream exceeded Gallery's 16 MiB response limit.", requestId)
       if (line.isEmpty()) dispatchEvent()
       else if (line.startsWith("data:")) {
         if (data.isNotEmpty()) data.append('\n')
@@ -1698,6 +1704,7 @@ internal const val MAX_CLOUD_REQUEST_ATTACHMENT_BYTES = 24L * 1024L * 1024L
 internal const val MAX_CLOUD_SSE_LINE_BYTES = 64 * 1024
 internal const val MAX_CLOUD_SSE_EVENT_BYTES = 1024 * 1024
 internal const val MAX_CLOUD_STREAM_TEXT_CHARS = 8 * 1024 * 1024
+internal const val MAX_CLOUD_STREAM_RESPONSE_BYTES = 16L * 1024L * 1024L
 
 internal suspend fun readCloudSseLine(
   channel: ByteReadChannel,

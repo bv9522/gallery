@@ -22,7 +22,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
+
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -123,7 +123,7 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
         )
       }
 
-      val root = parseObject(response.bodyAsText(), "MALFORMED_RESPONSE")
+      val root = parseObject(response.readBoundedCloudResponseText(CloudProvider.OPENROUTER), "MALFORMED_RESPONSE")
       val data = root["data"] as? JsonArray
         ?: throw OpenRouterEmbeddingCatalogException(null, "MALFORMED_RESPONSE",
           "OpenRouter embedding catalog response did not contain a data array.")
@@ -303,6 +303,7 @@ private class OpenRouterEmbeddingProvider(
   )
 
   override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
+    require(request.items.size in 1..MAX_CLOUD_EMBEDDING_BATCH_ITEMS) { "Gallery limits OpenRouter embedding batches to 32 items per request." }
     val apiKey = credentials.getApiKey(CloudProvider.OPENROUTER)
       ?: throw CloudProviderException(CloudProvider.OPENROUTER, 401,
         "OpenRouter API key is not configured.")
@@ -312,6 +313,8 @@ private class OpenRouterEmbeddingProvider(
       put("input", buildJsonArray { inputs.forEach { add(JsonPrimitive(it)) } })
       put("encoding_format", "float")
     }
+    val bodyText = body.toString()
+    require(bodyText.toByteArray(Charsets.UTF_8).size.toLong() <= MAX_CLOUD_EMBEDDING_REQUEST_BYTES) { "OpenRouter embedding request exceeds Gallery's 16 MiB serialized request limit." }
     val startedAt = System.nanoTime()
     val response = try {
       httpClient.post(OPENROUTER_EMBEDDINGS_URL) {
@@ -319,7 +322,7 @@ private class OpenRouterEmbeddingProvider(
         header(HttpHeaders.Authorization, "Bearer $apiKey")
         header("HTTP-Referer", "https://github.com/bv9522/gallery")
         header("X-Title", "Google AI Edge Gallery")
-        setBody(body.toString())
+        setBody(bodyText)
       }
     } catch (failure: CancellationException) {
       throw failure
@@ -330,7 +333,7 @@ private class OpenRouterEmbeddingProvider(
         requestDurationMillis = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L))
     }
     val duration = ((System.nanoTime() - startedAt) / 1_000_000L).coerceAtLeast(0L)
-    val responseBody = response.bodyAsText()
+    val responseBody = response.readBoundedCloudResponseText(CloudProvider.OPENROUTER)
     if (!response.status.isSuccess()) {
       val rateLimit = parseOpenRouterRateLimitMetadata(response.headers, responseBody)
       throw CloudProviderException(

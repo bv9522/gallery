@@ -20,7 +20,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
+
 import io.ktor.http.ContentType
 import io.ktor.http.isSuccess
 import io.ktor.http.contentType
@@ -102,6 +102,7 @@ private class GeminiEmbeddingProvider(
 
   override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
     currentCoroutineContext().ensureActive()
+    require(request.items.size in 1..MAX_CLOUD_EMBEDDING_BATCH_ITEMS) { "Gallery limits Gemini embedding batches to 32 items per request." }
     val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
       ?: throw CloudProviderException(
         CloudProvider.GEMINI_DEVELOPER, 401, "Gemini API key is not configured.",
@@ -144,7 +145,7 @@ private class GeminiEmbeddingProvider(
         requestDurationMillis = elapsedMillis(startedAt),
       )
     }
-    val responseBody = response.bodyAsText()
+    val responseBody = response.readBoundedCloudResponseText(CloudProvider.GEMINI_DEVELOPER)
     val duration = elapsedMillis(startedAt)
     if (!response.status.isSuccess()) {
       val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
