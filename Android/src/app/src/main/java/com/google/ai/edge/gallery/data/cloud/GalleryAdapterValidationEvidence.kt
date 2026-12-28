@@ -20,7 +20,7 @@ class GalleryAdapterValidationEvidence private constructor(
   val commitSha: String,
   private val passedCaseIds: Set<String>,
 ) {
-  fun covers(provider: CloudProvider, operation: CloudOperation, required: Set<GalleryAdapterTestCase>): Boolean =
+  fun covers(required: Set<GalleryAdapterTestCase>): Boolean =
     required.isNotEmpty() && required.all { it.name in passedCaseIds }
 
   fun coversCases(required: Set<GalleryAdapterTestCase>): Boolean =
