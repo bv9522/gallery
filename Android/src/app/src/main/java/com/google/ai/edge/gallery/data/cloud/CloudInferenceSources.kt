@@ -1100,8 +1100,8 @@ private fun geminiFinishReason(
   "STOP" -> if (hasToolCalls) CloudFinishReason.TOOL_CALLS else CloudFinishReason.STOP
   "MAX_TOKENS" -> CloudFinishReason.LENGTH
   "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR",
-  "RECITATION", "LANGUAGE", "IMAGE_PROHIBITED_CONTENT", "IMAGE_OTHER", "NO_IMAGE",
-  "IMAGE_RECITATION", "ESCALATION" -> CloudFinishReason.CONTENT_FILTER
+  "RECITATION", "LANGUAGE", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION",
+  "ESCALATION" -> CloudFinishReason.CONTENT_FILTER
   "PUP_LIMITED_DISABLED" -> throw CloudProviderException(
     provider = CloudProvider.GEMINI_DEVELOPER,
     statusCode = null,
