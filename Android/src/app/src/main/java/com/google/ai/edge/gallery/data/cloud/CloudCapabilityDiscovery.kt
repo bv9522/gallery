@@ -251,7 +251,28 @@ data class CloudInterfaceEligibility(
   val operationResults: List<CloudOperationDiscovery>,
   val functionCallingEvidence: CloudCapabilityEvidence? = null,
   val reasons: List<String>,
-)
+) {
+  /**
+   * Keep composer diagnostics actionable: adapter failures can otherwise be hidden behind
+   * preceding model/provider evidence explanations.
+   */
+  val diagnosticSummary: String
+    get() = reasons.asSequence()
+      .distinct()
+      .sortedBy { reason ->
+        when {
+          reason.contains("adapter", ignoreCase = true) -> 0
+          reason.contains("provider", ignoreCase = true) -> 1
+          reason.contains("exact-model", ignoreCase = true) -> 2
+          else -> 3
+        }
+      }
+      .take(3)
+      .joinToString(" ")
+      .take(480)
+      .takeIf(String::isNotBlank)
+      .orEmpty()
+}
 
 /**
  * Joins exact-model facts, provider exposure, and end-to-end Gallery adapters. Results are
