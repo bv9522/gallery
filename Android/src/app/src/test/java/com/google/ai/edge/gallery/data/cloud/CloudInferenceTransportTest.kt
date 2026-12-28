@@ -27,9 +27,26 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class CloudInferenceTransportTest {
+  @Before
+  fun installPassingValidationEvidenceForTransportTests() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidenceAfterTransportTests() {
+    GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   @Test
   fun gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody() = runBlocking {
     var attempts = 0
@@ -957,6 +974,41 @@ data: [DONE]
   }
 
   @Test
+  fun geminiNormalizesMimeTypeCaseAndParametersBeforeSerialization() = runBlocking {
+    val capturedBodies = mutableListOf<String>()
+    val client = HttpClient(MockEngine { request ->
+      capturedBodies += (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Accepted."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val attachments = listOf(
+        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment(
+          "photo.png", "IMAGE/PNG; charset=binary", byteArrayOf(1, 2),
+        ),
+        CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment(
+          "notes.pdf", "APPLICATION/PDF; version=1.7", byteArrayOf(1, 2),
+        ),
+      )
+      attachments.forEach { (operation, attachment) ->
+        source.generate(attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment))
+      }
+      assertEquals(2, capturedBodies.size)
+      assertTrue(capturedBodies[0].contains("\\"mimeType\\":\\"image/png\\""))
+      assertTrue(capturedBodies[1].contains("\\"mimeType\\":\\"application/pdf\\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterRejectsAttachmentsOnNonUserMessagesBeforeDispatch() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine {
@@ -991,12 +1043,21 @@ data: [DONE]
   fun openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization() = runBlocking {
     val capturedBodies = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
-      capturedBodies += (request.body as TextContent).text
-      respond(
-        """{"choices":[{"message":{"content":"Accepted."},"finish_reason":"stop"}]}""",
-        HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType to listOf("application/json")),
-      )
+      val body = (request.body as TextContent).text
+      capturedBodies += body
+      if (body.contains("\\"stream\\":true")) {
+        respond(
+          "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"Accepted.\\"},\\"finish_reason\\":\\"stop\\"}]}\\n\\ndata: [DONE]\\n\\n",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+        )
+      } else {
+        respond(
+          """{"choices":[{"message":{"content":"Accepted."},"finish_reason":"stop"}]}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+      }
     })
     try {
       val source = openRouterSource(
@@ -1016,11 +1077,19 @@ data: [DONE]
       )
       attachments.forEach { (operation, attachment) ->
         source.generate(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment))
+        source.stream(
+          attachmentRequest(CloudProvider.OPENROUTER, operation, attachment).copy(stream = true),
+        ).toList()
       }
-      assertEquals(3, capturedBodies.size)
-      assertTrue(capturedBodies[0].contains("data:image/png;base64,AQI="))
-      assertTrue(capturedBodies[1].contains("\"format\":\"wav\""))
-      assertTrue(capturedBodies[2].contains("data:application/pdf;base64,AQI="))
+      assertEquals(6, capturedBodies.size)
+      val normalizedTypes = listOf("image/png", "audio/wav", "application/pdf")
+      for (index in normalizedTypes.indices) {
+        val dataUrl = "data:${normalizedTypes[index]};base64,AQI="
+        assertTrue(capturedBodies[index * 2].contains(dataUrl))
+        assertTrue(capturedBodies[index * 2 + 1].contains(dataUrl))
+      }
+      assertTrue(capturedBodies[2].contains("\\"format\\":\\"wav\\""))
+      assertTrue(capturedBodies[3].contains("\\"format\\":\\"wav\\""))
     } finally {
       client.close()
     }
