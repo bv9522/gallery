@@ -1,0 +1,149 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import java.io.ByteArrayInputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlinx.coroutines.runBlocking
+
+class CloudFileTransportTest {
+  @Test
+  fun geminiResumableUploadStreamsAndReturnsActiveFileReference() = runBlocking {
+    val requests = mutableListOf<io.ktor.client.request.HttpRequestData>()
+    val engine = MockEngine { request ->
+      requests += request
+      when (request.url.encodedPath) {
+        "/upload/v1beta/files" -> respond(
+          "",
+          HttpStatusCode.OK,
+          headersOf("X-Goog-Upload-URL" to listOf(
+            "https://generativelanguage.googleapis.com/upload-session/test",
+          )),
+        )
+        "/upload-session/test" -> respond(
+          """{"file":{"name":"files/video-123","uri":"https://generativelanguage.googleapis.com/v1beta/files/video-123","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE"}}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+        else -> error("Unexpected Gemini Files API request: ${request.url}")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = GeminiCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val progress = mutableListOf<CloudFileTransferProgress>()
+      val file = transport.upload(
+        CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+          ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+        },
+      ) { progress += it }
+
+      assertEquals(CloudProvider.GEMINI_DEVELOPER, file.provider)
+      assertEquals("files/video-123", file.id)
+      assertEquals(CloudRemoteFileState.ACTIVE, file.state)
+      assertTrue(file.readyForInference)
+      assertEquals(2, requests.size)
+      assertEquals("start", requests[0].headers["X-Goog-Upload-Command"])
+      assertEquals("0", requests[1].headers["X-Goog-Upload-Offset"])
+      assertEquals("upload, finalize", requests[1].headers["X-Goog-Upload-Command"])
+      assertEquals(5L, progress.last().bytesTransferred)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterUploadUsesMultipartAndDoesNotInventProviderUriOrExpiry() = runBlocking {
+    var authorization: String? = null
+    var contentType: String? = null
+    val engine = MockEngine { request ->
+      authorization = request.headers[HttpHeaders.Authorization]
+      contentType = request.headers[HttpHeaders.ContentType]
+      respond(
+        """{"id":"or_file_abc123","type":"file","filename":"clip.mp4","mime_type":"video/mp4","size_bytes":5,"created_at":"2026-12-27T12:00:00Z","downloadable":false}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = OpenRouterCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val file = transport.upload(
+        CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+          ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+        },
+      )
+
+      assertEquals("Bearer openrouter-test-key", authorization)
+      assertTrue(contentType.orEmpty().startsWith("multipart/form-data; boundary="))
+      assertEquals("or_file_abc123", file.id)
+      assertEquals(CloudRemoteFileState.ACTIVE, file.state)
+      assertNull(file.uri)
+      assertNull(file.expiresAtEpochMillis)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun registrySelectsExactlyOneTransportForEachProvider() {
+    val gemini = object : CloudFileTransport {
+      override val provider = CloudProvider.GEMINI_DEVELOPER
+      override val constraints = GEMINI_FILE_CONSTRAINTS
+      override suspend fun upload(source: CloudFileUploadSource, onProgress: (CloudFileTransferProgress) -> Unit) =
+        error("Not used by registry test")
+      override suspend fun retrieve(fileId: String) = error("Not used by registry test")
+      override suspend fun delete(fileId: String) = Unit
+    }
+    val openRouter = object : CloudFileTransport {
+      override val provider = CloudProvider.OPENROUTER
+      override val constraints = OPENROUTER_FILE_CONSTRAINTS
+      override suspend fun upload(source: CloudFileUploadSource, onProgress: (CloudFileTransferProgress) -> Unit) =
+        error("Not used by registry test")
+      override suspend fun retrieve(fileId: String) = error("Not used by registry test")
+      override suspend fun delete(fileId: String) = Unit
+    }
+    val registry = CloudFileTransportRegistry(listOf(gemini, openRouter))
+    assertNotNull(registry.transport(CloudProvider.GEMINI_DEVELOPER))
+    assertNotNull(registry.transport(CloudProvider.OPENROUTER))
+    assertEquals(2, registry.all().size)
+  }
+
+  private class FakeFileCredentialStore(
+    private val keys: Map<CloudProvider, String>,
+  ) : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? = keys[provider]
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
+  }
+}
