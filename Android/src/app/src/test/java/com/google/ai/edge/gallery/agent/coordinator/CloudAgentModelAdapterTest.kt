@@ -368,6 +368,39 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun videoAnalysisRunsWithoutNativeFunctionCalling() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val model = freeToolModel().copy(
+      capabilities = freeToolModel().capabilities.copy(
+        inputModalities = freeToolModel().capabilities.inputModalities +
+          com.google.ai.edge.gallery.data.cloud.ModelModality.VIDEO,
+        functionCalling = CapabilitySupport.UNSUPPORTED,
+      ),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = model,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "Video analysis result.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+    adapter.setPendingAttachments(
+      attachments = listOf(CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2, 3))),
+      operation = CloudOperation.VIDEO_ANALYSIS,
+    )
+
+    val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Find the key moment.")))
+
+    assertTrue(response is AgentModelResponse.FinalAnswer)
+    assertEquals(CloudOperation.VIDEO_ANALYSIS, capturedRequest!!.operation)
+    assertEquals("video/mp4", capturedRequest!!.messages.flatMap { it.attachments }.single().mimeType)
+    assertTrue("Function Calling is optional for Gallery-managed video analysis", capturedRequest!!.tools.isEmpty())
+    assertTrue(adapter.visibleToolNames().isEmpty())
+  }
+
+  @Test
   fun geminiLiveFunctionCallingCapabilityDoesNotEnableGenerateContentTools() = runBlocking {
     var capturedRequest: CloudInferenceRequest? = null
     val registry = AgentToolRegistry(listOf(object : AgentTool {
