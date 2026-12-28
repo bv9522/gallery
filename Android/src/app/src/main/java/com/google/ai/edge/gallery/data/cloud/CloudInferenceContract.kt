@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import java.io.IOException
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -69,12 +70,19 @@ data class CloudChatAttachment(
 const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
 
 /** Maps only MIME families supported by Gallery's provider-native attachment serializers. */
-internal fun attachmentModalityForMimeType(mimeType: String): ModelModality? = when {
-  mimeType.startsWith("image/", ignoreCase = true) -> ModelModality.IMAGE
-  mimeType.startsWith("audio/", ignoreCase = true) -> ModelModality.AUDIO
-  mimeType.startsWith("video/", ignoreCase = true) -> ModelModality.VIDEO
-  mimeType.equals("application/pdf", ignoreCase = true) -> ModelModality.FILE
-  else -> null
+internal fun normalizedCloudMimeType(mimeType: String): String =
+  mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
+
+/** Maps only MIME families supported by Gallery's provider-native attachment serializers. */
+internal fun attachmentModalityForMimeType(mimeType: String): ModelModality? {
+  val normalized = normalizedCloudMimeType(mimeType)
+  return when {
+    normalized.startsWith("image/") -> ModelModality.IMAGE
+    normalized.startsWith("audio/") -> ModelModality.AUDIO
+    normalized.startsWith("video/") -> ModelModality.VIDEO
+    normalized == "application/pdf" -> ModelModality.FILE
+    else -> null
+  }
 }
 
 data class CloudChatMessage(
