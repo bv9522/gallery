@@ -545,7 +545,7 @@ G4 is driven by Video Moment's large-media requirement but remains a reusable Ga
 2. Add OpenRouter multipart byte-stream, cancellation, metadata retrieval, and deletion regressions, including a test proving no automatic replay after an interrupted upload.
 3. Review the concrete Ktor request-body streaming behavior and Hilt wiring in the final compile/test pass; no runtime behavior is considered verified yet.
 4. Add explicit cleanup/ownership semantics for remote files so feature code can delete provider objects on success, failure, cancellation, and project deletion without deleting user-owned local sources.
-5. Add mechanical consistency checks for file-route endpoints, HTTP methods, auth policy, upload mode, and lifecycle metadata.
+5. Extend file-route regression coverage to assert exact endpoint, HTTP method, authentication-header, and lifecycle metadata for each provider.
 6. Keep provider file-reference handoff distinct from Video Moment's future cloud indexing strategy. Gemini can consume its Files API URI directly; OpenRouter's workspace file ID is currently useful only through its documented hosted-container path, not as a Chat Completions attachment.
 
 Provider documentation:
