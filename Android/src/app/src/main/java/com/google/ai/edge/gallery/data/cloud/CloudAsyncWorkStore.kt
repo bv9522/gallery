@@ -119,6 +119,7 @@ class FileCloudAsyncWorkStore private constructor(
   override suspend fun beginSubmission(intent: CloudJobSubmissionIntent) = withContext(Dispatchers.IO) {
     mutex.withLock {
       ensureDirectories()
+      cleanupResolvedSubmissionIntentsLocked()
       val file = submissionFile(intent.id)
       check(!file.exists()) { "Cloud submission intent already exists." }
       writeAtomically(file, encodeSubmissionIntent(intent).toString().toByteArray(Charsets.UTF_8))
@@ -181,22 +182,31 @@ class FileCloudAsyncWorkStore private constructor(
   override suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = withContext(Dispatchers.IO) {
     mutex.withLock {
       ensureDirectories()
-      val unresolved = mutableListOf<CloudJobSubmissionIntent>()
+      cleanupResolvedSubmissionIntentsLocked()
       submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
-        .forEach { file ->
-          val intent = readSubmissionIntent(file) ?: return@forEach
-          when (intent.state) {
-            CloudJobSubmissionIntentState.ACCEPTED -> {
-              if (hasPersistedJob(intent)) file.delete() else unresolved += intent
-            }
-            CloudJobSubmissionIntentState.SUBMITTING,
-            CloudJobSubmissionIntentState.OUTCOME_UNKNOWN -> unresolved += intent
-            CloudJobSubmissionIntentState.NOT_DISPATCHED,
-            CloudJobSubmissionIntentState.REJECTED -> Unit
-          }
+        .mapNotNull(::readSubmissionIntent)
+        .filter {
+          it.state == CloudJobSubmissionIntentState.SUBMITTING ||
+            it.state == CloudJobSubmissionIntentState.OUTCOME_UNKNOWN ||
+            it.state == CloudJobSubmissionIntentState.ACCEPTED
         }
-      unresolved.sortedBy { it.createdAtEpochMillis }
+        .sortedBy { it.createdAtEpochMillis }
     }
+  }
+
+  private fun cleanupResolvedSubmissionIntentsLocked() {
+    submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+      .forEach { file ->
+        val intent = readSubmissionIntent(file) ?: return@forEach
+        val resolved = when (intent.state) {
+          CloudJobSubmissionIntentState.ACCEPTED -> hasPersistedJob(intent)
+          CloudJobSubmissionIntentState.NOT_DISPATCHED,
+          CloudJobSubmissionIntentState.REJECTED -> true
+          CloudJobSubmissionIntentState.SUBMITTING,
+          CloudJobSubmissionIntentState.OUTCOME_UNKNOWN -> false
+        }
+        if (resolved) file.delete()
+      }
   }
 
   private fun hasPersistedJob(intent: CloudJobSubmissionIntent): Boolean {
