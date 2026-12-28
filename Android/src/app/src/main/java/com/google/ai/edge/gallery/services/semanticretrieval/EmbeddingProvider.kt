@@ -35,6 +35,9 @@ data class EmbeddingSpaceIdentity(
   init {
     require(providerId.isNotBlank()) { "Embedding provider ID must not be blank." }
     require(modelId.isNotBlank()) { "Embedding model ID must not be blank." }
+    require(modelVersion == null || modelVersion.isNotBlank()) {
+      "Embedding model version must be non-blank when specified."
+    }
     require(dimensions > 0) { "Embedding dimensions must be positive." }
     require(taskType.isNotBlank()) { "Embedding task type must not be blank." }
     require(preprocessingVersion.isNotBlank()) {
@@ -53,7 +56,6 @@ enum class EmbeddingModality {
   TEXT,
   IMAGE,
   AUDIO,
-  VIDEO,
 }
 
 /** Capabilities describe accepted Gallery requests, not merely provider marketing claims. */
