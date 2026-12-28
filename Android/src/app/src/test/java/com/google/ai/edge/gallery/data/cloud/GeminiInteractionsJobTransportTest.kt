@@ -285,7 +285,6 @@ class GeminiInteractionsJobTransportTest {
       )
     })
     try {
-      var requests = 0
       val failure = runCatching {
         GeminiInteractionsJobTransport(http, Credentials()).submit(submission())
       }.exceptionOrNull() as CloudJobSubmissionRejectedException
