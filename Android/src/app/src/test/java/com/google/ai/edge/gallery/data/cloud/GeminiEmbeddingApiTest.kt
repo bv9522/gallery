@@ -8,6 +8,7 @@ package com.google.ai.edge.gallery.data.cloud
 
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingItem
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingNormalization
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
 import io.ktor.client.HttpClient
@@ -46,6 +47,10 @@ class GeminiEmbeddingApiTest {
       val provider = GeminiEmbeddingProviderFactory(
         client, FakeCredentialStore("gemini-test-key"),
       ).create(testModel())
+      assertEquals(
+        setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE, EmbeddingModality.AUDIO, EmbeddingModality.VIDEO),
+        provider.capabilities.inputModalities,
+      )
       val result = provider.embed(EmbeddingRequest(listOf(
         EmbeddingItem(listOf(
           EmbedPart.Text("a frame from a video"),
