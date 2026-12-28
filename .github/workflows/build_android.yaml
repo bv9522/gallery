@@ -10,7 +10,7 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   static_checks:
@@ -34,6 +34,11 @@ jobs:
         run: |
           set -euo pipefail
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build_android.yaml"); puts "Workflow YAML syntax is valid."' 2>&1 | tee ci-diagnostics/workflow-yaml.log
+      - name: Lint GitHub Actions workflow semantics
+        run: |
+          set -euo pipefail
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 .github/workflows/build_android.yaml 2>&1 | tee ci-diagnostics/actionlint.log
+          echo "actionlint workflow semantic validation passed." | tee -a ci-diagnostics/actionlint.log
       - name: Check CI shell helper syntax
         run: |
           set -euo pipefail
@@ -69,6 +74,8 @@ jobs:
   build_apk:
     name: Validate, build, and test Android APKs
     needs: static_checks
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 90
     defaults:
