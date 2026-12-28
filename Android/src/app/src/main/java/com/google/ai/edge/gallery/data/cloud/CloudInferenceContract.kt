@@ -100,6 +100,8 @@ data class CloudChatMessage(
   val providerCallPartJson: String? = null,
   val toolCalls: List<CloudToolCall> = emptyList(),
   val attachments: List<CloudChatAttachment> = emptyList(),
+  /** Provider-hosted file handles; these remain distinct from bounded inline byte attachments. */
+  val remoteFileReferences: List<CloudRemoteFileReference> = emptyList(),
 )
 
 data class CloudInferenceRequest(
