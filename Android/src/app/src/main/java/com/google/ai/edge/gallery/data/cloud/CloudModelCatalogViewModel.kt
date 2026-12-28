@@ -124,9 +124,11 @@ class CloudModelCatalogViewModel @Inject constructor(
     if (provider == CloudProvider.OPENROUTER) {
       openRouterUsageJob?.cancel()
       openRouterEmbeddingCatalogJob?.cancel()
-      viewModelScope.launch { embeddingCatalogRepository.clearCached() }
     }
     credentialStore.clearApiKey(provider)
+    if (provider == CloudProvider.OPENROUTER) {
+      viewModelScope.launch { embeddingCatalogRepository.clearCached() }
+    }
     viewModelScope.launch { catalogRepository.clearCached(provider) }
     _uiState.update { state ->
       state.copy(
