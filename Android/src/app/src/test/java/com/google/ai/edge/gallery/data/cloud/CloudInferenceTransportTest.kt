@@ -47,6 +47,59 @@ class CloudInferenceTransportTest {
     GalleryAdapterValidationEvidence.installForTest(null)
   }
 
+
+  @Test
+  fun openRouterNormalizesInBandErrorEventsAndGenerationIds() = runBlocking {
+    val topLevelStreamClient = HttpClient(MockEngine {
+      respond(
+        """data: {"id":"gen-top","error":{"code":502,"message":"Provider disconnected"},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream"), "X-Generation-Id" to listOf("gen-header-top")),
+      )
+    })
+    try {
+      val source = openRouterSource(topLevelStreamClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.OPENROUTER)).toList() }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.SERVER, failure.normalizedError.kind)
+      assertEquals(502, failure.normalizedError.httpStatus)
+      assertEquals("gen-header-top", failure.normalizedError.providerRequestId)
+    } finally { topLevelStreamClient.close() }
+
+    val choiceStreamClient = HttpClient(MockEngine {
+      respond(
+        """data: {"id":"gen-choice","choices":[{"delta":{"content":""},"finish_reason":"error","error":{"code":502,"message":"Upstream failed"}}]}
+
+""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    try {
+      val source = openRouterSource(choiceStreamClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.stream(request(CloudProvider.OPENROUTER)).toList() }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.SERVER, failure.normalizedError.kind)
+      assertEquals(502, failure.normalizedError.httpStatus)
+      assertEquals("gen-choice", failure.normalizedError.providerRequestId)
+    } finally { choiceStreamClient.close() }
+
+    val jsonClient = HttpClient(MockEngine {
+      respond(
+        """{"id":"gen-json","choices":[{"message":{"content":"partial"},"finish_reason":"error","error":{"code":502,"message":"Upstream failed"}}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(jsonClient, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val failure = runCatching { source.generate(request(CloudProvider.OPENROUTER).copy(stream = false)) }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.SERVER, failure.normalizedError.kind)
+      assertEquals(502, failure.normalizedError.httpStatus)
+      assertEquals("gen-json", failure.normalizedError.providerRequestId)
+    } finally { jsonClient.close() }
+  }
+
   @Test
   fun geminiRejectsMalformedStreamedFunctionCalls() = runBlocking {
     val client = HttpClient(MockEngine {
