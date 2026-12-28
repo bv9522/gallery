@@ -85,9 +85,11 @@ data class CloudJobSnapshot(
     require(updatedAtEpochMillis >= handle.createdAtEpochMillis) {
       "Job update time cannot precede creation."
     }
-    require((state == CloudJobState.FAILED) == (failure != null) ||
-      (state == CloudJobState.CANCELLED && failure != null && failure.kind == CloudProviderErrorKind.UNKNOWN)) {
-      "Failed jobs must carry a normalized failure; non-failed jobs must not."
+    require(state != CloudJobState.FAILED || failure != null) {
+      "Failed jobs must carry a normalized failure."
+    }
+    require(state == CloudJobState.FAILED || state == CloudJobState.CANCELLED || failure == null) {
+      "Only failed or cancelled jobs may carry failure metadata."
     }
     require(state == CloudJobState.SUCCEEDED || artifacts.isEmpty()) {
       "Artifacts cannot be exposed before the job succeeds."
@@ -137,12 +139,13 @@ data class CloudJobSubmission(
   /** Explicit user consent and cost acknowledgement must be completed by the caller first. */
   val consentGranted: Boolean,
   val paidOrUnknownCostAcknowledged: Boolean,
+  val costAcknowledgementRequired: Boolean = true,
 ) {
   init {
     require(modelId.isNotBlank())
     require(requestJson.isNotBlank())
     require(consentGranted) { "Explicit user consent is required before job submission." }
-    require(paidOrUnknownCostAcknowledged) {
+    require(!costAcknowledgementRequired || paidOrUnknownCostAcknowledged) {
       "Cost acknowledgement is required before asynchronous job submission."
     }
   }
