@@ -98,6 +98,10 @@ class CloudInferenceTransportTest {
     assertEquals(CloudProviderErrorKind.PERMISSION, openRouterProviderErrorKind(403, "Forbidden", "permission_denied"))
     assertEquals(CloudProviderErrorKind.QUOTA_EXHAUSTED, openRouterProviderErrorKind(402, "No credits", "payment_required"))
     assertEquals(CloudProviderErrorKind.RATE_LIMIT, openRouterProviderErrorKind(429, "Slow down", "rate_limit_exceeded"))
+    assertEquals(
+      CloudProviderErrorKind.QUOTA_EXHAUSTED,
+      openRouterProviderErrorKind(429, "Daily free-model quota exhausted", "rate_limit_exceeded"),
+    )
     assertEquals(CloudProviderErrorKind.NETWORK, openRouterProviderErrorKind(504, "Timed out", "timeout"))
     assertEquals(CloudProviderErrorKind.SERVER, openRouterProviderErrorKind(503, "Busy", "provider_overloaded"))
     assertEquals(CloudProviderErrorKind.MODEL_UNAVAILABLE, openRouterProviderErrorKind(404, "Missing", "not_found"))
