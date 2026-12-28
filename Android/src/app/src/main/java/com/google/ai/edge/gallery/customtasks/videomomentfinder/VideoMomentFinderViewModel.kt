@@ -196,9 +196,9 @@ constructor(
   /**
    * Attaches the selected provider-neutral index used to index and search Video Moment windows.
    *
-   * The ViewModel closes provider-backed indexes when replaced or cleared. The task also closes
-   * its Local index before releasing the shared Gemma embedder; index close is idempotent so both
-   * lifecycle boundaries can safely protect their own resources.
+   * The ViewModel cancels work using the previous index before replacing it and closes the
+   * provider-neutral index contract on replacement or teardown. The task also closes its Local
+   * index before releasing the shared Gemma embedder; close is idempotent across both boundaries.
    */
   fun setVideoMomentIndex(index: VideoMomentIndex?) {
     val previous = videoMomentIndex
