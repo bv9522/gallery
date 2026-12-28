@@ -170,8 +170,8 @@ interface EmbeddingProvider {
  *
  * The adapter moves blocking inference to [ioDispatcher], preserves the current MediaPipe
  * implementation and returns one vector per request item. It deliberately does not own or close
- * the supplied embedder because GemmaEmbeddingModelStore shares embedder instances with existing
- * Local retrieval services.
+ * the supplied embedder because its caller owns the model lifecycle and may share the instance
+ * with other services.
  */
 class LocalEmbeddingProvider(
   private val embedder: OnDeviceEmbedder,
