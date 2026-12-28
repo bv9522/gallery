@@ -27,7 +27,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** Provider-confirmed account access is evaluated at dispatch time and is never persisted. */
+/**
+ * Provider-confirmed exact-model account visibility is evaluated at dispatch time and never persisted.
+ * Operation-specific filtering is provider-dependent: Gemini's account model list exposes a distinct
+ * supportedGenerationMethods check for embeddings, while other Gemini operations rely on exact-model
+ * visibility plus the separate operation/capability evidence gate. OpenRouter filters its account
+ * listing to embeddings for embedding requests and to all models for other operations.
+ */
 fun interface CloudRuntimeAccountEligibilityChecker {
   suspend fun check(provider: CloudProvider, exactModelId: String, apiKey: String): CapabilitySupport
 
