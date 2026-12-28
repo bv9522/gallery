@@ -182,6 +182,53 @@ class CloudFileTransportTest {
   }
 
   @Test
+  fun geminiWaitsForProcessingFileToBecomeActive() = runBlocking {
+    val metadataReads = mutableListOf<String>()
+    val engine = MockEngine { request ->
+      when (request.url.encodedPath) {
+        "/upload/v1beta/files" -> respond(
+          "",
+          HttpStatusCode.OK,
+          headersOf("X-Goog-Upload-URL" to listOf(
+            "https://generativelanguage.googleapis.com/upload-session/processing",
+          )),
+        )
+        "/upload-session/processing" -> respond(
+          """{"file":{"name":"files/processing-video","uri":"https://generativelanguage.googleapis.com/v1beta/files/processing-video","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"PROCESSING"}}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+        "/v1beta/files/processing-video" -> {
+          metadataReads += request.url.encodedPath
+          respond(
+            """{"name":"files/processing-video","uri":"https://generativelanguage.googleapis.com/v1beta/files/processing-video","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE","expirationTime":"2026-12-29T12:00:00Z"}""",
+            HttpStatusCode.OK,
+            headersOf(HttpHeaders.ContentType to listOf("application/json")),
+          )
+        }
+        else -> error("Unexpected Gemini processing request: ${request.url}")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = GeminiCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val file = transport.upload(
+        CloudFileUploadSource("clip.mp4", "video/mp4", 5L) {
+          ByteArrayInputStream(byteArrayOf(1, 2, 3, 4, 5))
+        },
+      )
+      assertEquals(CloudRemoteFileState.ACTIVE, file.state)
+      assertEquals(CloudRemoteFileOwnership.GALLERY_MANAGED, file.ownership)
+      assertEquals(listOf("/v1beta/files/processing-video"), metadataReads)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiRecoversFileMetadataWhenFinalizeResponseIsLost() = runBlocking {
     val commands = mutableListOf<String?>()
     val engine = MockEngine { request ->
