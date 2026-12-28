@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -47,6 +48,76 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private fun parseProviderResetDurationMillis(value: String?): Long? {
+  val raw = value?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+  raw.toLongOrNull()?.let { return it.coerceAtLeast(0L) * 1_000L }
+  val matcher = Regex("(\\d+(?:\\.\\d+)?)(ms|s|m|h)").findAll(raw)
+  val matches = matcher.toList()
+  if (matches.isEmpty() || matches.joinToString("") { it.value } != raw) return null
+  return matches.sumOf { match ->
+    val amount = match.groupValues[1].toDoubleOrNull() ?: return null
+    val multiplier = when (match.groupValues[2]) {
+      "ms" -> 1.0
+      "s" -> 1_000.0
+      "m" -> 60_000.0
+      "h" -> 3_600_000.0
+      else -> return null
+    }
+    (amount * multiplier).toLong().coerceAtLeast(0L)
+  }
+}
+
+private fun parseOpenRouterRateLimitMetadata(
+  headers: Headers,
+  errorBody: String? = null,
+): CloudRateLimitMetadata? {
+  fun headerLong(name: String) = headers[name]?.trim()?.toLongOrNull()?.coerceAtLeast(0L)
+  fun bucket(prefix: String): CloudRateLimitBucket? {
+    val limit = headerLong("${prefix}Limit")
+    val remaining = headerLong("${prefix}Remaining")
+    val reset = parseProviderResetDurationMillis(headers["${prefix}Reset"])
+    return if (limit == null && remaining == null && reset == null) null
+    else CloudRateLimitBucket(limit, remaining, reset)
+  }
+  val tokenBucket = bucket("X-Ratelimit-")?.takeIf {
+    headers["X-Ratelimit-Limit-Tokens"] != null ||
+      headers["X-Ratelimit-Remaining-Tokens"] != null ||
+      headers["X-Ratelimit-Reset-Tokens"] != null
+  }
+  val requestBucket = bucket("X-Ratelimit-")?.takeIf {
+    headers["X-Ratelimit-Limit-Requests"] != null ||
+      headers["X-Ratelimit-Remaining-Requests"] != null ||
+      headers["X-Ratelimit-Reset-Requests"] != null
+  } ?: run {
+    val limit = headerLong("X-RateLimit-Limit")
+    val remaining = headerLong("X-RateLimit-Remaining")
+    val resetEpochMillis = headerLong("X-RateLimit-Reset")
+    val resetAfter = resetEpochMillis?.let { (it - System.currentTimeMillis()).coerceAtLeast(0L) }
+    if (limit == null && remaining == null && resetAfter == null) null
+    else CloudRateLimitBucket(limit, remaining, resetAfter)
+  }
+  val retryAfter = parseCloudRetryAfterSeconds(headers["Retry-After"])
+  val shouldRetry = headers["X-Should-Retry"]?.trim()?.toBooleanStrictOrNull()
+  val limitSource = errorBody?.let { body ->
+    runCatching {
+      val root = Json.parseToJsonElement(body) as? JsonObject
+      val error = root?.get("error") as? JsonObject
+      (error?.get("metadata") as? JsonObject)?.string("limit_source")
+    }.getOrNull()
+  }
+  val metadata = CloudRateLimitMetadata(
+    requests = requestBucket,
+    tokens = tokenBucket,
+    retryAfterSeconds = retryAfter,
+    shouldRetry = shouldRetry,
+    limitSource = limitSource,
+  )
+  return metadata.takeIf {
+    it.requests != null || it.tokens != null || it.retryAfterSeconds != null ||
+      it.shouldRetry != null || it.limitSource != null
+  }
+}
 
 private val GEMINI_CONTENT_FILTER_FINISH_REASONS = setOf(
   "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "MODEL_ARMOR",
@@ -140,6 +211,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val endpoint = cloudOperationEndpoint(
       CloudProvider.GEMINI_DEVELOPER, request.operation, request.model.id, streaming = true,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.GEMINI_DEVELOPER)
+    val requestStartedAtNanos = System.nanoTime()
     val response = httpClient.post(endpoint) {
       contentType(ContentType.Application.Json)
       setBody(body.toString())
@@ -370,6 +442,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     val endpoint = cloudOperationEndpoint(
       CloudProvider.GEMINI_DEVELOPER, request.operation, request.model.id, streaming = false,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.GEMINI_DEVELOPER)
+    val requestStartedAtNanos = System.nanoTime()
     val response = httpClient.post(endpoint) {
       header("x-goog-api-key", apiKey)
       contentType(ContentType.Application.Json)
@@ -529,6 +602,7 @@ class OpenRouterInferenceSource @Inject constructor(
     val endpoint = cloudOperationEndpoint(
       CloudProvider.OPENROUTER, request.operation, request.model.id, streaming = true,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.OPENROUTER)
+    val requestStartedAtNanos = System.nanoTime()
     val response = httpClient.post(endpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
       header("HTTP-Referer", "https://github.com/bv9522/gallery")
@@ -803,6 +877,7 @@ class OpenRouterInferenceSource @Inject constructor(
     val endpoint = cloudOperationEndpoint(
       CloudProvider.OPENROUTER, request.operation, request.model.id, streaming = false,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.OPENROUTER)
+    val requestStartedAtNanos = System.nanoTime()
     val response = httpClient.post(endpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
       header("HTTP-Referer", "https://github.com/bv9522/gallery")
