@@ -55,7 +55,7 @@ class ProviderEmbeddingIndex(
   private val spaceKey = identityKey(space)
   val databaseName: String = databaseNameFor(space)
 
-  private val vectorStore: VectorStore by lazy {
+  private val vectorStoreDelegate = lazy {
     customVectorStore ?: SqliteVectorStore(
       requireNotNull(context) { "A persistent Video Moment index requires an Android context." }
         .applicationContext,
@@ -63,6 +63,7 @@ class ProviderEmbeddingIndex(
       dimensions,
     )
   }
+  private val vectorStore: VectorStore by vectorStoreDelegate
 
   private val loadMutex = Mutex()
   @Volatile private var indexLoaded = false
@@ -87,6 +88,7 @@ class ProviderEmbeddingIndex(
   ) {
     require(id.isNotBlank()) { "Video Moment record ID must not be blank." }
     require(parts.isNotEmpty()) { "Video Moment index records must contain at least one part." }
+    ensureIndexLoaded()
     ensureSupported(parts)
 
     val result = provider.embed(EmbeddingRequest(listOf(EmbeddingItem(parts))))
@@ -233,10 +235,12 @@ class ProviderEmbeddingIndex(
   override fun close() {
     if (closed) return
     closed = true
-    try {
-      vectorStore.close()
-    } catch (failure: Exception) {
-      Log.w(TAG, "Failed to close vector index $databaseName.", failure)
+    if (vectorStoreDelegate.isInitialized()) {
+      try {
+        vectorStore.close()
+      } catch (failure: Exception) {
+        Log.w(TAG, "Failed to close vector index $databaseName.", failure)
+      }
     }
   }
 
