@@ -1159,7 +1159,7 @@ class CloudCapabilityDiscoveryEngine(
     const val OPENROUTER_PDF_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/pdfs"
     const val OPENROUTER_TOOL_CALLING_DOC = "https://openrouter.ai/docs/guides/features/tool-calling"
     const val GEMINI_CONTENT_DOC = "https://ai.google.dev/api/generate-content"
-    const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/get-started"
+    const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/background-execution"
     const val GEMINI_OMNI_VIDEO_DOC = "https://github.com/google/skills/blob/main/skills/cloud/gemini-api/references/media_generation.md"
     const val GEMINI_OMNI_VIDEO_MODEL_ID = "gemini-omni-1.2-flash"
 
