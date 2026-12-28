@@ -41,6 +41,7 @@ import com.google.ai.edge.gallery.proto.copy
 import com.google.ai.edge.gallery.proto.videoClip
 import com.google.ai.edge.gallery.proto.videoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
+import com.google.ai.edge.gallery.services.semanticretrieval.ProviderEmbeddingIndex
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -193,16 +194,28 @@ constructor(
   }
 
   /**
-   * Sets the [SemanticRetrievalService] used to index video frame windows and to run semantic
-   * search over them. Supplied by the task once the embedding model is initialized.
+   * Attaches the selected provider-neutral index used to index and search Video Moment windows.
+   *
+   * The existing Local Gemma service remains owned by the model/task lifecycle. Provider-backed
+   * indexes are owned by this ViewModel and are closed when replaced or when the ViewModel clears.
    */
   fun setVideoMomentIndex(index: VideoMomentIndex?) {
-    this.videoMomentIndex = index
+    val previous = videoMomentIndex
+    videoMomentIndex = index
+    if (previous !== index && previous is ProviderEmbeddingIndex) {
+      previous.close()
+    }
     if (index != null) {
       viewModelScope.launch { markUnindexedProjectsAsUnprocessed(index) }
     } else {
       _uiState.update { it.copy(supportsAudio = false) }
     }
+  }
+
+  override fun onCleared() {
+    (videoMomentIndex as? ProviderEmbeddingIndex)?.close()
+    videoMomentIndex = null
+    super.onCleared()
   }
 
   /**
