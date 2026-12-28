@@ -62,6 +62,11 @@ class CloudEmbeddingSelectionTest {
       id = "vendor/paid-embed",
       displayName = "Paid embedding",
       pricing = CloudModelPricing(PricingClass.PAID),
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.EMBEDDING),
+      ),
+      modelType = CloudModelType.EMBEDDING,
     )
     val choice = CloudEmbeddingModelChoice(
       model = model,
