@@ -372,3 +372,15 @@ The existing 12 MiB per-attachment cap is unchanged.
 - Verify tool-call argument compatibility against provider response formats and existing function-calling flows.
 - Continue provider-specific MIME/audio preflight and retry/timeout audit.
 - No tests, builds, live API calls or workflow dispatches have been run.
+
+
+## 13. G1 provider-documentation correction — OpenRouter in-band errors
+
+The current OpenRouter Chat Completions documentation confirms two important response behaviors:
+
+- HTTP 200 does not guarantee a successful inference. A non-streaming response can contain a top-level error and no choices, or a choice-level error alongside partial content and finish_reason=error.
+- Streaming errors can arrive as a top-level error or inside the completion choice, with finish_reason=error. The X-Generation-Id response header is provided for request correlation.
+
+The adapter now normalizes both top-level and choice-level error events in streaming and non-streaming responses, retains X-Generation-Id, and classifies the returned status through the existing provider-neutral error model. Regression coverage exercises both stream error shapes and the non-streaming partial-response error shape.
+
+Source: https://openrouter.ai/docs/api_reference/errors-and-debugging
