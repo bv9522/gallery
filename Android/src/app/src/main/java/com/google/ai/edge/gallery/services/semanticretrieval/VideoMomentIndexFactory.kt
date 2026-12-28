@@ -28,8 +28,11 @@ class VideoMomentIndexFactory @Inject constructor(
     require(EmbeddingModality.TEXT in provider.capabilities.inputModalities) {
       "Video Moment search requires an embedding provider that supports text queries."
     }
-    require(EmbeddingModality.IMAGE in provider.capabilities.inputModalities) {
-      "Video Moment indexing requires an embedding provider that supports sampled image frames."
+    require(
+      EmbeddingModality.IMAGE in provider.capabilities.inputModalities &&
+        provider.capabilities.supportsLocalImageBytes,
+    ) {
+      "Video Moment indexing requires an embedding provider that accepts locally held sampled image frames."
     }
     return ProviderEmbeddingIndex(
       context = context,
