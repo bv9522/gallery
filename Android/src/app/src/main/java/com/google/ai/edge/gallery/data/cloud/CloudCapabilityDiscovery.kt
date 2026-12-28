@@ -185,7 +185,7 @@ data class GalleryAdapterContract(
       requiredGalleryAdapterTestCoverage(provider, operation).isNotEmpty() &&
       testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, operation)) &&
       GalleryAdapterValidationEvidence.current?.covers(
-        provider, operation, requiredGalleryAdapterTestCoverage(provider, operation),
+        requiredGalleryAdapterTestCoverage(provider, operation),
       ) == true && evidenceSources.isNotEmpty() &&
       modelMatchingRule.isNotBlank() && endpointSelection.isNotBlank() && httpMethod.isNotBlank() &&
       requiredHeaders.isNotEmpty() && requestSerialization.isNotBlank() && inputRequirements.isNotEmpty() &&
