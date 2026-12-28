@@ -35,9 +35,9 @@ import kotlinx.coroutines.runBlocking
 class CloudFileTransportTest {
   @Test
   fun geminiResumableUploadStreamsAndReturnsActiveFileReference() = runBlocking {
-    val requests = mutableListOf<io.ktor.client.request.HttpRequestData>()
+    val requests = mutableListOf<Triple<String, String?, String?>>()
     val engine = MockEngine { request ->
-      requests += request
+      requests += Triple(request.url.encodedPath, request.headers["X-Goog-Upload-Command"], request.headers["X-Goog-Upload-Offset"])
       when (request.url.encodedPath) {
         "/upload/v1beta/files" -> respond(
           "",
@@ -73,9 +73,9 @@ class CloudFileTransportTest {
       assertTrue(file.readyForProviderUse)
       assertTrue(transport.constraints.capabilities.directModelInputReference)
       assertEquals(2, requests.size)
-      assertEquals("start", requests[0].headers["X-Goog-Upload-Command"])
-      assertEquals("0", requests[1].headers["X-Goog-Upload-Offset"])
-      assertEquals("upload, finalize", requests[1].headers["X-Goog-Upload-Command"])
+      assertEquals("start", requests[0].second)
+      assertEquals("0", requests[1].third)
+      assertEquals("upload, finalize", requests[1].second)
       assertEquals(5L, progress.last().bytesTransferred)
     } finally {
       client.close()
