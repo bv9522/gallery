@@ -16,13 +16,33 @@ import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudRegistryFieldEvidence
 import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.ModelModality
+import com.google.ai.edge.gallery.data.cloud.GalleryAdapterTestCase
+import com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence
+import org.junit.After
+import org.junit.Before
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+
 import org.junit.Test
 
 class CloudModelPickerFiltersTest {
+  @Before
+  fun installPassingValidationEvidenceForTests() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidenceAfterTests() {
+    GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   private companion object {
     const val DAY = 24L * 60L * 60L * 1_000L
   }
