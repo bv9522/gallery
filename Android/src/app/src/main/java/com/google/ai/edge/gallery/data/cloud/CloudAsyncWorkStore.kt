@@ -49,6 +49,7 @@ interface CloudJobStore {
   suspend fun save(snapshot: CloudJobSnapshot)
   suspend fun get(handle: CloudJobHandle): CloudJobSnapshot?
   suspend fun listNonTerminal(): List<CloudJobSnapshot>
+  suspend fun pruneExpiredJobs(nowEpochMillis: Long = System.currentTimeMillis()): Int
   suspend fun delete(handle: CloudJobHandle)
 }
 
@@ -135,6 +136,35 @@ class FileCloudAsyncWorkStore private constructor(
         .filterNot { it.state.isTerminal }
         .sortedBy { it.handle.createdAtEpochMillis }
         .toList()
+    }
+  }
+
+  override suspend fun pruneExpiredJobs(nowEpochMillis: Long): Int = withContext(Dispatchers.IO) {
+    require(nowEpochMillis >= 0L)
+    mutex.withLock {
+      ensureDirectories()
+      var expiredCount = 0
+      jobsDirectory.listFiles { file -> file.isFile && file.extension == "json" }
+        .orEmpty()
+        .filter { it.length() <= MAX_JOB_METADATA_BYTES }
+        .forEach { file ->
+          val snapshot = runCatching {
+            decodeJob(Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as JsonObject)
+          }.getOrNull() ?: return@forEach
+          val expiry = snapshot.handle.expiresAtEpochMillis
+          if (!snapshot.state.isTerminal && expiry != null && expiry <= nowEpochMillis) {
+            val expired = snapshot.copy(
+              state = CloudJobState.EXPIRED,
+              safeStatusMessage = "Provider interaction expired before Gallery observed a terminal result.",
+              artifacts = emptyList(),
+              failure = null,
+              updatedAtEpochMillis = nowEpochMillis.coerceAtLeast(snapshot.handle.createdAtEpochMillis),
+            )
+            writeAtomically(file, encodeJob(expired).toString().toByteArray(Charsets.UTF_8))
+            expiredCount++
+          }
+        }
+      expiredCount
     }
   }
 
@@ -417,6 +447,13 @@ class CloudJobCoordinator @Inject constructor(
   }
 
   suspend fun get(handle: CloudJobHandle): CloudJobSnapshot {
+    if (handle.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
+      store.pruneExpiredJobs()
+      store.get(handle)?.let { return it }
+      throw CloudProviderException(
+        handle.provider, 410, "Provider interaction has expired and cannot be reconciled.",
+      )
+    }
     val snapshot = transport.get(handle)
     persistAcceptedSnapshot(snapshot)
     return snapshot
@@ -435,12 +472,16 @@ class CloudJobCoordinator @Inject constructor(
 
   suspend fun find(handle: CloudJobHandle): CloudJobSnapshot? = store.get(handle)
 
-  suspend fun pendingJobs(): List<CloudJobSnapshot> = store.listNonTerminal()
+  suspend fun pendingJobs(): List<CloudJobSnapshot> {
+    store.pruneExpiredJobs()
+    return store.listNonTerminal()
+  }
 
   suspend fun poll(
     handle: CloudJobHandle,
     policy: CloudJobPollPolicy = CloudJobPollPolicy(),
   ): CloudJobSnapshot {
+    store.pruneExpiredJobs()
     var snapshot = store.get(handle) ?: get(handle)
     repeat(policy.maxPollAttempts) { attempt ->
       if (snapshot.state.isTerminal) return snapshot
