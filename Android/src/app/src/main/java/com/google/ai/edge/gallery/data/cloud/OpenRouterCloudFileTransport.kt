@@ -25,6 +25,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.Headers
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -97,7 +98,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
     }
     val responseBody = response.bodyAsText()
     if (!response.status.isSuccess()) {
-      throw openRouterFileHttpError(response.status.value, responseBody)
+      throw openRouterFileHttpError(response.status.value, responseBody, response.headers)
     }
     return parseOpenRouterFile(responseBody, source)
   }
@@ -109,7 +110,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
       header(HttpHeaders.Authorization, "Bearer $apiKey")
     }
     val body = response.bodyAsText()
-    if (!response.status.isSuccess()) throw openRouterFileHttpError(response.status.value, body)
+    if (!response.status.isSuccess()) throw openRouterFileHttpError(response.status.value, body, response.headers)
     return parseOpenRouterFile(body, fallback = null)
   }
 
@@ -120,7 +121,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
       header(HttpHeaders.Authorization, "Bearer $apiKey")
     }
     if (!response.status.isSuccess()) {
-      throw openRouterFileHttpError(response.status.value, response.bodyAsText())
+      throw openRouterFileHttpError(response.status.value, response.bodyAsText(), response.headers)
     }
   }
 
@@ -170,7 +171,7 @@ class OpenRouterCloudFileTransport @Inject constructor(
     return id
   }
 
-  private fun openRouterFileHttpError(status: Int, body: String): CloudProviderException {
+  private fun openRouterFileHttpError(status: Int, body: String, headers: Headers): CloudProviderException {
     val providerMessage = openRouterProviderErrorMessage(body)
     val errorObject = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
       ?.get("error") as? JsonObject
@@ -191,6 +192,9 @@ class OpenRouterCloudFileTransport @Inject constructor(
     return CloudProviderException(
       provider, status,
       providerMessage ?: "OpenRouter Files API request failed (HTTP $status).",
+      retryAfterSeconds = parseCloudRetryAfterSeconds(headers["Retry-After"]),
+      providerRequestId = headers["x-request-id"] ?: headers["request-id"],
+      rateLimit = parseOpenRouterRateLimitMetadata(headers, body),
       errorKindOverride = kind,
     )
   }
