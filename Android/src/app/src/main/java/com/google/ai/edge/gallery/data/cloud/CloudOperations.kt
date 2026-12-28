@@ -140,6 +140,12 @@ private fun CloudEvidenceStatus.toCapabilitySupport(): CapabilitySupport = when 
 fun CloudModel.supportsCapabilityGroup(group: CloudCapabilityGroup): Boolean {
   val expectedIdentity = "$provider:$id"
   if (operationEvidenceModelIdentity != null && operationEvidenceModelIdentity != expectedIdentity) return false
+  if (group == CloudCapabilityGroup.EMBEDDING) {
+    // Embedding catalog evidence is projected independently of the chat Registry. Do not
+    // re-project it through chat-catalog metadata or infer it from chat modalities.
+    return operationEvidenceModelIdentity == expectedIdentity &&
+      operationSupport[CloudOperation.EMBEDDINGS]?.gallerySupported == true
+  }
   val projected = CloudOperationProjection.project(this)
   return CloudOperation.entries.any { operation ->
     group in operation.capabilityGroups && projected.operationSupport[operation]?.gallerySupported == true
