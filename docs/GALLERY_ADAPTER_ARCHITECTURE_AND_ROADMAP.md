@@ -558,9 +558,9 @@ No tests, builds, APK generation, live provider calls, or GitHub Actions workflo
 
 ## 23. G5 dedicated API families — readiness audit and implementation plan
 
-**Status: G5-A source implementation complete; G5-B through G5-E remain planned. Execution validation remains deferred until the agreed comprehensive validation phase.**
+**Status: G5-A through G5-D source implementation is in progress/completed as documented below; G5-E (original Slice 4) and G6 (original Slice 5) remain. Execution validation remains deferred until the agreed comprehensive validation phase.**
 
-G5 introduces dedicated API-family contracts. It is not a generic abstraction project: each family is added only when a concrete Gallery feature needs it. Embeddings is first because it is the immediate dependency for Cloud Video Moment. Asynchronous jobs and typed artifacts remain deferred until a feature requires those lifecycles.
+G5 introduces dedicated API-family contracts. It is not a generic abstraction project: each family is added only when a concrete Gallery operation requires it. Embeddings is the current focus. G5-E completes the reusable asynchronous-job and typed-media-artifact lifecycle from original Slice 4 before the separate Video Moment feature project begins.
 
 ### Current source baseline
 
@@ -610,13 +610,34 @@ Implement Gemini Developer API as the second Cloud provider slice:
 
 ### G5-D — Registry, Picker and eligibility
 
-- Add EMBEDDING as an independent capability group in the shared, interface-agnostic Cloud Picker. It must be backed by the dedicated embedding catalog and exact-model evidence, not inferred from chat text/image/video support.
-- Preserve separate catalog identity and completeness for OpenRouter embedding models. Do not silently merge the embedding endpoint's model list into the existing chat snapshot or let a chat catalog refresh falsely mark embedding models as disappeared. The same Picker can present both catalog families through a unified view while retaining their source identity.
-- Keep the conversational/video-analysis model and the embedding model as separate choices. A Cloud Video Moment analysis model does not need native embedding support if Gallery supplies a separate verified embedding provider.
-- Native model Embedding capability is independent from Gallery-managed embedding availability. Gallery-hosted indexing/retrieval does not require Function Calling. Only a model-directed embedding/search tool invocation requires verified Function Calling or an equivalent tool mechanism.
-- Keep credential, account-access, consent, cost, modality, exact-model and Gallery-adapter gates separate. A model's advertised embedding modality alone does not make a Gallery embedding operation executable.
+**Source implementation complete; execution validation intentionally deferred.**
 
-### G5-E — Video Moment integration boundary (separate feature project)
+- Added `CloudCapabilityGroup.EMBEDDING` and assigned it only to `CloudOperation.EMBEDDINGS`. Embedding is a distinct Gallery capability, not a chat modality filter.
+- Added `OpenRouterEmbeddingCatalogRepository`, persisting the dedicated `/api/v1/embeddings/models` snapshot under its own DataStore key (`OPENROUTER_EMBEDDINGS`) with a versioned JSON schema. Cached snapshots restore as stale; refresh, error, and removal lifecycles are independent of the OpenRouter chat catalog.
+- Integrated independent embedding-catalog state into `CloudModelCatalogViewModel`: cached restore, explicit refresh, stale-on-error handling, and cache clearing when the OpenRouter credential is removed. Chat refreshes and Registry rebuilds do not mutate the embedding snapshot.
+- Added an embedding-provider mode to the existing shared Cloud Picker. Gemini choices come from the Gemini catalog and require the exact `gemini-embedding-2` identity plus the reported `embedContent` method. OpenRouter choices come only from the dedicated embedding catalog and require the exact model ID, `/api/v1/embeddings` endpoint, and Gallery-executable text input.
+- The Picker keeps the conversational model and embedding model as separate selections. The typed embedding callback preserves the original OpenRouter embedding-catalog record for the dedicated provider factory.
+- Exact-model and operation evidence is projected separately from chat Registry evidence. Picker selection is withheld when the catalog is stale or when the embedding adapter lacks revision-bound G0 validation evidence. A provider-reported image modality is not treated as Gallery-executable for OpenRouter.
+- Added an independent `CloudEmbeddingSelectionResolver` requiring exact identity, text-to-embedding modality compatibility, fresh catalog evidence, a validated Gallery adapter, configured credentials, provider-confirmed account eligibility, explicit input consent, and first-use acknowledgement for paid/unknown pricing.
+- Gallery-managed embeddings do not require Function Calling. Function Calling remains optional and is relevant only if a conversational model itself must invoke embedding/search tools.
+- Added four required G5-D regression cases to the authoritative adapter coverage registry: dedicated catalog persistence, Gemini exact-model Picker evidence, OpenRouter dedicated-endpoint Picker evidence, and independent selection gates.
+
+No tests, builds, APK generation, workflow dispatches, live provider calls, or paid inference have been performed. G5-D is source-implemented but not execution-validated; its adapter eligibility remains fail-closed until the comprehensive revision-bound validation run.
+
+### G5-E — Asynchronous jobs and typed media artifacts (original Slice 4)
+
+**Not implemented yet. This is Gallery Adapter work, not Video Moment feature code.**
+
+- Define provider-neutral job handles and lifecycle states for accepted, queued, running, succeeded, failed, cancelled, and expired operations where the provider exposes those states.
+- Add bounded polling/backoff, cancellation propagation, terminal-state validation, request correlation, expiry handling, and safe resume/reconciliation semantics. Do not replay non-idempotent submissions merely because a response was lost.
+- Define typed image, audio, and video artifact results with exact MIME type, byte length, provider artifact identity, safe retrieval, storage, and delivery metadata.
+- Implement one provider/operation lifecycle at a time. The first concrete implementation should follow a documented provider API such as Gemini long-running video generation; endpoint metadata alone does not make an operation selectable.
+- Keep uploads/files (G4), asynchronous jobs, and returned artifacts as related but distinct lifecycles. A remote input file reference is not a generated output artifact.
+- Add exact route/operation evidence and required offline contract tests before registering any job or artifact operation as Gallery-executable.
+
+This milestone closes the reusable adapter gap identified by original Slice 4. Video Moment may consume these contracts later, but it does not own or define them.
+
+### Video Moment preliminary integration notes (separate feature project; not Gallery Adapter G5-E)
 
 The Video Moment feature should consume the shared embedding/index contract; it should not contain Gemini or OpenRouter request serializers.
 
@@ -629,8 +650,7 @@ The Video Moment feature should consume the shared embedding/index contract; it 
 
 ### Explicitly deferred beyond G5 Embeddings
 
-- Generic asynchronous job transport and job polling/cancellation: implement only for a concrete provider operation that needs it.
-- Typed generated image/audio/video artifact contracts and storage/delivery: implement only when an approved feature needs them.
+- G5-E will implement reusable asynchronous job transport, polling/status, cancellation, and typed media artifacts/storage/delivery for the concrete provider operations selected during that milestone.
 - OpenRouter audio/video embedding support beyond exact-model evidence and a demonstrated request format.
 - OpenRouter Files API to Embeddings API reference handoff.
 - Automatic migration of existing Gemma vectors into a Cloud embedding space. Different embedding spaces require re-embedding from original source material.
@@ -642,7 +662,7 @@ The Video Moment feature should consume the shared embedding/index contract; it 
 2. G5-B: add the dedicated OpenRouter embedding model catalog and text-only transport with dedicated offline regression coverage.
 3. G5-C: add Gemini Embedding 2 direct transport, multimodal serialization, aggregation/batch semantics and strict vector validation.
 4. G5-D: integrate exact-model evidence, dedicated catalog persistence, Picker EMBEDDING capability and independent preflight gates.
-5. G5-E: hand the contract to the separate Video Moment feature project for Cloud indexing/retrieval integration.
+5. G5-E: implement asynchronous jobs and typed media artifacts (original Slice 4). Video Moment remains a separate feature project and begins only after Gallery Adapter completion and final validation.
 
 Each increment must be source-reviewed and registered for the eventual single comprehensive validation pass. No G5 adapter is considered tested or executable until the revision-bound G0 evidence confirms its required tests passed.
 
@@ -693,7 +713,7 @@ Each increment must be source-reviewed and registered for the eventual single co
 **Current source audit:** 72 registered adapter test cases. The five Gemini embedding test methods and the Local video-rejection guard are registered exactly once. G5-C remains unvalidated and unavailable as a tested/executable operation until revision-bound G0 evidence confirms its required tests passed.
 
 
-### G5-E implementation progress — shared index foundation (source implemented; validation deferred)
+### Video Moment preliminary implementation notes — separate feature work, not Gallery Adapter G5-E
 
 **Implemented on `fix/full-unit-suite-baseline`:**
 
