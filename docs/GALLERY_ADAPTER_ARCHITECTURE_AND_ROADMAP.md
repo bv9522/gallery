@@ -314,3 +314,33 @@ This increment adds the runtime half of the validation chain:
 **Validation status:** implementation is committed, but G0 is not yet verified complete. No Android unit suite, Gradle build, APK inspection, or GitHub Actions workflow has been run against these changes. The final exit condition is a successful workflow on the exact final commit, followed by confirming the generated APK contains the manifest and that its embedded revision matches the tested SHA. Keep the workflow manual; dispatch requires explicit approval.
 
 The existing 12 MiB per-attachment cap is unchanged.
+
+
+## 11. G1 implementation log — initial transport parity slice
+
+**Status:** Initial source changes committed; validation intentionally deferred until the adapter work is complete.
+
+### Confirmed source-level findings
+
+- Attachment modality detection accepted MIME values case-insensitively, but OpenRouter serialization used case-sensitive image/audio/video prefix checks and exact PDF matching. MIME parameters such as `; charset=binary` or `; version=1.7` could pass initial validation and then fail or serialize inconsistently.
+- OpenRouter duplicated attachment serialization in streaming and non-streaming request builders, so the same MIME handling defect existed in both paths.
+- OpenRouter already rejected attachments on non-user messages, while Gemini serialized them without the same role guard. This was a provider-parity and request-integrity gap.
+- Both providers use explicit operation selection and preflight modality checks. The 12 MiB per-attachment limit remains unchanged.
+- OpenRouter's current documentation describes multimodal support through both Chat Completions and the newer Responses API. G1 will assess compatibility and migration value before changing the existing endpoint; this slice does not switch API families.
+
+### Initial G1 changes
+
+1. Added one normalized MIME parser that strips media-type parameters, trims whitespace and applies locale-independent lowercase normalization.
+2. Applied normalized MIME values consistently to modality detection, Gemini inline data, and OpenRouter image/audio/video/PDF serialization.
+3. Moved a provider-neutral attachment-role guard into shared preflight so both adapters reject non-user attachments before account-access checks or HTTP dispatch.
+4. Added dedicated test declarations for the new provider/operation cases so the final revision-bound evidence includes these regressions.
+5. Added offline transport test cases for Gemini/OpenRouter role parity and OpenRouter MIME normalization. These tests have **not** been run.
+
+### Remaining G1 audit
+
+- Compare request serialization and response parsing for text, images, audio, video and PDF across streaming and non-streaming paths.
+- Verify malformed JSON/shape handling and normalized protocol failures.
+- Verify SSE comments, multi-line data, empty chunks, stream termination, idle timeout and cancellation.
+- Review provider-specific MIME/audio format support and request-size behavior without raising the current cap.
+- Review retry classification, Retry-After handling, request IDs and safe diagnostics.
+- Assess whether OpenRouter Responses API support should be added as a separate route rather than replacing the stable Chat Completions path.
