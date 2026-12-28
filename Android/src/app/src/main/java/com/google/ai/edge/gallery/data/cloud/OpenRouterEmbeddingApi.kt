@@ -191,7 +191,8 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
 
   private fun parseEmbeddingModel(model: JsonObject, id: String): OpenRouterEmbeddingModel {
     val architecture = model["architecture"] as? JsonObject
-    val rawInputModalities = architecture?.get("input_modalities") ?: model["input_modalities"]
+    val rawInputModalities = architecture?.get("input_modalities")?.takeUnless { it == kotlinx.serialization.json.JsonNull }
+      ?: model["input_modalities"]?.takeUnless { it == kotlinx.serialization.json.JsonNull }
     if (rawInputModalities != null && rawInputModalities !is JsonArray) {
       throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
         "OpenRouter embedding model $id has malformed input modality metadata.")
@@ -210,7 +211,8 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
         else -> null
       }
     }.toSet()
-    val rawOutputModalities = architecture?.get("output_modalities") ?: model["output_modalities"]
+    val rawOutputModalities = architecture?.get("output_modalities")?.takeUnless { it == kotlinx.serialization.json.JsonNull }
+      ?: model["output_modalities"]?.takeUnless { it == kotlinx.serialization.json.JsonNull }
     if (rawOutputModalities != null && rawOutputModalities !is JsonArray) {
       throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
         "OpenRouter embedding model $id has malformed output modality metadata.")
@@ -228,7 +230,7 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
       throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
         "OpenRouter embedding model $id explicitly excludes embedding output.")
     }
-    val rawEndpoints = model["endpoints"]
+    val rawEndpoints = model["endpoints"]?.takeUnless { it == kotlinx.serialization.json.JsonNull }
     if (rawEndpoints != null && rawEndpoints !is JsonArray) {
       throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
         "OpenRouter embedding model $id has malformed endpoint metadata.")
