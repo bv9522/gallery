@@ -399,3 +399,8 @@ OpenRouter non-streaming assistant content can be either a string or an array of
 ## 15. G1 SSE framing coverage
 
 Added provider-specific transport regressions covering comment/heartbeat lines and multi-line data fields, plus OpenRouter usage-only chunks, repeated terminal finish reason handling, and the final [DONE] marker. The parser already assembles consecutive data fields into one event and ignores SSE comments; the new registered case locks those behaviors for both providers without changing the framing implementation.
+
+
+## 16. G1 Retry-After parsing
+
+The adapter now accepts both standard Retry-After forms: delta-seconds and HTTP-date. Past dates and negative numeric values resolve to zero; malformed values fall back to the existing bounded default delay. The existing retry coordinator still caps waits at 60 seconds, retries only pre-commit network/rate-limit/server failures, and never retries cancellation or failures after visible stream output. A deterministic parser regression is registered for the final validation pass.
