@@ -73,14 +73,14 @@ internal fun OpenRouterEmbeddingCatalogSnapshot.toEmbeddingCacheJson(): String =
     models.forEach { model ->
       add(buildJsonObject {
         put("id", model.id)
-        put("canonicalSlug", model.canonicalSlug ?: JsonNull)
+        put("canonicalSlug", model.canonicalSlug?.let { JsonPrimitive(it) } ?: JsonNull)
         put("name", model.name)
-        put("description", model.description ?: JsonNull)
-        put("contextLength", model.contextLength ?: JsonNull)
+        put("description", model.description?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("contextLength", model.contextLength?.let { JsonPrimitive(it) } ?: JsonNull)
         put("inputModalities", buildJsonArray {
           model.providerInputModalities.sortedBy { it.ordinal }.forEach { add(JsonPrimitive(it.name)) }
         })
-        put("promptPricePerToken", model.promptPricePerToken ?: JsonNull)
+        put("promptPricePerToken", model.promptPricePerToken?.let { JsonPrimitive(it) } ?: JsonNull)
         put("endpointPaths", buildJsonArray {
           model.endpointPaths.sorted().forEach { add(JsonPrimitive(it)) }
         })
