@@ -128,6 +128,7 @@ class OpenRouterEmbeddingApiTest {
     val responses = ArrayDeque(listOf(
       """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":0,"embedding":[0.3,0.4]}]}""",
       """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]}""",
+      """{"model":"openai/other-model","data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3,0.4]}]}""",
     ))
     val client = HttpClient(MockEngine {
       respond(responses.removeFirst(), HttpStatusCode.OK,
@@ -137,7 +138,7 @@ class OpenRouterEmbeddingApiTest {
       val provider = OpenRouterEmbeddingProviderFactory(
         client, FakeEmbeddingCredentialStore("test-key"),
       ).create(testModel())
-      repeat(2) {
+      repeat(3) {
         val failure = runCatching {
           provider.embed(EmbeddingRequest(listOf(
             EmbeddingItem(listOf(EmbedPart.Text("first"))),
