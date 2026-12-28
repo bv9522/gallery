@@ -407,9 +407,9 @@ fun CloudChatScreen(
     cloudDiscovery.discoverInterface(selection.model, it)
   }
   val cloudConversationSupported = cloudInterfaceEligibility?.eligible == true
-  val cloudInterfaceIneligibilityReason = cloudInterfaceEligibility?.reasons
-    ?.take(2)
-    ?.joinToString(" ")
+  val cloudInterfaceIneligibilityReason = cloudInterfaceEligibility
+    ?.takeUnless { it.eligible }
+    ?.diagnosticSummary
     ?.takeIf(String::isNotBlank)
   val cloudAgentToolsSupported = cloudDiscovery.supportsFunctionCalling(selection.model)
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
