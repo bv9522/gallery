@@ -814,7 +814,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 **E3 source implementation: in progress; execution validation deferred.**
 
 - Completed Gemini Interactions are now inspected for `model_output.content` parts with documented media types `image`, `audio`, or `video`.
-- The parser requires an explicit MIME type and inline base64 `data`. It validates base64 structure, computes the decoded byte length without first allocating the decoded media, rejects empty artifacts and rejects any single artifact above 48 MiB.
+- The parser requires an explicit MIME type and inline base64 `data`. It validates base64 structure, computes the decoded byte length without first allocating the decoded media, rejects empty artifacts and rejects any single artifact above 45 MiB.
 - Each returned `CloudArtifactReference` contains a provider-issued interaction ID plus exact output-step/content indices, media kind, MIME type, byte length, seven-day expiry hint and request correlation. No arbitrary URL is accepted.
 - Added `GeminiInteractionsArtifactTransport`. It re-fetches the exact stored interaction, resolves only the opaque interaction/step/content locator, verifies the output step, media type and MIME type, bounds the JSON response while streaming to at most the caller's decoded-size allowance plus bounded JSON overhead (capped at 64 MiB), then decodes and verifies the exact byte length.
 - Artifact retrieval rejects expired references, caller size-limit violations, malformed base64, changed MIME/identity and unsupported URI-only delivery. GCS URIs are deliberately not fetched: they require a separate Cloud Storage credential/project handoff and must not be treated as arbitrary URLs.
