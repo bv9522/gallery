@@ -27,6 +27,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -284,12 +285,16 @@ class FileCloudAsyncWorkStore private constructor(
       stream.fd.sync()
     }
     try {
-      Files.move(
-        temporary.toPath(),
-        destination.toPath(),
-        StandardCopyOption.ATOMIC_MOVE,
-        StandardCopyOption.REPLACE_EXISTING,
-      )
+      try {
+        Files.move(
+          temporary.toPath(),
+          destination.toPath(),
+          StandardCopyOption.ATOMIC_MOVE,
+          StandardCopyOption.REPLACE_EXISTING,
+        )
+      } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+        Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+      }
     } finally {
       temporary.delete()
     }
@@ -497,7 +502,7 @@ class CloudJobCoordinator @Inject constructor(
 
   private suspend fun persistAcceptedSnapshot(snapshot: CloudJobSnapshot) {
     try {
-      store.save(snapshot)
+      withContext(NonCancellable) { store.save(snapshot) }
     } catch (failure: Throwable) {
       throw CloudJobPersistenceException(snapshot, failure)
     }
@@ -533,7 +538,7 @@ class CloudArtifactRepository @Inject constructor(
       )
     }
     val content = transport.download(reference, maxBytes)
-    return store.save(content, retainUntilEpochMillis)
+    return withContext(NonCancellable) { store.save(content, retainUntilEpochMillis) }
   }
 
   suspend fun get(id: String): CloudArtifactContent? = store.get(id)
