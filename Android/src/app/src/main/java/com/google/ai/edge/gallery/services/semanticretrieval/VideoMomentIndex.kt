@@ -37,6 +37,9 @@ interface VideoMomentIndex : AutoCloseable {
   /** Null means that the implementation cannot currently determine image support. */
   fun supportsImageEmbedding(): Boolean?
 
+  /** Maximum still images accepted in one window, or null when no limit is declared. */
+  fun maxImagesPerEmbeddingItem(): Int?
+
   /** Null means that the implementation cannot currently determine audio support. */
   fun supportsAudioEmbedding(): Boolean?
 
