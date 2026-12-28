@@ -58,6 +58,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
 import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
+import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
+import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelProjection
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
@@ -82,6 +84,7 @@ fun CloudModelPickerScreen(
   onBack: () -> Unit,
   onModelSelected: (CloudModel, Boolean) -> Unit,
   interfaceId: CloudGalleryInterface = CloudGalleryInterface.AI_CHAT,
+  pickerMode: CloudModelPickerMode = CloudModelPickerMode.INTERFACE_MODEL,
   modifier: Modifier = Modifier,
   viewModel: CloudModelCatalogViewModel = hiltViewModel(),
   pickerStateViewModel: CloudModelPickerUiStateViewModel = hiltViewModel(),
@@ -98,6 +101,19 @@ fun CloudModelPickerScreen(
       capabilityDiscovery.discoverInterface(model, interfaceId).eligible
     }
   }
+  val embeddingChoices = remember(
+    provider, snapshot?.models, state.openRouterEmbeddingCatalog,
+  ) {
+    when (provider) {
+      CloudProvider.GEMINI_DEVELOPER ->
+        CloudEmbeddingModelProjection.fromGeminiCatalog(snapshot)
+      CloudProvider.OPENROUTER ->
+        CloudEmbeddingModelProjection.fromOpenRouterCatalog(state.openRouterEmbeddingCatalog)
+    }
+  }
+  val selectableEmbeddingModels = embeddingChoices
+    .filter { it.galleryAdapterReady && !it.catalogIsStale }
+    .map { it.model }
   val configured = provider in state.configuredProviders
   val loading = provider in state.loadingProviders
 
@@ -136,18 +152,37 @@ fun CloudModelPickerScreen(
         onClick = {
           viewModel.saveApiKey(provider, apiKey.trim())
           apiKey = ""
-          viewModel.refresh(provider)
-          if (provider == CloudProvider.OPENROUTER) viewModel.refreshOpenRouterUsage()
+          if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+            provider == CloudProvider.OPENROUTER
+          ) {
+            viewModel.refreshOpenRouterEmbeddingCatalog()
+          } else {
+            viewModel.refresh(provider)
+          }
+          if (pickerMode == CloudModelPickerMode.INTERFACE_MODEL &&
+            provider == CloudProvider.OPENROUTER
+          ) viewModel.refreshOpenRouterUsage()
         },
       ) { Text("Save key and load catalog") }
     } else {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-          onClick = { viewModel.refresh(provider) },
-          enabled = !loading && !state.rebuildingRegistry,
+          onClick = {
+            if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+              provider == CloudProvider.OPENROUTER
+            ) viewModel.refreshOpenRouterEmbeddingCatalog() else viewModel.refresh(provider)
+          },
+          enabled = !loading && !state.rebuildingRegistry &&
+            !(pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+              provider == CloudProvider.OPENROUTER && state.loadingOpenRouterEmbeddingCatalog),
           modifier = Modifier.testTag("refresh_cloud_catalog"),
         ) {
-          Text(if (loading) "Refreshing…" else "Refresh")
+          Text(
+            if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+              provider == CloudProvider.OPENROUTER && state.loadingOpenRouterEmbeddingCatalog
+            ) "Refreshing embeddings…"
+            else if (loading) "Refreshing…" else "Refresh"
+          )
         }
         Button(
           onClick = { showRebuildConfirmation = true },
@@ -193,35 +228,86 @@ fun CloudModelPickerScreen(
         Text("Show recent catalog changes (${manifest.addedCount + manifest.changedCount + manifest.disappearedCount + manifest.reappearedCount})")
       }
     }
-    snapshot?.let {
-      if (it.isStale) {
+    if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) {
+      val embeddingCatalogStale = provider == CloudProvider.OPENROUTER &&
+        state.openRouterEmbeddingCatalog?.isStale == true
+      if (embeddingCatalogStale) {
         Text(
-          "Showing the last successful catalog. Refresh failed: ${it.refreshError.orEmpty()}",
+          "Showing the last successful embedding catalog. Refresh is required before selecting a model.",
           color = MaterialTheme.colorScheme.error,
         )
       }
-      Text("${compatibleModels.size} compatible models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
-      if (compatibleModels.isNotEmpty()) {
+      state.openRouterEmbeddingCatalogError?.takeIf {
+        provider == CloudProvider.OPENROUTER
+      }?.let { Text("Embedding catalog error: $it", color = MaterialTheme.colorScheme.error) }
+      Text(
+        "${embeddingChoices.size} exact embedding models • " +
+          if (provider == CloudProvider.GEMINI_DEVELOPER) "Gemini model catalog" else "Dedicated OpenRouter embedding catalog",
+      )
+      if (selectableEmbeddingModels.isNotEmpty() && configured) {
         CloudModelPickerModelList(
-          models = compatibleModels,
+          models = selectableEmbeddingModels,
           onModelSelected = onModelSelected,
           stateHolder = pickerStateViewModel.stateHolder,
         )
-      } else {
+      } else if (embeddingChoices.any { !it.galleryAdapterReady }) {
         Text(
-          "No models in this provider catalog currently meet Gallery's verified ${interfaceId.name.lowercase().replace('_', ' ')} requirements.",
+          "Embedding models are identified, but Gallery's embedding adapter remains unavailable until its revision-bound validation passes.",
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           style = MaterialTheme.typography.bodyMedium,
         )
+      } else if (embeddingCatalogStale) {
+        Text("Refresh the dedicated embedding catalog before selecting a model.")
+      } else if (!configured) {
+        Text("Configure this provider's API key to load its embedding models.")
+      } else if (provider == CloudProvider.OPENROUTER &&
+        state.loadingOpenRouterEmbeddingCatalog
+      ) {
+        CircularProgressIndicator()
+      } else {
+        Text(
+          "No exact-model embedding entries currently meet Gallery's supported input and endpoint requirements.",
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
-    } ?: if (loading) {
-      CircularProgressIndicator()
-    } else if (configured) {
-      Text("No catalog loaded yet. Refresh to try again.")
+      Text(
+        "Embedding models are selected independently from the conversational model. Account access, input consent, and cost acknowledgement are checked separately before the first embedding request.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     } else {
-      Unit
+      snapshot?.let {
+        if (it.isStale) {
+          Text(
+            "Showing the last successful catalog. Refresh failed: ${it.refreshError.orEmpty()}",
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+        Text("${compatibleModels.size} compatible models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
+        if (compatibleModels.isNotEmpty()) {
+          CloudModelPickerModelList(
+            models = compatibleModels,
+            onModelSelected = onModelSelected,
+            stateHolder = pickerStateViewModel.stateHolder,
+          )
+        } else {
+          Text(
+            "No models in this provider catalog currently meet Gallery's verified ${interfaceId.name.lowercase().replace('_', ' ')} requirements.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+          )
+        }
+      } ?: if (loading) {
+        CircularProgressIndicator()
+      } else if (configured) {
+        Text("No catalog loaded yet. Refresh to try again.")
+      } else {
+        Unit
+      }
     }
-    if (provider == CloudProvider.OPENROUTER) {
+    if (pickerMode == CloudModelPickerMode.INTERFACE_MODEL &&
+      provider == CloudProvider.OPENROUTER
+    ) {
       state.openRouterUsage?.let { usage ->
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
           Text("OpenRouter account usage", style = MaterialTheme.typography.titleSmall)
