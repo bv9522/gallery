@@ -1228,6 +1228,18 @@ constructor(
           )
           return@withContext
         }
+        val maxImagesPerItem = service.maxImagesPerEmbeddingItem()
+        if (maxImagesPerItem != null && framesPerWindow > maxImagesPerItem) {
+          val message =
+            "This embedding provider accepts at most $maxImagesPerItem frame images per window."
+          Log.w(TAG, message)
+          markProcessingFailed(
+            project.id,
+            "videomomentfinder_process_image_limit_exceeded",
+            message,
+          )
+          return@withContext
+        }
 
         // Drop any previously indexed windows so reprocessing cannot leave orphaned records
         // behind when the window parameters change. Progress was already set to 0%, so a failure
