@@ -1657,12 +1657,17 @@ data: [DONE]
         ).toList()
       }
       assertEquals(8, capturedBodies.size)
-      val normalizedTypes = listOf("image/png", "audio/wav", "application/pdf", "video/mov")
-      for (index in normalizedTypes.indices) {
-        val dataUrl = "data:${normalizedTypes[index]};base64,AQI="
-        assertTrue(capturedBodies[index * 2].contains(dataUrl))
-        assertTrue(capturedBodies[index * 2 + 1].contains(dataUrl))
+      val normalizedDataUrlTypes = listOf("image/png", "application/pdf", "video/mov")
+      val dataUrlBodyIndexes = listOf(0, 4, 6)
+      normalizedDataUrlTypes.forEachIndexed { index, mimeType ->
+        val dataUrl = "data:$mimeType;base64,AQI="
+        val bodyIndex = dataUrlBodyIndexes[index]
+        assertTrue(capturedBodies[bodyIndex].contains(dataUrl))
+        assertTrue(capturedBodies[bodyIndex + 1].contains(dataUrl))
       }
+      // OpenRouter input_audio uses a base64 data field and an explicit format, not a data URL.
+      assertTrue(capturedBodies[2].contains("\"data\":\"AQI=\""))
+      assertTrue(capturedBodies[3].contains("\"data\":\"AQI=\""))
       assertTrue(capturedBodies[2].contains("\"format\":\"wav\""))
       assertTrue(capturedBodies[3].contains("\"format\":\"wav\""))
     } finally {
