@@ -76,7 +76,7 @@ private data class ExecutableTransportProfile(
   val streamingHeaderNames: Set<String>,
   val requestFormatMarker: String,
   val responseFormatMarker: String,
-  val lifecycleMarker: String,
+  val lifecycleMarkers: Set<String>,
 )
 
 private fun executableTransportProfile(family: CloudProviderApiFamily): ExecutableTransportProfile? =
@@ -87,7 +87,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       streamingHeaderNames = setOf("accept"),
       requestFormatMarker = "Gemini Content/Part JSON",
       responseFormatMarker = "GenerateContent",
-      lifecycleMarker = "streamGenerateContent SSE",
+      lifecycleMarkers = setOf("streamGenerateContent SSE", "cancellation"),
     )
     CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS -> ExecutableTransportProfile(
       httpMethod = "POST",
@@ -95,7 +95,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       streamingHeaderNames = setOf("accept"),
       requestFormatMarker = "Chat Completions messages",
       responseFormatMarker = "OpenAI-compatible JSON/SSE",
-      lifecycleMarker = "SSE",
+      lifecycleMarkers = setOf("SSE", "cancellation"),
     )
     CloudProviderApiFamily.GEMINI_PREDICT,
     CloudProviderApiFamily.GEMINI_EMBEDDINGS,
@@ -142,7 +142,9 @@ internal fun providerAdapterRouteConsistencyIssues(
     if (!route.responseFormat.contains(transportProfile.responseFormatMarker, ignoreCase = true)) {
       add("Provider response format does not match the concrete transport mode.")
     }
-    if (!route.lifecycle.contains(transportProfile.lifecycleMarker, ignoreCase = true)) {
+    if (transportProfile.lifecycleMarkers.any { marker ->
+        !route.lifecycle.contains(marker, ignoreCase = true)
+      }) {
       add("Provider lifecycle does not match the concrete transport lifecycle.")
     }
   }
