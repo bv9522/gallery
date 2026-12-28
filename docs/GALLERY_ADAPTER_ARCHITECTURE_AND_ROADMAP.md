@@ -346,3 +346,8 @@ The existing 12 MiB per-attachment cap is unchanged.
 - Review provider-specific MIME/audio format support and request-size behavior without raising the current cap.
 - Review retry classification, Retry-After handling, request IDs and safe diagnostics.
 - Assess whether OpenRouter Responses API support should be added as a separate route rather than replacing the stable Chat Completions path.
+- Non-streaming response parsing is less strict than streaming: Gemini can return an empty/unknown result when a prompt is blocked or no terminal candidate is present; OpenRouter can return an empty/unknown result when choices or finish reason are missing, and malformed tool-call entries can be silently dropped.
+- Gemini non-streaming safety handling does not currently mirror its streaming `promptFeedback.blockReason` handling; the streaming path also classifies the block with a generic error kind.
+- Streaming parsers normalize I/O/timeout failures, but malformed SSE JSON and some malformed provider payload shapes can escape as raw parser/runtime exceptions rather than a stable provider-neutral error.
+- OpenRouter's streaming parser correctly requires `[DONE]` and tolerates non-data SSE lines, but multi-line data, comment-only heartbeats, malformed event payloads, and provider error events need explicit regression coverage.
+- Provider MIME support is not identical: the shared contract currently classifies MIME families broadly, while the OpenRouter audio serializer accepts a narrower explicit format list. G1 should make provider-specific preflight failures clear and consistent rather than discovering unsupported subtypes during serialization.
