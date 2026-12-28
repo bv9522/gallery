@@ -97,7 +97,15 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       responseFormatMarker = "OpenAI-compatible JSON/SSE",
       lifecycleMarkers = setOf("SSE", "cancellation"),
     )
-    CloudProviderApiFamily.GEMINI_PREDICT,
+    CloudProviderApiFamily.OPENROUTER_EMBEDDINGS -> ExecutableTransportProfile(
+      httpMethod = "POST",
+      requiredHeaderNames = setOf("authorization", "content-type", "http-referer", "x-title"),
+      streamingHeaderNames = emptySet(),
+      requestFormatMarker = "OpenRouter Embeddings JSON",
+      responseFormatMarker = "Embedding vectors",
+      lifecycleMarkers = setOf("single response", "cancellation"),
+    )
+    CloudProviderApiFamily.GEMINI_PRED,
     CloudProviderApiFamily.GEMINI_EMBEDDINGS,
     CloudProviderApiFamily.OPENROUTER_EMBEDDINGS,
     CloudProviderApiFamily.UNKNOWN -> null
@@ -169,9 +177,9 @@ internal fun providerAdapterRouteConsistencyIssues(
     }
   }
   if (route.endpointTemplate.isNullOrBlank()) add("Executable adapter has no non-streaming endpoint.")
-  if (route.streamingEndpointTemplate.isNullOrBlank()) add("Executable adapter has no streaming endpoint.")
+  if (route.streamingEndpointTemplate.isNullOrBlank() && route.streamingHeaders.isNotEmpty()) add("Streaming headers are declared without a streaming endpoint.")
   if (inferFamily(route.endpointTemplate) != route.apiFamily) add("Non-streaming endpoint does not match its declared API family.")
-  if (inferFamily(route.streamingEndpointTemplate) != route.apiFamily) add("Streaming endpoint does not match its declared API family.")
+  if (route.streamingEndpointTemplate != null && inferFamily(route.streamingEndpointTemplate) != route.apiFamily) add("Streaming endpoint does not match its declared API family.")
   if (route.requestFormat.isBlank() || route.responseFormat.isBlank() || route.lifecycle.isBlank()) {
     add("Request, response, and lifecycle metadata must all be present.")
   }
@@ -271,14 +279,14 @@ enum class GalleryAdapterTestCase(
   FILE_TEMPORARY_UPLOAD_CLEANUP("CloudFileTransportContractTest", "temporaryUploadCleanupRunsAfterSuccessFailureAndCancellation"),
   LOCAL_EMBEDDING_TYPED_DISPATCH("LocalEmbeddingProviderTest", "localAdapterPreservesItemOrderAndUsesTypedDispatch"),
   LOCAL_EMBEDDING_CAPABILITY_GATES("LocalEmbeddingProviderTest", "localAdapterRejectsUnsupportedAudioAndMixedModalityRequests"),
-  LOCAL_EMBEDDING_VECTOR_VALIDATION("LocalEmbeddingProviderTest", "localAdapterRejectsDimensionMismatchAndNonFiniteVectors"),
+  LOCAL_EMBEDDING_VECTOR_VALIDATION("LocalEmbeddingProviderTest", "localAdapterRejectsDimensionMismatchAndNonFiniteVectors"),\n  OPENROUTER_EMBEDDING_CATALOG("OpenRouterEmbeddingApiTest", "dedicatedCatalogUsesEmbeddingEndpointAndValidatesCompletePagination"),\n  OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),\n  OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),\n  OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMissingIndicesAndInconsistentVectors"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
   provider: CloudProvider,
   operation: CloudOperation,
 ): Set<GalleryAdapterTestCase> {
-  val lifecycle = when (provider) {
+  if (operation == CloudOperation.EMBEDDINGS) {\n    return if (provider == CloudProvider.OPENROUTER) setOf(\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_CATALOG,\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_BATCH,\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT,\n      GalleryAdapterTestCase.OPENROUTER_EMBEDDING_RESPONSE_VALIDATION,\n    ) else emptySet()\n  }\n  val lifecycle = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> setOf(
       GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
       GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
@@ -1155,8 +1163,8 @@ class CloudCapabilityDiscoveryEngine(
           providerLifecycle = providerRoute?.lifecycle.orEmpty(),
           contentFormatting = format,
           responseParsing = parser,
-          resultDelivery = "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
-          streamingOrAsyncLifecycle = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+          resultDelivery = if (operation == CloudOperation.EMBEDDINGS) "Typed vectors are delivered to the shared semantic-retrieval EmbeddingProvider contract; vectors are not rendered as chat." else "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed.",
+          streamingOrAsyncLifecycle = if (operation == CloudOperation.EMBEDDINGS) {\n            "Single JSON response; no streaming; coroutine cancellation propagates through Ktor."\n          } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
             "Chat Completions JSON and SSE; bounded retry before visible output, then no replay; coroutine cancellation."
