@@ -143,6 +143,8 @@ class OpenRouterEmbeddingApiTest {
       """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":0,"embedding":[0.3,0.4]}]}""",
       """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3]}]}""",
       """{"model":"openai/other-model","data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3,0.4]}]}""",
+      """{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3,0.4]}],"model":"openai/text-embedding-3-small"}""",
+      """{"data":[{"index":0,"embedding":[0.1,0.2,0.3]},{"index":1,"embedding":[0.4,0.5,0.6]}],"model":"openai/text-embedding-3-small"}""",
     ))
     val client = HttpClient(MockEngine {
       respond(responses.removeFirst(), HttpStatusCode.OK,
@@ -161,6 +163,26 @@ class OpenRouterEmbeddingApiTest {
         }.exceptionOrNull()
         assertTrue(failure is CloudProviderException)
       }
+      val firstValid = provider.embed(
+        EmbeddingRequest(listOf(
+          EmbeddingItem(listOf(EmbedPart.Text("first valid"))),
+          EmbeddingItem(listOf(EmbedPart.Text("second valid"))),
+        )),
+      )
+      assertEquals(2, firstValid.space.dimensions)
+      val dimensionDrift = runCatching {
+        provider.embed(
+          EmbeddingRequest(listOf(
+            EmbeddingItem(listOf(EmbedPart.Text("first after drift"))),
+            EmbeddingItem(listOf(EmbedPart.Text("second after drift"))),
+          )),
+        )
+      }.exceptionOrNull()
+      assertTrue(dimensionDrift is CloudProviderException)
+      assertEquals(
+        CloudProviderErrorKind.INVALID_REQUEST,
+        (dimensionDrift as CloudProviderException).normalizedError.kind,
+      )
     } finally {
       client.close()
     }
