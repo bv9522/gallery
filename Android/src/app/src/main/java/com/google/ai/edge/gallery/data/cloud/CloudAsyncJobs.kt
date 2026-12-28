@@ -167,6 +167,11 @@ data class CloudArtifactReference(
   init {
     require(providerArtifactId.isNotBlank())
     require(mimeType.isNotBlank() && mimeType.contains('/'))
+    require(mimeType.substringBefore('/').lowercase() == when (kind) {
+      CloudArtifactKind.IMAGE -> "image"
+      CloudArtifactKind.AUDIO -> "audio"
+      CloudArtifactKind.VIDEO -> "video"
+    }) { "Artifact kind and MIME type do not match." }
     require(byteLength == null || byteLength >= 0L)
     require(expiresAtEpochMillis == null || expiresAtEpochMillis >= 0L)
     require(suggestedFileName == null || suggestedFileName.none { it == '/' || it == '\\' })
