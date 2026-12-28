@@ -368,10 +368,10 @@ class CloudCapabilityDiscoveryEngine(
         CloudOperation.AUDIO_EDITING,
         CloudOperation.AUDIO_GENERATION,
       )
+      // Video Moment is an understanding/retrieval workflow. Editing or generating a
+      // video does not establish that a model can analyze an existing video.
       CloudGalleryInterface.VIDEO_MOMENT -> listOf(
         CloudOperation.VIDEO_ANALYSIS,
-        CloudOperation.VIDEO_EDITING,
-        CloudOperation.VIDEO_GENERATION,
       )
     }
     val operationResults = required.map { discover(model, it) }
