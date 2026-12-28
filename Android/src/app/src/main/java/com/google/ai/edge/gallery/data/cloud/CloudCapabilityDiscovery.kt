@@ -814,6 +814,18 @@ class CloudCapabilityDiscoveryEngine(
     if (listedMethods.distinct().size != listedMethods.size || parameters.distinct().size != parameters.size) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Duplicate endpoint or parameter claims make exact-model API evidence ambiguous.")
     }
+    if (operation == CloudOperation.EMBEDDINGS) {
+      if ("${OPENROUTER_API_PREFIX}/embeddings" !in listedMethods) {
+        return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+          "Exact-model evidence does not establish the dedicated /api/v1/embeddings endpoint.")
+      }
+      return evidence(
+        CloudEvidenceStatus.VERIFIED,
+        identity,
+        sources,
+        "Exact-model evidence lists the dedicated /api/v1/embeddings endpoint and verified text-to-embedding modalities.",
+      )
+    }
     if (!operation.isOpenRouterChatCompletionsOperation()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
         "OpenRouter Chat Completions cannot establish the requested specialized generation/analysis route.")
