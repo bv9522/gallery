@@ -410,7 +410,11 @@ data: [DONE]
   fun geminiHandlesSseCommentsAndMultilineData() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        ": keepalive\\n\\ndata: {\\ndata: \\"candidates\\":[{\\"content\\":{\\"parts\\":[{\\"text\\":\\"Gemini framed.\\"}]},\\"finishReason\\":\\"STOP\\"}],\\"responseId\\":\\"gemini-sse-response-id\\"}\\n\\n",
+        """: keepalive
+
+data: {
+data: "candidates":[{"content":{"parts":[{"text":"Gemini framed."}]},"finishReason":"STOP"}],"responseId":"gemini-sse-response-id"}
+""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
       )
@@ -429,7 +433,16 @@ data: [DONE]
   fun openRouterHandlesSseCommentsMultilineDataAndUsageChunks() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        ": keepalive\\n\\ndata: {\\ndata: \\"id\\":\\"gen-framed\\",\\"choices\\":[{\\"delta\\":{\\"content\\":\\"OpenRouter framed.\\"},\\"finish_reason\\":\\"stop\\"}]}\\ndata: }\\n\\ndata: {\\"choices\\":[],\\"usage\\":{\\"prompt_tokens\\":7,\\"completion_tokens\\":3,\\"total_tokens\\":10}}\\n\\ndata: [DONE]\\n\\n",
+        """: keepalive
+
+data: {
+data: "id":"gen-framed","choices":[{"delta":{"content":"OpenRouter framed."},"finish_reason":"stop"}]}
+data: }
+
+data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":3,"total_tokens":10}}
+data: [DONE]
+
+""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
       )
