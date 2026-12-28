@@ -745,3 +745,37 @@ Each increment must be source-reviewed and registered for the eventual single co
 4. Add any remaining feature-specific tests and update the G5-E completion evidence after source review.
 
 **Status:** E1 shared index contract and E2 provider-backed index are source-implemented. Runtime provider selection and Cloud feature orchestration remain in progress. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed. G5-E is not complete or validated.
+
+
+### G5-E implementation progress — provider-neutral lifecycle foundation
+
+**E1 source implementation: in progress; execution validation deferred.**
+
+Added `CloudAsyncJobs.kt` with a deliberately narrow, provider-neutral contract layer:
+
+- `CloudJobHandle` binds a provider job ID to the exact provider, operation and model identity. It carries timestamps and safe request correlation only; it is not a replay token.
+- `CloudJobState` normalizes accepted, queued, running, succeeded, failed, cancellation-requested, cancelled, expired and unknown states.
+- `CloudJobSnapshot` validates progress bounds, update chronology, terminal failure metadata and prevents artifacts from appearing before success.
+- `CloudJobPollPolicy` provides bounded exponential polling delays and an explicit attempt ceiling. Polling remains caller-driven; the transport does not spin indefinitely.
+- `CloudJobTransport` separates one-time submission from get/reconciliation and cancellation. Ambiguous submission failures must not trigger automatic replay because the provider may already be processing and billing the request.
+- `CloudJobSubmission` requires explicit consent and paid/unknown cost acknowledgement before a job can be submitted.
+- `CloudArtifactReference` and `CloudArtifactContent` define typed image/audio/video artifacts with provider-issued opaque IDs, MIME-kind agreement, byte-length validation, safe filenames and expiry metadata.
+- `CloudArtifactTransport` requires bounded streaming download; provider URI resolution stays inside the provider adapter rather than accepting arbitrary caller URLs.
+
+Added five required regression declarations and `CloudAsyncJobsContractTest` for handle identity/expiry, lifecycle invariants, bounded polling, artifact MIME/length/filename validation, and consent/cost gates. These are source declarations only; no tests have been run.
+
+**Provider implementation decision — Gemini Interactions API, not legacy Veo LRO.**
+
+The prior route metadata for Gemini `predictLongRunning`/Veo is obsolete: Google announced that Veo 2/3/3.1 models on the Gemini Developer API have been shut down and directs Developer API video-generation workloads to `gemini-omni-1.2-flash` through the Interactions API. The supported Developer API REST surface uses the existing Gemini API key and `POST /v1beta/interactions` with `background: true`, followed by `GET /v1beta/interactions/{id}`; stored background interactions also support cancellation. Sources: https://ai.google.dev/gemini-api/docs/get-started and https://ai.google.dev/gemini-api/docs/background-execution. Google documents stateful interactions as retained for seven days by default; cancellation can still incur charges for work completed before cancellation.
+
+This supersedes the old G5-E planning reference to Gemini `predictLongRunning` and the previous `GEMINI_PREDICT` route assumption. Do not expose the legacy Veo endpoint as Gallery-executable. The next G5-E increment is to implement the dedicated Gemini Interactions job transport against the current Developer API, including strict request/response parsing, exact model/API evidence, status normalization, bounded polling, cancellation and error correlation. Only after the response format and artifact delivery path are verified against the current Developer API documentation should typed media artifacts be connected to a concrete Gemini output route.
+
+**Still pending in G5-E:**
+
+1. Dedicated Gemini Interactions background-job transport (submit/get/cancel), with no replay on ambiguous submission outcomes.
+2. Provider-specific exact-model and operation evidence for the current supported Interactions model/API family.
+3. A documented media output response format and safe bounded artifact retrieval path; no arbitrary URI fetches and no assumptions that a text response is a media artifact.
+4. Safe retention/deletion policy aligned with provider-side interaction storage and Gallery's own artifact storage.
+5. Focused offline transport tests and route/adapter consistency registration.
+
+**Current status:** E1 provider-neutral contracts and contract regression declarations are committed. E2 provider transport and typed artifact retrieval remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
