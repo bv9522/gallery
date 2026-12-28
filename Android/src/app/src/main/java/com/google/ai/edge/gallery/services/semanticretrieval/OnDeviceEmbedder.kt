@@ -487,6 +487,9 @@ class UniversalOnDeviceEmbedder(
       is EmbedPart.Text -> text
       is EmbedPart.Image -> imageData
       is EmbedPart.Audio -> toAudioData()
+      is EmbedPart.Video -> throw IllegalArgumentException(
+        "The Local MediaPipe embedder does not support video parts.",
+      )
     }
 
   /**
