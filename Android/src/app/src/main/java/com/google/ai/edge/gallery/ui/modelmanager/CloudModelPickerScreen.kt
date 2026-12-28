@@ -148,7 +148,11 @@ fun CloudModelPickerScreen(
     }
     if (!configured) {
       Text(
-        "Add an API key to load this provider's live model catalog.",
+        if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) {
+          "Add an API key to load this provider's live embedding catalog."
+        } else {
+          "Add an API key to load this provider's live model catalog."
+        },
         style = MaterialTheme.typography.bodyMedium,
       )
       OutlinedTextField(
@@ -175,7 +179,7 @@ fun CloudModelPickerScreen(
             provider == CloudProvider.OPENROUTER
           ) viewModel.refreshOpenRouterUsage()
         },
-      ) { Text("Save key and load catalog") }
+      ) { Text(if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) "Save key and load embedding catalog" else "Save key and load catalog") }
     } else {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
