@@ -213,7 +213,10 @@ private class GeminiEmbeddingProvider(
               }
             })
           })
-          put("outputDimensionality", GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS)
+          put("embedContentConfig", buildJsonObject {
+            put("outputDimensionality", GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS)
+            put("autoTruncate", false)
+          })
         })
       }
     })
