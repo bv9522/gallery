@@ -512,6 +512,12 @@ open class SemanticRetrievalService(
    * Callers must treat null as "unknown" rather than "no": reading it as a definite no would, for
    * example, make an index built with audio look stale purely because the model was unavailable.
    */
+  override fun supportsImageEmbedding(): Boolean? {
+    val embedder = onDeviceEmbedder ?: return null
+    if (!embedder.isAvailable()) return null
+    return true
+  }
+
   override fun supportsAudioEmbedding(): Boolean? {
     val embedder = onDeviceEmbedder ?: return null
     if (!embedder.isAvailable()) return null
