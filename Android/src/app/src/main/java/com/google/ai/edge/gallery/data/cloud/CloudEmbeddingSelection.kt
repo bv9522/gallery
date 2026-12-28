@@ -201,6 +201,39 @@ sealed interface CloudEmbeddingSelectionResolution {
 }
 
 object CloudEmbeddingSelectionResolver {
+  /**
+   * Runtime preflight for a user-initiated embedding operation. The account check uses the
+   * provider's operation-specific, non-inference account catalogue; no embedding is submitted.
+   */
+  suspend fun resolve(
+    choice: CloudEmbeddingModelChoice,
+    credentials: CloudCredentialStore,
+    accountChecker: CloudRuntimeAccountEligibilityChecker,
+    consent: CapabilitySupport,
+    paidOrUnknownCostAcknowledged: Boolean,
+  ): CloudEmbeddingSelectionResolution {
+    val apiKey = credentials.getApiKey(choice.model.provider)
+    val accountEligibility = if (apiKey.isNullOrBlank()) {
+      CapabilitySupport.UNKNOWN
+    } else {
+      accountChecker.check(
+        choice.model.provider,
+        choice.model.id,
+        apiKey,
+        CloudOperation.EMBEDDINGS,
+      )
+    }
+    return resolve(
+      choice,
+      CloudEmbeddingOperationAccess(
+        credential = if (apiKey.isNullOrBlank()) CapabilitySupport.UNSUPPORTED else CapabilitySupport.SUPPORTED,
+        accountEligibility = accountEligibility,
+        consent = consent,
+        paidOrUnknownCostAcknowledged = paidOrUnknownCostAcknowledged,
+      ),
+    )
+  }
+
   fun resolve(
     choice: CloudEmbeddingModelChoice,
     access: CloudEmbeddingOperationAccess,
