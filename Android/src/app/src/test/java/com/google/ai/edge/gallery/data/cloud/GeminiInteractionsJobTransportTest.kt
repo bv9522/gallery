@@ -247,7 +247,7 @@ class GeminiInteractionsJobTransportTest {
   fun completedInteractionPreservesCloudStorageUriArtifactWithoutFetchingIt() = runBlocking {
     val http = HttpClient(MockEngine {
       respond(
-        """{"id":"interaction_123","status":"completed","created":"2026-12-27T12:00:00Z","steps":[{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","uri":"gs://gallery-output/interaction_123/video.mp4"}]}]}""",
+        """{"id":"interaction_123","status":"completed","created":"2026-12-27T12:00:00Z","steps":[{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","gcs_uri":"gs://gallery-output/interaction_123/video.mp4"}]}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
