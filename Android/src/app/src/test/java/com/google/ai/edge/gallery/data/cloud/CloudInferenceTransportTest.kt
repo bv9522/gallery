@@ -1270,6 +1270,9 @@ data: [DONE]
         CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment(
           "notes.pdf", "APPLICATION/PDF; version=1.7", byteArrayOf(1, 2),
         ),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment(
+          "clip.mov", "VIDEO/QUICKTIME; codecs=1", byteArrayOf(1, 2),
+        ),
       )
       attachments.forEach { (operation, attachment) ->
         source.generate(attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment))
@@ -1355,8 +1358,8 @@ data: [DONE]
           attachmentRequest(CloudProvider.OPENROUTER, operation, attachment).copy(stream = true),
         ).toList()
       }
-      assertEquals(6, capturedBodies.size)
-      val normalizedTypes = listOf("image/png", "audio/wav", "application/pdf")
+      assertEquals(8, capturedBodies.size)
+      val normalizedTypes = listOf("image/png", "audio/wav", "application/pdf", "video/mov")
       for (index in normalizedTypes.indices) {
         val dataUrl = "data:${normalizedTypes[index]};base64,AQI="
         assertTrue(capturedBodies[index * 2].contains(dataUrl))
