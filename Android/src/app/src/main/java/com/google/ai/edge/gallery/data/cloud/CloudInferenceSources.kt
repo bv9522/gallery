@@ -73,23 +73,16 @@ private fun parseOpenRouterRateLimitMetadata(
   errorBody: String? = null,
 ): CloudRateLimitMetadata? {
   fun headerLong(name: String) = headers[name]?.trim()?.toLongOrNull()?.coerceAtLeast(0L)
-  fun bucket(prefix: String): CloudRateLimitBucket? {
-    val limit = headerLong("${prefix}Limit")
-    val remaining = headerLong("${prefix}Remaining")
-    val reset = parseProviderResetDurationMillis(headers["${prefix}Reset"])
+  fun bucket(suffix: String): CloudRateLimitBucket? {
+    val prefix = "X-Ratelimit-"
+    val limit = headerLong("${prefix}Limit-$suffix")
+    val remaining = headerLong("${prefix}Remaining-$suffix")
+    val reset = parseProviderResetDurationMillis(headers["${prefix}Reset-$suffix"])
     return if (limit == null && remaining == null && reset == null) null
     else CloudRateLimitBucket(limit, remaining, reset)
   }
-  val tokenBucket = bucket("X-Ratelimit-")?.takeIf {
-    headers["X-Ratelimit-Limit-Tokens"] != null ||
-      headers["X-Ratelimit-Remaining-Tokens"] != null ||
-      headers["X-Ratelimit-Reset-Tokens"] != null
-  }
-  val requestBucket = bucket("X-Ratelimit-")?.takeIf {
-    headers["X-Ratelimit-Limit-Requests"] != null ||
-      headers["X-Ratelimit-Remaining-Requests"] != null ||
-      headers["X-Ratelimit-Reset-Requests"] != null
-  } ?: run {
+  val tokenBucket = bucket("Tokens")
+  val requestBucket = bucket("Requests") ?: run {
     val limit = headerLong("X-RateLimit-Limit")
     val remaining = headerLong("X-RateLimit-Remaining")
     val resetEpochMillis = headerLong("X-RateLimit-Reset")
@@ -398,8 +391,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     }
     completeCalls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     emit(CloudStreamEvent.Completed(
-      CloudInferenceResult(text.toString(), completeCalls, usage, finishReason,
-        providerRequestId)
+      CloudInferenceResult(
+        text.toString(), completeCalls, usage, finishReason, providerRequestId,
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
+      )
     ))
   }.normalizeCloudStreamTransportErrors(CloudProvider.GEMINI_DEVELOPER)
 
@@ -537,6 +532,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         thoughtTokens = usage?.long("thoughtsTokenCount"), toolUsePromptTokens = usage?.long("toolUsePromptTokenCount"),
       ),
       finishReason = finishReason, providerRequestId = requestId,
+      requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
     )
   }
 }
@@ -805,7 +801,11 @@ class OpenRouterInferenceSource @Inject constructor(
     calls.forEach { emit(CloudStreamEvent.ToolCallDelta(it)) }
     if (calls.isNotEmpty() && finishReason == CloudFinishReason.STOP) finishReason = CloudFinishReason.TOOL_CALLS
     emit(CloudStreamEvent.Completed(
-      CloudInferenceResult(text.toString(), calls, usage, finishReason, requestId)
+      CloudInferenceResult(
+        text.toString(), calls, usage, finishReason, requestId,
+        requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
+        rateLimit = parseOpenRouterRateLimitMetadata(response.headers),
+      )
     ))
   }.normalizeCloudStreamTransportErrors(CloudProvider.OPENROUTER)
 
@@ -985,6 +985,8 @@ class OpenRouterInferenceSource @Inject constructor(
       ),
       finishReason = if (toolCalls.isNotEmpty()) CloudFinishReason.TOOL_CALLS else finishReason,
       providerRequestId = requestId ?: root.string("id"),
+      requestDurationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L),
+      rateLimit = parseOpenRouterRateLimitMetadata(response.headers),
     )
   }
 }
