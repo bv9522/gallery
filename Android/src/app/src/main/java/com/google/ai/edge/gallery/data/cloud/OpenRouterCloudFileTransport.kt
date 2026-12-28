@@ -125,9 +125,13 @@ class OpenRouterCloudFileTransport @Inject constructor(
     return parseOpenRouterFile(body, fallback = null)
   }
 
-  override suspend fun delete(fileId: String) {
+  override suspend fun delete(file: CloudRemoteFileReference) {
+    require(file.provider == provider) { "Remote file belongs to a different provider." }
+    require(file.ownership == CloudRemoteFileOwnership.GALLERY_MANAGED) {
+      "Gallery cannot delete a remote file it does not own."
+    }
     val apiKey = requireApiKey()
-    val id = normalizeOpenRouterFileId(fileId)
+    val id = normalizeOpenRouterFileId(file.id)
     val response = httpClient.delete("${route.deleteEndpoint}/$id") {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
     }
@@ -164,6 +168,11 @@ class OpenRouterCloudFileTransport @Inject constructor(
       state = CloudRemoteFileState.ACTIVE,
       createdAtEpochMillis = root.stringValue("created_at")?.let {
         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+      },
+      ownership = if (fallback != null) {
+        CloudRemoteFileOwnership.GALLERY_MANAGED
+      } else {
+        CloudRemoteFileOwnership.EXTERNAL
       },
     )
   }
