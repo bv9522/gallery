@@ -110,6 +110,23 @@ class OpenRouterEmbeddingApiTest {
   }
 
   @Test
+  fun remoteImageUrlRequiresPublicHttpsHostAndRedactsSignedQuery() {
+    listOf(
+      "http://images.example.test/frame.jpg",
+      "https://localhost/frame.jpg",
+      "https://media.local/frame.jpg",
+      "https://127.0.0.1/frame.jpg",
+      "https://user:password@images.example.test/frame.jpg",
+    ).forEach { url ->
+      assertTrue(runCatching { EmbedPart.RemoteImageUrl(url) }.isFailure)
+    }
+    val signed = EmbedPart.RemoteImageUrl(
+      "https://images.example.test/frame.jpg?token=private-secret",
+    )
+    assertTrue(!signed.toString().contains("private-secret"))
+  }
+
+  @Test
   fun embeddingTransportSerializesRemoteImageUrlsWithoutClaimingLocalByteSupport() = runBlocking {
     var requestBody = ""
     val client = HttpClient(MockEngine { request ->
