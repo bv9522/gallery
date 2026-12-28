@@ -299,3 +299,18 @@ Next G0 increments:
 3. Make adapter tested status depend on valid evidence while preserving a distinct implemented-but-unvalidated state for local builds.
 4. Add runtime unit tests for missing, malformed, failed, stale and wrong-revision evidence; ensure exact provider/operation coverage is checked against the manifest.
 5. Run the workflow for the exact final commit after explicit approval.
+
+## 12. G0 implementation progress — runtime evidence and APK binding
+
+The next G0 increment now adds the runtime half of the validation chain:
+
+- GalleryAdapterValidationEvidence reads the CI manifest from the APK asset `adapter-validation-evidence.json`; the app does not make a network request.
+- The manifest is accepted only when its schema, repository, workflow metadata, Gradle task, full commit SHA, result counts, error list, exact registered test IDs, class/method identities and per-test outcomes all validate.
+- The app compares the manifest SHA with `BuildConfig.GALLERY_SOURCE_REVISION`. The value is supplied by `GITHUB_SHA` in CI. Local builds have an empty revision and no generated evidence asset, so they remain unvalidated.
+- `GalleryAdapterContract.completeAndTested` now requires runtime evidence for every required provider/operation test. Function Calling additionally requires its separate test cases. Declared test coverage remains a coverage specification, not proof of execution.
+- CI generates the manifest after `:app:testShizukuDebugUnitTest`, places only that manifest in the generated APK asset directory, and also copies it into the retained diagnostics artifact. The APK does not package the rest of the CI diagnostics directory.
+- Runtime tests cover missing evidence, exact coverage, malformed JSON, failed evidence, stale/wrong revision, incomplete test sets, and the adapter eligibility gate.
+
+**Validation status:** implementation is committed, but G0 is not yet verified complete. No Android unit suite, Gradle build, APK inspection, or GitHub Actions workflow has been run against these changes. The final exit condition is a successful workflow on the exact final commit, followed by confirming the generated APK contains the manifest and that its embedded revision matches the tested SHA. Keep the workflow manual; dispatch requires explicit approval.
+
+The existing 12 MiB per-attachment cap is unchanged.
