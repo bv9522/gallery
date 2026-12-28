@@ -459,7 +459,17 @@ class CloudJobCoordinator @Inject constructor(
         handle.provider, 410, "Provider interaction has expired and cannot be reconciled.",
       )
     }
-    val snapshot = transport.get(handle)
+    val snapshot = try {
+      transport.get(handle)
+    } catch (failure: CloudProviderException) {
+      if (failure.normalizedError.httpStatus !in setOf(404, 410)) throw failure
+      CloudJobSnapshot(
+        handle = handle,
+        state = CloudJobState.EXPIRED,
+        safeStatusMessage = "Provider interaction is no longer available; it may have expired or been deleted.",
+        updatedAtEpochMillis = System.currentTimeMillis().coerceAtLeast(handle.createdAtEpochMillis),
+      )
+    }
     persistAcceptedSnapshot(snapshot)
     return snapshot
   }
