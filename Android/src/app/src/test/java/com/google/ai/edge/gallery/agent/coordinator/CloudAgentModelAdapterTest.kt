@@ -676,6 +676,8 @@ class CloudAgentModelAdapterTest {
       functionCalling = CapabilitySupport.SUPPORTED,
     ),
     capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
+    chatCompatibility = com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility.CHAT_COMPATIBLE,
+    modelType = com.google.ai.edge.gallery.data.cloud.CloudModelType.TEXT,
     registryMetadata = CloudRegistryPickerMetadata(
       stableRecordId = "cloud-agent-adapter-test",
       exactModelId = "test-model:free",
