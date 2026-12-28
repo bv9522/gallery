@@ -125,35 +125,52 @@ class GeminiInteractionsJobTransport @Inject constructor(
   private val credentials: CloudCredentialStore,
 ) : CloudJobTransport {
   override suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot {
-    require(request.provider == CloudProvider.GEMINI_DEVELOPER) {
-      "Gemini Interactions transport accepts Gemini Developer API jobs only."
-    }
-    val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
-      ?.takeIf(String::isNotBlank)
-      ?: throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER, 401, "Configure a Gemini Developer API key before submitting a background job.",
-      )
-    val input = runCatching { Json.parseToJsonElement(request.requestJson) as? JsonObject }.getOrNull()
-      ?: throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER, 400, "Background job request must be a valid JSON object.",
-      )
-    GeminiInteractionsOperationPolicy.validate(request, input)
-    val accountAccess = ProviderCloudRuntimeAccountEligibilityChecker(httpClient).check(CloudProvider.GEMINI_DEVELOPER, request.modelId, apiKey, request.operation)
-    if (accountAccess != CapabilitySupport.SUPPORTED || credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER) != apiKey) throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 403, "The current Gemini account has not been verified for this exact model and operation. No background job was submitted.", errorKindOverride = CloudProviderErrorKind.PERMISSION)
-    require(input["input"] != null) { "Gemini Interactions request must include input." }
-    require(input["background"] == null || input["background"].toString() == "true") {
-      "Gemini Interactions background must be enabled for asynchronous jobs."
-    }
-    require(input["store"] == null || input["store"].toString() == "true") {
-      "Gemini Interactions background jobs require stateful storage for reconciliation."
-    }
-    val body = buildJsonObject {
-      input.forEach { (key, value) ->
-        if (key != "model" && key != "background" && key != "store") put(key, value)
+    val (apiKey, body) = try {
+      require(request.provider == CloudProvider.GEMINI_DEVELOPER) {
+        "Gemini Interactions transport accepts Gemini Developer API jobs only."
       }
-      put("model", request.modelId)
-      put("background", true)
-      put("store", true)
+      val key = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
+        ?.takeIf(String::isNotBlank)
+        ?: throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER, 401, "Configure a Gemini Developer API key before submitting a background job.",
+        )
+      val input = runCatching { Json.parseToJsonElement(request.requestJson) as? JsonObject }.getOrNull()
+        ?: throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER, 400, "Background job request must be a valid JSON object.",
+        )
+      GeminiInteractionsOperationPolicy.validate(request, input)
+      val accountAccess = ProviderCloudRuntimeAccountEligibilityChecker(httpClient).check(
+        CloudProvider.GEMINI_DEVELOPER, request.modelId, key, request.operation,
+      )
+      if (accountAccess != CapabilitySupport.SUPPORTED ||
+        credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER) != key
+      ) throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 403,
+        "The current Gemini account has not been verified for this exact model and operation. No background job was submitted.",
+        errorKindOverride = CloudProviderErrorKind.PERMISSION,
+      )
+      require(input["input"] != null) { "Gemini Interactions request must include input." }
+      require(input["background"] == null || input["background"].toString() == "true") {
+        "Gemini Interactions background must be enabled for asynchronous jobs."
+      }
+      require(input["store"] == null || input["store"].toString() == "true") {
+        "Gemini Interactions background jobs require stateful storage for reconciliation."
+      }
+      val requestBody = buildJsonObject {
+        input.forEach { (keyName, value) ->
+          if (keyName != "model" && keyName != "background" && keyName != "store") put(keyName, value)
+        }
+        put("model", request.modelId)
+        put("background", true)
+        put("store", true)
+      }
+      key to requestBody
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+      throw cancelled
+    } catch (failure: Exception) {
+      throw CloudJobSubmissionNotDispatchedException(
+        "Gemini Interactions submission failed before the provider POST was started.", failure,
+      )
     }
     val response = httpClient.post(INTERACTIONS_ENDPOINT) {
       header("x-goog-api-key", apiKey)
