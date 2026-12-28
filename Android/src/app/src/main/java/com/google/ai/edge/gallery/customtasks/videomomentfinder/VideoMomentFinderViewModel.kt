@@ -196,10 +196,10 @@ constructor(
    * Sets the [SemanticRetrievalService] used to index video frame windows and to run semantic
    * search over them. Supplied by the task once the embedding model is initialized.
    */
-  fun setSemanticRetrievalService(service: VideoMomentIndex?) {
-    this.semanticRetrievalService = service
-    if (service != null) {
-      viewModelScope.launch { markUnindexedProjectsAsUnprocessed(service) }
+  fun setVideoMomentIndex(index: VideoMomentIndex?) {
+    this.semanticRetrievalService = index
+    if (index != null) {
+      viewModelScope.launch { markUnindexedProjectsAsUnprocessed(index) }
     } else {
       _uiState.update { it.copy(supportsAudio = false) }
     }
