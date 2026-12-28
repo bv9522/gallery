@@ -33,6 +33,7 @@ import java.net.URI
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -74,12 +75,20 @@ class GeminiCloudFileTransport @Inject constructor(
       try {
         finalized = uploadFromOffset(uploadUrl, source, offset, onProgress)
       } catch (cancelled: CancellationException) {
+        withContext(NonCancellable) { runCatching { cancelUploadSession(uploadUrl) } }
         throw cancelled
       } catch (failure: Exception) {
-        if (recoveries >= MAX_UPLOAD_RECOVERIES || failure !is IOException) throw failure
+        if (failure !is IOException || recoveries >= MAX_UPLOAD_RECOVERIES) {
+          withContext(NonCancellable) { runCatching { cancelUploadSession(uploadUrl) } }
+          throw failure
+        }
         recoveries++
-        offset = queryUploadOffset(uploadUrl)
-        onProgress(CloudFileTransferProgress(offset, source.sizeBytes))
+        try {
+          offset = queryUploadOffset(uploadUrl)
+          onProgress(CloudFileTransferProgress(offset, source.sizeBytes))
+        } catch (alreadyFinalized: GeminiUploadAlreadyFinalized) {
+          finalized = alreadyFinalized.file
+        }
       }
     }
     val initial = parseGeminiFile(finalized, source)
@@ -149,8 +158,8 @@ class GeminiCloudFileTransport @Inject constructor(
     onProgress: (CloudFileTransferProgress) -> Unit,
   ): JsonObject {
     require(startOffset in 0L..source.sizeBytes) { "Gemini upload offset is outside the source file." }
-    source.openStream().use { input ->
-      skipExactly(input, startOffset)
+    withContext(Dispatchers.IO) { source.openStream() }.use { input ->
+      withContext(Dispatchers.IO) { skipExactly(input, startOffset) }
       var offset = startOffset
       val buffer = ByteArray(UPLOAD_CHUNK_BYTES)
       while (offset < source.sizeBytes) {
@@ -176,6 +185,10 @@ class GeminiCloudFileTransport @Inject constructor(
     throw IOException("Gemini upload ended without a finalized file response.")
   }
 
+  private suspend fun cancelUploadSession(uploadUrl: String) {
+    httpClient.post(uploadUrl) { header("X-Goog-Upload-Command", "cancel") }
+  }
+
   private suspend fun queryUploadOffset(uploadUrl: String): Long {
     val response = httpClient.post(uploadUrl) {
       header("X-Goog-Upload-Command", "query")
@@ -185,8 +198,13 @@ class GeminiCloudFileTransport @Inject constructor(
     }
     val status = response.headers["X-Goog-Upload-Status"]?.lowercase()
     if (status == "final") {
-      return response.headers["X-Goog-Upload-Size-Received"]?.toLongOrNull()
-        ?: throw IOException("Gemini finalized the upload without reporting its received size.")
+      val body = response.bodyAsText()
+      val file = runCatching { parseGeminiFileObject(body) }.getOrNull()
+        ?: throw CloudProviderException(
+          provider, null, "Gemini finalized the upload but did not return recoverable file metadata.",
+          errorKindOverride = CloudProviderErrorKind.SERVER,
+        )
+      throw GeminiUploadAlreadyFinalized(file)
     }
     if (status != null && status != "active") {
       throw IOException("Gemini resumable upload session is no longer active.")
@@ -340,6 +358,8 @@ class GeminiCloudFileTransport @Inject constructor(
     this[key]?.let { value ->
       (value as? kotlinx.serialization.json.JsonPrimitive)?.content
     }
+
+  private class GeminiUploadAlreadyFinalized(val file: JsonObject) : IOException()
 
   companion object {
     private const val FILES_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/files"
