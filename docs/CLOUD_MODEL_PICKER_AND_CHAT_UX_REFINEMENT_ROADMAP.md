@@ -759,3 +759,19 @@ The Gallery Adapter and Video Moment are separate engineering projects with sepa
 - **Video Moment project:** the video-specific import, processing, embedding/indexing, retrieval, timeline, saved-moment, clip-editing, and Local/Cloud UI workflow. It consumes Gallery Adapter capabilities but does not own provider-specific adapter code.
 
 Video Moment may identify a missing adapter capability. That requirement is then implemented and validated as a Gallery Adapter increment, after which Video Moment consumes the new contract. A Video Moment milestone does not by itself mark the overall Gallery Adapter complete, and adapter-wide work should not be bundled into the Video Moment feature implementation.
+
+
+---
+
+## Video Moment Slice A implementation checkpoint (2026-12-28)
+
+The first Slice A integration increment is committed on `fix/full-unit-suite-baseline`.
+
+- The existing suspendable `EmbeddingProvider` / `VideoMomentIndex` contracts and `ProviderEmbeddingIndex` are now used by the Local Video Moment task, not just available as unused Cloud groundwork.
+- Local Gemma remains the selected on-device runtime and keeps its existing initialization/accelerator settings. It is wrapped by `LocalEmbeddingProvider`; the Video Moment task attaches a provider-backed index to the model instance.
+- Local and Cloud indexes use the same provider-backed storage path. The Local index database is derived from provider, exact model/version, dimensions, task, normalization, preprocessing version, configuration fingerprint and modality profile. It is no longer stored inside the Gemma model directory.
+- Existing projects are reconciled against the newly selected embedding-space database. Missing old vectors mark projects unprocessed for safe reindexing; the previous Gemma-directory database is not deleted or migrated.
+- Index and embedder cleanup are separated: the feature closes its provider index, while the Gemma model store retains ownership of the shared on-device embedder. Closing the index is idempotent across ViewModel/task lifecycle boundaries.
+- Added identity-isolation assertions for configuration and modality profile. Existing Local provider and provider-index tests remain the focused contract coverage.
+
+**Not yet complete / validation still required:** this is an integration checkpoint, not Slice A acceptance. The branch has not been built or tested after these changes. The next validation pass must cover Kotlin/Android compilation, Local project reindexing and persistence, cancellation during indexing/search, timestamp and metadata preservation, index replacement/cleanup, and the existing full unit suite. Do not treat the previous workflow #1064 result as validation of these new commits. The user will dispatch the next workflow; no workflow, device test, or live provider request was run for this checkpoint.
