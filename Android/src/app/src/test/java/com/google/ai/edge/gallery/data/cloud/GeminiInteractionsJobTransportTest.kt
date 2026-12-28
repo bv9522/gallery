@@ -39,9 +39,9 @@ class GeminiInteractionsJobTransportTest {
 
   private fun submission() = CloudJobSubmission(
     provider = CloudProvider.GEMINI_DEVELOPER,
-    operation = CloudOperation.VIDEO_GENERATION,
-    modelId = "gemini-omni-1.2-flash",
-    requestJson = """{"input":"Create a short video","response_format":{"type":"video","delivery":"inline"}}""",
+    operation = CloudOperation.TEXT_GENERATION,
+    modelId = "gemini-3.8-flash",
+    requestJson = """{"input":"Run a background task"}""",
     consentGranted = true,
     paidOrUnknownCostAcknowledged = true,
   )
@@ -93,8 +93,8 @@ class GeminiInteractionsJobTransportTest {
     })
     try {
       val handle = CloudJobHandle(
-        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
-        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.TEXT_GENERATION,
+        "interaction_123", "gemini-3.8-flash", 1_000L,
       )
       val result = GeminiInteractionsJobTransport(http, Credentials()).get(handle)
       assertEquals("GET", method)
