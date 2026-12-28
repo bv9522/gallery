@@ -83,7 +83,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
   when (family) {
     CloudProviderApiFamily.GEMINI_CONTENT_GENERATION -> ExecutableTransportProfile(
       httpMethod = "POST",
-      requiredHeaderNames = setOf("x-goog-api-key", "content-type", "api-revision"),
+      requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
       streamingHeaderNames = setOf("accept"),
       requestFormatMarker = "Gemini Content/Part JSON",
       responseFormatMarker = "GenerateContent",
@@ -115,7 +115,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
     )
     CloudProviderApiFamily.GEMINI_INTERACTIONS -> ExecutableTransportProfile(
       httpMethod = "POST",
-      requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
+      requiredHeaderNames = setOf("x-goog-api-key", "content-type", "api-revision"),
       streamingHeaderNames = emptySet(),
       requestFormatMarker = "Gemini Interactions background JSON",
       responseFormatMarker = "Interaction resource",
