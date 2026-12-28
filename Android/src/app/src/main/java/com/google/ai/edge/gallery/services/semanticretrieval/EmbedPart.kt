@@ -27,9 +27,8 @@ const val AUDIO_SAMPLE_RATE_HZ = 16_000
 /**
  * One element of an ordered multimodal embedding request.
  *
- * The embedding engine wraps each element in its modality markers (`<SOI>`/`<EOI>` for images,
- * `<SOA>`/`<EOA>` for audio) and preserves the list order in the token stream, so the order parts
- * are listed in is the order the model sees them.
+ * Parts preserve source order. Provider adapters own modality serialization and any provider-
+ * specific aggregation behavior; Local providers may reject modalities they do not implement.
  */
 sealed interface EmbedPart {
   /** A text span, such as the `"00:03"` timestamp that precedes an interleaved frame. */
