@@ -207,13 +207,15 @@ class GeminiInteractionsJobTransport @Inject constructor(
     val id = json.string("id") ?: throw CloudProviderException(
       CloudProvider.GEMINI_DEVELOPER, 502, "Gemini Interactions response did not contain a job ID.",
     )
+    val createdAt = json.epochMillis("created") ?: System.currentTimeMillis()
     val handle = CloudJobHandle(
       provider = CloudProvider.GEMINI_DEVELOPER,
       operation = request.operation,
       providerJobId = id,
       modelId = request.modelId,
-      createdAtEpochMillis = json.epochMillis("created") ?: System.currentTimeMillis(),
-      expiresAtEpochMillis = (json.epochMillis("created") ?: System.currentTimeMillis()) + INTERACTION_RETENTION_MILLIS,
+      createdAtEpochMillis = createdAt,
+      // Gemini retention varies by tier and the user's AI Studio setting. Never invent an expiry.
+      expiresAtEpochMillis = json.epochMillis("expires_at") ?: json.epochMillis("expiresAt"),
       providerRequestId = requestId,
     )
     return snapshot(json, handle, requestId)
@@ -410,7 +412,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
     const val INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
     const val API_REVISION = "2026-05-20"
     const val REQUEST_ID_HEADER = "x-goog-request-id"
-    const val INTERACTION_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1_000L
     const val MAX_INTERACTION_RESPONSE_BYTES = 64L * 1024L * 1024L
   }
 }
