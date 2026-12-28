@@ -90,6 +90,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "geminiRejectsMalformedStreamedFunctionCalls"),
   OPENROUTER_JSON_RESPONSE_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedNonStreamingResponses"),
   OPENROUTER_TEXT_BLOCKS("CloudInferenceTransportTest", "openRouterParsesTextContentBlocksAndRejectsUnsupportedOutput"),
+  STREAM_IDLE_TIMEOUT("CloudInferenceTransportTest", "readCloudSseLineEnforcesIdleTimeoutAndPropagatesCancellation"),
   GEMINI_SSE_FRAMING("CloudInferenceTransportTest", "geminiHandlesSseCommentsAndMultilineData"),
   OPENROUTER_SSE_FRAMING("CloudInferenceTransportTest", "openRouterHandlesSseCommentsMultilineDataAndUsageChunks"),
   OPENROUTER_STREAM_TOOL_VALIDATION("CloudInferenceTransportTest", "openRouterRejectsMalformedStreamedToolCallFragments"),
@@ -133,6 +134,7 @@ private fun requiredGalleryAdapterTestCoverage(
       GalleryAdapterTestCase.OPENROUTER_RETRY_BOUNDARY,
     )
   } + setOf(
+    GalleryAdapterTestCase.STREAM_IDLE_TIMEOUT,
     GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
     GalleryAdapterTestCase.RETRY_AFTER_PARSING,
   )
