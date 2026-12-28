@@ -142,6 +142,13 @@ class FileCloudAsyncWorkStore private constructor(
       val intent = readSubmissionIntent(intentFile)
         ?: throw IllegalStateException("Cloud submission intent is missing; do not resubmit the provider request.")
       require(intent.provider == snapshot.handle.provider && intent.operation == snapshot.handle.operation && intent.modelId == snapshot.handle.modelId)
+      val acceptedIntent = intent.copy(
+        state = CloudJobSubmissionIntentState.ACCEPTED,
+        providerJobId = snapshot.handle.providerJobId,
+      )
+      // Persist the returned provider handle before writing the job snapshot. If the process dies
+      // between these writes, the accepted intent remains sufficient for feature-level reconciliation.
+      writeAtomically(intentFile, encodeSubmissionIntent(acceptedIntent).toString().toByteArray(Charsets.UTF_8))
       val jobJson = encodeJob(snapshot).toString().toByteArray(Charsets.UTF_8)
       require(jobJson.size.toLong() <= MAX_JOB_METADATA_BYTES) { "Cloud job metadata exceeds Gallery's 2 MiB persistence limit." }
       writeAtomically(jobFile(snapshot.handle), jobJson)
@@ -174,17 +181,36 @@ class FileCloudAsyncWorkStore private constructor(
   override suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = withContext(Dispatchers.IO) {
     mutex.withLock {
       ensureDirectories()
-      val intents = submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
-        .mapNotNull { file -> readSubmissionIntent(file)?.let { file to it } }
-      // Clean legacy ACCEPTED records; the corresponding job snapshot is already durable.
-      intents.filter { it.second.state == CloudJobSubmissionIntentState.ACCEPTED }.forEach { it.first.delete() }
-      intents.map { it.second }
-        .filter {
-          it.state == CloudJobSubmissionIntentState.SUBMITTING ||
-            it.state == CloudJobSubmissionIntentState.OUTCOME_UNKNOWN
+      val unresolved = mutableListOf<CloudJobSubmissionIntent>()
+      submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+        .forEach { file ->
+          val intent = readSubmissionIntent(file) ?: return@forEach
+          when (intent.state) {
+            CloudJobSubmissionIntentState.ACCEPTED -> {
+              if (hasPersistedJob(intent)) file.delete() else unresolved += intent
+            }
+            CloudJobSubmissionIntentState.SUBMITTING,
+            CloudJobSubmissionIntentState.OUTCOME_UNKNOWN -> unresolved += intent
+            CloudJobSubmissionIntentState.NOT_DISPATCHED,
+            CloudJobSubmissionIntentState.REJECTED -> Unit
+          }
         }
-        .sortedBy { it.createdAtEpochMillis }
+      unresolved.sortedBy { it.createdAtEpochMillis }
     }
+  }
+
+  private fun hasPersistedJob(intent: CloudJobSubmissionIntent): Boolean {
+    val providerJobId = intent.providerJobId ?: return false
+    val identity = "${intent.provider.name}|${intent.operation.name}|$providerJobId"
+    val file = File(jobsDirectory, sha256(identity.toByteArray(Charsets.UTF_8)) + ".json")
+    if (!file.isFile || file.length() > MAX_JOB_METADATA_BYTES) return false
+    val snapshot = runCatching {
+      decodeJob(Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as JsonObject)
+    }.getOrNull() ?: return false
+    return snapshot.handle.provider == intent.provider &&
+      snapshot.handle.operation == intent.operation &&
+      snapshot.handle.providerJobId == providerJobId &&
+      snapshot.handle.modelId == intent.modelId
   }
 
   override suspend fun get(handle: CloudJobHandle): CloudJobSnapshot? = withContext(Dispatchers.IO) {
