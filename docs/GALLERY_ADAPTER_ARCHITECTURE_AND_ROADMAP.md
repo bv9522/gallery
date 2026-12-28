@@ -904,3 +904,17 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 - Gallery artifact storage enforces a 100 MiB aggregate quota in addition to the 12 MiB per-artifact cap. Artifact listing filters entries past their explicit retention deadline.
 
 **Still outstanding:** durable async pre-submit intent journaling. If process death or a lost HTTP response occurs after provider acceptance but before Gallery receives the provider job ID, the current adapter cannot reconcile that unknown submission. The transport never replays the request, but a durable pre-submit intent journal is still required to expose and track the indeterminate outcome. No tests, builds, APK generation, workflows or provider calls were performed; comprehensive validation remains deferred.
+
+
+### Slice 6 — durable asynchronous submission journal
+
+The coordinator now writes a local submission intent before the provider POST. The journal contains only a generated local ID, provider, operation, exact model ID, timestamp and state; it never stores prompts, request JSON, credentials or media.
+
+- `SUBMITTING` is persisted before the provider request.
+- A thrown/ambiguous transport outcome is marked `OUTCOME_UNKNOWN`.
+- A returned provider handle and job snapshot are persisted with the intent marked `ACCEPTED`.
+- `CloudJobCoordinator.unresolvedSubmissions()` exposes indeterminate submissions for feature-level reconciliation.
+- The coordinator never retries or replays an ambiguous submission.
+
+This narrows the process-death gap: if Android terminates Gallery during submission, the durable `SUBMITTING` intent remains visible after restart instead of disappearing without a trace. It does not claim exactly-once provider execution or automatic recovery when the provider offers no client idempotency key or lookup-by-client-token facility.
+

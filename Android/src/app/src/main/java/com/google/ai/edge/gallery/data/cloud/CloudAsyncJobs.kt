@@ -151,6 +151,25 @@ data class CloudJobSubmission(
   }
 }
 
+enum class CloudJobSubmissionIntentState { SUBMITTING, OUTCOME_UNKNOWN, ACCEPTED }
+
+/** Durable marker written before provider submission; contains no prompt or request body. */
+data class CloudJobSubmissionIntent(
+  val id: String,
+  val provider: CloudProvider,
+  val operation: CloudOperation,
+  val modelId: String,
+  val createdAtEpochMillis: Long,
+  val state: CloudJobSubmissionIntentState = CloudJobSubmissionIntentState.SUBMITTING,
+  val providerJobId: String? = null,
+) {
+  init {
+    require(id.isNotBlank() && modelId.isNotBlank())
+    require(createdAtEpochMillis >= 0L)
+    require((state == CloudJobSubmissionIntentState.ACCEPTED) == !providerJobId.isNullOrBlank())
+  }
+}
+
 enum class CloudArtifactKind { IMAGE, AUDIO, VIDEO }
 
 /** How the provider represents the bytes behind a typed artifact reference. */

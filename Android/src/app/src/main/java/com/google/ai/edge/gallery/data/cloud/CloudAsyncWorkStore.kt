@@ -52,6 +52,11 @@ interface CloudJobStore {
   suspend fun listNonTerminal(): List<CloudJobSnapshot>
   suspend fun pruneExpiredJobs(nowEpochMillis: Long = System.currentTimeMillis()): Int
   suspend fun delete(handle: CloudJobHandle)
+  /** Persist an intent before provider POST; defaults preserve lightweight test doubles. */
+  suspend fun beginSubmission(intent: CloudJobSubmissionIntent) = Unit
+  suspend fun markSubmissionOutcomeUnknown(intentId: String) = Unit
+  suspend fun completeSubmission(intentId: String, snapshot: CloudJobSnapshot) { save(snapshot) }
+  suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = emptyList()
 }
 
 data class CloudStoredArtifact(
@@ -98,6 +103,7 @@ class FileCloudAsyncWorkStore private constructor(
   private val mutex = Mutex()
   private val jobsDirectory = File(rootDirectory, "jobs")
   private val artifactsDirectory = File(rootDirectory, "artifacts")
+  private val submissionsDirectory = File(rootDirectory, "submissions")
 
   override suspend fun save(snapshot: CloudJobSnapshot) = withContext(Dispatchers.IO) {
     mutex.withLock {
@@ -105,6 +111,52 @@ class FileCloudAsyncWorkStore private constructor(
       val json = encodeJob(snapshot).toString().toByteArray(Charsets.UTF_8)
       require(json.size.toLong() <= MAX_JOB_METADATA_BYTES) { "Cloud job metadata exceeds Gallery's 2 MiB persistence limit." }
       writeAtomically(jobFile(snapshot.handle), json)
+    }
+  }
+
+  override suspend fun beginSubmission(intent: CloudJobSubmissionIntent) = withContext(Dispatchers.IO) {
+    mutex.withLock {
+      ensureDirectories()
+      val file = submissionFile(intent.id)
+      check(!file.exists()) { "Cloud submission intent already exists." }
+      writeAtomically(file, encodeSubmissionIntent(intent).toString().toByteArray(Charsets.UTF_8))
+    }
+  }
+
+  override suspend fun markSubmissionOutcomeUnknown(intentId: String) = withContext(Dispatchers.IO) {
+    mutex.withLock {
+      val file = submissionFile(intentId)
+      val current = readSubmissionIntent(file) ?: return@withLock
+      if (current.state == CloudJobSubmissionIntentState.SUBMITTING) {
+        writeAtomically(file, encodeSubmissionIntent(current.copy(state = CloudJobSubmissionIntentState.OUTCOME_UNKNOWN)).toString().toByteArray(Charsets.UTF_8))
+      }
+    }
+  }
+
+  override suspend fun completeSubmission(intentId: String, snapshot: CloudJobSnapshot) = withContext(Dispatchers.IO) {
+    mutex.withLock {
+      ensureDirectories()
+      val intentFile = submissionFile(intentId)
+      val intent = readSubmissionIntent(intentFile)
+        ?: throw IllegalStateException("Cloud submission intent is missing; do not resubmit the provider request.")
+      require(intent.provider == snapshot.handle.provider && intent.operation == snapshot.handle.operation && intent.modelId == snapshot.handle.modelId)
+      val jobJson = encodeJob(snapshot).toString().toByteArray(Charsets.UTF_8)
+      require(jobJson.size.toLong() <= MAX_JOB_METADATA_BYTES) { "Cloud job metadata exceeds Gallery's 2 MiB persistence limit." }
+      writeAtomically(jobFile(snapshot.handle), jobJson)
+      writeAtomically(intentFile, encodeSubmissionIntent(intent.copy(
+        state = CloudJobSubmissionIntentState.ACCEPTED,
+        providerJobId = snapshot.handle.providerJobId,
+      )).toString().toByteArray(Charsets.UTF_8))
+    }
+  }
+
+  override suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = withContext(Dispatchers.IO) {
+    mutex.withLock {
+      ensureDirectories()
+      submissionsDirectory.listFiles { file -> file.isFile && file.extension == "json" }.orEmpty()
+        .mapNotNull(::readSubmissionIntent)
+        .filter { it.state != CloudJobSubmissionIntentState.ACCEPTED }
+        .sortedBy { it.createdAtEpochMillis }
     }
   }
 
@@ -275,11 +327,43 @@ class FileCloudAsyncWorkStore private constructor(
   private fun ensureDirectories() {
     check(jobsDirectory.isDirectory || jobsDirectory.mkdirs()) { "Unable to create private Cloud job storage." }
     check(artifactsDirectory.isDirectory || artifactsDirectory.mkdirs()) { "Unable to create private Cloud artifact storage." }
+    check(submissionsDirectory.isDirectory || submissionsDirectory.mkdirs()) { "Unable to create private Cloud submission journal." }
     jobsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
       .orEmpty().forEach { it.delete() }
     artifactsDirectory.listFiles { file -> file.isFile && file.name.endsWith(".tmp") }
       .orEmpty().forEach(File::delete)
   }
+
+  private fun submissionFile(id: String): File {
+    require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)) { "Invalid Cloud submission intent ID." }
+    return File(submissionsDirectory, "$id.json")
+  }
+
+  private fun encodeSubmissionIntent(intent: CloudJobSubmissionIntent) = buildJsonObject {
+    put("schemaVersion", SCHEMA_VERSION)
+    put("id", intent.id)
+    put("provider", intent.provider.name)
+    put("operation", intent.operation.name)
+    put("modelId", intent.modelId)
+    put("createdAtEpochMillis", intent.createdAtEpochMillis)
+    put("state", intent.state.name)
+    put("providerJobId", intent.providerJobId?.let(::JsonPrimitive) ?: JsonNull)
+  }
+
+  private fun readSubmissionIntent(file: File): CloudJobSubmissionIntent? = runCatching {
+    if (!file.isFile || file.length() > MAX_SUBMISSION_INTENT_BYTES) return null
+    val json = Json.parseToJsonElement(file.readText(Charsets.UTF_8)) as JsonObject
+    require(json.int("schemaVersion") == SCHEMA_VERSION)
+    CloudJobSubmissionIntent(
+      id = json.requiredString("id"),
+      provider = CloudProvider.valueOf(json.requiredString("provider")),
+      operation = CloudOperation.valueOf(json.requiredString("operation")),
+      modelId = json.requiredString("modelId"),
+      createdAtEpochMillis = json.requiredLong("createdAtEpochMillis"),
+      state = CloudJobSubmissionIntentState.valueOf(json.requiredString("state")),
+      providerJobId = json.string("providerJobId"),
+    )
+  }.getOrNull()
 
   private fun jobFile(handle: CloudJobHandle): File {
     val identity = "${handle.provider.name}|${handle.operation.name}|${handle.providerJobId}"
@@ -444,6 +528,7 @@ class FileCloudAsyncWorkStore private constructor(
     const val SCHEMA_VERSION = 1
     const val MAX_JOB_METADATA_BYTES = 2L * 1024L * 1024L
     const val MAX_ARTIFACT_METADATA_BYTES = 256L * 1024L
+    const val MAX_SUBMISSION_INTENT_BYTES = 16L * 1024L
     const val MAX_STORED_ARTIFACT_BYTES = 12L * 1024L * 1024L
     const val MAX_TOTAL_STORED_ARTIFACT_BYTES = 100L * 1024L * 1024L
   }
@@ -460,10 +545,30 @@ class CloudJobCoordinator @Inject constructor(
   private val store: CloudJobStore,
 ) {
   suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot {
-    val snapshot = transport.submit(request)
-    persistAcceptedSnapshot(snapshot)
+    val intent = CloudJobSubmissionIntent(
+      id = UUID.randomUUID().toString(),
+      provider = request.provider,
+      operation = request.operation,
+      modelId = request.modelId,
+      createdAtEpochMillis = System.currentTimeMillis(),
+    )
+    withContext(NonCancellable) { store.beginSubmission(intent) }
+    val snapshot = try {
+      transport.submit(request)
+    } catch (failure: Exception) {
+      withContext(NonCancellable) { store.markSubmissionOutcomeUnknown(intent.id) }
+      throw failure
+    }
+    try {
+      withContext(NonCancellable) { store.completeSubmission(intent.id, snapshot) }
+    } catch (failure: Exception) {
+      throw CloudJobPersistenceException(snapshot, failure)
+    }
     return snapshot
   }
+
+  /** Indeterminate submissions are surfaced for reconciliation and never replayed. */
+  suspend fun unresolvedSubmissions(): List<CloudJobSubmissionIntent> = store.unresolvedSubmissions()
 
   suspend fun get(handle: CloudJobHandle): CloudJobSnapshot {
     if (handle.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
