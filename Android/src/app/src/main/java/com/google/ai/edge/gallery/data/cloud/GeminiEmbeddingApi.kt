@@ -90,6 +90,7 @@ private class GeminiEmbeddingProvider(
       EmbeddingModality.TEXT,
       EmbeddingModality.IMAGE,
       EmbeddingModality.AUDIO,
+      EmbeddingModality.VIDEO,
     ),
     supportsMixedModalities = true,
     supportsBatchRequests = true,
@@ -102,6 +103,10 @@ private class GeminiEmbeddingProvider(
         CloudProvider.GEMINI_DEVELOPER, 401, "Gemini API key is not configured.",
       )
     val body = buildRequestBody(request)
+    val bodyText = body.toString()
+    require(bodyText.toByteArray(StandardCharsets.UTF_8).size <= GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES) {
+      "Gemini inline embedding requests cannot exceed 20 MiB; large media requires the Files API path."
+    }
     val startedAt = System.nanoTime()
     val response = try {
       httpClient.post(
@@ -109,7 +114,7 @@ private class GeminiEmbeddingProvider(
       ) {
         contentType(ContentType.Application.Json)
         header("x-goog-api-key", apiKey)
-        setBody(body.toString())
+        setBody(bodyText)
       }
     } catch (failure: CancellationException) {
       throw failure
@@ -179,6 +184,11 @@ private class GeminiEmbeddingProvider(
               val imageCount = item.parts.count { it is EmbedPart.Image }
               val audioDurationSeconds = item.parts.filterIsInstance<EmbedPart.Audio>()
                 .sumOf { it.pcm.size.toDouble() / it.sampleRateHz }
+              val videoDurationMillis = item.parts.filterIsInstance<EmbedPart.Video>()
+                .sumOf { it.durationMillis }
+              require(videoDurationMillis <= GEMINI_EMBEDDING_2_MAX_VIDEO_MILLIS) {
+                "Gemini Embedding 2 video input cannot exceed 120 seconds per item."
+              }
               require(audioDurationSeconds <= GEMINI_EMBEDDING_2_MAX_AUDIO_SECONDS) {
                 "Gemini Embedding 2 audio input cannot exceed 180 seconds per item."
               }
@@ -209,6 +219,18 @@ private class GeminiEmbeddingProvider(
                       })
                     })
                   }
+                  is EmbedPart.Video -> {
+                    val mimeType = part.mimeType.lowercase()
+                    require(mimeType == "video/mp4" || mimeType == "video/quicktime") {
+                      "Gemini Embedding 2 video input supports MP4 and MOV only."
+                    }
+                    add(buildJsonObject {
+                      put("inlineData", buildJsonObject {
+                        put("mimeType", mimeType)
+                        put("data", Base64.getEncoder().encodeToString(part.videoData))
+                      })
+                    })
+                  }
                 }
               }
             })
@@ -236,6 +258,8 @@ private class GeminiEmbeddingProvider(
 
 private const val GEMINI_EMBEDDING_2_MAX_IMAGES_PER_ITEM = 6
 private const val GEMINI_EMBEDDING_2_MAX_AUDIO_SECONDS = 180.0
+private const val GEMINI_EMBEDDING_2_MAX_VIDEO_MILLIS = 120_000L
+private const val GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES = 20 * 1024 * 1024
 
 private fun geminiImageMimeType(bytes: ByteArray): String {
   require(bytes.isNotEmpty()) { "Gemini image embedding input cannot be empty." }
