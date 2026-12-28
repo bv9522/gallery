@@ -29,11 +29,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
 class CloudFileTransportTest {
+  @Before
+  fun installPassingValidationEvidenceForTests() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidenceAfterTests() {
+    GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   @Test
   fun geminiResumableUploadStreamsAndReturnsActiveFileReference() = runBlocking {
     val requests = mutableListOf<Triple<String, String?, String?>>()
