@@ -220,6 +220,30 @@ class GeminiInteractionsJobTransportTest {
   }
 
   @Test
+  fun failedInteractionNormalizesAsyncQuotaWithoutExposingProviderMessage() = runBlocking {
+    val http = HttpClient(MockEngine {
+      respond(
+        """{"id":"interaction_123","status":"failed","created":"2026-12-27T12:00:00Z","errors":[{"code":"RESOURCE_EXHAUSTED","message":"Sensitive prompt content must not be surfaced."}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+      )
+      val result = GeminiInteractionsJobTransport(http, Credentials()).get(handle)
+      assertEquals(CloudJobState.FAILED, result.state)
+      assertEquals(CloudProviderErrorKind.QUOTA_EXHAUSTED, result.failure?.kind)
+      assertEquals("RESOURCE_EXHAUSTED", result.failure?.providerCode)
+      assertFalse(result.failure?.safeMessage?.contains("Sensitive prompt") == true)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
   fun completedInteractionPreservesCloudStorageUriArtifactWithoutFetchingIt() = runBlocking {
     val http = HttpClient(MockEngine {
       respond(
