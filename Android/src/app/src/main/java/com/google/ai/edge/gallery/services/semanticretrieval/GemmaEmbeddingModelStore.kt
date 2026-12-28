@@ -146,8 +146,8 @@ object GemmaEmbeddingModelStore {
   /**
    * Wraps an existing shared Gemma embedder in the provider-neutral asynchronous contract.
    *
-   * The returned adapter does not own the shared embedder; existing Local retrieval services keep
-   * their current lifecycle and behavior.
+   * The returned adapter does not own the shared embedder. The caller remains responsible for
+   * model initialization and cleanup.
    */
   fun createEmbeddingProvider(
     embedder: OnDeviceEmbedder,
