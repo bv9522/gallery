@@ -317,10 +317,6 @@ data class GalleryAdapterContract(
   val requiredHeaders: Set<String>,
   val requestSerialization: String,
   val inputRequirements: Set<ModelModality>,
-  val apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.UNKNOWN,
-  val providerRequestFormat: String = "",
-  val providerResponseFormat: String = "",
-  val providerLifecycle: String = "",
   val contentFormatting: String,
   val responseParsing: String,
   val resultDelivery: String,
@@ -334,6 +330,10 @@ data class GalleryAdapterContract(
   /** Typed references to required operation and lifecycle tests, not free-form test labels. */
   val testCoverage: Set<GalleryAdapterTestCase>,
   val evidenceSources: List<String>,
+  val apiFamily: CloudProviderApiFamily = CloudProviderApiFamily.UNKNOWN,
+  val providerRequestFormat: String = "",
+  val providerResponseFormat: String = "",
+  val providerLifecycle: String = "",
 ) {
   /** A status flag alone cannot turn an incomplete or untested descriptor into an adapter. */
   val completeAndTested: Boolean
