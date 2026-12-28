@@ -1,0 +1,200 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+/**
+ * Provider-neutral lifecycle for work that outlives the HTTP submission request.
+ *
+ * A handle is a durable locator, not permission to replay the original request. Persist it before
+ * polling so a process restart can reconcile the existing provider job without duplicate billing.
+ */
+enum class CloudJobState {
+  ACCEPTED,
+  QUEUED,
+  RUNNING,
+  SUCCEEDED,
+  FAILED,
+  CANCEL_REQUESTED,
+  CANCELLED,
+  EXPIRED,
+  UNKNOWN;
+
+  val isTerminal: Boolean
+    get() = this in setOf(SUCCEEDED, FAILED, CANCELLED, EXPIRED)
+}
+
+data class CloudJobHandle(
+  val provider: CloudProvider,
+  val operation: CloudOperation,
+  val providerJobId: String,
+  val modelId: String,
+  val createdAtEpochMillis: Long,
+  /** Provider-reported expiry; null means the provider did not establish one. */
+  val expiresAtEpochMillis: Long? = null,
+  /** Safe correlation ID only. Never store API keys, prompts, or media in a handle. */
+  val providerRequestId: String? = null,
+) {
+  init {
+    require(providerJobId.isNotBlank()) { "Provider job ID is required." }
+    require(modelId.isNotBlank()) { "Exact model ID is required." }
+    require(createdAtEpochMillis >= 0L) { "Job creation time cannot be negative." }
+    require(expiresAtEpochMillis == null || expiresAtEpochMillis >= createdAtEpochMillis) {
+      "Job expiry cannot precede job creation."
+    }
+  }
+}
+
+data class CloudJobFailure(
+  val kind: CloudProviderErrorKind,
+  val safeMessage: String,
+  val providerCode: String? = null,
+  val retryable: Boolean = false,
+) {
+  init {
+    require(safeMessage.isNotBlank()) { "A safe job failure message is required." }
+  }
+}
+
+data class CloudJobSnapshot(
+  val handle: CloudJobHandle,
+  val state: CloudJobState,
+  val progressPercent: Int? = null,
+  val safeStatusMessage: String? = null,
+  val artifacts: List<CloudArtifactReference> = emptyList(),
+  val failure: CloudJobFailure? = null,
+  val updatedAtEpochMillis: Long,
+) {
+  init {
+    require(progressPercent == null || progressPercent in 0..100) {
+      "Job progress must be between 0 and 100."
+    }
+    require(updatedAtEpochMillis >= handle.createdAtEpochMillis) {
+      "Job update time cannot precede creation."
+    }
+    require((state == CloudJobState.FAILED) == (failure != null) ||
+      (state == CloudJobState.CANCELLED && failure != null && failure.kind == CloudProviderErrorKind.UNKNOWN)) {
+      "Failed jobs must carry a normalized failure; non-failed jobs must not."
+    }
+    require(state == CloudJobState.SUCCEEDED || artifacts.isEmpty()) {
+      "Artifacts cannot be exposed before the job succeeds."
+    }
+  }
+}
+
+/** Backoff is bounded and caller-driven; transports never spin or poll indefinitely. */
+data class CloudJobPollPolicy(
+  val initialDelayMillis: Long = 2_000L,
+  val multiplier: Double = 1.6,
+  val maxDelayMillis: Long = 15_000L,
+  val maxPollAttempts: Int = 120,
+) {
+  init {
+    require(initialDelayMillis in 250L..60_000L)
+    require(multiplier in 1.0..3.0)
+    require(maxDelayMillis in initialDelayMillis..120_000L)
+    require(maxPollAttempts in 1..10_000)
+  }
+
+  fun delayAfter(attempt: Int): Long {
+    require(attempt >= 0)
+    var delay = initialDelayMillis.toDouble()
+    repeat(attempt.coerceAtMost(64)) { delay = (delay * multiplier).coerceAtMost(maxDelayMillis.toDouble()) }
+    return delay.toLong().coerceIn(initialDelayMillis, maxDelayMillis)
+  }
+}
+
+/**
+ * Submit exactly once, then reconcile by the returned handle. Implementations must not silently
+ * resubmit after an ambiguous network failure because generation/processing may already be billed.
+ */
+interface CloudJobTransport {
+  suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot
+  suspend fun get(handle: CloudJobHandle): CloudJobSnapshot
+  suspend fun cancel(handle: CloudJobHandle): CloudJobSnapshot
+}
+
+data class CloudJobSubmission(
+  val provider: CloudProvider,
+  val operation: CloudOperation,
+  val modelId: String,
+  val requestJson: String,
+  /** Explicit user consent and cost acknowledgement must be completed by the caller first. */
+  val consentGranted: Boolean,
+  val paidOrUnknownCostAcknowledged: Boolean,
+) {
+  init {
+    require(modelId.isNotBlank())
+    require(requestJson.isNotBlank())
+    require(consentGranted) { "Explicit user consent is required before job submission." }
+    require(paidOrUnknownCostAcknowledged) {
+      "Cost acknowledgement is required before asynchronous job submission."
+    }
+  }
+}
+
+enum class CloudArtifactKind { IMAGE, AUDIO, VIDEO }
+
+data class CloudArtifactReference(
+  val provider: CloudProvider,
+  val kind: CloudArtifactKind,
+  /** Opaque provider-issued identity. Never accept an arbitrary caller-supplied URL here. */
+  val providerArtifactId: String,
+  val mimeType: String,
+  val byteLength: Long? = null,
+  val expiresAtEpochMillis: Long? = null,
+  val suggestedFileName: String? = null,
+  val providerRequestId: String? = null,
+) {
+  init {
+    require(providerArtifactId.isNotBlank())
+    require(mimeType.isNotBlank() && mimeType.contains('/'))
+    require(byteLength == null || byteLength >= 0L)
+    require(expiresAtEpochMillis == null || expiresAtEpochMillis >= 0L)
+    require(suggestedFileName == null || suggestedFileName.none { it == '/' || it == '\\' })
+  }
+}
+
+/** A bounded artifact payload ready for feature-owned safe storage and delivery. */
+data class CloudArtifactContent(
+  val reference: CloudArtifactReference,
+  val bytes: ByteArray,
+) {
+  init {
+    require(bytes.isNotEmpty()) { "Empty media artifacts are rejected." }
+    require(reference.byteLength == null || reference.byteLength == bytes.size.toLong()) {
+      "Downloaded artifact length does not match provider metadata."
+    }
+    require(reference.mimeType.substringBefore('/').lowercase() == when (reference.kind) {
+      CloudArtifactKind.IMAGE -> "image"
+      CloudArtifactKind.AUDIO -> "audio"
+      CloudArtifactKind.VIDEO -> "video"
+    }) { "Artifact kind and MIME type do not match." }
+  }
+
+  override fun equals(other: Any?): Boolean =
+    other is CloudArtifactContent && reference == other.reference && bytes.contentEquals(other.bytes)
+
+  override fun hashCode(): Int = 31 * reference.hashCode() + bytes.contentHashCode()
+}
+
+interface CloudArtifactTransport {
+  /**
+   * Implementations must enforce maxBytes while streaming, not after allocating an unbounded body.
+   * Provider-specific URI resolution remains inside the transport.
+   */
+  suspend fun download(reference: CloudArtifactReference, maxBytes: Long): CloudArtifactContent
+}
