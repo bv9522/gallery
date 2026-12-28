@@ -110,7 +110,7 @@ class OpenRouterEmbeddingApiTest {
   }
 
   @Test
-  fun remoteImageUrlRequiresPublicHttpsHostAndRedactsSignedQuery() {
+  fun remoteImageUrlRejectsUnsafeHostsAndRedactsSignedQuery() {
     listOf(
       "http://images.example.test/frame.jpg",
       "https://localhost/frame.jpg",
