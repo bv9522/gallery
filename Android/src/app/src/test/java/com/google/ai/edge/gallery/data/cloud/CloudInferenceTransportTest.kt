@@ -51,16 +51,24 @@ class CloudInferenceTransportTest {
   @Test
   fun openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch() = runBlocking {
     var attempts = 0
-    val client = HttpClient(MockEngine {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
       attempts++
+      capturedBody = (request.body as TextContent).text
       respond(
-        """{"choices":[{"message":{"content":"Unexpected"},"finish_reason":"stop"}]}""",
+        """{"choices":[{"message":{"content":"Accepted"},"finish_reason":"stop"}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
     })
     try {
       val source = openRouterSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
+      val quickTimeResult = source.generate(attachmentRequest(
+        CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS,
+        CloudChatAttachment("clip.mov", "video/quicktime", byteArrayOf(1)),
+      ))
+      assertEquals("Accepted", quickTimeResult.text)
+      assertTrue(capturedBody.contains("data:video/mov;base64,AQ=="))
       val unsupported = listOf(
         CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
         CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
@@ -72,7 +80,7 @@ class CloudInferenceTransportTest {
         assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
         assertTrue(failure.message.orEmpty().contains("does not support attachment MIME type"))
       }
-      assertEquals(0, attempts)
+      assertEquals(1, attempts)
     } finally { client.close() }
   }
 
