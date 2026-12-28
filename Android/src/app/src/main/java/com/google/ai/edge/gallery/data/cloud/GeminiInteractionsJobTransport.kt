@@ -238,13 +238,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       "cancelled" -> CloudJobState.CANCELLED
       else -> CloudJobState.UNKNOWN
     }
-    val error = json["errors"]?.toString()?.takeIf { state == CloudJobState.FAILED }
-    val failure = if (state == CloudJobState.FAILED) CloudJobFailure(
-      kind = CloudProviderErrorKind.SERVER,
-      safeMessage = error?.let(::sanitizeProviderMessage) ?: "Gemini background job failed.",
-      providerCode = "interaction_$rawStatus",
-      retryable = false,
-    ) else null
+    val failure = if (state == CloudJobState.FAILED) interactionFailure(json) else null
     return CloudJobSnapshot(
       handle = handle.copy(providerRequestId = requestId ?: handle.providerRequestId),
       state = state,
@@ -258,6 +252,48 @@ class GeminiInteractionsJobTransport @Inject constructor(
       artifacts = if (state == CloudJobState.SUCCEEDED) extractArtifactReferences(json, handle, requestId) else emptyList(),
       failure = failure,
       updatedAtEpochMillis = json.epochMillis("updated") ?: System.currentTimeMillis().coerceAtLeast(handle.createdAtEpochMillis),
+    )
+  }
+
+  private fun interactionFailure(json: JsonObject): CloudJobFailure {
+    val firstError = (json["errors"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val rawCode = firstError?.string("code")
+      ?: firstError?.string("status")
+      ?: "interaction_failed"
+    val providerCode = rawCode.filter { it.isLetterOrDigit() || it in "._-" }.take(80)
+      .ifBlank { "interaction_failed" }
+    val normalized = providerCode.lowercase()
+    val kind = when {
+      normalized.contains("resource_exhausted") || normalized.contains("quota_exceeded") ->
+        CloudProviderErrorKind.QUOTA_EXHAUSTED
+      normalized.contains("rate_limit") || normalized.contains("too_many_requests") ->
+        CloudProviderErrorKind.RATE_LIMIT
+      normalized.contains("content_blocked") || normalized.contains("prohibited_content") ||
+        normalized.contains("safety") -> CloudProviderErrorKind.CONTENT_POLICY
+      normalized.contains("invalid_argument") || normalized.contains("invalid_request") ->
+        CloudProviderErrorKind.INVALID_REQUEST
+      normalized.contains("unauthenticated") -> CloudProviderErrorKind.AUTHENTICATION
+      normalized.contains("permission_denied") -> CloudProviderErrorKind.PERMISSION
+      normalized.contains("unavailable") || normalized.contains("deadline_exceeded") ||
+        normalized.contains("internal") -> CloudProviderErrorKind.SERVER
+      else -> CloudProviderErrorKind.SERVER
+    }
+    val message = when (kind) {
+      CloudProviderErrorKind.QUOTA_EXHAUSTED -> "Gemini background job exhausted the available project quota."
+      CloudProviderErrorKind.RATE_LIMIT -> "Gemini background job was rate limited."
+      CloudProviderErrorKind.CONTENT_POLICY -> "Gemini blocked the generated output under its content-safety policy."
+      CloudProviderErrorKind.INVALID_REQUEST -> "Gemini rejected the background job request."
+      CloudProviderErrorKind.AUTHENTICATION -> "Gemini background job authentication failed."
+      CloudProviderErrorKind.PERMISSION -> "Gemini background job is not permitted for this account or model."
+      else -> "Gemini background job failed."
+    }
+    val retryable = normalized.contains("unavailable") ||
+      normalized.contains("deadline_exceeded") || normalized.contains("internal")
+    return CloudJobFailure(
+      kind = kind,
+      safeMessage = message,
+      providerCode = providerCode,
+      retryable = retryable,
     )
   }
 
