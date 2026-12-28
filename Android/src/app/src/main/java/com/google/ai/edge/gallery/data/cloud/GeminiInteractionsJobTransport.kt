@@ -60,6 +60,9 @@ internal object GeminiInteractionsOperationPolicy {
         require(request.modelId == VIDEO_GENERATION_MODEL_ID) {
           "Gemini video generation requires the exact gemini-omni-1.2-flash model."
         }
+        require(textOnlyInput(input)) {
+          "This Gallery Interactions adapter currently accepts text-only video-generation prompts."
+        }
         val format = input["response_format"] as? JsonObject
           ?: throw IllegalArgumentException("Gemini video generation requires an explicit video response_format object.")
         require(format.stringValue("type") == "video") {
@@ -87,12 +90,30 @@ internal object GeminiInteractionsOperationPolicy {
       }
       CloudOperation.TEXT_CONVERSATION,
       CloudOperation.TEXT_ANALYSIS,
-      CloudOperation.TEXT_GENERATION -> require(request.modelId == BACKGROUND_TEXT_MODEL_ID) {
-        "Gemini background text jobs require the exact documented gemini-3.8-flash model."
+      CloudOperation.TEXT_GENERATION -> {
+        require(request.modelId == BACKGROUND_TEXT_MODEL_ID) {
+          "Gemini background text jobs require the exact documented gemini-3.8-flash model."
+        }
+        require(textOnlyInput(input)) {
+          "Gemini background text jobs currently accept text-only input."
+        }
       }
       else -> throw IllegalArgumentException(
         "Gemini Interactions background transport does not implement ${request.operation.name}.",
       )
+    }
+  }
+
+  private fun textOnlyInput(input: JsonObject): Boolean {
+    val value = input["input"] ?: return false
+    return when (value) {
+      is kotlinx.serialization.json.JsonPrimitive ->
+        value.isString && value.contentOrNull?.isNotBlank() == true
+      is JsonArray -> value.isNotEmpty() && value.all { element ->
+        val part = element as? JsonObject ?: return@all false
+        part.stringValue("type") == "text" && part.stringValue("text")?.isNotBlank() == true
+      }
+      else -> false
     }
   }
 
