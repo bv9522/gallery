@@ -814,7 +814,7 @@ constructor(
 
           if (topFrames.isEmpty()) {
             // An empty result can mean either "nothing matched" or "this project has no vectors at
-            // all", which happens when the model directory holding the database was deleted while
+            // all", which happens when the embedding-space database was deleted while
             // the project stayed marked processed. Distinguish them so the cause is diagnosable.
             val indexedWindowCount =
               service.indexedIds.value.count {
