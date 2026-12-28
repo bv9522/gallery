@@ -195,7 +195,17 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         )
       }
       parts.orEmpty().forEachIndexed { index, part ->
-        val item = part as? JsonObject ?: return@forEachIndexed
+        val item = part as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a malformed content part.",
+          response.headers["x-request-id"] ?: response.headers["request-id"],
+        )
+        val rawText = item["text"]
+        if (rawText != null && (rawText !is JsonPrimitive || !rawText.isString)) {
+          throw invalidCloudProviderResponse(
+            CloudProvider.GEMINI_DEVELOPER, "Gemini streamed a non-text text field.",
+            response.headers["x-request-id"] ?: response.headers["request-id"],
+          )
+        }
         item.string("text")?.takeIf { it.isNotEmpty() }?.let { delta ->
           text.append(delta)
           emit(CloudStreamEvent.TextDelta(delta))
@@ -367,6 +377,12 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       val part = element as? JsonObject ?: throw invalidCloudProviderResponse(
         CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed content part.", requestId,
       )
+      val rawText = part["text"]
+      if (rawText != null && (rawText !is JsonPrimitive || !rawText.isString)) {
+        throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini returned a non-text text field.", requestId,
+        )
+      }
       part.string("text")?.let(text::append)
       val functionCall = part["functionCall"] as? JsonObject ?: return@forEachIndexed
       val name = functionCall.string("name")?.takeIf { it.isNotBlank() }
@@ -575,8 +591,8 @@ class OpenRouterInferenceSource @Inject constructor(
           CloudProvider.OPENROUTER, "OpenRouter streamed a malformed delta.", requestId,
         )
       val rawContent = delta?.get("content")
-      if (rawContent != null && rawContent !is JsonPrimitive &&
-        rawContent !is kotlinx.serialization.json.JsonNull
+      if (rawContent != null && rawContent !is kotlinx.serialization.json.JsonNull &&
+        (rawContent !is JsonPrimitive || !rawContent.isString)
       ) throw invalidCloudProviderResponse(
         CloudProvider.OPENROUTER, "OpenRouter streamed non-text content in a text response.", requestId,
       )
@@ -902,9 +918,11 @@ private fun openRouterMessageText(message: JsonObject, requestId: String?): Stri
         if (type != "text") throw invalidCloudProviderResponse(
           CloudProvider.OPENROUTER, "OpenRouter returned an unsupported non-text output block '$type'.", requestId,
         )
-        append(part.string("text") ?: throw invalidCloudProviderResponse(
-          CloudProvider.OPENROUTER, "OpenRouter returned a text block without text.", requestId,
-        ))
+        val text = part["text"] as? JsonPrimitive
+        if (text == null || !text.isString) throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter returned a text block without string text.", requestId,
+        )
+        append(text.content)
       }
     }
   }
