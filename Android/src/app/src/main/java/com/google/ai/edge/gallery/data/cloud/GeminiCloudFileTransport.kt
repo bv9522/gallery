@@ -25,6 +25,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.Headers
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.IOException
@@ -103,7 +104,7 @@ class GeminiCloudFileTransport @Inject constructor(
     }
     val body = response.bodyAsText()
     if (!response.status.isSuccess()) {
-      throw geminiFileHttpError(response.status.value, body)
+      throw geminiFileHttpError(response.status.value, body, response.headers)
     }
     val root = parseGeminiFileObject(body)
     return parseGeminiFile(root, fallback = null)
@@ -135,7 +136,7 @@ class GeminiCloudFileTransport @Inject constructor(
       setBody(metadata.toString())
     }
     if (!response.status.isSuccess()) {
-      throw geminiFileHttpError(response.status.value, response.bodyAsText())
+      throw geminiFileHttpError(response.status.value, response.bodyAsText(), response.headers)
     }
     val uploadUrl = response.headers["X-Goog-Upload-URL"]
       ?: throw CloudProviderException(
@@ -304,18 +305,22 @@ class GeminiCloudFileTransport @Inject constructor(
       errorKindOverride = CloudProviderErrorKind.AUTHENTICATION,
     )
 
-  private fun geminiFileHttpError(status: Int, body: String): CloudProviderException {
+  private fun geminiFileHttpError(status: Int, body: String, headers: Headers): CloudProviderException {
     val kind = when (status) {
       401 -> CloudProviderErrorKind.AUTHENTICATION
       403 -> CloudProviderErrorKind.PERMISSION
+      402 -> CloudProviderErrorKind.QUOTA_EXHAUSTED
       404 -> CloudProviderErrorKind.MODEL_UNAVAILABLE
       408 -> CloudProviderErrorKind.NETWORK
-      413, 415, 422 -> CloudProviderErrorKind.INVALID_REQUEST
+      413, 415, 422, 400 -> CloudProviderErrorKind.INVALID_REQUEST
+      429 -> CloudProviderErrorKind.RATE_LIMIT
       in 500..599 -> CloudProviderErrorKind.SERVER
       else -> CloudProviderErrorKind.UNKNOWN
     }
     return CloudProviderException(
       provider, status, "Gemini Files API request failed (HTTP $status).",
+      retryAfterSeconds = parseCloudRetryAfterSeconds(headers["Retry-After"]),
+      providerRequestId = headers["x-request-id"] ?: headers["request-id"],
       errorKindOverride = kind,
     )
   }
