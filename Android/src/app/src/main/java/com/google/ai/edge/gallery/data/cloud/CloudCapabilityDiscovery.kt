@@ -269,6 +269,9 @@ enum class GalleryAdapterTestCase(
   GEMINI_FILE_CANCEL_CLEANUP("CloudFileTransportTest", "geminiCancellationAfterFinalizeCleansUpCreatedRemoteFile"),
   OPENROUTER_FILE_NO_REPLAY("CloudFileTransportTest", "openRouterInterruptedMultipartUploadIsNotAutomaticallyReplayed"),
   FILE_TEMPORARY_UPLOAD_CLEANUP("CloudFileTransportContractTest", "temporaryUploadCleanupRunsAfterSuccessFailureAndCancellation"),
+  LOCAL_EMBEDDING_TYPED_DISPATCH("LocalEmbeddingProviderTest", "localAdapterPreservesItemOrderAndUsesTypedDispatch"),
+  LOCAL_EMBEDDING_CAPABILITY_GATES("LocalEmbeddingProviderTest", "localAdapterRejectsUnsupportedAudioAndMixedModalityRequests"),
+  LOCAL_EMBEDDING_VECTOR_VALIDATION("LocalEmbeddingProviderTest", "localAdapterRejectsDimensionMismatchAndNonFiniteVectors"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
