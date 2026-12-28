@@ -156,6 +156,32 @@ class GeminiInteractionsJobTransportTest {
   }
 
   @Test
+  fun completedInteractionExposesTypedInlineArtifactReferences() = runBlocking {
+    val http = HttpClient(MockEngine {
+      respond(
+        """{"id":"interaction_123","status":"completed","created":"2026-12-27T12:00:00Z","updated":"2026-12-27T12:00:08Z","steps":[{"type":"model_output","content":[{"type":"video","mime_type":"video/mp4","data":"AQID"}]}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val handle = CloudJobHandle(
+        CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_GENERATION,
+        "interaction_123", "gemini-omni-1.2-flash", 1_000L,
+      )
+      val result = GeminiInteractionsJobTransport(http, Credentials()).get(handle)
+      assertEquals(CloudJobState.SUCCEEDED, result.state)
+      assertEquals(1, result.artifacts.size)
+      assertEquals(CloudArtifactKind.VIDEO, result.artifacts.single().kind)
+      assertEquals("video/mp4", result.artifacts.single().mimeType)
+      assertEquals("interaction_123#0#0", result.artifacts.single().providerArtifactId)
+      assertEquals(3L, result.artifacts.single().byteLength)
+    } finally {
+      http.close()
+    }
+  }
+
+  @Test
   fun providerErrorsRemainNormalizedAndAreNotAutomaticallyRetried() = runBlocking {
     val http = HttpClient(MockEngine {
       respond(
