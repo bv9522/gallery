@@ -1,0 +1,195 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+package com.google.ai.edge.gallery.data.cloud
+
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
+
+/** The existing Cloud Picker can browse conversational models or independent embedding providers. */
+enum class CloudModelPickerMode {
+  INTERFACE_MODEL,
+  EMBEDDING_PROVIDER,
+}
+
+enum class CloudEmbeddingCatalogSource {
+  GEMINI_MODEL_CATALOG,
+  OPENROUTER_EMBEDDING_CATALOG,
+}
+
+/**
+ * A picker projection for a model used to create vectors. It intentionally carries a separate
+ * exact-model proof and adapter status; CloudModel's chat compatibility is not reused as proof.
+ */
+data class CloudEmbeddingModelChoice(
+  val model: CloudModel,
+  val catalogSource: CloudEmbeddingCatalogSource,
+  val exactModelEvidence: CloudCapabilityEvidence,
+  val galleryAdapterReady: Boolean,
+  val galleryAdapterStatus: GalleryAdapterImplementationStatus,
+  val catalogIsStale: Boolean,
+) {
+  val exactIdentity: String get() = "${model.provider}:${model.id}"
+}
+
+object CloudEmbeddingModelProjection {
+  private const val GEMINI_EMBEDDING_2_ID = "gemini-embedding-2"
+
+  fun fromGeminiCatalog(
+    snapshot: CloudCatalogSnapshot?,
+    adapterRegistry: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
+  ): List<CloudEmbeddingModelChoice> {
+    val catalog = snapshot?.takeIf { it.provider == CloudProvider.GEMINI_DEVELOPER } ?: return emptyList()
+    val adapter = adapterRegistry.contract(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS)
+    val adapterReady = adapter?.completeAndTested == true
+    val adapterStatus = adapter?.let {
+      if (adapterReady) GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
+      else if (it.implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED) {
+        GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
+      } else it.implementationStatus
+    } ?: GalleryAdapterImplementationStatus.NOT_IMPLEMENTED
+
+    return catalog.models.mapNotNull { model ->
+      // G5-C deliberately implements this exact model only. Do not infer support from family/name.
+      if (model.id != GEMINI_EMBEDDING_2_ID ||
+        !model.generationMethodsReported ||
+        "embedContent" !in model.supportedGenerationMethods
+      ) return@mapNotNull null
+      val projected = model.copy(
+        capabilities = model.capabilities.copy(
+          inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO),
+          outputModalities = setOf(ModelModality.EMBEDDING),
+        ),
+        modelType = CloudModelType.EMBEDDING,
+        chatCompatibility = CloudChatCompatibility.SPECIALIZED,
+      )
+      CloudEmbeddingModelChoice(
+        model = projected,
+        catalogSource = CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG,
+        exactModelEvidence = CloudCapabilityEvidence(
+          CloudEvidenceStatus.VERIFIED,
+          "${model.provider}:${model.id}",
+          listOf(CloudCapabilityDiscoveryEngine.GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/embeddings"),
+          "The exact Gemini model catalog record reports embedContent; Gallery implements the batchEmbedContents route for this exact model.",
+        ),
+        galleryAdapterReady = adapterReady,
+        galleryAdapterStatus = adapterStatus,
+        catalogIsStale = catalog.isStale,
+      )
+    }
+  }
+
+  fun fromOpenRouterCatalog(
+    snapshot: OpenRouterEmbeddingCatalogSnapshot?,
+    adapterRegistry: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
+  ): List<CloudEmbeddingModelChoice> {
+    val catalog = snapshot ?: return emptyList()
+    val adapter = adapterRegistry.contract(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS)
+    val adapterReady = adapter?.completeAndTested == true
+    val adapterStatus = adapter?.let {
+      if (adapterReady) GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
+      else if (it.implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED) {
+        GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
+      } else it.implementationStatus
+    } ?: GalleryAdapterImplementationStatus.NOT_IMPLEMENTED
+
+    return catalog.models.mapNotNull { entry ->
+      if (entry.id.isBlank() ||
+        "/api/v1/embeddings" !in entry.endpointPaths ||
+        EmbeddingModality.TEXT !in entry.galleryExecutableInputModalities
+      ) return@mapNotNull null
+      val promptPrice = entry.promptPricePerToken?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+      val priceClass = when {
+        promptPrice == null -> PricingClass.UNKNOWN
+        promptPrice == 0.0 -> PricingClass.FREE
+        else -> PricingClass.PAID
+      }
+      val model = CloudModel(
+        provider = CloudProvider.OPENROUTER,
+        id = entry.id,
+        displayName = entry.name,
+        description = entry.description,
+        providerAttribution = "OpenRouter",
+        pricing = CloudModelPricing(
+          classification = priceClass,
+          inputUsdPerMillionTokens = promptPrice?.times(1_000_000.0),
+          notes = if (priceClass == PricingClass.UNKNOWN) "Embedding price was not reported by the dedicated catalog." else null,
+          sourceUrl = "https://openrouter.ai/docs/api_reference/embeddings",
+          requiresFundedAccount = if (priceClass == PricingClass.FREE) false else null,
+          observedAtEpochMillis = catalog.retrievedAtEpochMillis,
+        ),
+        pricingObservedAtEpochMillis = catalog.retrievedAtEpochMillis,
+        pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+        capabilities = CloudModelCapabilities(
+          inputModalities = setOf(ModelModality.TEXT),
+          outputModalities = setOf(ModelModality.EMBEDDING),
+        ),
+        availability = CloudModelAvailability.AVAILABLE,
+        availabilityObservedAtEpochMillis = catalog.retrievedAtEpochMillis,
+        capabilitySourceUrl = "https://openrouter.ai/api/v1/embeddings/models",
+        availabilitySourceUrl = "https://openrouter.ai/api/v1/embeddings/models",
+        modelType = CloudModelType.EMBEDDING,
+        chatCompatibility = CloudChatCompatibility.SPECIALIZED,
+      )
+      CloudEmbeddingModelChoice(
+        model = model,
+        catalogSource = CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG,
+        exactModelEvidence = CloudCapabilityEvidence(
+          CloudEvidenceStatus.VERIFIED,
+          "${model.provider}:${model.id}",
+          listOf(catalog.sourceUrl, "https://openrouter.ai/docs/api_reference/embeddings"),
+          "The dedicated OpenRouter embedding catalog lists this exact model ID and the /api/v1/embeddings endpoint; Gallery currently enables text input only.",
+        ),
+        galleryAdapterReady = adapterReady,
+        galleryAdapterStatus = adapterStatus,
+        catalogIsStale = catalog.isStale,
+      )
+    }
+  }
+}
+
+/** Independent fail-closed gates for Gallery-managed embedding requests. */
+data class CloudEmbeddingOperationAccess(
+  val credential: CapabilitySupport,
+  val accountEligibility: CapabilitySupport,
+  val consent: CapabilitySupport,
+  val paidOrUnknownCostAcknowledged: Boolean,
+)
+
+sealed interface CloudEmbeddingSelectionResolution {
+  data object Resolved : CloudEmbeddingSelectionResolution
+  data class Rejected(val explanation: String) : CloudEmbeddingSelectionResolution
+}
+
+object CloudEmbeddingSelectionResolver {
+  fun resolve(
+    choice: CloudEmbeddingModelChoice,
+    access: CloudEmbeddingOperationAccess,
+  ): CloudEmbeddingSelectionResolution {
+    if (choice.exactModelEvidence.status != CloudEvidenceStatus.VERIFIED ||
+      choice.exactModelEvidence.exactModelIdentity != choice.exactIdentity
+    ) return CloudEmbeddingSelectionResolution.Rejected(
+      "Exact embedding-model evidence is missing or belongs to another model.",
+    )
+    if (!choice.galleryAdapterReady) return CloudEmbeddingSelectionResolution.Rejected(
+      "Gallery's embedding adapter is implemented but has not passed revision-bound validation.",
+    )
+    if (access.credential != CapabilitySupport.SUPPORTED) return CloudEmbeddingSelectionResolution.Rejected(
+      "Configure the selected provider's credential before embedding requests.",
+    )
+    if (access.accountEligibility != CapabilitySupport.SUPPORTED) return CloudEmbeddingSelectionResolution.Rejected(
+      "The selected provider account's access to this exact embedding model has not been established.",
+    )
+    if (access.consent != CapabilitySupport.SUPPORTED) return CloudEmbeddingSelectionResolution.Rejected(
+      "Explicit consent for sending embedding inputs to this provider is required.",
+    )
+    if (choice.model.pricing.classification != PricingClass.FREE &&
+      !access.paidOrUnknownCostAcknowledged
+    ) return CloudEmbeddingSelectionResolution.Rejected(
+      "First-use acknowledgement is required for paid or unknown embedding pricing.",
+    )
+    return CloudEmbeddingSelectionResolution.Resolved
+  }
+}
