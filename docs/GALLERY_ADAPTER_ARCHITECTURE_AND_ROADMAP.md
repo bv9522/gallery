@@ -779,3 +779,33 @@ This supersedes the old G5-E planning reference to Gemini `predictLongRunning` a
 5. Focused offline transport tests and route/adapter consistency registration.
 
 **Current status:** E1 provider-neutral contracts and contract regression declarations are committed. E2 provider transport and typed artifact retrieval remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
+
+
+### G5-E2 implementation progress — Gemini Interactions job lifecycle
+
+**E2 source implementation: in progress; execution validation deferred.**
+
+Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API transport implementing the shared `CloudJobTransport` contract:
+
+- Submission uses `POST https://generativelanguage.googleapis.com/v1beta/interactions`, sets the exact requested model ID, `background: true`, and `store: true`, and preserves caller-provided Interactions input/configuration fields.
+- Submission rejects malformed JSON, missing input, explicit `background: false`, and explicit `store: false`. It never silently converts stateless requests into resumable jobs.
+- Existing encrypted Gemini Developer API credentials are used through the existing `CloudCredentialStore`; no second key store or Vertex service-account credential path was introduced.
+- Reconciliation uses `GET /v1beta/interactions/{id}`; cancellation uses `POST /v1beta/interactions/{id}/cancel`; explicit server-side deletion uses `DELETE /v1beta/interactions/{id}`.
+- The API revision header is set to `2026-05-20`. Provider statuses are normalized to Gallery job states. Unknown future provider statuses remain `UNKNOWN`, not success.
+- The returned provider job ID and exact model/operation identity are retained in `CloudJobHandle`. The default seven-day stored-interaction retention window is represented as an expiry hint.
+- HTTP/provider failures are normalized through `CloudProviderException`, preserve request correlation where reported, and do not trigger automatic retry or resubmission. This is deliberate: an ambiguous submit response may mean the provider has already accepted and started billable work.
+- Bound the API integration at the job layer; polling remains caller-driven through `CloudJobPollPolicy`, and cancellation does not claim that provider work or billing is instantly reversed.
+- Added the singleton `CloudJobTransport` DI binding to the Gemini Interactions implementation.
+- Added five offline transport test declarations for submit, get/reconciliation, cancel, delete and normalized errors. Together with the five contract cases, ten G5-E cases are now registered in the authoritative coverage enum. These tests have not been executed.
+
+**Route safety correction:** Removed the obsolete Gemini Developer API Veo `predictLongRunning` endpoint from the provider route catalogue. Gemini `VIDEO_GENERATION` remains non-executable: no replacement route is registered until the exact Developer API video request/response and artifact-delivery path is verified and covered. The new job transport is a lifecycle implementation, not by itself proof that every Interactions model or output modality is supported.
+
+**Still pending in G5-E:**
+
+1. Add strict model/operation evidence and route/adapter registration for the exact Gemini Interactions video-generation operation. Do not infer support for every model that supports ordinary Interactions.
+2. Parse only documented completed media-output parts into typed `CloudArtifactReference` records, including MIME, size/expiry and provider identity.
+3. Implement a provider-specific bounded artifact retrieval path. Inline base64 output must be size-limited before allocation; GCS URI delivery must not be fetched with an arbitrary URL or without an explicitly supported credential/storage handoff.
+4. Define Gallery-side persistence, retention, deletion and user-delivery behavior independently of the provider's seven-day interaction retention.
+5. Complete route consistency checks and offline transport/artifact regression cases before registering video generation as executable.
+
+**Current status:** E1 shared job/artifact contracts and E2 Gemini Interactions job submit/get/cancel/delete transport are source-implemented. Typed artifact parsing/retrieval and exact operation registration remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
