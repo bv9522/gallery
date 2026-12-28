@@ -88,7 +88,15 @@ class VideoMomentFinderTask @Inject constructor(@ApplicationContext private val 
         )
       // Rethrow so the failure reaches onDone below instead of being swallowed into a Toast.
       embedder.initialize()
-      val provider = GemmaEmbeddingModelStore.createEmbeddingProvider(embedder)
+      val provider =
+        GemmaEmbeddingModelStore.createEmbeddingProvider(
+          embedder = embedder,
+          configurationFingerprint =
+            "sequence-$MAX_INPUT_SEQUENCE_LENGTH-vision-$VISION_TOKEN_BUDGET-" +
+              "main-${GemmaEmbeddingModelStore.getDefaultAccelerator(model).label}-" +
+              "vision-${model.backendSpec.visionAccelerator?.label ?: "default"}-" +
+              "audio-${(model.backendSpec.audioAccelerator ?: Accelerator.CPU).label}",
+        )
       index = ProviderEmbeddingIndex(context = context, provider = provider)
       model.instance = index
       onDone("")
