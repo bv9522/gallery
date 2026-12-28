@@ -191,8 +191,12 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
 
   private fun parseEmbeddingModel(model: JsonObject, id: String): OpenRouterEmbeddingModel {
     val architecture = model["architecture"] as? JsonObject
-    val modalityValues = (architecture?.get("input_modalities") as? JsonArray)
-      ?: (model["input_modalities"] as? JsonArray)
+    val rawInputModalities = architecture?.get("input_modalities") ?: model["input_modalities"]
+    if (rawInputModalities != null && rawInputModalities !is JsonArray) {
+      throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
+        "OpenRouter embedding model $id has malformed input modality metadata.")
+    }
+    val modalityValues = rawInputModalities as? JsonArray
     val modalities = modalityValues.orEmpty().mapNotNull { value ->
       val raw = when (value) {
         is JsonPrimitive -> value.contentOrNull
@@ -206,9 +210,13 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
         else -> null
       }
     }.toSet()
-    val outputModalities = (architecture?.get("output_modalities") as? JsonArray)
-      ?: (model["output_modalities"] as? JsonArray)
-    val hasEmbeddingOutput = outputModalities.orEmpty().any { value ->
+    val rawOutputModalities = architecture?.get("output_modalities") ?: model["output_modalities"]
+    if (rawOutputModalities != null && rawOutputModalities !is JsonArray) {
+      throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
+        "OpenRouter embedding model $id has malformed output modality metadata.")
+    }
+    val outputModalities = rawOutputModalities as? JsonArray
+    val hasEmbeddingOutput = outputModalities?.any { value ->
       val raw = when (value) {
         is JsonPrimitive -> value.contentOrNull
         is JsonObject -> value.string("type")
@@ -216,11 +224,21 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
       }
       raw.equals("embeddings", ignoreCase = true)
     }
-    val endpoints = (model["endpoints"] as? JsonArray).orEmpty()
-      .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
-    if (!hasEmbeddingOutput || "/api/v1/embeddings" !in endpoints || modalities.isEmpty()) {
+    if (hasEmbeddingOutput == false) {
       throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
-        "OpenRouter embedding model $id lacks verified embedding output, input modalities, or the embeddings endpoint.")
+        "OpenRouter embedding model $id explicitly excludes embedding output.")
+    }
+    val rawEndpoints = model["endpoints"]
+    if (rawEndpoints != null && rawEndpoints !is JsonArray) {
+      throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
+        "OpenRouter embedding model $id has malformed endpoint metadata.")
+    }
+    val endpoints = (rawEndpoints as? JsonArray)?.mapNotNull {
+      (it as? JsonPrimitive)?.contentOrNull
+    }?.toSet() ?: setOf("/api/v1/embeddings")
+    if ("/api/v1/embeddings" !in endpoints) {
+      throw OpenRouterEmbeddingCatalogException(null, "INVALID_MODEL_RECORD",
+        "OpenRouter embedding model $id does not list the dedicated embeddings endpoint.")
     }
     val pricing = model["pricing"] as? JsonObject
     return OpenRouterEmbeddingModel(
