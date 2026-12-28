@@ -816,9 +816,12 @@ class OpenRouterInferenceSource @Inject constructor(
         ),
       )
     }
-    val requestId = response.headers["X-Generation-Id"]
+    val headerRequestId = response.headers["X-Generation-Id"]
       ?: response.headers["x-request-id"] ?: response.headers["request-id"]
-    val root = parseCloudProviderResponseObject(CloudProvider.OPENROUTER, responseText, requestId, "OpenRouter")
+    val root = parseCloudProviderResponseObject(
+      CloudProvider.OPENROUTER, responseText, headerRequestId, "OpenRouter",
+    )
+    val requestId = headerRequestId ?: root.string("id")
     val providerError = root["error"] as? JsonObject
     if (providerError != null) {
       val message = sanitizedOpenRouterProviderMessage(providerError.string("message"))
