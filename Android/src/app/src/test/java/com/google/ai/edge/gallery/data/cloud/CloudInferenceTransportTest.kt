@@ -183,9 +183,10 @@ class CloudInferenceTransportTest {
     })
     try {
       val source = geminiSource(languageBlockedClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
-      val failure = runCatching { source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList() }
-        .exceptionOrNull() as CloudProviderException
-      assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
+      val result = source.stream(request(CloudProvider.GEMINI_DEVELOPER)).toList()
+        .filterIsInstance<CloudStreamEvent.Completed>().single().result
+      assertEquals(CloudFinishReason.CONTENT_FILTER, result.finishReason)
+      assertTrue(result.text.isEmpty())
     } finally { languageBlockedClient.close() }
 
     val accountLimitedClient = HttpClient(MockEngine {
@@ -305,10 +306,9 @@ data: [DONE]
     })
     try {
       val source = geminiSource(languageBlockedClient, FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")))
-      val failure = runCatching {
-        source.generate(request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false))
-      }.exceptionOrNull() as CloudProviderException
-      assertEquals(CloudProviderErrorKind.CONTENT_POLICY, failure.normalizedError.kind)
+      val result = source.generate(request(CloudProvider.GEMINI_DEVELOPER).copy(stream = false))
+      assertEquals(CloudFinishReason.CONTENT_FILTER, result.finishReason)
+      assertTrue(result.text.isEmpty())
     } finally { languageBlockedClient.close() }
 
     val accountLimitedClient = HttpClient(MockEngine {
