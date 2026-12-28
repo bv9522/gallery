@@ -75,9 +75,9 @@ import com.google.ai.edge.gallery.data.cloud.cloudRegistryEvidenceFreshnessLabel
 import com.google.ai.edge.gallery.data.cloud.pricingEvidenceObservedAtEpochMillis
 
 /**
- * Provider-native cloud model picker shown before chat launch. Cached catalogs are shown on
- * subsequent launches/provider switches; network refresh is explicit except on first key setup.
- * Paid and Unknown entries remain selectable and require explicit first-use acknowledgement.
+ * Shared provider-native Cloud Picker for interface models and independent embedding providers.
+ * Cached catalogs are shown on subsequent launches/provider switches; network refresh is explicit
+ * except on first key setup. Paid and Unknown entries require explicit first-use acknowledgement.
  */
 @Composable
 fun CloudModelPickerScreen(
