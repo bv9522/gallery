@@ -109,7 +109,7 @@ class GeminiEmbeddingApiTest {
   @Test
   fun embeddingResponseRejectsMissingVectorsWrongDimensionsAndNonFiniteValues() = runBlocking {
     val invalidValues = List(GEMINI_EMBEDDING_2_OUTPUT_DIMENSIONS) {
-      if (it == 0) "\\"Infinity\\"" else "0.1"
+      if (it == 0) "1e9999" else "0.1"
     }.joinToString(",")
     val responses = ArrayDeque(listOf(
       """{"embeddings":[]}""",
