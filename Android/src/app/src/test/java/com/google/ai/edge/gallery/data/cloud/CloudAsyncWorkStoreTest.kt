@@ -210,6 +210,14 @@ class CloudAsyncWorkStoreTest {
         ),
         "REJECTED", false,
       )
+      verifyFailureState(
+        CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 408, "Request timeout."),
+        "OUTCOME_UNKNOWN", true,
+      )
+      verifyFailureState(
+        CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 413, "Local response limit."),
+        "OUTCOME_UNKNOWN", true,
+      )
       verifyFailureState(IllegalStateException("Connection dropped."), "OUTCOME_UNKNOWN", true)
     } finally {
       root.deleteRecursively()
