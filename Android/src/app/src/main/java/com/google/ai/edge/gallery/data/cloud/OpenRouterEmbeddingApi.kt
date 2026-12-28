@@ -265,9 +265,8 @@ class OpenRouterEmbeddingCatalogSource @Inject constructor(
 }
 
 /**
- * Dedicated OpenRouter embedding transport. G5-B initially enables text batches only.
- * Provider-advertised image inputs remain visible in the catalog but are not advertised as
- * Gallery-executable until Gallery has a documented, safe byte-to-image-URL handoff.
+ * Dedicated OpenRouter embedding transport. Gallery supports text and documented remote image
+ * URLs. Local image bytes are intentionally not converted into URLs or uploaded by this adapter.
  */
 @Singleton
 class OpenRouterEmbeddingProviderFactory @Inject constructor(
@@ -294,7 +293,7 @@ private class OpenRouterEmbeddingProvider(
     dimensions = null,
     taskType = "semantic_retrieval",
     normalization = EmbeddingNormalization.NONE,
-    preprocessingVersion = "gallery-openrouter-text-v1",
+    preprocessingVersion = "gallery-openrouter-text-and-remote-image-url-v1",
     configurationFingerprint = "openrouter-embeddings-float-default-remote-image-url-v1",
     modalityProfile = if (EmbeddingModality.IMAGE in model.galleryExecutableInputModalities) {
       "text-remote-image-url-v1"
