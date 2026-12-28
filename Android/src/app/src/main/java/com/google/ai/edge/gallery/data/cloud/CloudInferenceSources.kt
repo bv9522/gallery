@@ -1183,11 +1183,11 @@ private suspend fun preflightCloudRequest(
     val parsedFileUri = file.uri?.let { runCatching { URI(it) }.getOrNull() }
     if (adapterProvider == CloudProvider.GEMINI_DEVELOPER &&
       (parsedFileUri?.scheme != "https" ||
-        parsedFileUri.host != "generativelanguage.googleapis.com" ||
-        parsedFileUri.path != "/v1beta/${file.id}" ||
-        parsedFileUri.userInfo != null ||
-        parsedFileUri.query != null ||
-        parsedFileUri.fragment != null)
+        parsedFileUri?.host != "generativelanguage.googleapis.com" ||
+        parsedFileUri?.path != "/v1beta/${file.id}" ||
+        parsedFileUri?.userInfo != null ||
+        parsedFileUri?.query != null ||
+        parsedFileUri?.fragment != null)
     ) {
       throw CloudProviderException(
         provider = adapterProvider, statusCode = null,
