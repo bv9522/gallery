@@ -97,7 +97,7 @@ class GeminiCloudFileTransport @Inject constructor(
 
   override suspend fun retrieve(fileId: String): CloudRemoteFileReference {
     val apiKey = requireApiKey()
-    val resourceName = normalizeFileResourceName(fileId)
+    val resourceName = normalizeFileId(fileId)
     val response = httpClient.get("$FILES_ENDPOINT/$resourceName") {
       header(GEMINI_API_KEY_HEADER, apiKey)
     }
@@ -228,7 +228,7 @@ class GeminiCloudFileTransport @Inject constructor(
     var current = initial
     repeat(FILE_READY_POLL_ATTEMPTS) {
       delay(FILE_READY_POLL_INTERVAL_MILLIS)
-      val response = httpClient.get("$FILES_ENDPOINT/${normalizeFileResourceName(current.id)}") {
+      val response = httpClient.get("$FILES_ENDPOINT/${normalizeFileId(current.id)}") {
         header(GEMINI_API_KEY_HEADER, apiKey)
       }
       if (!response.status.isSuccess()) {
@@ -320,9 +320,10 @@ class GeminiCloudFileTransport @Inject constructor(
     )
   }
 
-  private fun normalizeFileResourceName(fileId: String): String {
-    val value = fileId.trim()
-    require(Regex("^files/[a-z0-9-]{1,40}$").matches(value)) {
+  /** Accepts the Files API resource name and returns only its path-safe opaque ID. */
+  private fun normalizeFileId(fileId: String): String {
+    val value = fileId.trim().removePrefix("files/")
+    require(Regex("^[a-z0-9-]{1,40}$").matches(value)) {
       "Gemini file ID must be a files/{id} resource name."
     }
     return value
