@@ -393,9 +393,10 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     }
     try {
       validateGeminiFunctionCallSignatureBatch(request.model.id, completeCalls)
-    } catch (_: IllegalArgumentException) {
+    } catch (failure: IllegalArgumentException) {
       throw invalidCloudProviderResponse(
-        CloudProvider.GEMINI_DEVELOPER, "Gemini streamed an invalid function-call signature batch.",
+        CloudProvider.GEMINI_DEVELOPER,
+        failure.message ?: "Gemini streamed an invalid function-call signature batch.",
         providerRequestId,
       )
     }
