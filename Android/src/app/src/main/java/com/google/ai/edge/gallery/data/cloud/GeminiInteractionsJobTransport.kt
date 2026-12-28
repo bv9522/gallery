@@ -23,6 +23,10 @@ import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.HttpResponse
+import io.ktor.utils.io.readAvailable
+import java.io.ByteArrayOutputStream
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
@@ -83,7 +87,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       contentType(ContentType.Application.Json)
       setBody(body.toString())
     }
-    val responseBody = response.bodyAsText()
+    val responseBody = response.readBodyBounded()
     if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], responseBody)
     val json = parseResponse(responseBody)
     return snapshot(json, request, response.headers[REQUEST_ID_HEADER])
@@ -96,7 +100,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       header("x-goog-api-key", apiKey)
       header("Api-Revision", API_REVISION)
     }
-    val body = response.bodyAsText()
+    val body = response.readBodyBounded()
     if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], body)
     return snapshot(parseResponse(body), handle, response.headers[REQUEST_ID_HEADER])
   }
@@ -123,7 +127,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       header("Api-Revision", API_REVISION)
     }
     if (!response.status.isSuccess()) {
-      throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], response.bodyAsText())
+      throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], response.readBodyBounded())
     }
   }
 
@@ -191,6 +195,27 @@ class GeminiInteractionsJobTransport @Inject constructor(
     )
   }
 
+  private suspend fun HttpResponse.readBodyBounded(maxBytes: Long = MAX_INTERACTION_RESPONSE_BYTES): String {
+    val channel = bodyAsChannel()
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8 * 1024)
+    var total = 0L
+    while (true) {
+      val count = channel.readAvailable(buffer, 0, buffer.size)
+      if (count < 0) break
+      if (count == 0) continue
+      total += count
+      if (total > maxBytes) {
+        throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER, 413,
+          "Gemini background-job response exceeded Gallery's bounded response limit.",
+        )
+      }
+      output.write(buffer, 0, count)
+    }
+    return output.toByteArray().toString(Charsets.UTF_8)
+  }
+
   private fun parseResponse(body: String): JsonObject =
     runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
       ?: throw CloudProviderException(
@@ -231,5 +256,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
     const val API_REVISION = "2026-05-20"
     const val REQUEST_ID_HEADER = "x-goog-request-id"
     const val INTERACTION_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1_000L
+    const val MAX_INTERACTION_RESPONSE_BYTES = 64L * 1024L * 1024L
   }
 }
