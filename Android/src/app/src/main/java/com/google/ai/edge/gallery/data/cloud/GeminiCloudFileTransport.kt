@@ -380,7 +380,7 @@ class GeminiCloudFileTransport @Inject constructor(
   /** Accepts the Files API resource name and returns only its path-safe opaque ID. */
   private fun normalizeFileId(fileId: String): String {
     val value = fileId.trim().removePrefix("files/")
-    require(Regex("^[a-z0-9-]{1,40}$").matches(value)) {
+    require(Regex("^[A-Za-z0-9_-]{1,128}$").matches(value)) {
       "Gemini file ID must be a files/{id} resource name or ID."
     }
     return value
