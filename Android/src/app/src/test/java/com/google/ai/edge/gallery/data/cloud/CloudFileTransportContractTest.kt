@@ -20,6 +20,8 @@ import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class CloudFileTransportContractTest {
@@ -49,6 +51,40 @@ class CloudFileTransportContractTest {
   }
 
   @Test
+  fun temporaryUploadCleanupRunsAfterSuccessFailureAndCancellation() = runBlocking {
+    suspend fun verifyCleanup(failure: Throwable? = null) {
+      val transport = FakeManagedFileTransport()
+      val result = runCatching {
+        transport.withTemporaryUpload(
+          CloudFileUploadSource("clip.mp4", "video/mp4", 1L) {
+            ByteArrayInputStream(byteArrayOf(1))
+          },
+        ) {
+          if (failure != null) throw failure
+          "processed"
+        }
+      }
+      if (failure == null) assertEquals("processed", result.getOrNull())
+      else assertTrue(result.exceptionOrNull() === failure)
+      assertEquals(1, transport.deleteCount)
+    }
+
+    verifyCleanup()
+    verifyCleanup(IllegalStateException("Feature processing failed."))
+    verifyCleanup(CancellationException("Feature operation cancelled."))
+
+    val externalTransport = FakeManagedFileTransport(
+      ownership = CloudRemoteFileOwnership.EXTERNAL,
+    )
+    externalTransport.withTemporaryUpload(
+      CloudFileUploadSource("external.mp4", "video/mp4", 1L) {
+        ByteArrayInputStream(byteArrayOf(1))
+      },
+    ) { Unit }
+    assertEquals(0, externalTransport.deleteCount)
+  }
+
+  @Test
   fun uploadSourceValidationRejectsEmptyFilesOversizeAndUnsupportedMime() {
     val empty = runCatching {
       CloudFileUploadSource("empty.mp4", "video/mp4", 0L) { ByteArrayInputStream(byteArrayOf()) }
@@ -70,4 +106,45 @@ class CloudFileTransportContractTest {
     }
     assertTrue(runCatching { OPENROUTER_FILE_CONSTRAINTS.validate(unsupported) }.isFailure)
   }
+  private class FakeManagedFileTransport(
+    private val ownership: CloudRemoteFileOwnership = CloudRemoteFileOwnership.GALLERY_MANAGED,
+  ) : CloudFileTransport {
+    override val provider = CloudProvider.GEMINI_DEVELOPER
+    override val constraints = GEMINI_FILE_CONSTRAINTS
+    override val route = CloudFileTransportRoute(
+      provider = provider,
+      uploadEndpoint = "https://generativelanguage.googleapis.com/upload/v1beta/files",
+      metadataEndpoint = "https://generativelanguage.googleapis.com/v1beta/files",
+      deleteEndpoint = "https://generativelanguage.googleapis.com/v1beta/files",
+      uploadMethod = "POST",
+      metadataMethod = "GET",
+      deleteMethod = "DELETE",
+      uploadProtocol = CloudFileUploadProtocol.RESUMABLE_CHUNKS,
+      authenticationHeader = "x-goog-api-key",
+    )
+    var deleteCount = 0
+
+    override suspend fun upload(
+      source: CloudFileUploadSource,
+      onProgress: (CloudFileTransferProgress) -> Unit,
+    ) = CloudRemoteFileReference(
+      provider = provider,
+      id = "files/test-file",
+      uri = "https://generativelanguage.googleapis.com/v1beta/files/test-file",
+      displayName = source.displayName,
+      mimeType = source.mimeType,
+      sizeBytes = source.sizeBytes,
+      state = CloudRemoteFileState.ACTIVE,
+      ownership = ownership,
+    )
+
+    override suspend fun retrieve(fileId: String) = error("Not used by cleanup test")
+
+    override suspend fun delete(file: CloudRemoteFileReference) {
+      require(file.provider == provider)
+      require(file.ownership == CloudRemoteFileOwnership.GALLERY_MANAGED)
+      deleteCount++
+    }
+  }
+
 }
