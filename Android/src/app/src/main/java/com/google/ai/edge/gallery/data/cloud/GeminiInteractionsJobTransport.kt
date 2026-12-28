@@ -219,6 +219,16 @@ class GeminiInteractionsJobTransport @Inject constructor(
             ?: throw CloudProviderException(
               CloudProvider.GEMINI_DEVELOPER, 502, "Gemini media output omitted its MIME type.",
             )
+          val expectedMimePrefix = when (kind) {
+            CloudArtifactKind.IMAGE -> "image"
+            CloudArtifactKind.AUDIO -> "audio"
+            CloudArtifactKind.VIDEO -> "video"
+          }
+          if (mimeType.substringBefore('/').lowercase() != expectedMimePrefix) {
+            throw CloudProviderException(
+              CloudProvider.GEMINI_DEVELOPER, 502, "Gemini media output MIME type does not match its artifact kind.",
+            )
+          }
           val encoded = part.string("data")
             ?: throw CloudProviderException(
               CloudProvider.GEMINI_DEVELOPER, 501,
@@ -317,6 +327,6 @@ class GeminiInteractionsJobTransport @Inject constructor(
     const val REQUEST_ID_HEADER = "x-goog-request-id"
     const val INTERACTION_RETENTION_MILLIS = 7L * 24L * 60L * 60L * 1_000L
     const val MAX_INTERACTION_RESPONSE_BYTES = 64L * 1024L * 1024L
-    const val MAX_INLINE_ARTIFACT_BYTES = 48L * 1024L * 1024L
+    const val MAX_INLINE_ARTIFACT_BYTES = 45L * 1024L * 1024L
   }
 }
