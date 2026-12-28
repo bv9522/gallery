@@ -447,7 +447,7 @@ class OpenRouterInferenceSource @Inject constructor(
                     normalizedCloudMimeType(attachment.mimeType).startsWith("video/") -> add(buildJsonObject {
                       put("type", "video_url")
                       putJsonObject("video_url") {
-                        put("url", "data:${normalizedCloudMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
+                        put("url", "data:${openRouterVideoMimeType(attachment.mimeType)};base64,${java.util.Base64.getEncoder().encodeToString(attachment.bytes)}")
                       }
                     })
                     normalizedCloudMimeType(attachment.mimeType).startsWith("audio/") -> add(buildJsonObject {
@@ -924,11 +924,17 @@ private fun openRouterAudioFormat(mimeType: String): String? =
     else -> null
   }
 
+private fun openRouterVideoMimeType(mimeType: String): String =
+  when (normalizedCloudMimeType(mimeType)) {
+    "video/quicktime" -> "video/mov"
+    else -> normalizedCloudMimeType(mimeType)
+  }
+
 private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
   val normalized = normalizedCloudMimeType(mimeType)
   return when {
     normalized.startsWith("image/") -> true
-    normalized.startsWith("video/") -> normalized in setOf(
+    normalized.startsWith("video/") -> openRouterVideoMimeType(normalized) in setOf(
       "video/mp4", "video/mpeg", "video/mov", "video/webm",
     )
     normalized.startsWith("audio/") -> openRouterAudioFormat(normalized) != null
