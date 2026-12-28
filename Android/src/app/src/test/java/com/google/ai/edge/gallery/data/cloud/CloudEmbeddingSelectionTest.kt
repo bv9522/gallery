@@ -81,5 +81,15 @@ class CloudEmbeddingSelectionTest {
     assertFalse(CloudEmbeddingSelectionResolver.resolve(choice, access(consent = CapabilitySupport.UNKNOWN)) is CloudEmbeddingSelectionResolution.Resolved)
     assertFalse(CloudEmbeddingSelectionResolver.resolve(choice, access(cost = false)) is CloudEmbeddingSelectionResolution.Resolved)
     assertFalse(CloudEmbeddingSelectionResolver.resolve(choice.copy(galleryAdapterReady = false), access()) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(CloudEmbeddingSelectionResolver.resolve(choice.copy(catalogIsStale = true), access()) is CloudEmbeddingSelectionResolution.Resolved)
+    assertFalse(
+      CloudEmbeddingSelectionResolver.resolve(
+        choice.copy(model = model.copy(capabilities = CloudModelCapabilities(
+          inputModalities = emptySet(),
+          outputModalities = setOf(ModelModality.EMBEDDING),
+        ))),
+        access(),
+      ) is CloudEmbeddingSelectionResolution.Resolved,
+    )
   }
 }
