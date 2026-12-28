@@ -543,6 +543,7 @@ data: [DONE]
         ))
         assertEquals("Gemini reply.", result.text)
         assertEquals("gemini-json-response-id", result.providerRequestId)
+        assertTrue(result.requestDurationMillis != null && result.requestDurationMillis >= 0L)
       }
     } finally {
       client.close()
