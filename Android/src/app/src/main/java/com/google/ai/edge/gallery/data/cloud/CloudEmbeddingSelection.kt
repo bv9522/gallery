@@ -30,6 +30,8 @@ data class CloudEmbeddingModelChoice(
   val galleryAdapterReady: Boolean,
   val galleryAdapterStatus: GalleryAdapterImplementationStatus,
   val catalogIsStale: Boolean,
+  /** Original exact dedicated-catalog record required by the OpenRouter provider factory. */
+  val openRouterModel: OpenRouterEmbeddingModel? = null,
 ) {
   val exactIdentity: String get() = "${model.provider}:${model.id}"
 }
@@ -179,6 +181,7 @@ object CloudEmbeddingModelProjection {
         galleryAdapterReady = adapterReady,
         galleryAdapterStatus = adapterStatus,
         catalogIsStale = catalog.isStale,
+        openRouterModel = entry,
       )
     }
   }
