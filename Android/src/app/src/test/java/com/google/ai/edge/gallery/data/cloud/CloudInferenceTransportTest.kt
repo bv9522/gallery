@@ -90,6 +90,10 @@ class CloudInferenceTransportTest {
       "Bearer [redacted] and [redacted]",
       sanitizedOpenRouterProviderMessage("Bearer sk-or-v1-1234567890 and AIza1234567890"),
     )
+    assertEquals(
+      CloudProviderErrorKind.QUOTA_EXHAUSTED,
+      openRouterProviderErrorKind(429, "Request failed.", "insufficient_quota"),
+    )
     val topLevelStreamClient = HttpClient(MockEngine {
       respond(
         """data: {"id":"gen-top","error":{"code":502,"message":"Provider disconnected"},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}
