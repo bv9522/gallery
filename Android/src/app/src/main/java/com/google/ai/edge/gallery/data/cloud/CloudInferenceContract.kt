@@ -222,6 +222,8 @@ data class CloudProviderError(
   val retryAfterSeconds: Long? = null,
   val providerRequestId: String? = null,
   val rateLimit: CloudRateLimitMetadata? = null,
+  /** Client-observed time to receive and classify the failed provider response. */
+  val requestDurationMillis: Long? = null,
 )
 
 /** Provider failure with a stable, provider-neutral error classification. */
@@ -233,6 +235,7 @@ class CloudProviderException(
   providerRequestId: String? = null,
   errorKindOverride: CloudProviderErrorKind? = null,
   rateLimit: CloudRateLimitMetadata? = null,
+  requestDurationMillis: Long? = null,
 ) : Exception(message) {
   val normalizedError = CloudProviderError(
     provider = provider,
@@ -252,6 +255,7 @@ class CloudProviderException(
     retryAfterSeconds = retryAfterSeconds,
     providerRequestId = providerRequestId,
     rateLimit = rateLimit,
+    requestDurationMillis = requestDurationMillis,
   )
 }
 
