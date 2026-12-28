@@ -135,6 +135,12 @@ internal fun openRouterProviderErrorKind(
   providerMessage: String?,
   providerErrorType: String? = null,
 ): CloudProviderErrorKind? {
+  val normalizedMessage = providerMessage.orEmpty().lowercase()
+  if (statusCode == 429 && listOf(
+      "daily limit", "daily quota", "quota exhausted",
+      "free-models-per-day", "free model request limit", "billing limit",
+    ).any { phrase -> normalizedMessage.contains(phrase) }
+  ) return CloudProviderErrorKind.QUOTA_EXHAUSTED
   when (providerErrorType.orEmpty().lowercase()) {
     "authentication" -> return CloudProviderErrorKind.AUTHENTICATION
     "permission_denied" -> return CloudProviderErrorKind.PERMISSION
@@ -150,14 +156,10 @@ internal fun openRouterProviderErrorKind(
     "invalid_image", "image_too_large", "image_too_small", "unsupported_image_format",
     "image_download_failed" -> return CloudProviderErrorKind.INVALID_REQUEST
   }
-  if (statusCode != 429) return null
-  val message = providerMessage.orEmpty().lowercase()
-  return if (
-    listOf(
-      "daily limit", "daily quota", "quota exhausted", "insufficient credit",
-      "free-models-per-day", "free model request limit", "billing limit",
-    ).any { phrase -> message.contains(phrase) }
-  ) CloudProviderErrorKind.QUOTA_EXHAUSTED else null
+  if (statusCode == 402 && providerErrorType.isNullOrBlank()) {
+    return CloudProviderErrorKind.QUOTA_EXHAUSTED
+  }
+  return null
 }
 
 private fun openRouterProviderErrorType(error: JsonObject): String? =
