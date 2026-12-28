@@ -200,7 +200,9 @@ class CloudFileTransportTest {
         FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       val file = transport.retrieve("files/video-123")
-      transport.delete(file.id)
+      assertEquals(CloudRemoteFileOwnership.EXTERNAL, file.ownership)
+      val ownedFile = file.copy(ownership = CloudRemoteFileOwnership.GALLERY_MANAGED)
+      transport.delete(ownedFile)
       assertEquals("files/video-123", file.id)
       assertTrue(file.expiresAtEpochMillis != null)
       assertEquals(
@@ -234,7 +236,9 @@ class CloudFileTransportTest {
         FakeFileCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
       val file = transport.retrieve("or_file_abc123")
-      transport.delete(file.id)
+      assertEquals(CloudRemoteFileOwnership.EXTERNAL, file.ownership)
+      val ownedFile = file.copy(ownership = CloudRemoteFileOwnership.GALLERY_MANAGED)
+      transport.delete(ownedFile)
       assertEquals("or_file_abc123", file.id)
       assertEquals(
         listOf("/api/v1/files/or_file_abc123", "/api/v1/files/or_file_abc123"),
@@ -290,7 +294,7 @@ class CloudFileTransportTest {
       override suspend fun upload(source: CloudFileUploadSource, onProgress: (CloudFileTransferProgress) -> Unit) =
         error("Not used by registry test")
       override suspend fun retrieve(fileId: String) = error("Not used by registry test")
-      override suspend fun delete(fileId: String) = Unit
+      override suspend fun delete(file: CloudRemoteFileReference) = Unit
     }
     val openRouter = object : CloudFileTransport {
       override val provider = CloudProvider.OPENROUTER
