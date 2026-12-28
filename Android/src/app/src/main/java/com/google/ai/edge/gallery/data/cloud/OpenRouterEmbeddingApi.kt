@@ -305,9 +305,11 @@ private class OpenRouterEmbeddingProvider(
     get() = baseSpace.copy(dimensions = resolvedDimensions)
 
   override val capabilities = EmbeddingCapabilities(
-    inputModalities = setOf(EmbeddingModality.TEXT),
-    supportsMixedModalities = false,
+    inputModalities = model.galleryExecutableInputModalities,
+    supportsMixedModalities = EmbeddingModality.IMAGE in model.galleryExecutableInputModalities,
     supportsBatchRequests = true,
+    supportsLocalImageBytes = false,
+    supportsRemoteImageUrls = EmbeddingModality.IMAGE in model.galleryExecutableInputModalities,
   )
 
   override suspend fun embed(request: EmbeddingRequest): EmbeddingResult {
