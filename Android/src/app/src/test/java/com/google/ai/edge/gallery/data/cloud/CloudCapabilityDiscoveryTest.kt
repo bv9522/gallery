@@ -97,6 +97,24 @@ class CloudCapabilityDiscoveryTest {
         adapter,
       ).any { it.contains("streaming endpoint") },
     )
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(requestFormat = "different request mode"),
+        adapter,
+      ).any { it.contains("Request format") },
+    )
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(responseFormat = "different response mode"),
+        adapter,
+      ).any { it.contains("Response format") },
+    )
+    assertTrue(
+      providerAdapterRouteConsistencyIssues(
+        route.copy(lifecycle = "different lifecycle"),
+        adapter,
+      ).any { it.contains("Lifecycle") },
+    )
   }
 
   @Test
