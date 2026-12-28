@@ -42,6 +42,19 @@ class CloudAsyncWorkStoreTest {
     updatedAtEpochMillis = 2_000L,
   )
 
+  private class MissingInteractionTransport : CloudJobTransport {
+    override suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot =
+      error("Submission is not part of this reconciliation test.")
+
+    override suspend fun get(handle: CloudJobHandle): CloudJobSnapshot =
+      throw CloudProviderException(handle.provider, 404, "Interaction not found.")
+
+    override suspend fun cancel(handle: CloudJobHandle): CloudJobSnapshot =
+      error("Cancellation is not part of this reconciliation test.")
+
+    override suspend fun delete(handle: CloudJobHandle) = Unit
+  }
+
   private fun artifactContent() = CloudArtifactContent(
     reference = CloudArtifactReference(
       provider = CloudProvider.GEMINI_DEVELOPER,
@@ -86,6 +99,22 @@ class CloudAsyncWorkStoreTest {
       assertEquals(1, repository.pruneExpiredJobs(2_001L))
       assertEquals(CloudJobState.EXPIRED, repository.get(original.handle)?.state)
       assertTrue(repository.listNonTerminal().isEmpty())
+    } finally {
+      root.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun providerNotFoundReconcilesToExpiredSnapshotWithoutInventingAnExpiryTime() = runBlocking {
+    val root = Files.createTempDirectory("gallery-cloud-job-remote-expiry").toFile()
+    try {
+      val repository = store(root)
+      val handle = jobSnapshot().handle.copy(expiresAtEpochMillis = null)
+      val coordinator = CloudJobCoordinator(MissingInteractionTransport(), repository)
+      val result = coordinator.get(handle)
+      assertEquals(CloudJobState.EXPIRED, result.state)
+      assertEquals(null, result.handle.expiresAtEpochMillis)
+      assertEquals(result, repository.get(handle))
     } finally {
       root.deleteRecursively()
     }
