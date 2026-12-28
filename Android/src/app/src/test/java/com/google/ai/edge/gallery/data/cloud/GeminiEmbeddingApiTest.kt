@@ -51,6 +51,7 @@ class GeminiEmbeddingApiTest {
           EmbedPart.Text("a frame from a video"),
           EmbedPart.Image(pngBytes()),
           EmbedPart.Audio(shortArrayOf(1, 2, 3), 16_000),
+          EmbedPart.Video(videoBytes(), "video/mp4", 120_000L),
         )),
         EmbeddingItem(listOf(EmbedPart.Text("a separate query"))),
       )))
@@ -63,12 +64,14 @@ class GeminiEmbeddingApiTest {
       assertEquals(768,
         requests[0].jsonObject["embedContentConfig"]!!.jsonObject["outputDimensionality"]!!.jsonPrimitive.content.toInt())
       val parts = requests[0].jsonObject["content"]!!.jsonObject["parts"]!!.jsonArray
-      assertEquals(3, parts.size)
+      assertEquals(4, parts.size)
       assertEquals("a frame from a video", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
       assertEquals("image/png",
         parts[1].jsonObject["inlineData"]!!.jsonObject["mimeType"]!!.jsonPrimitive.content)
       assertEquals("audio/wav",
         parts[2].jsonObject["inlineData"]!!.jsonObject["mimeType"]!!.jsonPrimitive.content)
+      assertEquals("video/mp4",
+        parts[3].jsonObject["inlineData"]!!.jsonObject["mimeType"]!!.jsonPrimitive.content)
       assertEquals(listOf(0, 1), result.vectors.map { it.itemIndex })
       assertEquals(768, result.space.dimensions)
       assertEquals(EmbeddingNormalization.L2, result.space.normalization)
@@ -79,7 +82,7 @@ class GeminiEmbeddingApiTest {
   }
 
   @Test
-  fun embeddingPreflightRejectsUnsupportedImagesAndProviderLimitViolations() = runBlocking {
+  fun embeddingPreflightRejectsUnsupportedMediaAndProviderLimitViolations() = runBlocking {
     var requests = 0
     val client = HttpClient(MockEngine {
       requests++
@@ -93,6 +96,8 @@ class GeminiEmbeddingApiTest {
         EmbeddingItem(listOf(EmbedPart.Image(byteArrayOf(1, 2, 3)))),
         EmbeddingItem(List(7) { EmbedPart.Image(pngBytes()) }),
         EmbeddingItem(listOf(EmbedPart.Audio(ShortArray(181), sampleRateHz = 1))),
+        EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/webm", 1_000L))),
+        EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/mp4", 120_001L))),
       )
       invalidItems.forEach { item ->
         val failure = runCatching {
@@ -199,6 +204,8 @@ class GeminiEmbeddingApiTest {
     return """{"embeddings":[$embeddings]}"""
   }
 
+  private fun videoBytes() = byteArrayOf(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70)
+  
   private fun pngBytes() = byteArrayOf(
     0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
   )
