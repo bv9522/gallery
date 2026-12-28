@@ -1001,8 +1001,8 @@ data: [DONE]
         source.generate(attachmentRequest(CloudProvider.GEMINI_DEVELOPER, operation, attachment))
       }
       assertEquals(2, capturedBodies.size)
-      assertTrue(capturedBodies[0].contains("\\"mimeType\\":\\"image/png\\""))
-      assertTrue(capturedBodies[1].contains("\\"mimeType\\":\\"application/pdf\\""))
+      assertTrue(capturedBodies[0].contains("\"mimeType\":\"image/png\""))
+      assertTrue(capturedBodies[1].contains("\"mimeType\":\"application/pdf\""))
     } finally {
       client.close()
     }
@@ -1045,9 +1045,9 @@ data: [DONE]
     val client = HttpClient(MockEngine { request ->
       val body = (request.body as TextContent).text
       capturedBodies += body
-      if (body.contains("\\"stream\\":true")) {
+      if (body.contains("\"stream\":true")) {
         respond(
-          "data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"Accepted.\\"},\\"finish_reason\\":\\"stop\\"}]}\\n\\ndata: [DONE]\\n\\n",
+          "data: {\"choices\":[{\"delta\":{\"content\":\"Accepted.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
           HttpStatusCode.OK,
           headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
         )
@@ -1088,8 +1088,8 @@ data: [DONE]
         assertTrue(capturedBodies[index * 2].contains(dataUrl))
         assertTrue(capturedBodies[index * 2 + 1].contains(dataUrl))
       }
-      assertTrue(capturedBodies[2].contains("\\"format\\":\\"wav\\""))
-      assertTrue(capturedBodies[3].contains("\\"format\\":\\"wav\\""))
+      assertTrue(capturedBodies[2].contains("\"format\":\"wav\""))
+      assertTrue(capturedBodies[3].contains("\"format\":\"wav\""))
     } finally {
       client.close()
     }
