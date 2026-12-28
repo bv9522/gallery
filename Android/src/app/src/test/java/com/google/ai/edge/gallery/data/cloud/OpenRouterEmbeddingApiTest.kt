@@ -114,7 +114,9 @@ class OpenRouterEmbeddingApiTest {
     listOf(
       "http://images.example.test/frame.jpg",
       "https://localhost/frame.jpg",
+      "https://localhost./frame.jpg",
       "https://media.local/frame.jpg",
+      "https://media.local./frame.jpg",
       "https://127.0.0.1/frame.jpg",
       "https://user:password@images.example.test/frame.jpg",
     ).forEach { url ->
