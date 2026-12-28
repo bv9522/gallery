@@ -20,6 +20,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.ByteArrayInputStream
@@ -114,6 +115,73 @@ class CloudFileTransportTest {
       assertTrue(file.readyForProviderUse)
       assertTrue(transport.constraints.capabilities.hostedContainerReference)
       assertTrue(!transport.constraints.capabilities.directModelInputReference)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiRetrieveAndDeleteUseCanonicalFilesResourcePath() = runBlocking {
+    val paths = mutableListOf<String>()
+    val engine = MockEngine { request ->
+      paths += request.url.encodedPath
+      when (request.method) {
+        HttpMethod.Get -> respond(
+          """{"name":"files/video-123","uri":"https://generativelanguage.googleapis.com/v1beta/files/video-123","displayName":"clip.mp4","mimeType":"video/mp4","sizeBytes":"5","state":"ACTIVE","createTime":"2026-12-27T12:00:00Z","expirationTime":"2026-12-29T12:00:00Z"}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+        HttpMethod.Delete -> respond("", HttpStatusCode.NoContent)
+        else -> error("Unexpected Gemini Files API method: ${request.method}")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = GeminiCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val file = transport.retrieve("files/video-123")
+      transport.delete(file.id)
+      assertEquals("files/video-123", file.id)
+      assertTrue(file.expiresAtEpochMillis != null)
+      assertEquals(
+        listOf("/v1beta/files/video-123", "/v1beta/files/video-123"),
+        paths,
+      )
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterRetrieveAndDeleteUseWorkspaceFileId() = runBlocking {
+    val paths = mutableListOf<String>()
+    val engine = MockEngine { request ->
+      paths += request.url.encodedPath
+      when (request.method) {
+        HttpMethod.Get -> respond(
+          """{"id":"or_file_abc123","type":"file","filename":"clip.mp4","mime_type":"video/mp4","size_bytes":5,"created_at":"2026-12-27T12:00:00Z","downloadable":false}""",
+          HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")),
+        )
+        HttpMethod.Delete -> respond("", HttpStatusCode.NoContent)
+        else -> error("Unexpected OpenRouter Files API method: ${request.method}")
+      }
+    }
+    val client = HttpClient(engine)
+    try {
+      val transport = OpenRouterCloudFileTransport(
+        client,
+        FakeFileCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val file = transport.retrieve("or_file_abc123")
+      transport.delete(file.id)
+      assertEquals("or_file_abc123", file.id)
+      assertEquals(
+        listOf("/api/v1/files/or_file_abc123", "/api/v1/files/or_file_abc123"),
+        paths,
+      )
     } finally {
       client.close()
     }
