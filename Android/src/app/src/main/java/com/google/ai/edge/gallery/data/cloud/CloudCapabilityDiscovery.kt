@@ -97,6 +97,14 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       responseFormatMarker = "OpenAI-compatible JSON/SSE",
       lifecycleMarkers = setOf("SSE", "cancellation"),
     )
+    CloudProviderApiFamily.GEMINI_EMBEDDINGS -> ExecutableTransportProfile(
+      httpMethod = "POST",
+      requiredHeaderNames = setOf("x-goog-api-key", "content-type"),
+      streamingHeaderNames = emptySet(),
+      requestFormatMarker = "Gemini BatchEmbedContents",
+      responseFormatMarker = "Embedding vectors",
+      lifecycleMarkers = setOf("single response", "cancellation"),
+    )
     CloudProviderApiFamily.OPENROUTER_EMBEDDINGS -> ExecutableTransportProfile(
       httpMethod = "POST",
       requiredHeaderNames = setOf("authorization", "content-type", "http-referer", "x-title"),
@@ -163,7 +171,8 @@ internal fun providerAdapterRouteConsistencyIssues(
     return when (value) {
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:predict" ->
         CloudProviderApiFamily.GEMINI_PREDICT
-      "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent" ->
+      "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents" ->
         CloudProviderApiFamily.GEMINI_EMBEDDINGS
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
       "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse" ->
@@ -283,6 +292,11 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_EMBEDDING_BATCH("OpenRouterEmbeddingApiTest", "embeddingTransportSendsTextBatchAndPreservesResponseOrder"),
   OPENROUTER_EMBEDDING_PREFLIGHT("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsUnsupportedImageAndAudioInputsBeforeDispatch"),
   OPENROUTER_EMBEDDING_RESPONSE_VALIDATION("OpenRouterEmbeddingApiTest", "embeddingTransportRejectsMalformedIndicesDimensionsAndModelIdentity"),
+  GEMINI_EMBEDDING_BATCH("GeminiEmbeddingApiTest", "embeddingBatchSerializesMixedPartsAndPreservesIndependentItemOrder"),
+  GEMINI_EMBEDDING_PREFLIGHT("GeminiEmbeddingApiTest", "embeddingPreflightRejectsUnsupportedImagesAndProviderLimitViolations"),
+  GEMINI_EMBEDDING_RESPONSE_VALIDATION("GeminiEmbeddingApiTest", "embeddingResponseRejectsMissingVectorsWrongDimensionsAndNonFiniteValues"),
+  GEMINI_EMBEDDING_ERROR_METADATA("GeminiEmbeddingApiTest", "embeddingHttpErrorsPreserveRateLimitAndRequestCorrelationMetadata"),
+  GEMINI_EMBEDDING_FACTORY_EVIDENCE("GeminiEmbeddingApiTest", "embeddingFactoryRequiresExactGeminiModelAndEmbedMethodEvidence"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
@@ -1049,7 +1063,7 @@ class CloudCapabilityDiscoveryEngine(
           apiFamily = apiFamily,
           streamingEndpointTemplate = streamingEndpoint,
           requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
-          streamingHeaders = setOf("Accept: text/event-stream"),
+          streamingHeaders = if (streamingEndpoint == null) emptySet() else setOf("Accept: text/event-stream"),
           requestFormat = request,
           responseFormat = response,
           exactModelMethods = setOf(method),
@@ -1092,11 +1106,11 @@ class CloudCapabilityDiscoveryEngine(
       gemini(
         CloudOperation.EMBEDDINGS,
         method = "embedContent",
-        request = "Gemini EmbedContent request",
-        response = "Embedding vector and metadata; no chat rendering",
+        request = "Gemini BatchEmbedContents requests[] with Content/Part JSON and outputDimensionality",
+        response = "One validated embedding vector per Content request; no chat rendering",
         source = "https://ai.google.dev/api/embeddings",
-        lifecycle = "Single response; no streaming",
-        endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
+        lifecycle = "Single JSON response; no streaming; coroutine cancellation propagates through Ktor",
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents",
         streamingEndpoint = null,
         apiFamily = CloudProviderApiFamily.GEMINI_EMBEDDINGS,
       )
@@ -1247,6 +1261,13 @@ class CloudCapabilityDiscoveryEngine(
       adapter(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "OpenRouter Chat Completions file content part carrying base64 PDF", "OpenRouter PDF file-part serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS), listOf(OPENROUTER_PDF_DOC))
+      adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS,
+        setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
+        "Gemini Embedding 2 Content parts; text, PNG/JPEG images and PCM audio converted to WAV",
+        "Dedicated batchEmbedContents serializer with one Content per independent Gallery item and 768 output dimensions",
+        "Strict ordered vector parser; exact response count, 768 finite values per vector and L2-normalized vector-space identity",
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS),
+        listOf("https://ai.google.dev/gemini-api/docs/embeddings"))
       adapter(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT),
         "OpenRouter Embeddings JSON input array; text-only Gallery execution in G5-B",
         "Dedicated /api/v1/embeddings serializer with exact model ID and float encoding",
