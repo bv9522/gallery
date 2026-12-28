@@ -1147,17 +1147,56 @@ private suspend fun preflightCloudRequest(
   accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ): String {
   val misplacedAttachment = request.messages.firstOrNull { message ->
-    message.attachments.isNotEmpty() && message.role != CloudMessageRole.USER
+    (message.attachments.isNotEmpty() || message.remoteFileReferences.isNotEmpty()) &&
+      message.role != CloudMessageRole.USER
   }
   if (misplacedAttachment != null) {
     throw CloudProviderException(
       provider = adapterProvider,
       statusCode = null,
-      message = "Cloud attachments must be supplied in user messages. No request was sent.",
+      message = "Cloud attachments and remote file references must be supplied in user messages. No request was sent.",
       errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
     )
   }
   val attachments = request.messages.flatMap { it.attachments }
+  val remoteFiles = request.messages.flatMap { it.remoteFileReferences }
+  val fileConstraints = when (adapterProvider) {
+    CloudProvider.GEMINI_DEVELOPER -> GEMINI_FILE_CONSTRAINTS
+    CloudProvider.OPENROUTER -> OPENROUTER_FILE_CONSTRAINTS
+  }
+  remoteFiles.forEach { file ->
+    if (file.provider != adapterProvider || !fileConstraints.capabilities.directModelInputReference) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "This provider's stored file handle cannot be attached directly to this model inference API. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+    if (file.state != CloudRemoteFileState.ACTIVE || file.uri.isNullOrBlank()) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "The remote file is not active or does not expose a model-input URI. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+    if (file.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "The remote file has expired. Upload the local source again before inference. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+    if (file.sizeBytes > fileConstraints.maxFileBytes ||
+      !fileConstraints.acceptsMimeType(file.mimeType) ||
+      attachmentModalityForMimeType(file.mimeType) == null
+    ) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "The remote file's size or MIME type is not accepted by this provider Files API. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+  }
   attachments.forEach { attachment ->
     if (attachmentModalityForMimeType(attachment.mimeType) == null) {
       throw CloudProviderException(
@@ -1174,7 +1213,10 @@ private suspend fun preflightCloudRequest(
       )
     }
   }
-  val actualInputs = attachments.mapNotNull { attachmentModalityForMimeType(it.mimeType) }.toSet()
+  val actualInputs = (
+    attachments.mapNotNull { attachmentModalityForMimeType(it.mimeType) } +
+      remoteFiles.mapNotNull { attachmentModalityForMimeType(it.mimeType) }
+    ).toSet()
   val expectedInput = request.operation.inputModality
   if (actualInputs.any { it != expectedInput } ||
     (expectedInput != null && expectedInput !in actualInputs)
@@ -1500,6 +1542,14 @@ internal fun geminiContents(messages: List<CloudChatMessage>, modelId: String): 
                 putJsonObject("inlineData") {
                   put("mimeType", normalizedCloudMimeType(attachment.mimeType))
                   put("data", java.util.Base64.getEncoder().encodeToString(attachment.bytes))
+                }
+              })
+            }
+            message.remoteFileReferences.forEach { file ->
+              add(buildJsonObject {
+                putJsonObject("fileData") {
+                  put("mimeType", normalizedCloudMimeType(file.mimeType))
+                  put("fileUri", requireNotNull(file.uri))
                 }
               })
             }
