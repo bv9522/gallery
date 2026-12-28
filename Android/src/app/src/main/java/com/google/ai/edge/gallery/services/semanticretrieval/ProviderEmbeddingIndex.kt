@@ -1,0 +1,261 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ */
+
+package com.google.ai.edge.gallery.services.semanticretrieval
+
+import android.content.Context
+import android.util.Log
+import com.google.mediapipe.tasks.retrieval.components.SqliteVectorStore
+import com.google.mediapipe.tasks.retrieval.components.VectorStore
+import com.google.mediapipe.tasks.retrieval.model.RetrievalRecord
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+private const val TAG = "ProviderEmbeddingIndex"
+private const val METADATA_KEY_EMBEDDING_SPACE = "gallery_embedding_space"
+
+/**
+ * Vector index backed by any Gallery [EmbeddingProvider].
+ *
+ * Unlike [SemanticRetrievalService], this implementation does not use MediaPipe's synchronous
+ * SemanticRetriever embedding callback. It asks the injected provider for vectors directly and
+ * stores them in a dimension-specific VectorStore. This is the Cloud path today and also provides
+ * a reusable path for future Local providers without changing Video Moment orchestration.
+ *
+ * Every embedding identity receives a deterministic, separate database name. The existing Local
+ * Gemma database and its 768-dimensional rows are never opened, migrated, or mixed by this class.
+ */
+class ProviderEmbeddingIndex(
+  context: Context,
+  private val provider: EmbeddingProvider,
+  private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+  customVectorStore: VectorStore? = null,
+) : VideoMomentIndex {
+  override val indexedIds: StateFlow<Set<String>>
+    get() = _indexedIds.asStateFlow()
+
+  private val _indexedIds = MutableStateFlow<Set<String>>(emptySet())
+  private val space = provider.space
+  private val dimensions = requireNotNull(space.dimensions) {
+    "A persistent Video Moment index requires a known embedding dimension."
+  }
+  private val spaceKey = identityKey(space)
+  val databaseName: String = databaseNameFor(space)
+
+  private val vectorStore: VectorStore by lazy {
+    customVectorStore ?: try {
+      SqliteVectorStore(context, databaseName, dimensions)
+    } catch (failure: Throwable) {
+      Log.w(TAG, "SQLite vector index unavailable for $databaseName; using in-memory storage.", failure)
+      inMemoryStores.computeIfAbsent(databaseName) { InMemoryVectorStore() }
+    }
+  }
+
+  private val loadMutex = Mutex()
+  @Volatile private var indexLoaded = false
+  @Volatile private var closed = false
+
+  init {
+    require(dimensions > 0) { "Embedding dimensions must be positive." }
+    require(provider.capabilities.inputModalities.isNotEmpty()) {
+      "The embedding provider must advertise at least one supported input modality."
+    }
+  }
+
+  override suspend fun fetchRecordIdentifiers(): Set<String> {
+    ensureIndexLoaded()
+    return withContext(ioDispatcher) { _indexedIds.value }
+  }
+
+  override suspend fun addMultimodalRecord(
+    id: String,
+    parts: List<EmbedPart>,
+    metadata: Map<String, String>,
+  ) {
+    require(id.isNotBlank()) { "Video Moment record ID must not be blank." }
+    require(parts.isNotEmpty()) { "Video Moment index records must contain at least one part." }
+    ensureSupported(parts)
+
+    val result = provider.embed(EmbeddingRequest(listOf(EmbeddingItem(parts))))
+    require(result.space == space) {
+      "Embedding provider returned a vector from a different embedding space."
+    }
+    val vector = result.vectors.singleOrNull()
+      ?: throw IllegalStateException("Embedding provider did not return exactly one vector.")
+    require(vector.values.size == dimensions) {
+      "Embedding dimension mismatch: expected $dimensions, received ${vector.values.size}."
+    }
+
+    withContext(ioDispatcher) {
+      check(!closed) { "Video Moment embedding index is closed." }
+      val storedMetadata =
+        SemanticRetrievalService.encodeMetadataForStore(
+          metadata + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
+        )
+      vectorStore.upsert(
+        listOf(
+          RetrievalRecord(
+            id,
+            emptyList(),
+            vector.values,
+            storedMetadata,
+            /* parentId= */ null,
+            /* childIds= */ null,
+          ),
+        ),
+      )
+      _indexedIds.update { it + id }
+    }
+  }
+
+  override suspend fun deleteRecordsWithIdPrefix(idPrefix: String): Int {
+    ensureIndexLoaded()
+    return withContext(ioDispatcher) {
+      check(!closed) { "Video Moment embedding index is closed." }
+      val ids = _indexedIds.value.filter { it.startsWith(idPrefix) }
+      if (ids.isEmpty()) return@withContext 0
+      vectorStore.delete(ids)
+      _indexedIds.update { it - ids.toSet() }
+      ids.size
+    }
+  }
+
+  override suspend fun retrieveEntities(
+    queryText: String,
+    metadataFilter: Map<String, String>,
+    limit: Int,
+  ): List<SemanticRetrievalResult> {
+    require(queryText.isNotBlank()) { "Video Moment search query must not be blank." }
+    require(limit > 0) { "Video Moment search limit must be positive." }
+    require(EmbeddingModality.TEXT in provider.capabilities.inputModalities) {
+      "The selected embedding provider does not support text search queries."
+    }
+    ensureIndexLoaded()
+
+    val result = provider.embed(
+      EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text(queryText))))),
+    )
+    require(result.space == space) {
+      "Embedding provider returned a query vector from a different embedding space."
+    }
+    val queryVector = result.vectors.singleOrNull()?.values
+      ?: throw IllegalStateException("Embedding provider did not return exactly one query vector.")
+    require(queryVector.size == dimensions) {
+      "Query embedding dimension mismatch: expected $dimensions, received ${queryVector.size}."
+    }
+
+    return withContext(ioDispatcher) {
+      check(!closed) { "Video Moment embedding index is closed." }
+      val filter =
+        SemanticRetrievalService.encodeMetadataForStore(
+          metadataFilter + (METADATA_KEY_EMBEDDING_SPACE to spaceKey),
+        )
+      val records =
+        if (filter.isEmpty()) vectorStore.search(queryVector, limit)
+        else vectorStore.search(queryVector, limit, filter)
+
+      records
+        .map { record ->
+          val vector = record.embeddings
+          SemanticRetrievalResult(
+            id = record.id,
+            embeddings = vector,
+            metadata =
+              SemanticRetrievalService.decodeMetadataFromStore(record.metadata.orEmpty())
+                .filterKeys { it != METADATA_KEY_EMBEDDING_SPACE },
+            similarityScore =
+              if (vector.size == queryVector.size) {
+                SemanticRetrievalService.cosineSimilarity(queryVector, vector)
+              } else {
+                null
+              },
+          )
+        }
+        .distinctBy { it.id }
+        .sortedByDescending { it.similarityScore ?: 0f }
+    }
+  }
+
+  override fun supportsAudioEmbedding(): Boolean =
+    EmbeddingModality.AUDIO in provider.capabilities.inputModalities
+
+  private fun ensureSupported(parts: List<EmbedPart>) {
+    val modalities = parts.map { it.modality }.toSet()
+    require(modalities.all { it in provider.capabilities.inputModalities }) {
+      "The selected embedding provider does not support all modalities in this Video Moment window."
+    }
+    require(modalities.size <= 1 || provider.capabilities.supportsMixedModalities) {
+      "The selected embedding provider does not support mixed-modality Video Moment windows."
+    }
+  }
+
+  private suspend fun ensureIndexLoaded() {
+    if (indexLoaded) return
+    loadMutex.withLock {
+      if (indexLoaded) return
+      withContext(ioDispatcher) {
+        check(!closed) { "Video Moment embedding index is closed." }
+        indexLoaded = true
+        try {
+          val ids = vectorStore.getAllRecordIds().toSet()
+          _indexedIds.value = ids
+        } catch (failure: Exception) {
+          indexLoaded = false
+          throw failure
+        }
+      }
+    }
+  }
+
+  override fun close() {
+    if (closed) return
+    closed = true
+    try {
+      vectorStore.close()
+    } catch (failure: Exception) {
+      Log.w(TAG, "Failed to close vector index $databaseName.", failure)
+    }
+  }
+
+  companion object {
+    private val inMemoryStores = ConcurrentHashMap<String, InMemoryVectorStore>()
+
+    /** Stable database identity derived from every field that can change vector compatibility. */
+    fun databaseNameFor(space: EmbeddingSpaceIdentity): String {
+      require(space.dimensions != null && space.dimensions > 0) {
+        "Persistent Video Moment indexes require a known positive dimension."
+      }
+      return "video_moment_${identityKey(space)}.db"
+    }
+
+    private fun identityKey(space: EmbeddingSpaceIdentity): String {
+      val canonical =
+        listOf(
+          space.providerId,
+          space.modelId,
+          space.modelVersion.orEmpty(),
+          space.dimensions?.toString().orEmpty(),
+          space.taskType,
+          space.normalization.name,
+          space.preprocessingVersion,
+        ).joinToString("\u001f")
+      val digest = MessageDigest.getInstance("SHA-256")
+        .digest(canonical.toByteArray(StandardCharsets.UTF_8))
+      return digest.take(16).joinToString("") { "%02x".format(it) }
+    }
+  }
+}
