@@ -153,6 +153,8 @@ class ProviderEmbeddingIndex(
   }
 
   override suspend fun deleteRecordsWithIdPrefix(idPrefix: String): Int {
+    check(!closed) { "Video Moment embedding index is closed." }
+    if (dimensions == null) return 0
     ensureIndexLoaded()
     return withContext(ioDispatcher) {
       synchronized(storeLock) {
