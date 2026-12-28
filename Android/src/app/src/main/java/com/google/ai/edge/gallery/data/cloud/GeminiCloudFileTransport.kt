@@ -79,7 +79,7 @@ class GeminiCloudFileTransport @Inject constructor(
         withContext(NonCancellable) { runCatching { cancelUploadSession(uploadUrl) } }
         throw cancelled
       } catch (failure: Exception) {
-        if (failure !is IOException || recoveries >= MAX_UPLOAD_RECOVERIES) {
+        if (!failure.isResumableGeminiUploadFailure() || recoveries >= MAX_UPLOAD_RECOVERIES) {
           withContext(NonCancellable) { runCatching { cancelUploadSession(uploadUrl) } }
           throw failure
         }
@@ -340,6 +340,28 @@ class GeminiCloudFileTransport @Inject constructor(
       "Gemini file ID must be a files/{id} resource name."
     }
     return value
+  }
+
+  private fun Throwable.isResumableGeminiUploadFailure(): Boolean {
+    if (this is CloudProviderException) {
+      return normalizedError.kind in setOf(
+        CloudProviderErrorKind.NETWORK,
+        CloudProviderErrorKind.RATE_LIMIT,
+        CloudProviderErrorKind.SERVER,
+      )
+    }
+    var current: Throwable? = this
+    while (current != null) {
+      if (current is IOException) return true
+      if (current.javaClass.simpleName in setOf(
+          "ConnectTimeoutException",
+          "HttpRequestTimeoutException",
+          "SocketTimeoutException",
+        )
+      ) return true
+      current = current.cause
+    }
+    return false
   }
 
   private fun skipExactly(input: InputStream, byteCount: Long) {
