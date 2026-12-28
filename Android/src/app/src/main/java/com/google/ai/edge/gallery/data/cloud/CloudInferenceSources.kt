@@ -1692,7 +1692,7 @@ private suspend fun HttpResponse.readCloudBodyBounded(provider: CloudProvider): 
   }
   return output.toByteArray().toString(Charsets.UTF_8)
 }
-private fun appendCloudSseEventData(data: StringBuilder, fragment: String, provider: CloudProvider) {
+internal fun appendCloudSseEventData(data: StringBuilder, fragment: String, provider: CloudProvider) {
   val currentBytes = data.toString().toByteArray(Charsets.UTF_8).size.toLong()
   val fragmentBytes = fragment.toByteArray(Charsets.UTF_8).size.toLong()
   val separatorBytes = if (data.isEmpty()) 0L else 1L
