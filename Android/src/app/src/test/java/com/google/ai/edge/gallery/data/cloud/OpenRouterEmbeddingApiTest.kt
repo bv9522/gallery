@@ -7,6 +7,7 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingItem
+import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
 import java.io.IOException
@@ -33,7 +34,7 @@ class OpenRouterEmbeddingApiTest {
     val client = HttpClient(MockEngine { request ->
       requestPath = request.url.encodedPath
       respond(
-        """{"data":[{"id":"openai/text-embedding-3-small","canonical_slug":"openai/text-embedding-3-small","name":"Text Embedding 3 Small","description":"Text embedding model","architecture":{"input_modalities":["text"],"output_modalities":["embeddings"]},"endpoints":["/api/v1/embeddings"],"context_length":8192,"pricing":{"prompt":"0.00000002"}}],"total_count":1,"links":{"next":null}}""",
+        """{"data":[{"id":"openai/text-embedding-3-small","canonical_slug":"openai/text-embedding-3-small","name":"Text Embedding 3 Small","description":"Text embedding model","architecture":{"input_modalities":["text","image"],"output_modalities":["embeddings"]},"endpoints":["/api/v1/embeddings"],"context_length":8192,"pricing":{"prompt":"0.00000002"}}],"total_count":1,"links":{"next":null}}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -43,8 +44,16 @@ class OpenRouterEmbeddingApiTest {
       assertEquals("/api/v1/embeddings/models", requestPath)
       assertEquals(1, snapshot.totalCount)
       assertEquals("openai/text-embedding-3-small", snapshot.models.single().id)
-      assertTrue(snapshot.models.single().galleryExecutableInputModalities.contains(
-        com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT))
+      assertEquals(
+        setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+        snapshot.models.single().providerInputModalities,
+      )
+      // The catalog preserves provider image claims, but Gallery execution remains text-only
+      // until a documented local-image-byte handoff exists.
+      assertEquals(
+        setOf(EmbeddingModality.TEXT),
+        snapshot.models.single().galleryExecutableInputModalities,
+      )
     } finally {
       client.close()
     }
