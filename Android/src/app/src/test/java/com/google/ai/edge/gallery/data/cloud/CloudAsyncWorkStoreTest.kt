@@ -175,6 +175,8 @@ class CloudAsyncWorkStoreTest {
       assertEquals(listOf(accepted), recreated.pendingJobs())
       assertEquals(1, transport.submissions)
       assertTrue(recreated.unresolvedSubmissions().isEmpty())
+      assertTrue("Accepted submission intents are removed after the job snapshot is durable.",
+        java.io.File(root, "submissions").listFiles().isNullOrEmpty())
 
       suspend fun verifyFailureState(failure: Exception, expectedState: String, unresolved: Boolean) {
         val failureRoot = Files.createTempDirectory("gallery-cloud-submission-state").toFile()
