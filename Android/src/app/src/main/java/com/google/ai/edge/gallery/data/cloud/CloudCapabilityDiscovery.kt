@@ -259,6 +259,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_FILE_UPLOAD("CloudFileTransportTest", "geminiResumableUploadStreamsAndReturnsActiveFileReference"),
   OPENROUTER_FILE_UPLOAD("CloudFileTransportTest", "openRouterUploadUsesMultipartAndDoesNotInventProviderUriOrExpiry"),
   FILE_TRANSPORT_REGISTRY("CloudFileTransportTest", "registrySelectsExactlyOneTransportForEachProvider"),
+  GEMINI_REMOTE_FILE_HANDOFF("CloudFileTransportTest", "geminiInferenceMessageUsesRemoteFileUriWithoutInliningBytes"),
 }
 
 private fun requiredGalleryAdapterTestCoverage(
