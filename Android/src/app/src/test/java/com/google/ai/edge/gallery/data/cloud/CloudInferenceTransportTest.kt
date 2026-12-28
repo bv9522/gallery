@@ -517,6 +517,7 @@ data: [DONE]
       assertEquals(5L, completed.usage.thoughtTokens)
       assertEquals(2L, completed.usage.toolUsePromptTokens)
       assertEquals("gemini-test-request", completed.providerRequestId)
+      assertTrue(completed.requestDurationMillis != null && completed.requestDurationMillis >= 0L)
     } finally {
       client.close()
     }
@@ -1162,6 +1163,7 @@ data: [DONE]
       assertEquals(12L, completed.usage.inputTokens)
       assertEquals(4L, completed.usage.outputTokens)
       assertEquals("openrouter-text-request", completed.providerRequestId)
+      assertTrue(completed.requestDurationMillis != null && completed.requestDurationMillis >= 0L)
     } finally {
       client.close()
     }
