@@ -1,0 +1,220 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import java.time.Instant
+import java.time.format.DateTimeParseException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Gemini Developer API Interactions background-job transport.
+ *
+ * This adapter deliberately handles the job lifecycle only. It does not claim that an Interaction
+ * output is a downloadable media artifact; that requires a separately documented output contract
+ * and a bounded artifact transport.
+ */
+@Singleton
+class GeminiInteractionsJobTransport @Inject constructor(
+  private val httpClient: HttpClient,
+  private val credentials: CloudCredentialStore,
+) : CloudJobTransport {
+  override suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot {
+    require(request.provider == CloudProvider.GEMINI_DEVELOPER) {
+      "Gemini Interactions transport accepts Gemini Developer API jobs only."
+    }
+    val apiKey = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
+      ?.takeIf(String::isNotBlank)
+      ?: throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 401, "Configure a Gemini Developer API key before submitting a background job.",
+      )
+    val input = runCatching { Json.parseToJsonElement(request.requestJson) as? JsonObject }.getOrNull()
+      ?: throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 400, "Background job request must be a valid JSON object.",
+      )
+    require(input["input"] != null) { "Gemini Interactions request must include input." }
+    require(input["background"] == null || input["background"].toString() == "true") {
+      "Gemini Interactions background must be enabled for asynchronous jobs."
+    }
+    require(input["store"] == null || input["store"].toString() == "true") {
+      "Gemini Interactions background jobs require stateful storage for reconciliation."
+    }
+    val body = buildJsonObject {
+      input.forEach { (key, value) ->
+        if (key != "model" && key != "background" && key != "store") put(key, value)
+      }
+      put("model", request.modelId)
+      put("background", true)
+      put("store", true)
+    }
+    val response = httpClient.post(INTERACTIONS_ENDPOINT) {
+      header("x-goog-api-key", apiKey)
+      header("Api-Revision", API_REVISION)
+      contentType(ContentType.Application.Json)
+      setBody(body.toString())
+    }
+    val responseBody = response.bodyAsText()
+    if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], responseBody)
+    val json = parseResponse(responseBody)
+    return snapshot(json, request, response.headers[REQUEST_ID_HEADER])
+  }
+
+  override suspend fun get(handle: CloudJobHandle): CloudJobSnapshot {
+    require(handle.provider == CloudProvider.GEMINI_DEVELOPER) { "Job handle belongs to another provider." }
+    val apiKey = requireApiKey()
+    val response = httpClient.get("$INTERACTIONS_ENDPOINT/${handle.providerJobId.urlPathSegment()}") {
+      header("x-goog-api-key", apiKey)
+      header("Api-Revision", API_REVISION)
+    }
+    val body = response.bodyAsText()
+    if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], body)
+    return snapshot(parseResponse(body), handle, response.headers[REQUEST_ID_HEADER])
+  }
+
+  override suspend fun cancel(handle: CloudJobHandle): CloudJobSnapshot {
+    require(handle.provider == CloudProvider.GEMINI_DEVELOPER) { "Job handle belongs to another provider." }
+    val apiKey = requireApiKey()
+    val response = httpClient.post("$INTERACTIONS_ENDPOINT/${handle.providerJobId.urlPathSegment()}/cancel") {
+      header("x-goog-api-key", apiKey)
+      header("Api-Revision", API_REVISION)
+      contentType(ContentType.Application.Json)
+      setBody("{}")
+    }
+    val body = response.bodyAsText()
+    if (!response.status.isSuccess()) throw failure(response.status.value, response.headers[REQUEST_ID_HEADER], body)
+    return snapshot(parseResponse(body), handle, response.headers[REQUEST_ID_HEADER])
+  }
+
+  private fun requireApiKey(): String = credentials.getApiKey(CloudProvider.GEMINI_DEVELOPER)
+    ?.takeIf(String::isNotBlank)
+    ?: throw CloudProviderException(
+      CloudProvider.GEMINI_DEVELOPER, 401, "Configure a Gemini Developer API key before managing a background job.",
+    )
+
+  private fun snapshot(
+    json: JsonObject,
+    request: CloudJobSubmission,
+    requestId: String?,
+  ): CloudJobSnapshot {
+    val id = json.string("id") ?: throw CloudProviderException(
+      CloudProvider.GEMINI_DEVELOPER, 502, "Gemini Interactions response did not contain a job ID.",
+    )
+    val handle = CloudJobHandle(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      operation = request.operation,
+      providerJobId = id,
+      modelId = request.modelId,
+      createdAtEpochMillis = json.epochMillis("created") ?: System.currentTimeMillis(),
+      providerRequestId = requestId,
+    )
+    return snapshot(json, handle, requestId)
+  }
+
+  private fun snapshot(
+    json: JsonObject,
+    handle: CloudJobHandle,
+    requestId: String?,
+  ): CloudJobSnapshot {
+    val rawStatus = json.string("status")?.lowercase()
+      ?: throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 502, "Gemini Interactions response did not contain a job status.",
+      )
+    val state = when (rawStatus) {
+      "in_progress", "requires_action" -> CloudJobState.RUNNING
+      "completed" -> CloudJobState.SUCCEEDED
+      "failed", "incomplete" -> CloudJobState.FAILED
+      "cancelled" -> CloudJobState.CANCELLED
+      else -> CloudJobState.UNKNOWN
+    }
+    val error = json["errors"]?.toString()?.takeIf { state == CloudJobState.FAILED }
+    val failure = if (state == CloudJobState.FAILED) CloudJobFailure(
+      kind = CloudProviderErrorKind.SERVER,
+      safeMessage = error?.let(::sanitizeProviderMessage) ?: "Gemini background job failed.",
+      providerCode = "interaction_$rawStatus",
+      retryable = false,
+    ) else null
+    return CloudJobSnapshot(
+      handle = handle.copy(providerRequestId = requestId ?: handle.providerRequestId),
+      state = state,
+      safeStatusMessage = when (state) {
+        CloudJobState.RUNNING -> "Gemini background job is running."
+        CloudJobState.SUCCEEDED -> "Gemini background job completed."
+        CloudJobState.CANCELLED -> "Gemini background job was cancelled."
+        CloudJobState.FAILED -> "Gemini background job failed."
+        else -> null
+      },
+      failure = failure,
+      updatedAtEpochMillis = json.epochMillis("updated") ?: System.currentTimeMillis().coerceAtLeast(handle.createdAtEpochMillis),
+    )
+  }
+
+  private fun parseResponse(body: String): JsonObject =
+    runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
+      ?: throw CloudProviderException(
+        CloudProvider.GEMINI_DEVELOPER, 502, "Gemini Interactions returned a malformed job response.",
+      )
+
+  private fun failure(status: Int, requestId: String?, body: String): CloudProviderException {
+    val message = runCatching {
+      val root = Json.parseToJsonElement(body) as? JsonObject
+      val error = root?.get("error") as? JsonObject
+      error?.string("message")
+    }.getOrNull()?.let(::sanitizeProviderMessage)
+      ?: "Gemini background-job request failed (HTTP $status)."
+    return CloudProviderException(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      statusCode = status,
+      message = message,
+      providerRequestId = requestId,
+    )
+  }
+
+  private fun sanitizeProviderMessage(value: String): String =
+    value.replace(Regex("[\\r\\n\\t]+"), " ").take(240).ifBlank { "Gemini background job failed." }
+
+  private fun JsonObject.string(key: String): String? =
+    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+
+  private fun JsonObject.epochMillis(key: String): Long? {
+    val value = string(key) ?: return null
+    return try { Instant.parse(value).toEpochMilli() } catch (_: DateTimeParseException) { null }
+  }
+
+  private fun String.urlPathSegment(): String =
+    java.net.URLEncoder.encode(this, Charsets.UTF_8.name()).replace("+", "%20")
+
+  private companion object {
+    const val INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    const val API_REVISION = "2026-05-20"
+    const val REQUEST_ID_HEADER = "x-goog-request-id"
+  }
+}
