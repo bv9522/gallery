@@ -56,6 +56,7 @@ enum class EmbeddingModality {
   TEXT,
   IMAGE,
   AUDIO,
+  VIDEO,
 }
 
 /** Capabilities describe accepted Gallery requests, not merely provider marketing claims. */
@@ -189,9 +190,13 @@ class LocalEmbeddingProvider(
         is EmbedPart.Text -> EmbeddingModality.TEXT
         is EmbedPart.Image -> EmbeddingModality.IMAGE
         is EmbedPart.Audio -> EmbeddingModality.AUDIO
+        is EmbedPart.Video -> EmbeddingModality.VIDEO
       }
     }.toSet()
 
+    require(EmbeddingModality.VIDEO !in modalities) {
+      "The active Local embedding model does not support video input."
+    }
     require(EmbeddingModality.AUDIO !in modalities || embedder.supportsAudio()) {
       "The active Local embedding model does not support audio input."
     }
@@ -214,6 +219,7 @@ class LocalEmbeddingProvider(
             "Local audio embedding failed."
           }
         }
+        is EmbedPart.Video -> error("Local video embedding was rejected before dispatch.")
       }
     }
 
