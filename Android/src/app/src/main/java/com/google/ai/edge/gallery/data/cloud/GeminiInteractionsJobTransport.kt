@@ -44,10 +44,63 @@ import kotlinx.serialization.json.put
 /**
  * Gemini Developer API Interactions background-job transport.
  *
- * This adapter deliberately handles the job lifecycle only. It does not claim that an Interaction
- * output is a downloadable media artifact; that requires a separately documented output contract
- * and a bounded artifact transport.
+ * This adapter handles the exact Gemini Developer API Interactions job lifecycle. Media outputs
+ * remain typed references and are retrieved only by the separately bounded artifact transport.
  */
+internal object GeminiInteractionsOperationPolicy {
+  const val VIDEO_GENERATION_MODEL_ID = "gemini-omni-1.2-flash"
+  const val BACKGROUND_TEXT_MODEL_ID = "gemini-3.8-flash"
+
+  fun validate(request: CloudJobSubmission, input: JsonObject) {
+    require(request.provider == CloudProvider.GEMINI_DEVELOPER) {
+      "Gemini Interactions policy accepts Gemini Developer API jobs only."
+    }
+    when (request.operation) {
+      CloudOperation.VIDEO_GENERATION -> {
+        require(request.modelId == VIDEO_GENERATION_MODEL_ID) {
+          "Gemini video generation requires the exact gemini-omni-1.2-flash model."
+        }
+        val format = input["response_format"] as? JsonObject
+          ?: throw IllegalArgumentException("Gemini video generation requires an explicit video response_format object.")
+        require(format.stringValue("type") == "video") {
+          "Gemini video generation response_format.type must be video."
+        }
+        val delivery = format.stringValue("delivery") ?: "inline"
+        require(delivery == "inline") {
+          "Gemini video generation currently requires inline delivery; Cloud Storage delivery needs a separate credential handoff."
+        }
+        format.stringValue("duration")?.let { duration ->
+          require(duration.matches(Regex("(?:[3-9]|1[0-5])s"))) {
+            "Gemini Omni video duration must be between 3 and 15 seconds."
+          }
+        }
+        format.stringValue("resolution")?.let { resolution ->
+          require(resolution in setOf("360p", "720p", "1080p", "4k")) {
+            "Gemini Omni video resolution is unsupported."
+          }
+        }
+        format.stringValue("aspect_ratio")?.let { aspect ->
+          require(aspect in setOf("16:9", "9:16")) {
+            "Gemini Omni video aspect ratio must be 16:9 or 9:16."
+          }
+        }
+      }
+      CloudOperation.TEXT_CONVERSATION,
+      CloudOperation.TEXT_ANALYSIS,
+      CloudOperation.TEXT_GENERATION -> require(request.modelId == BACKGROUND_TEXT_MODEL_ID) {
+        "Gemini background text jobs require the exact documented gemini-3.8-flash model."
+      }
+      else -> throw IllegalArgumentException(
+        "Gemini Interactions background transport does not implement ${request.operation.name}.",
+      )
+    }
+  }
+
+  private fun JsonObject.stringValue(key: String): String? =
+    (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+      ?.takeIf(String::isNotBlank)
+}
+
 @Singleton
 class GeminiInteractionsJobTransport @Inject constructor(
   private val httpClient: HttpClient,
@@ -66,6 +119,7 @@ class GeminiInteractionsJobTransport @Inject constructor(
       ?: throw CloudProviderException(
         CloudProvider.GEMINI_DEVELOPER, 400, "Background job request must be a valid JSON object.",
       )
+    GeminiInteractionsOperationPolicy.validate(request, input)
     require(input["input"] != null) { "Gemini Interactions request must include input." }
     require(input["background"] == null || input["background"].toString() == "true") {
       "Gemini Interactions background must be enabled for asynchronous jobs."
@@ -121,6 +175,14 @@ class GeminiInteractionsJobTransport @Inject constructor(
 
   override suspend fun delete(handle: CloudJobHandle) {
     require(handle.provider == CloudProvider.GEMINI_DEVELOPER) { "Job handle belongs to another provider." }
+    val current = get(handle)
+    if (!current.state.isTerminal) {
+      throw CloudProviderException(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        statusCode = 409,
+        message = "Only a terminal Gemini Interaction can be deleted; cancel it first if it is still running.",
+      )
+    }
     val apiKey = requireApiKey()
     val response = httpClient.delete("$INTERACTIONS_ENDPOINT/${handle.providerJobId.urlPathSegment()}") {
       header("x-goog-api-key", apiKey)
