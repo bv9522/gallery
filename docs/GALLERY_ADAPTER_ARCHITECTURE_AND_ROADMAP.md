@@ -417,3 +417,29 @@ The shared HTTP client sets a 30-second connect timeout and a 150-second socket 
 ## 18. G1 attachment-memory boundary
 
 The per-attachment 12 MiB limit remains unchanged. The current adapter serializes in-memory byte arrays into base64 request bodies, and there is not yet a separate aggregate attachment-byte limit across all messages in one request. We are deliberately not choosing a new aggregate threshold without device-memory measurements. Track aggregate request sizing and peak-memory behavior as prerequisites for the G4 bounded file-transport work; do not increase the per-attachment cap as part of G1.
+
+
+## 19. G1 architecture checkpoint
+
+### Completed source increments (validation pending)
+
+- Normalized MIME values and attachment-role preflight across Gemini and OpenRouter.
+- Strict non-streaming response shape, terminal finish reason, safety-block and tool-call validation.
+- Strict streaming event/shape validation, malformed tool-call rejection, SSE framing and idle-timeout/cancellation regressions.
+- OpenRouter top-level and choice-level in-band error normalization, typed quota metadata, generation-ID precedence and bounded/redacted diagnostics.
+- Gemini responseId fallback for request correlation.
+- Retry-After parsing for delta-seconds and HTTP-date values.
+- Shared OpenRouter attachment-part serializer used by streaming and non-streaming request builders to prevent MIME behavior drift.
+- Provider-specific OpenRouter MIME preflight; Android video/quicktime maps to the documented video/mov form.
+
+### Endpoint decision
+
+Keep the existing OpenRouter Chat Completions route for the current Gallery chat and multimodal-input operations. Current documented Chat Completions support already covers the concrete image, audio, video and PDF inputs used by this adapter. Do not add a parallel Responses API transport merely for API-family completeness. Revisit it only when a concrete Gallery operation needs a documented Responses-only feature or a lifecycle that warrants a separate contract/source. Any future route is additive and independently capability-gated; it does not silently replace the existing route.
+
+### Remaining before G1 can be closed
+
+- Complete a final source-level review of Gemini/OpenRouter request and response parity, especially provider/model-specific audio subtype behavior and partial stream termination.
+- Confirm aggregate attachment sizing and peak-memory behavior on Android before setting an aggregate cap; keep the 12 MiB per-attachment cap unchanged.
+- Run the deferred registered tests/build and revision-bound G0 evidence workflow only after the broader adapter work is complete and the user authorizes final validation.
+
+**G1 implementation status: substantially implemented, not yet validated or closed.**
