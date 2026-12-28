@@ -164,7 +164,13 @@ object CloudEmbeddingModelProjection {
         pricingObservedAtEpochMillis = catalog.retrievedAtEpochMillis,
         pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
         capabilities = CloudModelCapabilities(
-          inputModalities = setOf(ModelModality.TEXT),
+          inputModalities = entry.galleryExecutableInputModalities.mapNotNull { modality ->
+            when (modality) {
+              EmbeddingModality.TEXT -> ModelModality.TEXT
+              EmbeddingModality.IMAGE -> ModelModality.IMAGE
+              else -> null
+            }
+          }.toSet(),
           outputModalities = setOf(ModelModality.EMBEDDING),
         ),
         availability = CloudModelAvailability.AVAILABLE,
@@ -182,7 +188,7 @@ object CloudEmbeddingModelProjection {
           CloudEvidenceStatus.VERIFIED,
           "${model.provider}:${model.id}",
           listOf(catalog.sourceUrl, "https://openrouter.ai/docs/api_reference/embeddings"),
-          "The dedicated OpenRouter embedding catalog lists this exact model ID and the /api/v1/embeddings endpoint; Gallery currently enables text input only.",
+          "The dedicated OpenRouter embedding catalog lists this exact model ID and the /api/v1/embeddings endpoint; Gallery supports text and documented remote HTTPS image URLs, not local image bytes.",
         ),
         galleryAdapterReady = adapterReady,
         galleryAdapterStatus = adapterStatus,
