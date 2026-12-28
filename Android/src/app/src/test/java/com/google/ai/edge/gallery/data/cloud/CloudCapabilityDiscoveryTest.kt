@@ -16,6 +16,25 @@ class CloudCapabilityDiscoveryTest {
   private val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
 
   @Test
+  fun composerDiagnosticPrioritizesAdapterAndProviderFailures() {
+    val eligibility = CloudInterfaceEligibility(
+      interfaceId = CloudGalleryInterface.AI_CHAT,
+      eligible = false,
+      operationResults = emptyList(),
+      reasons = listOf(
+        "Exact-model modality evidence is not verified.",
+        "Provider support for this exact model/operation is not verified.",
+        "Gallery adapter is implemented but does not yet have complete contract test coverage.",
+        "A fully implemented and tested Gallery adapter is required.",
+      ),
+    )
+
+    assertTrue(eligibility.diagnosticSummary.startsWith("Gallery adapter"))
+    assertTrue(eligibility.diagnosticSummary.contains("Provider support"))
+    assertTrue(eligibility.diagnosticSummary.contains("Exact-model modality"))
+  }
+
+  @Test
   fun exactVerifiedEvidenceAndCompleteAdaptersDriveAllFiveInterfaces() {
     val model = model(
       modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
