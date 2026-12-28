@@ -466,3 +466,37 @@ class CloudJobPersistenceException(
   "The provider accepted the background job, but Gallery could not persist its handle. Do not resubmit; retain the returned job identity and reconcile it.",
   cause,
 )
+
+/**
+ * Joins the provider-specific bounded downloader to Gallery-owned private storage. Retention is
+ * always explicit at the call site; the provider's interaction TTL does not silently choose how
+ * long a downloaded user artifact remains on-device.
+ */
+@Singleton
+class CloudArtifactRepository @Inject constructor(
+  private val transport: CloudArtifactTransport,
+  private val store: CloudArtifactStore,
+) {
+  suspend fun downloadAndStore(
+    reference: CloudArtifactReference,
+    maxBytes: Long,
+    retainUntilEpochMillis: Long,
+  ): CloudStoredArtifact {
+    if (reference.expiresAtEpochMillis?.let { it <= System.currentTimeMillis() } == true) {
+      throw CloudProviderException(
+        reference.provider, 410, "Provider artifact reference has expired and cannot be downloaded.",
+      )
+    }
+    val content = transport.download(reference, maxBytes)
+    return store.save(content, retainUntilEpochMillis)
+  }
+
+  suspend fun get(id: String): CloudArtifactContent? = store.get(id)
+
+  suspend fun list(): List<CloudStoredArtifact> = store.list()
+
+  suspend fun delete(id: String) = store.delete(id)
+
+  suspend fun pruneExpired(nowEpochMillis: Long = System.currentTimeMillis()): Int =
+    store.pruneExpired(nowEpochMillis)
+}
