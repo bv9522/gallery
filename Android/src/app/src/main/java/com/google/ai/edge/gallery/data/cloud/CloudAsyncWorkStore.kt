@@ -378,8 +378,9 @@ class FileCloudAsyncWorkStore private constructor(
         bytesFile.isFile && bytesFile.length() in 1L..MAX_STORED_ARTIFACT_BYTES &&
         runCatching { sha256(bytesFile.readBytes()) == stored.sha256 }.getOrDefault(false)
       if (!validBytes) {
-        if (metadataFile.delete()) removed++
-        if (bytesFile.delete()) removed++
+        val metadataRemoved = metadataFile.delete()
+        val bytesRemoved = bytesFile.delete()
+        if (metadataRemoved || bytesRemoved) removed++
       }
     }
     artifactsDirectory.listFiles { file -> file.isFile && file.extension == "bin" }.orEmpty()
@@ -619,6 +620,9 @@ class CloudJobCoordinator @Inject constructor(
     withContext(NonCancellable) { store.beginSubmission(intent) }
     val snapshot = try {
       transport.submit(request)
+    } catch (failure: CloudJobSubmissionCancelledBeforeDispatchException) {
+      withContext(NonCancellable) { store.markSubmissionNotDispatched(intent.id) }
+      throw failure
     } catch (failure: CloudJobSubmissionNotDispatchedException) {
       withContext(NonCancellable) { store.markSubmissionNotDispatched(intent.id) }
       throw failure.cause ?: failure
