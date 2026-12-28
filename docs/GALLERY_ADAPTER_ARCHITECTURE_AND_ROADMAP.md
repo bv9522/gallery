@@ -627,7 +627,7 @@ No tests, builds, APK generation, workflow dispatches, live provider calls, or p
 
 ### G5-E — Asynchronous jobs and typed media artifacts (original Slice 4)
 
-**Not implemented yet. This is Gallery Adapter work, not Video Moment feature code.**
+**Original design scope. Implementation progress is recorded in the G5-E1, G5-E2 and G5-E3 sections below. This is Gallery Adapter work, not Video Moment feature code.**
 
 - Define provider-neutral job handles and lifecycle states for accepted, queued, running, succeeded, failed, cancelled, and expired operations where the provider exposes those states.
 - Add bounded polling/backoff, cancellation propagation, terminal-state validation, request correlation, expiry handling, and safe resume/reconciliation semantics. Do not replay non-idempotent submissions merely because a response was lost.
@@ -651,7 +651,7 @@ The Video Moment feature should consume the shared embedding/index contract; it 
 
 ### Explicitly deferred beyond G5 Embeddings
 
-- G5-E will implement reusable asynchronous job transport, polling/status, cancellation, and typed media artifacts/storage/delivery for the concrete provider operations selected during that milestone.
+- G5-E implementation is now in progress below: provider-neutral job/artifact contracts, Gemini Interactions lifecycle and bounded inline media artifact retrieval. Feature-owned persistence/delivery and exact operation registration remain outstanding.
 - OpenRouter audio/video embedding support beyond exact-model evidence and a demonstrated request format.
 - OpenRouter Files API to Embeddings API reference handoff.
 - Automatic migration of existing Gemma vectors into a Cloud embedding space. Different embedding spaces require re-embedding from original source material.
@@ -778,7 +778,7 @@ This supersedes the old G5-E planning reference to Gemini `predictLongRunning` a
 4. Safe retention/deletion policy aligned with provider-side interaction storage and Gallery's own artifact storage.
 5. Focused offline transport tests and route/adapter consistency registration.
 
-**Current status:** E1 provider-neutral contracts and contract regression declarations are committed. E2 provider transport and typed artifact retrieval remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
+**Current status at this checkpoint:** E1 provider-neutral contracts and contract regression declarations are source-implemented. Subsequent E2 and E3 progress is recorded in the sections below. G5-E remains incomplete and unvalidated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
 
 
 ### G5-E2 implementation progress — Gemini Interactions job lifecycle
@@ -806,7 +806,7 @@ Added `GeminiInteractionsJobTransport.kt`, a dedicated Gemini Developer API tran
 2. Define Gallery-side persistence, retention, deletion and user-delivery behavior independently of the provider's seven-day interaction retention.
 3. Complete route consistency checks and offline transport/artifact regression cases before registering video generation as executable.
 
-**Current status:** E1 shared job/artifact contracts and E2 Gemini Interactions job submit/get/cancel/delete transport are source-implemented. Typed artifact parsing/retrieval and exact operation registration remain pending. G5-E is not complete or validated. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
+**Current status at this checkpoint:** E1 shared contracts and E2 Gemini Interactions job lifecycle are source-implemented. E3 typed inline artifact parsing/retrieval is recorded below. Gallery-side persistence/delivery and exact operation registration remain pending. No tests, builds, APK generation, GitHub Actions runs, live provider calls or paid inference have been performed.
 
 
 ### G5-E3 implementation progress — typed inline media artifacts
