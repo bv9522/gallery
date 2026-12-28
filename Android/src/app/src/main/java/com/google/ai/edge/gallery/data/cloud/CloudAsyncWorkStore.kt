@@ -302,7 +302,11 @@ class FileCloudAsyncWorkStore private constructor(
       val metadataFile = artifactMetadataFile(id)
       val bytesFile = artifactBytesFile(id)
       if (!metadataFile.isFile || !bytesFile.isFile) return@withLock null
-      val stored = readStoredArtifact(metadataFile)?.takeIf { it.id == id } ?: return@withLock null
+      val stored = readStoredArtifact(metadataFile)?.takeIf { it.id == id } ?: run {
+        metadataFile.delete()
+        bytesFile.delete()
+        return@withLock null
+      }
       if (stored.retainUntilEpochMillis <= System.currentTimeMillis()) {
         metadataFile.delete()
         bytesFile.delete()
