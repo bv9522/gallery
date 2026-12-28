@@ -42,17 +42,23 @@ class CloudEmbeddingSelectionTest {
       OpenRouterEmbeddingModel(id, null, id, null, null, modalities, "0", endpoints)
     val snapshot = OpenRouterEmbeddingCatalogSnapshot(
       retrievedAtEpochMillis = 10L,
-      totalCount = 3,
+      totalCount = 4,
       models = listOf(
         model("vendor/text-embed", setOf("/api/v1/embeddings"), setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT)),
         model("vendor/chat-only", setOf("/api/v1/chat/completions"), setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT)),
         model("vendor/image-embed", setOf("/api/v1/embeddings"), setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.IMAGE)),
+        model("vendor/text-image-embed", setOf("/api/v1/embeddings"), setOf(
+          com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT,
+          com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.IMAGE,
+        )),
       ),
     )
     val choices = CloudEmbeddingModelProjection.fromOpenRouterCatalog(snapshot)
-    assertEquals(listOf("vendor/text-embed"), choices.map { it.model.id })
-    assertEquals(CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG, choices.single().catalogSource)
-    assertEquals("vendor/text-embed", choices.single().openRouterModel?.id)
+    assertEquals(listOf("vendor/text-embed", "vendor/text-image-embed"), choices.map { it.model.id })
+    val imageChoice = choices.last()
+    assertEquals(CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG, imageChoice.catalogSource)
+    assertEquals("vendor/text-image-embed", imageChoice.openRouterModel?.id)
+    assertEquals(setOf(ModelModality.TEXT, ModelModality.IMAGE), imageChoice.model.capabilities.inputModalities)
   }
 
   @Test
