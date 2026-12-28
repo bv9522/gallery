@@ -56,6 +56,51 @@ class CloudEmbeddingSelectionTest {
   }
 
   @Test
+  fun embeddingCapabilityGroupIsIndependentAndRequiresValidatedProviderAdapters() {
+    GalleryAdapterValidationEvidence.installForTest(
+      GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+    try {
+      val geminiModel = CloudModel(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = "gemini-embedding-2",
+        displayName = "Gemini Embedding 2",
+        supportedGenerationMethods = setOf("embedContent"),
+        generationMethodsReported = true,
+      )
+      val gemini = CloudEmbeddingModelProjection.fromGeminiCatalog(
+        CloudCatalogSnapshot(CloudProvider.GEMINI_DEVELOPER, listOf(geminiModel), 100L),
+      ).single()
+      val openRouter = CloudEmbeddingModelProjection.fromOpenRouterCatalog(
+        OpenRouterEmbeddingCatalogSnapshot(
+          retrievedAtEpochMillis = 100L,
+          totalCount = 1,
+          models = listOf(
+            OpenRouterEmbeddingModel(
+              "vendor/embed", null, "Embedding", null, null,
+              setOf(com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality.TEXT),
+              "0", setOf("/api/v1/embeddings"),
+            ),
+          ),
+        ),
+      ).single()
+
+      listOf(gemini, openRouter).forEach { choice ->
+        assertTrue(choice.galleryAdapterReady)
+        assertTrue(choice.model.supportsCapabilityGroup(CloudCapabilityGroup.EMBEDDING))
+        assertTrue(choice.model.supportsGalleryOperation(CloudOperation.EMBEDDINGS))
+        assertFalse(choice.model.supportsCapabilityGroup(CloudCapabilityGroup.ANALYSIS))
+      }
+      assertEquals(setOf(CloudCapabilityGroup.EMBEDDING), CloudOperation.EMBEDDINGS.capabilityGroups)
+    } finally {
+      GalleryAdapterValidationEvidence.installForTest(null)
+    }
+  }
+
+  @Test
   fun embeddingSelectionRequiresIndependentCredentialAccountConsentAndCostGates() {
     val model = CloudModel(
       provider = CloudProvider.OPENROUTER,
