@@ -98,6 +98,13 @@ class CloudAsyncWorkStoreTest {
     override suspend fun delete(handle: CloudJobHandle) = Unit
   }
 
+  private class FailingInteractionTransport(private val failure: Exception) : CloudJobTransport {
+    override suspend fun submit(request: CloudJobSubmission): CloudJobSnapshot = throw failure
+    override suspend fun get(handle: CloudJobHandle): CloudJobSnapshot = error("Not used.")
+    override suspend fun cancel(handle: CloudJobHandle): CloudJobSnapshot = error("Not used.")
+    override suspend fun delete(handle: CloudJobHandle) = Unit
+  }
+
   private fun artifactContent() = CloudArtifactContent(
     reference = CloudArtifactReference(
       provider = CloudProvider.GEMINI_DEVELOPER,
@@ -168,6 +175,33 @@ class CloudAsyncWorkStoreTest {
       assertEquals(listOf(accepted), recreated.pendingJobs())
       assertEquals(1, transport.submissions)
       assertTrue(recreated.unresolvedSubmissions().isEmpty())
+
+      suspend fun verifyFailureState(failure: Exception, expectedState: String, unresolved: Boolean) {
+        val failureRoot = Files.createTempDirectory("gallery-cloud-submission-state").toFile()
+        try {
+          val failureCoordinator = CloudJobCoordinator(FailingInteractionTransport(failure), store(failureRoot))
+          try {
+            failureCoordinator.submit(request)
+            throw AssertionError("Expected submission failure.")
+          } catch (_: Exception) {
+            // The journal state below is the assertion target.
+          }
+          val journalFile = java.io.File(failureRoot, "submissions").listFiles().orEmpty().single()
+          assertTrue(journalFile.readText().contains("\"state\":\"$expectedState\""))
+          assertEquals(unresolved, failureCoordinator.unresolvedSubmissions().isNotEmpty())
+        } finally {
+          failureRoot.deleteRecursively()
+        }
+      }
+      verifyFailureState(
+        CloudJobSubmissionNotDispatchedException("Preflight rejected.", IllegalArgumentException("invalid")),
+        "NOT_DISPATCHED", false,
+      )
+      verifyFailureState(
+        CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 400, "Provider rejected request."),
+        "REJECTED", false,
+      )
+      verifyFailureState(IllegalStateException("Connection dropped."), "OUTCOME_UNKNOWN", true)
     } finally {
       root.deleteRecursively()
     }
@@ -177,6 +211,9 @@ class CloudAsyncWorkStoreTest {
   fun artifactRepositoryDownloadsAndPersistsWithExplicitGalleryRetention() = runBlocking {
     val root = Files.createTempDirectory("gallery-cloud-artifact-repository").toFile()
     try {
+      java.io.File(root, "artifacts").mkdirs()
+      val orphanBytes = java.io.File(root, "artifacts/orphan-after-process-death.bin")
+      orphanBytes.writeBytes(byteArrayOf(7, 7, 7))
       val transport = StaticArtifactTransport()
       val repository = CloudArtifactRepository(transport, store(root))
       val reference = CloudArtifactReference(
@@ -191,6 +228,7 @@ class CloudAsyncWorkStoreTest {
         retainUntilEpochMillis = System.currentTimeMillis() + 60_000L,
       )
       assertEquals(1, transport.downloads)
+      assertTrue("Orphaned bytes from an interrupted prior save must be pruned before quota accounting.", !orphanBytes.exists())
       assertArrayEquals(byteArrayOf(9, 8, 7, 6), repository.get(stored.id)?.bytes)
       repository.delete(stored.id)
       assertNull(repository.get(stored.id))
@@ -242,6 +280,9 @@ class CloudAsyncWorkStoreTest {
       val saved = repository.save(artifactContent(), System.currentTimeMillis() + 60_000L)
       java.io.File(root, "artifacts/${saved.id}.bin").writeBytes(byteArrayOf(4, 3, 2, 1))
       assertNull(repository.get(saved.id))
+      assertTrue("Corrupt metadata and bytes should be removed after integrity failure.",
+        !java.io.File(root, "artifacts/${saved.id}.json").exists() &&
+          !java.io.File(root, "artifacts/${saved.id}.bin").exists())
     } finally {
       root.deleteRecursively()
     }
