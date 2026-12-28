@@ -35,6 +35,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudCredentialStore
 import com.google.ai.edge.gallery.data.cloud.CloudFileTransportRegistry
 import com.google.ai.edge.gallery.data.cloud.GeminiCloudFileTransport
 import com.google.ai.edge.gallery.data.cloud.GeminiInteractionsJobTransport
+import com.google.ai.edge.gallery.data.cloud.GeminiInteractionsArtifactTransport
+import com.google.ai.edge.gallery.data.cloud.CloudArtifactTransport
 import com.google.ai.edge.gallery.data.cloud.CloudJobTransport
 import com.google.ai.edge.gallery.data.cloud.OpenRouterCloudFileTransport
 import com.google.ai.edge.gallery.data.cloud.CloudCatalogResolverSource
@@ -114,6 +116,12 @@ internal object AppModule {
   fun provideCloudJobTransport(
     gemini: GeminiInteractionsJobTransport,
   ): CloudJobTransport = gemini
+
+  @Provides
+  @Singleton
+  fun provideCloudArtifactTransport(
+    gemini: GeminiInteractionsArtifactTransport,
+  ): CloudArtifactTransport = gemini
 
   @Provides
   @Singleton
