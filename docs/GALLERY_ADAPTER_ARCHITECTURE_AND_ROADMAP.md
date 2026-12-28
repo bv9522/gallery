@@ -529,7 +529,7 @@ G4 is driven by Video Moment's large-media requirement but remains a reusable Ga
 - OpenRouter transport streams multipart content through a 256 KiB buffer, reports byte progress, propagates request cancellation, retrieves metadata, and supports explicit deletion. It does not retry an interrupted one-shot upload or claim resumability/expiry.
 - Gemini remote file references can now be serialized into GenerateContent as `fileData.fileUri` parts without base64 re-encoding. Preflight checks provider identity, ACTIVE state, URI presence, expiry, MIME family, and provider size constraints.
 - OpenRouter workspace file IDs are explicitly marked as hosted-container references rather than direct model-input references. Chat Completions preflight rejects them before HTTP dispatch. A future hosted-container adapter is a separate capability and is not implied by this Files API transport.
-- Added G4 regression cases for provider constraints, source validation, Gemini resumable upload, OpenRouter multipart upload, registry selection, Gemini remote-file serialization, and OpenRouter direct-reference rejection. These cases are registered in the authoritative `GalleryAdapterTestCase` registry but have not been executed.
+- Added G4 regression cases for provider constraints, source validation, Gemini resumable upload and provider-offset recovery, OpenRouter multipart upload, metadata retrieval/deletion routes for both providers, registry selection, Gemini remote-file serialization, and OpenRouter direct-reference rejection. These cases are registered in the authoritative `GalleryAdapterTestCase` registry but have not been executed.
 
 ### Boundaries retained
 
