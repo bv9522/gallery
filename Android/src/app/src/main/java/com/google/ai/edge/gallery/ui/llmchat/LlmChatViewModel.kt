@@ -900,6 +900,10 @@ open class LlmChatViewModelBase(
       } else {
         null
       }
+    if (askImageRequest != null && (audioMessages.isNotEmpty() || files.isNotEmpty())) {
+      onError("Ask Image accepts image attachments only.")
+      return
+    }
     if (askImageRequest != null && !isLocalAskImageSessionActive(askImageRequest.identity)) {
       onError(
         "The active Local Ask Image session does not match this request. " +
