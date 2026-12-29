@@ -224,7 +224,9 @@ class CloudAgentModelAdapter(
         } ?: model.capabilities.maxOutputTokens
           ?.coerceAtMost(Int.MAX_VALUE.toLong())
           ?.toInt(),
-        stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
+        stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED &&
+          activeTurnOperation != CloudOperation.IMAGE_EDITING &&
+          activeTurnOperation != CloudOperation.IMAGE_GENERATION,
         consentGranted = cloudDataConsentGranted,
         paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
           model.pricing.classification == PricingClass.FREE,

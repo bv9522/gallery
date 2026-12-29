@@ -240,6 +240,9 @@ enum class GalleryAdapterTestCase(
   GEMINI_TEXT_JSON("CloudInferenceTransportTest", "geminiTextOperationsCompleteJsonRoundTrip"),
   GEMINI_ATTACHMENT_STREAM("CloudInferenceTransportTest", "geminiAttachmentOperationsCompleteStreamingRoundTrip"),
   GEMINI_IMAGE_JSON("CloudInferenceTransportTest", "geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"),
+  GEMINI_IMAGE_GENERATION_JSON("CloudInferenceTransportTest", "geminiImageGenerationParsesInlineImageAndText"),
+  GEMINI_IMAGE_EDITING_JSON("CloudInferenceTransportTest", "geminiImageEditingSerializesReferenceImageAndParsesInlineImage"),
+  GEMINI_IMAGE_OUTPUT_VALIDATION("CloudInferenceTransportTest", "geminiRejectsMalformedGeneratedImageParts"),
   IMAGE_INPUT_COUNT_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches"),
   IMAGE_REQUEST_PAYLOAD_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsAggregatePayloadOverLimitBeforeDispatch"),
   IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches"),
@@ -457,6 +460,18 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_SSE_FRAMING,
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.REMOTE_IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
+      CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION -> setOf(
+        GalleryAdapterTestCase.GEMINI_IMAGE_GENERATION_JSON,
+        GalleryAdapterTestCase.GEMINI_IMAGE_EDITING_JSON,
+        GalleryAdapterTestCase.GEMINI_IMAGE_OUTPUT_VALIDATION,
+        GalleryAdapterTestCase.GEMINI_JSON_RESPONSE_VALIDATION,
+        GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
+        GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
+        GalleryAdapterTestCase.GEMINI_RETRY_BOUNDARY,
+        GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
+        GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY,
+        GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT,
+      )
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
@@ -853,6 +868,18 @@ class CloudCapabilityDiscoveryEngine(
         "The exact gemini-omni-1.2-flash model and its documented Interactions video-generation route are verified.",
       )
     }
+    if (
+      model.provider == CloudProvider.GEMINI_DEVELOPER &&
+      operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION) &&
+      model.id !in GEMINI_IMAGE_OUTPUT_MODEL_IDS
+    ) {
+      return evidence(
+        CloudEvidenceStatus.UNSUPPORTED,
+        identity,
+        listOf(definition.evidenceSource),
+        "The exact Gemini model ID is not in the documented GenerateContent image generation/editing model set.",
+      )
+    }
     if (model.provider == CloudProvider.OPENROUTER) {
       val endpointEvidence = openRouterEndpointEvidence(model, operation, identity)
       if (endpointEvidence.status != CloudEvidenceStatus.VERIFIED) return endpointEvidence
@@ -1139,7 +1166,7 @@ class CloudCapabilityDiscoveryEngine(
     CloudOperation.AUDIO_TRANSCRIPTION -> setOf(ModelModality.AUDIO) to setOf(ModelModality.TEXT)
     CloudOperation.VIDEO_ANALYSIS -> setOf(ModelModality.VIDEO) to setOf(ModelModality.TEXT)
     CloudOperation.DOCUMENT_ANALYSIS -> setOf(ModelModality.FILE) to setOf(ModelModality.TEXT)
-    CloudOperation.IMAGE_EDITING -> setOf(ModelModality.IMAGE) to setOf(ModelModality.IMAGE)
+    CloudOperation.IMAGE_EDITING -> setOf(ModelModality.TEXT, ModelModality.IMAGE) to setOf(ModelModality.IMAGE)
     CloudOperation.AUDIO_EDITING -> setOf(ModelModality.AUDIO) to setOf(ModelModality.AUDIO)
     CloudOperation.VIDEO_EDITING -> setOf(ModelModality.VIDEO) to setOf(ModelModality.VIDEO)
     CloudOperation.IMAGE_GENERATION -> setOf(ModelModality.TEXT) to setOf(ModelModality.IMAGE)
@@ -1187,6 +1214,18 @@ class CloudCapabilityDiscoveryEngine(
     const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/background-execution"
     const val GEMINI_OMNI_VIDEO_DOC = "https://github.com/google/skills/blob/main/skills/cloud/gemini-api/references/media_generation.md"
     const val GEMINI_OMNI_VIDEO_MODEL_ID = "gemini-omni-1.2-flash"
+    const val GEMINI_IMAGE_GENERATION_DOC =
+      "https://docs.cloud.google.com/gemini/platform/models/capabilities/image-generation"
+    const val GEMINI_IMAGE_EDITING_DOC =
+      "https://docs.cloud.google.com/gemini/platform/models/capabilities/gemini-edit-images"
+    val GEMINI_IMAGE_OUTPUT_MODEL_IDS = setOf(
+      "gemini-nano-banana-3",
+      "gemini-nano-banana-2.1",
+      "gemini-3.1-flash-lite-image",
+      "gemini-3.1-flash-image",
+      "gemini-3-pro-image",
+      "gemini-2.5-flash-image",
+    )
 
     internal fun defaultProviderOperations(): List<ProviderOperationDefinition> = buildList {
       fun gemini(
@@ -1220,15 +1259,17 @@ class CloudCapabilityDiscoveryEngine(
         CloudOperation.DOCUMENT_ANALYSIS).forEach { gemini(it) }
       gemini(
         CloudOperation.IMAGE_EDITING,
-        request = "Model-specific GenerateContent image parts or Imagen predict request; separate output-image handling required",
-        response = "Provider image result; Gallery image-output parser/renderer not implemented",
-        source = "https://ai.google.dev/gemini-api/docs/image-generation",
+        request = "Gemini Content/Part JSON; GenerateContent text prompt plus inline image parts; generationConfig.responseModalities TEXT and IMAGE",
+        response = "GenerateContent candidate inlineData image parts; bounded MIME/signature validation and shared chat image delivery",
+        source = GEMINI_IMAGE_EDITING_DOC,
+        lifecycle = "Single GenerateContent JSON response for Gallery; provider streamGenerateContent SSE route exists but Gallery intentionally uses JSON for image output; cancellation propagates through Ktor",
       )
       gemini(
         CloudOperation.IMAGE_GENERATION,
-        request = "Native image models use GenerateContent; Imagen models use predict",
-        response = "Image bytes/parts and safety metadata; Gallery image-output parser/renderer not implemented",
-        source = "https://ai.google.dev/gemini-api/docs/image-generation",
+        request = "Gemini Content/Part JSON; GenerateContent text prompt; generationConfig.responseModalities TEXT and IMAGE",
+        response = "GenerateContent candidate inlineData image parts; bounded MIME/signature validation and shared chat image delivery",
+        source = GEMINI_IMAGE_GENERATION_DOC,
+        lifecycle = "Single GenerateContent JSON response for Gallery; provider streamGenerateContent SSE route exists but Gallery intentionally uses JSON for image output; cancellation propagates through Ktor",
       )
       gemini(
         CloudOperation.AUDIO_GENERATION,
@@ -1355,6 +1396,7 @@ class CloudCapabilityDiscoveryEngine(
           resultDelivery = when (operation) {
             CloudOperation.EMBEDDINGS -> "Typed vectors are delivered to the shared semantic-retrieval EmbeddingProvider contract; vectors are not rendered as chat."
             CloudOperation.VIDEO_GENERATION -> "Typed image/audio/video artifacts are delivered to Gallery-owned private artifact storage; inline bytes are bounded and provider URI delivery remains an explicit separate handoff."
+            CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION -> "Validated generated image artifacts are delivered to assistant-side ChatMessageImage entries through the shared chat renderer and persistence path."
             else -> "Text and validated tool calls are delivered to the existing shared Gallery chat/agent renderers; media output is not claimed."
           },
           streamingOrAsyncLifecycle = if (operation == CloudOperation.VIDEO_GENERATION) {
@@ -1363,6 +1405,10 @@ class CloudCapabilityDiscoveryEngine(
             "Single JSON response; no streaming; one bounded retry for transient network/5xx failures; 429 is not replayed; coroutine cancellation propagates through Ktor."
           } else if (operation == CloudOperation.EMBEDDINGS) {
             "Single JSON response; no streaming; OpenRouter's bounded transient retry policy and coroutine cancellation."
+          } else if (provider == CloudProvider.GEMINI_DEVELOPER &&
+            operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION)
+          ) {
+            "Single GenerateContent JSON response with responseModalities TEXT and IMAGE; no SSE image output."
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
@@ -1407,6 +1453,20 @@ class CloudCapabilityDiscoveryEngine(
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "Gemini Content Part inline PDF data", "geminiContents PDF inlineData serializer", "GenerateContent text response",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.DOCUMENT_ANALYSIS), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/document-processing"))
+      adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_EDITING,
+        setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        "Gemini GenerateContent text prompt plus one or more inlineData reference images; responseModalities TEXT and IMAGE",
+        "geminiContents serializes source images; generationConfig explicitly requests image output",
+        "Candidate text plus validated inlineData image parts; thought parts skipped; malformed, oversized, or non-image artifacts rejected",
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_EDITING),
+        listOf(GEMINI_IMAGE_EDITING_DOC))
+      adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_GENERATION,
+        setOf(ModelModality.TEXT),
+        "Gemini GenerateContent text prompt; responseModalities TEXT and IMAGE",
+        "Text prompt serializer plus explicit generationConfig.responseModalities",
+        "Candidate text plus validated inlineData image parts; thought parts skipped; malformed, oversized, or non-image artifacts rejected",
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_GENERATION),
+        listOf(GEMINI_IMAGE_GENERATION_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING, image,
         "OpenRouter Chat Completions image_url content part", "OpenRouter image_url/data-URL serializer", "Chat Completions text/tool response parser",
         requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING), listOf(OPENROUTER_CHAT_DOC, OPENROUTER_MULTIMODAL_DOC))

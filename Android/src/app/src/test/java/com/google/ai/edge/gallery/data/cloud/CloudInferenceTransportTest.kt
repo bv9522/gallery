@@ -1060,6 +1060,120 @@ data: [DONE]
   }
 
   @Test
+  fun geminiImageGenerationParsesInlineImageAndText() = runBlocking {
+    var capturedBody = ""
+    val png = byteArrayOf(
+      0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+    )
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      assertTrue(request.url.toString().endsWith(":generateContent"))
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"A blue square."},{"thought":true,"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}},{"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val base = request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.1-flash-image")
+      val result = source.generate(base.copy(
+        stream = false,
+        operation = CloudOperation.IMAGE_GENERATION,
+        model = base.model.copy(
+          capabilities = base.model.capabilities.copy(
+            outputModalities = setOf(ModelModality.IMAGE),
+          ),
+        ),
+      ))
+      assertEquals("A blue square.", result.text)
+      assertEquals(1, result.images.size)
+      assertEquals("image/png", result.images.single().mimeType)
+      assertEquals(png.toList(), result.images.single().copyBytes().toList())
+      assertTrue(capturedBody.contains("\"responseModalities\":[\"TEXT\",\"IMAGE\"]"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiImageEditingSerializesReferenceImageAndParsesInlineImage() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Edited image."},{"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val base = attachmentRequest(
+        CloudProvider.GEMINI_DEVELOPER,
+        CloudOperation.IMAGE_EDITING,
+        CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+      )
+      val result = source.generate(base.copy(
+        model = base.model.copy(
+          id = "gemini-2.5-flash-image",
+          registryMetadata = base.model.registryMetadata!!.copy(
+            exactModelId = "gemini-2.5-flash-image",
+          ),
+          capabilities = base.model.capabilities.copy(
+            outputModalities = setOf(ModelModality.IMAGE),
+          ),
+        ),
+      ))
+      assertEquals("Edited image.", result.text)
+      assertEquals(1, result.images.size)
+      assertTrue(capturedBody.contains("\"responseModalities\":[\"TEXT\",\"IMAGE\"]"))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiRejectsMalformedGeneratedImageParts() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"not-base64"}}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val base = request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.1-flash-image")
+      val failure = runCatching {
+        source.generate(base.copy(
+          stream = false,
+          operation = CloudOperation.IMAGE_GENERATION,
+          model = base.model.copy(
+            capabilities = base.model.capabilities.copy(
+              outputModalities = setOf(ModelModality.IMAGE),
+            ),
+          ),
+        ))
+      }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertTrue(failure?.message.orEmpty().contains("malformed base64"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText() = runBlocking {
     var capturedBody = ""
     val client = HttpClient(MockEngine { request ->

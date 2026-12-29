@@ -1080,3 +1080,19 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 
 - The F1 decode boundary also verifies Android's decoded MIME type and enforces a 40-million-pixel aggregate budget across all generated images in a single response, preventing a multi-image response from multiplying the per-image allocation ceiling.
 - Generated images are visible and persisted in the chat timeline. They are not yet rehydrated into provider-native conversation context for follow-up turns; F2/F3 must implement and test provider-specific assistant-image history serialization before claiming iterative editing continuity.
+
+
+### Slice F2 — Gemini GenerateContent image operations (2026-12-29)
+
+**Implemented in source; validation deferred.**
+
+- Implemented Gemini GenerateContent image output for image generation and reference-image editing. The request explicitly asks for both text and image response modalities; image editing retains the user's inline image attachment and text instruction.
+- The response parser extracts candidate `inlineData` image parts, skips model thought parts, validates base64 before allocation, enforces JPEG/PNG/WebP/GIF signatures and the shared output byte/count/aggregate limits, and requires a successful `STOP` finish reason. Malformed, unsupported, partial, blocked, or missing image output fails closed.
+- Image output uses a bounded non-streaming GenerateContent response. Gallery does not use the provider SSE path for these operations because the current Gallery stream parser does not deliver image artifacts.
+- Increased the response-body ceiling only for successful Gemini image-output responses to 36 MiB so base64 encoding can carry the 24 MiB aggregate decoded-image ceiling. Ordinary responses and provider error bodies retain the 16 MiB limit.
+- Exact Gemini GenerateContent image model allowlist is limited to the six model IDs documented for both image generation and editing: `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3.1-flash-lite-image`, `gemini-3.1-flash-image`, `gemini-3-pro-image`, and `gemini-2.5-flash-image`. `virtual-try-on-001` is intentionally excluded from this GenerateContent adapter: it is generation-listed but not in the documented editing model set, and Gallery does not have a separate prediction adapter for it.
+- Image editing now requires verified exact-model TEXT+IMAGE input and IMAGE output modalities; image generation requires TEXT input and IMAGE output. Both also require the exact model to report the GenerateContent method and the Gallery adapter to be tested.
+- Added transport tests for generation, reference-image editing, thought-part exclusion, malformed base64, request modality configuration, and capability tests for exact-model allowlisting and operation-specific modalities.
+- Tests have been added but not run. No live Gemini provider request, paid inference, build, device test, or workflow was run.
+
+**F2 status:** Source implementation and tests are in place. Eligibility remains gated by the existing adapter-validation evidence manifest until the full Ask Image validation workflow is run at the end. OpenRouter's separate Images API remains F3 work.

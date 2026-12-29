@@ -611,6 +611,7 @@ class CloudCapabilityDiscoveryTest {
 
     val imageEditingCandidate = imageUnderstandingOnly.copy(
       provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-2.5-flash-image",
       capabilities = CloudModelCapabilities(
         inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
         outputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
@@ -618,12 +619,58 @@ class CloudCapabilityDiscoveryTest {
       supportedGenerationMethods = setOf("generateContent"),
       generationMethodsReported = true,
       capabilitySourceUrl = CloudCapabilityDiscoveryEngine.GEMINI_CONTENT_DOC,
+      registryMetadata = imageUnderstandingOnly.registryMetadata!!.copy(
+        exactModelId = "gemini-2.5-flash-image",
+      ),
     )
     val editing = engine.discover(imageEditingCandidate, CloudOperation.IMAGE_EDITING)
     assertEquals(CloudEvidenceStatus.VERIFIED, editing.modelCapability.status)
     assertEquals(CloudEvidenceStatus.VERIFIED, editing.providerOperation.status)
-    assertFalse("Image input and output do not replace a Gallery editing adapter", editing.eligible)
-    assertTrue(editing.reasons.any { it.contains("adapter", ignoreCase = true) })
+    assertTrue("Documented exact Gemini image models with verified input/output modalities and a tested adapter enable editing", editing.eligible)
+
+    val imageGenerationCandidate = imageEditingCandidate.copy(
+      id = "gemini-3.1-flash-image",
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.IMAGE),
+      ),
+      registryMetadata = imageEditingCandidate.registryMetadata!!.copy(
+        exactModelId = "gemini-3.1-flash-image",
+      ),
+    )
+    assertTrue(engine.discover(imageGenerationCandidate, CloudOperation.IMAGE_GENERATION).eligible)
+
+    val undocumentedModel = imageGenerationCandidate.copy(
+      id = "gemini-3.8-flash",
+      registryMetadata = imageGenerationCandidate.registryMetadata!!.copy(
+        exactModelId = "gemini-3.8-flash",
+      ),
+    )
+    val unsupportedGeneration = engine.discover(undocumentedModel, CloudOperation.IMAGE_GENERATION)
+    assertEquals(CloudEvidenceStatus.UNSUPPORTED, unsupportedGeneration.providerOperation.status)
+    assertFalse(unsupportedGeneration.eligible)
+
+    val predictOnlyModel = imageGenerationCandidate.copy(
+      id = "virtual-try-on-001",
+      registryMetadata = imageGenerationCandidate.registryMetadata!!.copy(
+        exactModelId = "virtual-try-on-001",
+      ),
+    )
+    assertFalse(
+      "The separate virtual try-on prediction model is not routed through GenerateContent.",
+      engine.discover(predictOnlyModel, CloudOperation.IMAGE_GENERATION).eligible,
+    )
+
+    val noTextEditModel = imageEditingCandidate.copy(
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.IMAGE),
+        outputModalities = setOf(ModelModality.IMAGE),
+      ),
+    )
+    assertEquals(
+      CloudEvidenceStatus.UNSUPPORTED,
+      engine.discover(noTextEditModel, CloudOperation.IMAGE_EDITING).modelCapability.status,
+    )
 
     val embeddingOnly = model(modalities = setOf(ModelModality.TEXT)).copy(
       id = "openai/exact-embedding-model",

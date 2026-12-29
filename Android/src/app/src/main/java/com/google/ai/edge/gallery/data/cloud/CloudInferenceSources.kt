@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.util.Locale
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -176,6 +177,12 @@ class GeminiDeveloperInferenceSource @Inject constructor(
   private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
+    require(
+      request.operation != CloudOperation.IMAGE_EDITING &&
+        request.operation != CloudOperation.IMAGE_GENERATION
+    ) {
+      "Gemini image generation and editing use the bounded non-streaming GenerateContent result parser."
+    }
     val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
     val body = buildJsonObject {
@@ -185,12 +192,22 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
         }
       }
-      if (request.maxOutputTokens != null || request.temperature != null || request.thinkingLevel != null) {
+      val requestsImageOutput = request.operation == CloudOperation.IMAGE_EDITING ||
+        request.operation == CloudOperation.IMAGE_GENERATION
+      if (request.maxOutputTokens != null || request.temperature != null ||
+        request.thinkingLevel != null || requestsImageOutput
+      ) {
         putJsonObject("generationConfig") {
           request.maxOutputTokens?.let { put("maxOutputTokens", it) }
           request.temperature?.let { put("temperature", it) }
           request.thinkingLevel?.let { level ->
             putJsonObject("thinkingConfig") { put("thinkingLevel", level.name) }
+          }
+          if (requestsImageOutput) {
+            putJsonArray("responseModalities") {
+              add(JsonPrimitive("TEXT"))
+              add(JsonPrimitive("IMAGE"))
+            }
           }
         }
       }
@@ -420,12 +437,22 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           putJsonArray("parts") { add(buildJsonObject { put("text", system.content) }) }
         }
       }
-      if (request.maxOutputTokens != null || request.temperature != null || request.thinkingLevel != null) {
+      val requestsImageOutput = request.operation == CloudOperation.IMAGE_EDITING ||
+        request.operation == CloudOperation.IMAGE_GENERATION
+      if (request.maxOutputTokens != null || request.temperature != null ||
+        request.thinkingLevel != null || requestsImageOutput
+      ) {
         putJsonObject("generationConfig") {
           request.maxOutputTokens?.let { put("maxOutputTokens", it) }
           request.temperature?.let { put("temperature", it) }
           request.thinkingLevel?.let { level ->
             putJsonObject("thinkingConfig") { put("thinkingLevel", level.name) }
+          }
+          if (requestsImageOutput) {
+            putJsonArray("responseModalities") {
+              add(JsonPrimitive("TEXT"))
+              add(JsonPrimitive("IMAGE"))
+            }
           }
         }
       }
@@ -454,7 +481,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       contentType(ContentType.Application.Json)
       setBody(body.toString())
     }
-    val responseText = response.readCloudBodyBounded(CloudProvider.GEMINI_DEVELOPER)
+    val responseText = response.readCloudBodyBounded(
+      CloudProvider.GEMINI_DEVELOPER,
+      maxBytes = if (
+        response.status.isSuccess() &&
+          (request.operation == CloudOperation.IMAGE_EDITING ||
+            request.operation == CloudOperation.IMAGE_GENERATION)
+      ) MAX_CLOUD_IMAGE_RESPONSE_BODY_BYTES else MAX_CLOUD_RESPONSE_BODY_BYTES,
+    )
     if (!response.status.isSuccess()) {
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
@@ -500,47 +534,118 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     }
     val text = StringBuilder()
     val toolCalls = mutableListOf<CloudToolCall>()
-    parts.forEachIndexed { index, element ->
-      val part = element as? JsonObject ?: throw invalidCloudProviderResponse(
-        CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed content part.", requestId,
-      )
-      val rawText = part["text"]
-      if (rawText != null && (rawText !is JsonPrimitive || !rawText.isString)) {
-        throw invalidCloudProviderResponse(
-          CloudProvider.GEMINI_DEVELOPER, "Gemini returned a non-text text field.", requestId,
+    val images = mutableListOf<CloudGeneratedImage>()
+    try {
+      parts.forEachIndexed { index, element ->
+        val part = element as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed content part.", requestId,
+        )
+        if (part["thought"]?.let { it is JsonPrimitive && it.content == "true" } == true) {
+          return@forEachIndexed
+        }
+        val rawText = part["text"]
+        if (rawText != null && (rawText !is JsonPrimitive || !rawText.isString)) {
+          throw invalidCloudProviderResponse(
+            CloudProvider.GEMINI_DEVELOPER, "Gemini returned a non-text text field.", requestId,
+          )
+        }
+        part.string("text")?.let { value ->
+          if (text.length.toLong() + value.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini response exceeded Gallery's 8 MiB text limit.", requestId)
+          text.append(value)
+        }
+        val rawInlineData = part["inlineData"]
+        if (rawInlineData != null) {
+          val inlineData = rawInlineData as? JsonObject ?: throw invalidCloudProviderResponse(
+            CloudProvider.GEMINI_DEVELOPER, "Gemini returned malformed inline image data.", requestId,
+          )
+          val mimeType = inlineData.string("mimeType")?.takeIf { it.isNotBlank() }
+            ?: throw invalidCloudProviderResponse(
+              CloudProvider.GEMINI_DEVELOPER, "Gemini image output omitted its MIME type.", requestId,
+            )
+          val encoded = inlineData.string("data")?.takeIf { it.isNotBlank() }
+            ?: throw invalidCloudProviderResponse(
+              CloudProvider.GEMINI_DEVELOPER, "Gemini image output omitted its encoded data.", requestId,
+            )
+          val maxEncodedChars = ((MAX_CLOUD_GENERATED_IMAGE_BYTES.toLong() + 2L) / 3L) * 4L
+          if (encoded.length.toLong() > maxEncodedChars) {
+            throw invalidCloudProviderResponse(
+              CloudProvider.GEMINI_DEVELOPER, "Gemini image output exceeded Gallery's per-image encoded limit.", requestId,
+            )
+          }
+          val decoded = try {
+            Base64.getDecoder().decode(encoded)
+          } catch (_: IllegalArgumentException) {
+            throw invalidCloudProviderResponse(
+              CloudProvider.GEMINI_DEVELOPER, "Gemini returned malformed base64 image data.", requestId,
+            )
+          }
+          val image = try {
+            CloudGeneratedImage.create(decoded, mimeType)
+          } catch (_: IllegalArgumentException) {
+            throw invalidCloudProviderResponse(
+              CloudProvider.GEMINI_DEVELOPER, "Gemini returned an unsupported or malformed image artifact.", requestId,
+            )
+          } finally {
+            decoded.fill(0)
+          }
+          val nextTotal = images.sumOf { it.sizeBytes.toLong() } + image.sizeBytes
+          if (images.size >= MAX_CLOUD_GENERATED_IMAGE_COUNT ||
+            nextTotal > MAX_CLOUD_GENERATED_IMAGE_TOTAL_BYTES
+          ) {
+            image.clear()
+            throw invalidCloudProviderResponse(
+              CloudProvider.GEMINI_DEVELOPER, "Gemini image output exceeded Gallery's count or aggregate byte limit.", requestId,
+            )
+          }
+          images += image
+        }
+        val rawFunctionCall = part["functionCall"]
+        val functionCall = rawFunctionCall as? JsonObject
+          ?: if (rawFunctionCall == null) null else throw invalidCloudProviderResponse(
+            CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed function call.", requestId,
+          )
+        if (functionCall == null) return@forEachIndexed
+        val name = functionCall.string("name")?.takeIf { it.isNotBlank() }
+          ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned a function call without a name.", requestId)
+        val args = functionCall["args"] as? JsonObject
+          ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned malformed function-call arguments.", requestId)
+        toolCalls += CloudToolCall(
+          id = functionCall.string("id") ?: "gemini-$index-$name", name = name,
+          argumentsJson = args.toString(), providerToolCallId = functionCall.string("id"),
+          providerCallPartJson = part.toString(),
         )
       }
-      part.string("text")?.let { value ->
-        if (text.length.toLong() + value.length > MAX_CLOUD_STREAM_TEXT_CHARS) throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini response exceeded Gallery's 8 MiB text limit.", requestId)
-        text.append(value)
-      }
-      val rawFunctionCall = part["functionCall"]
-      val functionCall = rawFunctionCall as? JsonObject
-        ?: if (rawFunctionCall == null) null else throw invalidCloudProviderResponse(
-          CloudProvider.GEMINI_DEVELOPER, "Gemini returned a malformed function call.", requestId,
-        )
-      if (functionCall == null) return@forEachIndexed
-      val name = functionCall.string("name")?.takeIf { it.isNotBlank() }
-        ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned a function call without a name.", requestId)
-      val args = functionCall["args"] as? JsonObject
-        ?: throw invalidCloudProviderResponse(CloudProvider.GEMINI_DEVELOPER, "Gemini returned malformed function-call arguments.", requestId)
-      toolCalls += CloudToolCall(
-        id = functionCall.string("id") ?: "gemini-$index-$name", name = name,
-        argumentsJson = args.toString(), providerToolCallId = functionCall.string("id"),
-        providerCallPartJson = part.toString(),
-      )
+    } catch (failure: Throwable) {
+      images.forEach { it.clear() }
+      throw failure
     }
     try {
       validateGeminiFunctionCallSignatureBatch(request.model.id, toolCalls)
     } catch (_: IllegalArgumentException) {
+      images.forEach { it.clear() }
       throw invalidCloudProviderResponse(
         CloudProvider.GEMINI_DEVELOPER, "Gemini returned an invalid function-call signature batch.", requestId,
       )
     }
-    val finishReason = geminiFinishReason(candidate.string("finishReason"), toolCalls.isNotEmpty(), requestId)
+    val finishReason = try {
+      geminiFinishReason(candidate.string("finishReason"), toolCalls.isNotEmpty(), requestId)
+    } catch (failure: Throwable) {
+      images.forEach { it.clear() }
+      throw failure
+    }
+    val isImageOutputOperation = request.operation == CloudOperation.IMAGE_EDITING ||
+      request.operation == CloudOperation.IMAGE_GENERATION
+    if (isImageOutputOperation && finishReason != CloudFinishReason.STOP) {
+      images.forEach { it.clear() }
+      throw invalidCloudProviderResponse(
+        CloudProvider.GEMINI_DEVELOPER,
+        "Gemini image generation/editing did not complete with a successful STOP finish reason.",
+        requestId,
+      )
+    }
     val usage = root["usageMetadata"] as? JsonObject
     return CloudInferenceResult(
-      text = text.toString(), toolCalls = toolCalls,
+      text = text.toString(), toolCalls = toolCalls, images = images,
       usage = CloudTokenUsage(
         inputTokens = usage?.long("promptTokenCount"), outputTokens = usage?.long("candidatesTokenCount"),
         totalTokens = usage?.long("totalTokenCount"), cachedInputTokens = usage?.long("cachedContentTokenCount"),
@@ -1717,11 +1822,15 @@ internal fun geminiToolResponsePayload(content: String): JsonObject {
 }
 
 private const val MAX_CLOUD_RESPONSE_BODY_BYTES = 16L * 1024L * 1024L
-private suspend fun HttpResponse.readCloudBodyBounded(provider: CloudProvider): String {
+private const val MAX_CLOUD_IMAGE_RESPONSE_BODY_BYTES = 36L * 1024L * 1024L
+private suspend fun HttpResponse.readCloudBodyBounded(
+  provider: CloudProvider,
+  maxBytes: Long = MAX_CLOUD_RESPONSE_BODY_BYTES,
+): String {
   val channel = bodyAsChannel(); val output = ByteArrayOutputStream(); val buffer = ByteArray(8192); var total = 0L
   while (true) { val count = channel.readAvailable(buffer, 0, buffer.size); if (count < 0) break; if (count == 0) continue
     total += count
-    if (total > MAX_CLOUD_RESPONSE_BODY_BYTES) throw CloudProviderException(provider, 413, "Cloud provider response exceeded Gallery's 16 MiB response limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
+    if (total > maxBytes) throw CloudProviderException(provider, 413, "Cloud provider response exceeded Gallery's ${maxBytes / (1024L * 1024L)} MiB response limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
     output.write(buffer, 0, count)
   }
   return output.toByteArray().toString(Charsets.UTF_8)
