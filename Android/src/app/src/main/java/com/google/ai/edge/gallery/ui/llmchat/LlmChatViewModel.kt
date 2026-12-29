@@ -66,6 +66,8 @@ import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionIdentity
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionLifecycle
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationRequest
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessage
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessageRole
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImageInput
 import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
 import com.google.ai.edge.gallery.di.IoDispatcher
@@ -458,6 +460,53 @@ open class LlmChatViewModelBase(
     onTerminal: (CloudTurnOutcome) -> Unit = {},
   ) {
     val identity = selection.identity
+    val askImageRequest =
+      if (currentTaskId == BuiltInTaskId.LLM_ASK_IMAGE) {
+        val askImageOperation =
+          when (operation) {
+            com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_UNDERSTANDING ->
+              AskImageOperation.UNDERSTANDING
+            com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_EDITING ->
+              AskImageOperation.EDITING
+            com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION ->
+              AskImageOperation.GENERATION
+            else -> {
+              onError("Ask Image does not support the requested Cloud operation.")
+              return
+            }
+          }
+        try {
+          AskImageConversationRequest(
+            identity = AskImageSessionIdentity(
+              backend = AskImageBackend.CLOUD,
+              providerId = identity.provider,
+              modelId = identity.modelId,
+              sessionId = currentSessionId,
+            ),
+            operation = askImageOperation,
+            systemInstruction = _uiSystemPrompt.value.ifEmpty { null },
+            history = runtimeExecutor.cloudConversationHistory().orEmpty().mapNotNull { message ->
+              val role = when (message.role) {
+                CloudMessageRole.USER -> AskImageMessageRole.USER
+                CloudMessageRole.ASSISTANT -> AskImageMessageRole.ASSISTANT
+                else -> null
+              } ?: return@mapNotNull null
+              message.content.takeIf(String::isNotBlank)?.let {
+                AskImageMessage(role = role, text = it)
+              }
+            },
+            prompt = input,
+            // The existing Cloud adapter owns media serialization and consent-gated attachment
+            // transport. Keep those payloads in AgentRequest rather than copying bytes here.
+            images = emptyList(),
+          )
+        } catch (error: IllegalArgumentException) {
+          onError(error.message ?: "The Cloud Ask Image request is invalid.")
+          return
+        }
+      } else {
+        null
+      }
     val accelerator = "cloud"
     _cloudInferenceMetrics.value = null
     viewModelScope.launch(Dispatchers.Default) {
@@ -471,12 +520,19 @@ open class LlmChatViewModelBase(
       try {
         val request =
           AgentRequest(
-            query = input,
+            query = askImageRequest?.prompt ?: input,
             attachments = attachments,
-            metadata = mapOf(
-              AgentRequest.SESSION_ID to currentSessionId,
-              AgentRequest.CLOUD_OPERATION to operation.name,
-            ),
+            metadata = buildMap {
+              put(AgentRequest.SESSION_ID, currentSessionId)
+              put(AgentRequest.CLOUD_OPERATION, operation.name)
+              askImageRequest?.let { askImage ->
+                put("ask_image_backend", askImage.identity.backend.name)
+                put("ask_image_provider", askImage.identity.providerId.orEmpty())
+                put("ask_image_model", askImage.identity.modelId)
+                put("ask_image_session", askImage.identity.sessionId)
+                put("ask_image_operation", askImage.operation.name)
+              }
+            },
           )
         runtimeExecutor.executeStream(AgentExecutionContext(), request).collect { event ->
           if (terminalGate.isTerminal) return@collect
