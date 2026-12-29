@@ -160,15 +160,16 @@ data class VideoMomentFinderUiState(
   val activeEmbeddingModelIdentity: String? = null,
   /** True only while a Cloud embedding session is the active Video Moment index. */
   val isCloudEmbedding: Boolean = false,
-  /** Cloud-specific processing/search state for the shared Local/Cloud UI. */
-  val isCloudProcessing: Boolean get() = isCloudEmbedding && projectProcessProgress != null,
-  val isCloudSearching: Boolean get() = isCloudEmbedding && isSearching,
   val searchResults: List<MomentSearchResult> = emptyList(),
   val mergedIntervals: List<MergedMomentInterval> = emptyList(),
   val isSearching: Boolean = false,
   val hasPerformedSearch: Boolean = false,
   val selectedResultId: String? = null,
-)
+) {
+  /** Cloud-specific processing/search state for the shared Local/Cloud UI. */
+  val isCloudProcessing: Boolean get() = isCloudEmbedding && projectProcessProgress != null
+  val isCloudSearching: Boolean get() = isCloudEmbedding && isSearching
+}
 
 @HiltViewModel
 class VideoMomentFinderViewModel
