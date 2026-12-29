@@ -189,6 +189,7 @@ fun normalizeLocalAskImageBitmaps(bitmaps: List<Bitmap>): List<AskImageImageInpu
 
 /** Stable, provider-neutral failures so Local and Cloud surfaces can present errors consistently. */
 sealed interface AskImageFailure {
+  data class InvalidRequest(val reason: String) : AskImageFailure
   data class InvalidAttachment(val reason: String) : AskImageFailure
   data class UnsupportedOperation(val operation: AskImageOperation, val reason: String) : AskImageFailure
   data class BackendUnavailable(val backend: AskImageBackend, val reason: String) : AskImageFailure
@@ -199,6 +200,7 @@ sealed interface AskImageFailure {
 /** Converts normalized failures to concise UI text while preserving contextual cancellation detail. */
 fun AskImageFailure.toUserMessage(cancellationMessage: String = "The request was cancelled."): String =
   when (this) {
+    is AskImageFailure.InvalidRequest -> reason
     is AskImageFailure.InvalidAttachment -> reason
     is AskImageFailure.UnsupportedOperation -> reason
     is AskImageFailure.BackendUnavailable -> reason
