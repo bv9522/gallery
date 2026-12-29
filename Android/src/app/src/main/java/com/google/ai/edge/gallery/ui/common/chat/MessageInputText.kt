@@ -139,6 +139,7 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImagePreview
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.TextFile
 import com.google.ai.edge.gallery.common.convertWavToMonoWithMaxSeconds
@@ -462,18 +463,11 @@ fun MessageInputText(
         Spacer(modifier = Modifier.width(16.dp))
 
         for (image in pickedImages) {
-          Box(contentAlignment = Alignment.TopEnd) {
-            Image(
-              bitmap = image.asImageBitmap(),
-              contentDescription = stringResource(R.string.cd_image_thumbnail),
-              modifier =
-                Modifier.height(80.dp)
-                  .shadow(2.dp, shape = RoundedCornerShape(8.dp))
-                  .clip(RoundedCornerShape(8.dp))
-                  .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
-            )
-            MediaPanelCloseButton { pickedImages = pickedImages.filter { image != it } }
-          }
+          AskImageImagePreview(
+            bitmap = image,
+            contentDescription = stringResource(R.string.cd_image_thumbnail),
+            onRemove = { pickedImages = pickedImages.filter { it != image } },
+          )
         }
 
         for ((index, audioClip) in pickedAudioClips.withIndex()) {
