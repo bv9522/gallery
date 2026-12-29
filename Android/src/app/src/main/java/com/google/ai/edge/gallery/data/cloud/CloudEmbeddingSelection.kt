@@ -48,6 +48,8 @@ data class CloudEmbeddingModelChoice(
 fun CloudEmbeddingModelChoice.isVideoMomentEligible(): Boolean =
   galleryAdapterReady &&
     !catalogIsStale &&
+    exactModelEvidence.status == CloudEvidenceStatus.VERIFIED &&
+    exactModelEvidence.exactModelIdentity == exactIdentity &&
     catalogSource == CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG &&
     model.provider == CloudProvider.GEMINI_DEVELOPER &&
     model.id == "gemini-embedding-2"
