@@ -339,6 +339,48 @@ class AskImageContractTest {
     assertNotEquals(original, original.copy(sessionId = "another-session"))
   }
 
+  @Test
+  fun turnLifecycleCompletesExactlyOnce() {
+    val turn = AskImageTurnLifecycle()
+
+    assertEquals(AskImageTurnLifecycle.Phase.PREPARING, turn.snapshot())
+    assertTrue(turn.markSubmitted())
+    assertFalse(turn.markSubmitted())
+    assertEquals(AskImageTurnLifecycle.Phase.SUBMITTED, turn.snapshot())
+    assertTrue(turn.complete())
+    assertFalse(turn.fail())
+    assertFalse(turn.cancel())
+    assertEquals(AskImageTurnLifecycle.Phase.COMPLETED, turn.snapshot())
+    assertTrue(turn.isTerminal())
+  }
+
+  @Test
+  fun turnLifecycleDistinguishesCancellationBeforeAndAfterSubmission() {
+    val cancelledBeforeSubmission = AskImageTurnLifecycle()
+    assertTrue(cancelledBeforeSubmission.cancel())
+    assertEquals(AskImageTurnLifecycle.Phase.CANCELLED, cancelledBeforeSubmission.snapshot())
+    assertFalse(cancelledBeforeSubmission.markSubmitted())
+
+    val cancelledAfterSubmission = AskImageTurnLifecycle()
+    assertTrue(cancelledAfterSubmission.markSubmitted())
+    assertTrue(cancelledAfterSubmission.cancel())
+    assertEquals(AskImageTurnLifecycle.Phase.UNCERTAIN, cancelledAfterSubmission.snapshot())
+    assertFalse(cancelledAfterSubmission.complete())
+  }
+
+  @Test
+  fun turnLifecycleMarksLostTerminalResultAfterSubmissionAsUncertain() {
+    val beforeSubmission = AskImageTurnLifecycle()
+    assertTrue(beforeSubmission.fail())
+    assertEquals(AskImageTurnLifecycle.Phase.FAILED, beforeSubmission.snapshot())
+
+    val afterSubmission = AskImageTurnLifecycle()
+    assertTrue(afterSubmission.markSubmitted())
+    assertTrue(afterSubmission.fail())
+    assertEquals(AskImageTurnLifecycle.Phase.UNCERTAIN, afterSubmission.snapshot())
+    assertFalse(afterSubmission.fail())
+  }
+
   private fun localIdentity() =
     AskImageSessionIdentity(AskImageBackend.LOCAL, null, "gemma-model-id", "session-local")
 
