@@ -375,7 +375,13 @@ class NativeAgentRuntimeExecutor(
           discardAgentConversation()
         }
         val userTurnId = UUID.randomUUID().toString()
-        if (shouldResolveDeterministicIntent(currentConfig.taskId, request.attachments.isNotEmpty(), agentTools != null)) {
+        if (
+          shouldResolveDeterministicIntent(
+            taskId = currentConfig.taskId,
+            hasAttachments = request.attachments.isNotEmpty(),
+            agentToolsAvailable = agentTools != null,
+          )
+        ) {
           when (val resolution = DeterministicIntentResolver().resolve(request.query, sessionId, userTurnId)) {
             is IntentResolution.Resolved -> {
               executionStage = "deterministic operation dispatch"
