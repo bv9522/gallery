@@ -33,7 +33,7 @@ fun localAskImageOperations(): List<AskImageOperation> = listOf(AskImageOperatio
 fun resolveAskImageOperationSelection(
   selected: AskImageOperation?,
   available: List<AskImageOperation>,
-): AskImageOperation? = selected?.takeIf { it in available } ?: available.singleOrNull()
+): AskImageOperation? = selected?.takeIf { it in available } ?: available.firstOrNull()
 
 /** One operation selector shared by Local and Cloud Ask Image composers. */
 @Composable
