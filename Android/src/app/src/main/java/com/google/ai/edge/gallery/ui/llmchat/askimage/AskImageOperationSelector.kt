@@ -30,6 +30,11 @@ import androidx.compose.ui.unit.dp
 /** Current Local Gemma adapter exposes image understanding; other operations remain unavailable. */
 fun localAskImageOperations(): List<AskImageOperation> = listOf(AskImageOperation.UNDERSTANDING)
 
+fun resolveAskImageOperationSelection(
+  selected: AskImageOperation?,
+  available: List<AskImageOperation>,
+): AskImageOperation? = selected?.takeIf { it in available } ?: available.singleOrNull()
+
 /** One operation selector shared by Local and Cloud Ask Image composers. */
 @Composable
 fun AskImageOperationSelector(
@@ -53,7 +58,7 @@ fun AskImageOperationSelector(
     androidx.compose.foundation.layout.Box {
       OutlinedButton(
         onClick = { expanded = true },
-        enabled = enabled && distinctOperations.isNotEmpty(),
+        enabled = enabled && distinctOperations.size > 1,
         modifier = Modifier.testTag("ask_image_operation_selector"),
       ) {
         Text(
