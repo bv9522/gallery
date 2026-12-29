@@ -1532,13 +1532,14 @@ data: [DONE]
   @Test
   fun imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches() = runBlocking {
     var attempts = 0
-    val client = HttpClient(MockEngine {
+    val client = HttpClient(MockEngine { request ->
       attempts++
-      respond(
-        """{"candidates":[{"content":{"parts":[{"text":"Accepted."}]},"finishReason":"STOP"}]}""",
-        HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType to listOf("application/json")),
-      )
+      val body = if (request.url.host == "generativelanguage.googleapis.com") {
+        """{"candidates":[{"content":{"parts":[{"text":"Accepted."}]},"finishReason":"STOP"}]}"""
+      } else {
+        """{"choices":[{"message":{"content":"Accepted."},"finish_reason":"stop"}]}"""
+      }
+      respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
     })
     try {
       listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
@@ -1553,26 +1554,38 @@ data: [DONE]
           CloudOperation.IMAGE_UNDERSTANDING,
           CloudChatAttachment("image-1.png", "image/png", byteArrayOf(1)),
         )
-        val images = (1..11).map { index ->
+        val images = (1..10).map { index ->
+          CloudChatAttachment("image-$index.png", "image/png", byteArrayOf(index.toByte()))
+        }
+        val accepted = source.generate(base.copy(
+          messages = listOf(CloudChatMessage(
+            CloudMessageRole.USER,
+            "Compare these images.",
+            attachments = images,
+          )),
+        ))
+        assertEquals("Accepted.", accepted.text)
+
+        val excessiveImages = (1..11).map { index ->
           CloudChatAttachment("image-$index.png", "image/png", byteArrayOf(index.toByte()))
         }
         listOf(false, true).forEach { streaming ->
-          val request = base.copy(
+          val cloudRequest = base.copy(
             stream = streaming,
             messages = listOf(CloudChatMessage(
               CloudMessageRole.USER,
               "Compare these images.",
-              attachments = images,
+              attachments = excessiveImages,
             )),
           )
           val failure = runCatching {
-            if (streaming) source.stream(request).toList() else source.generate(request)
+            if (streaming) source.stream(cloudRequest).toList() else source.generate(cloudRequest)
           }.exceptionOrNull() as CloudProviderException
           assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
           assertTrue(failure.message.orEmpty().contains("between 1 and 10 image inputs"))
         }
       }
-      assertEquals("Excess image count must be rejected before network dispatch", 0, attempts)
+      assertEquals("Only the two exact-limit requests may reach the providers", 2, attempts)
     } finally {
       client.close()
     }
