@@ -149,6 +149,14 @@ class AskImageContractTest {
   @Test
   fun normalizedFailuresPreserveReasonsAndCancellationContext() {
     assertEquals(
+      "Invalid request",
+      AskImageFailure.InvalidRequest("Invalid request").toUserMessage(),
+    )
+    assertEquals(
+      "Invalid attachment",
+      AskImageFailure.InvalidAttachment("Invalid attachment").toUserMessage(),
+    )
+    assertEquals(
       "Unsupported operation",
       AskImageFailure.UnsupportedOperation(
         AskImageOperation.GENERATION,
