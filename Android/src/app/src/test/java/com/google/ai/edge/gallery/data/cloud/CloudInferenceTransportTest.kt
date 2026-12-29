@@ -1647,6 +1647,56 @@ data: [DONE]
   }
 
   @Test
+  fun imageUnderstandingRejectsAggregatePayloadOver24MiBBeforeEitherProviderDispatches() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Unexpected request"}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val oversizedImages = (1..3).map { index ->
+        CloudChatAttachment(
+          displayName = "image-$index.png",
+          mimeType = "image/png",
+          bytes = ByteArray(9 * 1024 * 1024),
+        )
+      }
+      listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
+        val credentials = FakeCloudCredentialStore(mapOf(provider to "${provider.name}-test-key"))
+        val source = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+          geminiSource(client, credentials)
+        } else {
+          openRouterSource(client, credentials)
+        }
+        val failure = runCatching {
+          source.generate(
+            attachmentRequest(
+              provider,
+              CloudOperation.IMAGE_UNDERSTANDING,
+              oversizedImages.first(),
+            ).copy(
+              messages = listOf(CloudChatMessage(
+                CloudMessageRole.USER,
+                "Compare these images.",
+                attachments = oversizedImages,
+              )),
+            ),
+          )
+        }.exceptionOrNull() as CloudProviderException
+        assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+        assertTrue(failure.message.orEmpty().contains("24 MiB per-request limit"))
+      }
+      assertEquals("Oversized image payloads must never reach either provider", 0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine { request ->
