@@ -241,7 +241,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_ATTACHMENT_STREAM("CloudInferenceTransportTest", "geminiAttachmentOperationsCompleteStreamingRoundTrip"),
   GEMINI_IMAGE_JSON("CloudInferenceTransportTest", "geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"),
   IMAGE_INPUT_COUNT_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches"),
-  IMAGE_REQUEST_PAYLOAD_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsAggregatePayloadOver24MiBBeforeEitherProviderDispatches"),
+  IMAGE_REQUEST_PAYLOAD_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsAggregatePayloadOver24MiBPayloadBeforeDispatch"),
   IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches"),
   REMOTE_IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "geminiRejectsUnsupportedRemoteAskImageMimeBeforeDispatch"),
   GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
