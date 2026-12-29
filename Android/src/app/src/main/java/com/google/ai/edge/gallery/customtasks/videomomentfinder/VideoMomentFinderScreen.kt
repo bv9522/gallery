@@ -16,6 +16,7 @@
 
 package com.google.ai.edge.gallery.customtasks.videomomentfinder
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -23,7 +24,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,12 +70,12 @@ import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelChoice
 import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudVideoMomentSessionViewModel
-import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
-import kotlinx.coroutines.launch
 import com.google.ai.edge.gallery.proto.VideoClip
 import com.google.ai.edge.gallery.proto.VideoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
+import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import kotlinx.coroutines.launch
 
 data class ClipEditorArgs(
   val project: VideoMomentProject,
@@ -393,7 +393,7 @@ fun VideoMomentFinderScreen(
     val choice = checkNotNull(pendingCloudChoice)
     androidx.compose.material3.AlertDialog(
       onDismissRequest = {
-        if (!cloudSessionState.isCreating) showCloudConsent = false
+        if (!cloudSessionState.isCreating && !isSwitchingBackend) showCloudConsent = false
       },
       title = { Text("Use Cloud embeddings?") },
       text = {
@@ -449,7 +449,7 @@ fun VideoMomentFinderScreen(
       },
       dismissButton = {
         OutlinedButton(
-          enabled = !cloudSessionState.isCreating,
+          enabled = !cloudSessionState.isCreating && !isSwitchingBackend,
           onClick = { showCloudConsent = false },
         ) { Text("Cancel") }
       },
