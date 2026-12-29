@@ -18,6 +18,34 @@ package com.google.ai.edge.gallery.ui.llmchat.askimage
 
 import android.graphics.Bitmap
 
+private const val DEFAULT_MAX_IMAGE_BYTES = 20 * 1024 * 1024
+private const val MAX_IMAGE_PIXELS = 40_000_000L
+private const val MAX_IMAGE_COUNT = 10
+private val SUPPORTED_ENCODED_IMAGE_MIME_TYPES =
+  setOf("image/jpeg", "image/png", "image/webp", "image/gif")
+
+private fun hasMatchingSignature(bytes: ByteArray, mimeType: String): Boolean =
+  when (mimeType) {
+    "image/jpeg" ->
+      bytes.size >= 3 &&
+        bytes[0] == 0xFF.toByte() &&
+        bytes[1] == 0xD8.toByte() &&
+        bytes[2] == 0xFF.toByte()
+    "image/png" ->
+      bytes.size >= 8 &&
+        bytes.take(8).map { it.toInt() and 0xFF } ==
+          listOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    "image/webp" ->
+      bytes.size >= 12 &&
+        String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+        String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+    "image/gif" ->
+      bytes.size >= 6 &&
+        (String(bytes, 0, 6, Charsets.US_ASCII) == "GIF87a" ||
+          String(bytes, 0, 6, Charsets.US_ASCII) == "GIF89a")
+    else -> false
+  }
+
 /** Execution backends are deliberately explicit so Local and Cloud histories cannot collide. */
 enum class AskImageBackend {
   LOCAL,
@@ -229,33 +257,4 @@ class AskImageSessionLifecycle {
     phase = Phase.CLOSED
   }
 
-  private companion object {
-    const val DEFAULT_MAX_IMAGE_BYTES = 20 * 1024 * 1024
-    const val MAX_IMAGE_PIXELS = 40_000_000L
-    const val MAX_IMAGE_COUNT = 10
-    val SUPPORTED_ENCODED_IMAGE_MIME_TYPES =
-      setOf("image/jpeg", "image/png", "image/webp", "image/gif")
-
-    fun hasMatchingSignature(bytes: ByteArray, mimeType: String): Boolean =
-      when (mimeType) {
-        "image/jpeg" ->
-          bytes.size >= 3 &&
-            bytes[0] == 0xFF.toByte() &&
-            bytes[1] == 0xD8.toByte() &&
-            bytes[2] == 0xFF.toByte()
-        "image/png" ->
-          bytes.size >= 8 &&
-            bytes.take(8).map { it.toInt() and 0xFF } ==
-              listOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-        "image/webp" ->
-          bytes.size >= 12 &&
-            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
-            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
-        "image/gif" ->
-          bytes.size >= 6 &&
-            (String(bytes, 0, 6, Charsets.US_ASCII) == "GIF87a" ||
-              String(bytes, 0, 6, Charsets.US_ASCII) == "GIF89a")
-        else -> false
-      }
-  }
 }
