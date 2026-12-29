@@ -1391,6 +1391,12 @@ fun CloudChatScreen(
           } else emptyList()
           if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
             val askImageChoices = askImageOperationsForCloud(operationChoices)
+            LaunchedEffect(askImageChoices, selectedCloudOperation) {
+              resolveAskImageOperationSelection(
+                askImageOperationForCloud(selectedCloudOperation),
+                askImageChoices,
+              )?.let { selectedCloudOperation = cloudOperationForAskImage(it) }
+            }
             AskImageOperationSelector(
               selectedOperation = resolveAskImageOperationSelection(
                 askImageOperationForCloud(selectedCloudOperation),
