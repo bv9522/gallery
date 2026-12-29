@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
+/** Current Local Gemma adapter exposes image understanding; other operations remain unavailable. */
+fun localAskImageOperations(): List<AskImageOperation> = listOf(AskImageOperation.UNDERSTANDING)
+
 /** One operation selector shared by Local and Cloud Ask Image composers. */
 @Composable
 fun AskImageOperationSelector(
