@@ -369,6 +369,15 @@ class AskImageContractTest {
   }
 
   @Test
+  fun turnLifecycleHonorsExplicitUncertainDispatchWithoutSubmissionEvent() {
+    val turn = AskImageTurnLifecycle()
+    assertTrue(turn.markUncertain())
+    assertEquals(AskImageTurnLifecycle.Phase.UNCERTAIN, turn.snapshot())
+    assertFalse(turn.complete())
+    assertFalse(turn.cancel())
+  }
+
+  @Test
   fun turnLifecycleRejectsAnInvalidTerminalResponseWithoutCallingItUncertain() {
     val turn = AskImageTurnLifecycle()
     assertTrue(turn.markSubmitted())
