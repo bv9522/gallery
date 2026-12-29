@@ -52,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelChoice
 import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudVideoMomentSessionViewModel
 import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
+import kotlinx.coroutines.launch
 import com.google.ai.edge.gallery.proto.VideoClip
 import com.google.ai.edge.gallery.proto.VideoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
@@ -102,16 +104,26 @@ fun VideoMomentFinderScreen(
   var pendingCloudChoice by remember { mutableStateOf<CloudEmbeddingModelChoice?>(null) }
   var pendingCostAcknowledgement by remember { mutableStateOf(false) }
   var showCloudConsent by remember { mutableStateOf(false) }
+  var isSwitchingBackend by remember { mutableStateOf(false) }
+  val screenScope = rememberCoroutineScope()
 
   fun useLocalEmbedding() {
-    viewModel.setVideoMomentIndex(
-      model.instance as? VideoMomentIndex,
-      closePrevious = false,
-    )
-    cloudSessionViewModel.release()
-    showCloudPicker = false
-    pendingCloudChoice = null
-    showCloudConsent = false
+    if (isSwitchingBackend) return
+    isSwitchingBackend = true
+    screenScope.launch {
+      try {
+        viewModel.switchVideoMomentIndex(
+          model.instance as? VideoMomentIndex,
+          closePrevious = false,
+        )
+        cloudSessionViewModel.release()
+        showCloudPicker = false
+        pendingCloudChoice = null
+        showCloudConsent = false
+      } finally {
+        isSwitchingBackend = false
+      }
+    }
   }
 
   fun openCloudEmbeddingPicker() {
@@ -119,7 +131,7 @@ fun VideoMomentFinderScreen(
   }
 
   BackHandler(enabled = showCloudPicker) { showCloudPicker = false }
-  BackHandler(enabled = showCloudConsent && !cloudSessionState.isCreating) {
+  BackHandler(enabled = showCloudConsent && !cloudSessionState.isCreating && !isSwitchingBackend) {
     showCloudConsent = false
   }
 
@@ -160,7 +172,7 @@ fun VideoMomentFinderScreen(
         OutlinedButton(onClick = { showCloudPicker = false }) { Text("Back to Video Moment") }
         OutlinedButton(
           onClick = { useLocalEmbedding() },
-          enabled = model.instance is VideoMomentIndex,
+          enabled = model.instance is VideoMomentIndex && !isSwitchingBackend,
         ) { Text("Use local Gemma") }
       }
       CloudModelPickerScreen(
@@ -402,24 +414,33 @@ fun VideoMomentFinderScreen(
       },
       confirmButton = {
         OutlinedButton(
-          enabled = !cloudSessionState.isCreating,
+          enabled = !cloudSessionState.isCreating && !isSwitchingBackend,
           onClick = {
             cloudSessionViewModel.createSession(
               choice = choice,
               paidOrUnknownCostAcknowledged = pendingCostAcknowledgement,
             ) { session ->
-              viewModel.setVideoMomentIndex(
-                session.index,
-                modelIdentity = session.modelIdentity,
-                closePrevious = false,
-              )
-              cloudSessionViewModel.activate(session)
-              showCloudConsent = false
-              pendingCloudChoice = null
+              if (!isSwitchingBackend) {
+                isSwitchingBackend = true
+                screenScope.launch {
+                  try {
+                    viewModel.switchVideoMomentIndex(
+                      session.index,
+                      modelIdentity = session.modelIdentity,
+                      closePrevious = false,
+                    )
+                    cloudSessionViewModel.activate(session)
+                    showCloudConsent = false
+                    pendingCloudChoice = null
+                  } finally {
+                    isSwitchingBackend = false
+                  }
+                }
+              }
             }
           },
         ) {
-          if (cloudSessionState.isCreating) {
+          if (cloudSessionState.isCreating || isSwitchingBackend) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
           } else {
             Text("Allow and continue")
