@@ -123,6 +123,10 @@ class CloudInferenceTransportTest {
           CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
         CloudOperation.AUDIO_TRANSCRIPTION to
           CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
+        CloudOperation.IMAGE_UNDERSTANDING to
+          CloudChatAttachment("vector.svg", "image/svg+xml", byteArrayOf(1)),
+        CloudOperation.IMAGE_UNDERSTANDING to
+          CloudChatAttachment("bitmap.bmp", "image/bmp", byteArrayOf(1)),
       )
       unsupported.forEach { (operation, attachment) ->
         val failure = runCatching {
