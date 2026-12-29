@@ -208,7 +208,11 @@ constructor(
    * provider-neutral index contract on replacement or teardown. The task also closes its Local
    * index before releasing the shared Gemma embedder; close is idempotent across both boundaries.
    */
-  fun setVideoMomentIndex(index: VideoMomentIndex?, modelIdentity: String? = null) {
+  fun setVideoMomentIndex(
+    index: VideoMomentIndex?,
+    modelIdentity: String? = null,
+    closePrevious: Boolean = true,
+  ) {
     require(modelIdentity == null || modelIdentity.isNotBlank()) {
       "Cloud embedding model identity must be non-blank."
     }
@@ -226,13 +230,13 @@ constructor(
       searchJob = null
       processingProjectId = null
       _uiState.update { it.copy(projectProcessProgress = null, isSearching = false) }
-      previous?.close()
+      if (closePrevious) previous?.close()
     }
     _uiState.update {
       it.copy(
         activeEmbeddingModelIdentity = modelIdentity,
         isCloudEmbedding = modelIdentity != null,
-        supportsAudio = if (index == null) false else it.supportsAudio,
+        supportsAudio = index?.supportsAudioEmbedding() == true,
       )
     }
     if (index != null) {
