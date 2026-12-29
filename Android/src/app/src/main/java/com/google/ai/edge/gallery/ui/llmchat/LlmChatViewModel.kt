@@ -98,8 +98,11 @@ import com.google.ai.edge.gallery.ui.common.chat.convertToLitertMessage
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.shizuku.ShizukuShellClient
 import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Message
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.ByteArrayOutputStream
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -120,6 +123,28 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 private const val TAG = "AGLlmChatViewModel"
+
+/**
+ * Rehydrates a previously displayed Local Ask Image attachment into LiteRT-LM conversation
+ * history. Cloud media is deliberately excluded from this helper and remains turn-scoped.
+ */
+private fun ChatMessageImage.toAskImageLitertMessage(): Message? {
+  if (bitmaps.isEmpty()) return null
+  val imageContents =
+    bitmaps.map { bitmap ->
+      val output = ByteArrayOutputStream()
+      check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+        "A previous Ask Image attachment could not be encoded for Local history."
+      }
+      Content.ImageBytes(output.toByteArray())
+    }
+  val contents = Contents.of(imageContents)
+  return when (side) {
+    ChatSide.USER -> Message.user(contents)
+    ChatSide.AGENT -> Message.model(contents)
+    ChatSide.SYSTEM -> null
+  }
+}
 
 enum class CloudTurnOutcome { COMPLETED, FAILED, UNCERTAIN }
 
@@ -1087,7 +1112,14 @@ open class LlmChatViewModelBase(
                 (askImageRequest != null && it is ChatMessageImage)
             }
             .dropLast(currentTurnMessageCount)
-        val initialMessages = seedMessages.mapNotNull { convertToLitertMessage(it) }
+        val initialMessages =
+          seedMessages.mapNotNull { message ->
+            if (askImageRequest != null && message is ChatMessageImage) {
+              message.toAskImageLitertMessage()
+            } else {
+              convertToLitertMessage(message)
+            }
+          }
         val promptComponentSizes = promptComponentSizesForMessages(seedMessages)
         val config =
           AgentRuntimeConfig(
@@ -1614,7 +1646,14 @@ open class LlmChatViewModelBase(
           currentSessionId = session.sessionId
           setRestoredMessages(model = model, messages = messages)
 
-          val litertMessages = messages.mapNotNull { convertToLitertMessage(it) }
+          val litertMessages =
+            messages.mapNotNull { message ->
+              if (task.id == BuiltInTaskId.LLM_ASK_IMAGE && message is ChatMessageImage) {
+                message.toAskImageLitertMessage()
+              } else {
+                convertToLitertMessage(message)
+              }
+            }
           executeResetSession(
             task = task,
             model = model,
