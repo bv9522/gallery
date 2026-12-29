@@ -212,6 +212,9 @@ constructor(
     require(modelIdentity == null || modelIdentity.isNotBlank()) {
       "Cloud embedding model identity must be non-blank."
     }
+    require(index != null || modelIdentity == null) {
+      "A Cloud embedding identity requires an active Video Moment index."
+    }
     val previous = videoMomentIndex
     videoMomentIndex = index
     if (previous !== index) {
