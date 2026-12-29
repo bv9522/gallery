@@ -198,6 +198,7 @@ open class LlmChatViewModelBase(
     }
   }
 
+  @Synchronized
   private fun completeCloudAskImageSessionTransition(
     taskId: String,
     identity: ChatModelIdentity,
@@ -1698,6 +1699,7 @@ llmSessionManager, dataStoreRepository, ioDispatcher) {
     }
   }
 
+  @Synchronized
   private fun completeSessionTransition(model: Model, onDone: () -> Unit) {
     completePreviousSessionRetirement()
     check(askImageSessionLifecycle.snapshot().phase == AskImageSessionLifecycle.Phase.IDLE) {
