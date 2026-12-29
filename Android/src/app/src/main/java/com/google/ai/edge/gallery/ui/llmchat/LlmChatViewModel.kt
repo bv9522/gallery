@@ -60,6 +60,9 @@ import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.SystemPromptRepository
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.awaitInitialization
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageBackend
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionIdentity
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionLifecycle
 import com.google.ai.edge.gallery.di.IoDispatcher
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.tools.ToolAction
@@ -1322,7 +1325,78 @@ constructor(
   @IoDispatcher ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) :
 LlmChatViewModelBase(systemPromptRepository, null, runtimeExecutor,
-llmSessionManager, dataStoreRepository, ioDispatcher)
+llmSessionManager, dataStoreRepository, ioDispatcher) {
+  private val askImageSessionLifecycle = AskImageSessionLifecycle()
+
+  private fun requestPreviousSessionRetirement() {
+    val snapshot = askImageSessionLifecycle.snapshot()
+    if (snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE) {
+      snapshot.identity?.let(askImageSessionLifecycle::requestCancellation)
+    }
+  }
+
+  private fun completeSessionTransition(model: Model, onDone: () -> Unit) {
+    val snapshot = askImageSessionLifecycle.snapshot()
+    if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
+      val previousIdentity = checkNotNull(snapshot.identity)
+      check(askImageSessionLifecycle.completeCancellation(previousIdentity)) {
+        "Ask Image could not complete cleanup of the previous Local session."
+      }
+    }
+    check(askImageSessionLifecycle.snapshot().phase == AskImageSessionLifecycle.Phase.IDLE) {
+      "Ask Image cannot activate a new Local session before the previous session is retired."
+    }
+    askImageSessionLifecycle.start(
+      AskImageSessionIdentity(
+        backend = AskImageBackend.LOCAL,
+        providerId = null,
+        modelId = model.modelId.ifBlank { model.name },
+        sessionId = currentSessionId,
+      ),
+    )
+    onDone()
+  }
+
+  override fun startNewSession(
+    task: Task,
+    model: Model,
+    systemInstruction: String?,
+    supportImage: Boolean,
+    supportAudio: Boolean,
+    onDone: () -> Unit,
+  ) {
+    requestPreviousSessionRetirement()
+    super.startNewSession(
+      task = task,
+      model = model,
+      systemInstruction = systemInstruction,
+      supportImage = supportImage,
+      supportAudio = supportAudio,
+      onDone = { completeSessionTransition(model, onDone) },
+    )
+  }
+
+  override fun restoreSession(
+    session: ChatSessionProto,
+    task: Task,
+    model: Model,
+    systemInstruction: String?,
+    supportImage: Boolean,
+    supportAudio: Boolean,
+    onDone: () -> Unit,
+  ) {
+    requestPreviousSessionRetirement()
+    super.restoreSession(
+      session = session,
+      task = task,
+      model = model,
+      systemInstruction = systemInstruction,
+      supportImage = supportImage,
+      supportAudio = supportAudio,
+      onDone = { completeSessionTransition(model, onDone) },
+    )
+  }
+}
 
 @HiltViewModel
 class LlmAskAudioViewModel
