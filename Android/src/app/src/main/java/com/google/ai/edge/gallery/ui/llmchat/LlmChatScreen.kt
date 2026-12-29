@@ -307,6 +307,7 @@ fun ChatViewWrapper(
       }
       if (
         (text.isNotEmpty() && chatMessageText != null) ||
+          normalizedImages.isNotEmpty() ||
           audioMessages.isNotEmpty() ||
           fileMessages.isNotEmpty()
       ) {
