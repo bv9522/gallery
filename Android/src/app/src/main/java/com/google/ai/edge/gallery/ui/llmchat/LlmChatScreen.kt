@@ -149,7 +149,7 @@ fun LlmAskImageScreen(
       AskImageOperationSelector(
         selectedOperation = AskImageOperation.UNDERSTANDING,
         availableOperations = listOf(AskImageOperation.UNDERSTANDING),
-        enabled = false,
+        enabled = true,
         onOperationSelected = {},
         modifier = Modifier.fillMaxWidth(),
       )
