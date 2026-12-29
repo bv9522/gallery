@@ -930,7 +930,8 @@ open class LlmChatViewModelBase(
           val errorMessage = error.message ?: error.javaClass.simpleName
           val displayMessage =
             if (askImageRequest != null) {
-              val uncertain = askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
+              val uncertain =
+                askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
               AskImageFailure.ExecutionFailed(
                 if (uncertain) {
                   "The image request may have reached the provider, but its final result is unknown. " +
@@ -1417,7 +1418,8 @@ open class LlmChatViewModelBase(
             terminalEventReceived = true
             val errorMessage =
               if (askImageRequest != null) {
-                val uncertain = askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
+                val uncertain =
+                  askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
                 AskImageFailure.ExecutionFailed(
                   if (uncertain) {
                     "The image request may have reached the model, but no final result was received. " +
@@ -1457,7 +1459,9 @@ open class LlmChatViewModelBase(
                 message =
                   ChatMessageError(
                     AskImageFailure.Cancelled.toUserMessage(
-                      if (askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN) {
+                      if (
+                        askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
+                      ) {
                         "The image request may have reached the model before it was stopped. " +
                           "Gallery will not resend it automatically."
                       } else {
@@ -1476,7 +1480,8 @@ open class LlmChatViewModelBase(
         val errorMessage =
           AskImageFailure.ExecutionFailed(
             if (askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN) {
-              "The image request may have completed, but Gallery did not receive its final result. " +
+              "The image request may have completed, but Gallery did not receive " +
+                "its final result. " +
                 "It was not automatically resent; review the conversation before trying again."
             } else {
               "The request ended before submission and did not return a final response."
