@@ -400,8 +400,8 @@ fun VideoMomentFinderScreen(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text("Model: ${choice.model.displayName}")
           Text(
-            "Gallery will send locally extracted video frames and, when enabled, audio segments " +
-              "to ${choice.model.provider.name}. The original video stays on this device.",
+            "Gallery will send your search text, locally extracted video frames, and (when enabled) " +
+              "audio segments to ${choice.model.provider.name}. The original video stays on this device.",
           )
           Text(
             when (choice.model.pricing.classification) {
