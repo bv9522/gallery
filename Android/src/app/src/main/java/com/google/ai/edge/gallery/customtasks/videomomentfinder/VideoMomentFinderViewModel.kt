@@ -156,6 +156,13 @@ data class VideoMomentFinderUiState(
   val projectProcessFailedDueToVideo: Boolean = false,
   /** Whether the active embedding model supports audio input alongside video frames. */
   val supportsAudio: Boolean = false,
+  /** Exact provider:model identity for a selected Cloud embedding session; null for Local. */
+  val activeEmbeddingModelIdentity: String? = null,
+  /** True only while a Cloud embedding session is the active Video Moment index. */
+  val isCloudEmbedding: Boolean = false,
+  /** Cloud-specific processing/search state for the shared Local/Cloud UI. */
+  val isCloudProcessing: Boolean get() = isCloudEmbedding && projectProcessProgress != null,
+  val isCloudSearching: Boolean get() = isCloudEmbedding && isSearching,
   val searchResults: List<MomentSearchResult> = emptyList(),
   val mergedIntervals: List<MergedMomentInterval> = emptyList(),
   val isSearching: Boolean = false,
@@ -200,7 +207,10 @@ constructor(
    * provider-neutral index contract on replacement or teardown. The task also closes its Local
    * index before releasing the shared Gemma embedder; close is idempotent across both boundaries.
    */
-  fun setVideoMomentIndex(index: VideoMomentIndex?) {
+  fun setVideoMomentIndex(index: VideoMomentIndex?, modelIdentity: String? = null) {
+    require(modelIdentity == null || modelIdentity.isNotBlank()) {
+      "Cloud embedding model identity must be non-blank."
+    }
     val previous = videoMomentIndex
     videoMomentIndex = index
     if (previous !== index) {
@@ -214,10 +224,15 @@ constructor(
       _uiState.update { it.copy(projectProcessProgress = null, isSearching = false) }
       previous?.close()
     }
+    _uiState.update {
+      it.copy(
+        activeEmbeddingModelIdentity = modelIdentity,
+        isCloudEmbedding = modelIdentity != null,
+        supportsAudio = if (index == null) false else it.supportsAudio,
+      )
+    }
     if (index != null) {
       viewModelScope.launch { markUnindexedProjectsAsUnprocessed(index) }
-    } else {
-      _uiState.update { it.copy(supportsAudio = false) }
     }
   }
 
