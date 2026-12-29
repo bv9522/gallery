@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.coordinator.AgentMessage
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudProviderErrorKind
@@ -146,6 +147,81 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("ROUTING"))
     assertTrue(instruction.contains("TERMUX_RISH"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
+  }
+  @Test
+  fun askImageRuntimeAcceptsMatchingCloudIdentityAndImageAttachments() {
+    val config = askImageCloudConfig()
+    validateAskImageRuntimeRequest(config, askImageRequest())
+  }
+
+  @Test
+  fun askImageRuntimeRejectsMismatchedProviderModelSessionAndOperation() {
+    val config = askImageCloudConfig()
+    val valid = askImageRequest()
+    val metadata = valid.metadata
+    listOf(
+      metadata + (AgentRequest.ASK_IMAGE_PROVIDER to "openrouter"),
+      metadata + (AgentRequest.ASK_IMAGE_MODEL to "another-model"),
+      metadata + (AgentRequest.ASK_IMAGE_SESSION to "stale-session"),
+      metadata + (AgentRequest.ASK_IMAGE_OPERATION to "GENERATION"),
+      metadata + (AgentRequest.CLOUD_OPERATION to CloudOperation.IMAGE_EDITING.name),
+    ).forEach { invalidMetadata ->
+      assertThrowsIllegalArgument {
+        validateAskImageRuntimeRequest(config, valid.copy(metadata = invalidMetadata))
+      }
+    }
+  }
+
+  @Test
+  fun askImageRuntimeRejectsNonImageAndExcessiveAttachments() {
+    val config = askImageCloudConfig()
+    val valid = askImageRequest()
+    assertThrowsIllegalArgument {
+      validateAskImageRuntimeRequest(
+        config,
+        valid.copy(attachments = listOf(Attachment.AudioBytes(byteArrayOf(1)))),
+      )
+    }
+    assertThrowsIllegalArgument {
+      validateAskImageRuntimeRequest(
+        config,
+        valid.copy(attachments = List(11) { Attachment.ImageUri("content://image/$it") }),
+      )
+    }
+  }
+
+  private fun askImageCloudConfig() =
+    AgentRuntimeConfig(
+      taskId = com.google.ai.edge.gallery.data.BuiltInTaskId.LLM_ASK_IMAGE,
+      cloudModel = CloudModel(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = "gemini-test-model",
+        displayName = "Gemini test model",
+      ),
+    )
+
+  private fun askImageRequest(): AgentRequest =
+    AgentRequest(
+      query = "Describe this image",
+      attachments = listOf(Attachment.ImageUri("content://image/1", mimeType = "image/png")),
+      metadata = mapOf(
+        AgentRequest.SESSION_ID to "ask-image-session",
+        AgentRequest.CLOUD_OPERATION to CloudOperation.IMAGE_UNDERSTANDING.name,
+        AgentRequest.ASK_IMAGE_BACKEND to "CLOUD",
+        AgentRequest.ASK_IMAGE_PROVIDER to "gemini_developer",
+        AgentRequest.ASK_IMAGE_MODEL to "gemini-test-model",
+        AgentRequest.ASK_IMAGE_SESSION to "ask-image-session",
+        AgentRequest.ASK_IMAGE_OPERATION to "UNDERSTANDING",
+      ),
+    )
+
+  private fun assertThrowsIllegalArgument(block: () -> Unit) {
+    try {
+      block()
+    } catch (_: IllegalArgumentException) {
+      return
+    }
+    throw AssertionError("Expected IllegalArgumentException.")
   }
   @Test
   fun cloudRuntimeConfigUsesProviderNativeModelWithoutLocalModel() {
