@@ -87,6 +87,7 @@ import com.google.ai.edge.gallery.agent.artifact.SafArtifactDestinationAdapter
 import com.google.firebase.FirebaseApp
 import com.google.ai.edge.gallery.agent.artifact.ShellArtifactDestinationAdapter
 import com.google.ai.edge.gallery.customtasks.agentchat.AgentTools
+import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.DownloadRepository
 import com.google.ai.edge.gallery.runtime.runtimeHelper
@@ -276,6 +277,43 @@ class NativeAgentRuntimeExecutor(
     }
   }
 
+  private fun validateAskImageRequest(config: AgentRuntimeConfig, request: AgentRequest) {
+    if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
+    val backend = request.metadata[AgentRequest.ASK_IMAGE_BACKEND] as? String
+      ?: throw IllegalArgumentException("Ask Image request is missing its backend identity.")
+    val provider = request.metadata[AgentRequest.ASK_IMAGE_PROVIDER] as? String
+      ?: throw IllegalArgumentException("Ask Image request is missing its provider identity.")
+    val modelId = request.metadata[AgentRequest.ASK_IMAGE_MODEL] as? String
+      ?: throw IllegalArgumentException("Ask Image request is missing its model identity.")
+    val askImageSession = request.metadata[AgentRequest.ASK_IMAGE_SESSION] as? String
+      ?: throw IllegalArgumentException("Ask Image request is missing its session identity.")
+    val operation = request.metadata[AgentRequest.ASK_IMAGE_OPERATION] as? String
+      ?: throw IllegalArgumentException("Ask Image request is missing its operation.")
+    val expectedBackend = if (config.cloudModel == null) "LOCAL" else "CLOUD"
+    val expectedProvider = config.cloudModel?.provider?.name?.lowercase().orEmpty()
+    val expectedModelId = config.cloudModel?.id ?: config.model?.modelId?.ifBlank { config.model.name }
+      ?: throw IllegalArgumentException("Ask Image runtime has no active model identity.")
+    require(backend == expectedBackend) { "Ask Image backend does not match the active runtime. No request was sent." }
+    require(provider == expectedProvider) { "Ask Image provider does not match the active runtime. No request was sent." }
+    require(modelId == expectedModelId) { "Ask Image model does not match the active runtime. No request was sent." }
+    require(askImageSession.isNotBlank() && askImageSession == request.metadata[AgentRequest.SESSION_ID]) {
+      "Ask Image session does not match the active turn. No request was sent."
+    }
+    val validOperations = if (config.cloudModel == null) setOf("UNDERSTANDING")
+      else setOf("UNDERSTANDING", "EDITING", "GENERATION")
+    require(operation in validOperations) { "Ask Image operation is unsupported. No request was sent." }
+    if (config.cloudModel != null) {
+      val expectedCloudOperation = when (operation) {
+        "UNDERSTANDING" -> CloudOperation.IMAGE_UNDERSTANDING.name
+        "EDITING" -> CloudOperation.IMAGE_EDITING.name
+        "GENERATION" -> CloudOperation.IMAGE_GENERATION.name
+        else -> error("Unsupported Ask Image operation.")
+      }
+      require(request.metadata[AgentRequest.CLOUD_OPERATION] == expectedCloudOperation) {
+        "Ask Image operation does not match the Cloud transport operation. No request was sent."
+      }
+    }
+  }
   override fun executeStream(
     context: AgentExecutionContext,
     request: AgentRequest,
@@ -293,6 +331,7 @@ class NativeAgentRuntimeExecutor(
       var executionStage = "conversation creation/prefill"
       try {
         val currentConfig = checkNotNull(config) { "Agent Chat has not been initialized." }
+        validateAskImageRequest(currentConfig, request)
         val requestedSessionId = request.metadata[AgentRequest.SESSION_ID] as? String
         if (!requestedSessionId.isNullOrBlank() && requestedSessionId != sessionId) {
           sessionId = requestedSessionId
