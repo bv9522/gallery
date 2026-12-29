@@ -302,6 +302,14 @@ class AskImageTurnLifecycle {
     return true
   }
 
+  /** A terminal response arrived but did not satisfy the Ask Image response contract. */
+  @Synchronized
+  fun rejectResponse(): Boolean {
+    if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
+    phase = Phase.FAILED
+    return true
+  }
+
   @Synchronized
   fun fail(): Boolean {
     if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
