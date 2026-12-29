@@ -1057,7 +1057,7 @@ open class LlmChatViewModelBase(
     Log.d(TAG, "Done stopping response")
   }
 
-  fun resetSession(
+  open fun resetSession(
     task: Task,
     model: Model,
     systemInstruction: String? = null,
@@ -1399,22 +1399,32 @@ llmSessionManager, dataStoreRepository, ioDispatcher) {
     onDone()
   }
 
-  override fun startNewSession(
+  override fun resetSession(
     task: Task,
     model: Model,
     systemInstruction: String?,
+    actionChannel: SendChannel<ToolAction>?,
     supportImage: Boolean,
     supportAudio: Boolean,
     onDone: () -> Unit,
+    enableConversationConstrainedDecoding: Boolean,
+    initialMessages: List<Message>,
+    promptComponentSizes: List<AgentPromptComponentSize>,
+    clearHistory: Boolean,
   ) {
     requestPreviousSessionRetirement()
-    super.startNewSession(
+    super.resetSession(
       task = task,
       model = model,
       systemInstruction = systemInstruction,
+      actionChannel = actionChannel,
       supportImage = supportImage,
       supportAudio = supportAudio,
       onDone = { completeSessionTransition(model, onDone) },
+      enableConversationConstrainedDecoding = enableConversationConstrainedDecoding,
+      initialMessages = initialMessages,
+      promptComponentSizes = promptComponentSizes,
+      clearHistory = clearHistory,
     )
   }
 
