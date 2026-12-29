@@ -48,13 +48,32 @@ fun CloudChatEmptyConversationState(
   modelName: String,
   isAgentChat: Boolean,
   initialized: Boolean,
+  isAskImageChat: Boolean = false,
   modifier: Modifier = Modifier,
   agentActions: @Composable BoxScope.() -> Unit = {},
 ) {
   Box(modifier = modifier, contentAlignment = Alignment.Center) {
     if (initialized) {
       if (!WindowInsets.isImeVisible) {
-        if (isAgentChat) {
+        if (isAskImageChat) {
+          Column(
+            modifier = Modifier.padding(horizontal = 48.dp).padding(bottom = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Text(
+              stringResource(R.string.askimage_emptystate_title),
+              style = MaterialTheme.typography.headlineSmall,
+              textAlign = TextAlign.Center,
+            )
+            Text(
+              stringResource(R.string.askimage_emptystate_content),
+              style = MaterialTheme.typography.bodyLarge,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              textAlign = TextAlign.Center,
+              modifier = Modifier.padding(top = 12.dp),
+            )
+          }
+        } else if (isAgentChat) {
           Column(
             modifier = Modifier.padding(horizontal = 48.dp).padding(bottom = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
