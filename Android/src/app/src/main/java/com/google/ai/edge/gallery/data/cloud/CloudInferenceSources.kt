@@ -1147,6 +1147,15 @@ private fun cloudOperationRejection(
 )
 
 private const val MAX_CLOUD_IMAGE_INPUT_COUNT = 10
+private val SUPPORTED_CLOUD_IMAGE_MIME_TYPES = setOf(
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+)
+
+private fun supportsCloudImageMimeType(mimeType: String): Boolean =
+  normalizedCloudMimeType(mimeType) in SUPPORTED_CLOUD_IMAGE_MIME_TYPES
 
 private suspend fun preflightCloudRequest(
   request: CloudInferenceRequest,
@@ -1238,6 +1247,15 @@ private suspend fun preflightCloudRequest(
     }
   }
   attachments.forEach { attachment ->
+    if (request.operation == CloudOperation.IMAGE_UNDERSTANDING &&
+      !supportsCloudImageMimeType(attachment.mimeType)
+    ) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "Ask Image supports JPEG, PNG, WebP, and GIF image attachments; received '${normalizedCloudMimeType(attachment.mimeType)}'. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
     if (attachmentModalityForMimeType(attachment.mimeType) == null) {
       throw CloudProviderException(
         provider = adapterProvider, statusCode = null,
