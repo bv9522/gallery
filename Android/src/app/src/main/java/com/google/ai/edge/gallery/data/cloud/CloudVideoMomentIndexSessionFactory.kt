@@ -64,21 +64,6 @@ class CloudVideoMomentIndexSessionFactory @Inject constructor(
     choice: CloudEmbeddingModelChoice,
     authorization: CloudVideoMomentAuthorization,
   ): CloudVideoMomentIndexSessionResult {
-    val resolution = CloudEmbeddingSelectionResolver.resolve(
-      choice = choice,
-      credentials = credentials,
-      accountChecker = accountChecker,
-      consent = if (authorization.mediaTransmissionConsented) {
-        CapabilitySupport.SUPPORTED
-      } else {
-        CapabilitySupport.UNSUPPORTED
-      },
-      paidOrUnknownCostAcknowledged = authorization.paidOrUnknownCostAcknowledged,
-    )
-    if (resolution is CloudEmbeddingSelectionResolution.Rejected) {
-      return CloudVideoMomentIndexSessionResult.Rejected(resolution.explanation)
-    }
-
     val provider = try {
       when (choice.catalogSource) {
         CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG -> {
@@ -106,6 +91,21 @@ class CloudVideoMomentIndexSessionFactory @Inject constructor(
       return CloudVideoMomentIndexSessionResult.Rejected(
         failure.message ?: "The selected Cloud embedding provider could not be initialized.",
       )
+    }
+
+    val resolution = CloudEmbeddingSelectionResolver.resolve(
+      choice = choice,
+      credentials = credentials,
+      accountChecker = accountChecker,
+      consent = if (authorization.mediaTransmissionConsented) {
+        CapabilitySupport.SUPPORTED
+      } else {
+        CapabilitySupport.UNSUPPORTED
+      },
+      paidOrUnknownCostAcknowledged = authorization.paidOrUnknownCostAcknowledged,
+    )
+    if (resolution is CloudEmbeddingSelectionResolution.Rejected) {
+      return CloudVideoMomentIndexSessionResult.Rejected(resolution.explanation)
     }
 
     // Video Moment's frame extractor produces local JPEG bytes. OpenRouter's remote-image URL
