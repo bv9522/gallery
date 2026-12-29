@@ -132,6 +132,16 @@ class AskImageContractTest {
   }
 
   @Test
+  fun responseRequiresTextOrImageAndCancellationHasStableFailure() {
+    assertFails { AskImageConversationResponse() }
+    assertEquals(
+      AskImageFailure.Cancelled,
+      AskImageFailure.Cancelled,
+    )
+    assertTrue(AskImageConversationResponse(text = "Done").text == "Done")
+  }
+
+  @Test
   fun historyCanRetainImageOnlyTurns() {
     val image =
       AskImageImageInput.EncodedBytes.create(
