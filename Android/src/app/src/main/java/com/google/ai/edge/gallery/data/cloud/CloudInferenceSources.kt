@@ -1082,7 +1082,7 @@ private fun openRouterAudioFormat(mimeType: String): String? =
 private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
   val normalized = normalizedCloudMimeType(mimeType)
   return when {
-    normalized.startsWith("image/") -> true
+    normalized.startsWith("image/") -> OPENROUTER_FILE_CONSTRAINTS.acceptsMimeType(normalized)
     // OpenRouter documents native video input on its Responses API (input_video). Gallery's
     // current OpenRouter transport is Chat Completions, so video is rejected until that adapter
     // and its distinct event/response lifecycle are implemented.
