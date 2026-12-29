@@ -1067,6 +1067,7 @@ fun CloudChatScreen(
               modelName = selection.model.displayName,
               isAgentChat = task.id == BuiltInTaskId.LLM_AGENT_CHAT,
               initialized = initialized,
+              isAskImageChat = task.id == BuiltInTaskId.LLM_ASK_IMAGE,
               modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
 
