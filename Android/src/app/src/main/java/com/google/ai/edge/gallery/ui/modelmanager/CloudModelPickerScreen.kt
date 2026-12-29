@@ -788,7 +788,7 @@ private fun AskImageExcludedModelSection(models: List<CloudPickerExcludedModel>)
           }
           if (models.size > 50) {
             Text(
-              "Showing the first 50 of ${models.size} excluded image-related models. Search the catalog by exact model ID for another entry.",
+              "Showing the first 50 of ${models.size} excluded image-related models.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
