@@ -189,204 +189,204 @@ fun VideoMomentFinderScreen(
       )
     }
   } else {
-  // Fade in the shared Video Moment screen once either Local or Cloud indexing is ready.
-  AnimatedContent(
-    targetState = isModelInitialized,
-    transitionSpec = {
-      fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(200))
-    },
-    modifier = Modifier.fillMaxSize(),
-    label = "ModelInitializationTransition",
-  ) { initialized ->
-    if (!initialized) {
-      // Local Gemma powers the on-device video index, but Cloud Models is an independent
-      // provider-native workflow and must remain reachable while the local model initializes.
-      Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        CircularProgressIndicator(
-          trackColor = MaterialTheme.colorScheme.surfaceVariant,
-          strokeWidth = 3.dp,
-          modifier = Modifier.size(24.dp),
-        )
-        if (navigateToCloudModels != null) {
-          OutlinedButton(
-            onClick = openCloudEmbeddingPicker,
-            modifier = Modifier.padding(top = 20.dp),
-          ) {
-            Text("Cloud embeddings")
-          }
-        }
-      }
-    } else {
-      // Main screen.
-      Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
+    // Fade in the shared Video Moment screen once either Local or Cloud indexing is ready.
+    AnimatedContent(
+      targetState = isModelInitialized,
+      transitionSpec = {
+        fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(200))
+      },
+      modifier = Modifier.fillMaxSize(),
+      label = "ModelInitializationTransition",
+    ) { initialized ->
+      if (!initialized) {
+        // Local Gemma powers the on-device video index, but Cloud Models is an independent
+        // provider-native workflow and must remain reachable while the local model initializes.
+        Column(
           modifier = Modifier.fillMaxSize(),
-          topBar = {
-            if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.End,
-              ) {
-                OutlinedButton(onClick = openCloudEmbeddingPicker) {
-                  Text(
-                    cloudSessionState.activeModelIdentity?.let { "Cloud · ${it.substringAfter(':')}" }
-                      ?: "On-device · Gemma",
-                  )
-                }
-              }
+          verticalArrangement = Arrangement.Center,
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          CircularProgressIndicator(
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(24.dp),
+          )
+          if (navigateToCloudModels != null) {
+            OutlinedButton(
+              onClick = openCloudEmbeddingPicker,
+              modifier = Modifier.padding(top = 20.dp),
+            ) {
+              Text("Cloud embeddings")
             }
-          },
-          bottomBar = {
-            // Bottom navigation bar to switch between two tabs.
-            NavigationBar {
-              // Tab 0: Videos.
-              NavigationBarItem(
-                icon = {
-                  Icon(
-                    ImageVector.vectorResource(R.drawable.video_search),
-                    contentDescription = stringResource(R.string.videomomentfinder_tab_videos),
-                  )
-                },
-                label = { Text(stringResource(R.string.videomomentfinder_tab_videos)) },
-                selected = selectedTab == 0,
-                onClick = {
-                  logButtonClick("videomomentfinder_tab_videos")
-                  selectedTab = 0
-                },
-              )
-              // Tab 1: Moments.
-              NavigationBarItem(
-                icon = {
-                  Icon(
-                    Icons.Outlined.VideoLibrary,
-                    contentDescription = stringResource(R.string.videomomentfinder_tab_moments),
-                  )
-                },
-                label = { Text(stringResource(R.string.videomomentfinder_tab_moments)) },
-                selected = selectedTab == 1,
-                onClick = {
-                  logButtonClick("videomomentfinder_tab_moments")
-                  selectedTab = 1
-                },
-              )
-            }
-          },
-        ) { innerPadding ->
-          Box(
-            modifier =
-              Modifier.fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-                .background(
-                  brush =
-                    Brush.verticalGradient(
-                      colors =
-                        listOf(
-                          MaterialTheme.colorScheme.surface,
-                          MaterialTheme.colorScheme.secondaryContainer,
-                        )
+          }
+        }
+      } else {
+        // Main screen.
+        Box(modifier = Modifier.fillMaxSize()) {
+          Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+              if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                  horizontalArrangement = Arrangement.End,
+                ) {
+                  OutlinedButton(onClick = openCloudEmbeddingPicker) {
+                    Text(
+                      cloudSessionState.activeModelIdentity?.let { "Cloud · ${it.substringAfter(':')}" }
+                        ?: "On-device · Gemma",
                     )
-                )
-          ) {
-            // Smooth vertical slide and crossfade transition when switching bottom navigation tabs.
-            AnimatedContent(
-              targetState = selectedTab,
-              transitionSpec = {
-                slideInVertically(animationSpec = tween(delayMillis = 50)) { 20 } +
-                  fadeIn(animationSpec = tween(delayMillis = 50)) togetherWith
-                  fadeOut(animationSpec = tween(100))
-              },
-            ) { tabIndex ->
-              when (tabIndex) {
-                0 -> {
-                  VideosTab(viewModel = viewModel)
+                  }
                 }
-                1 -> {
-                  SavedMomentsTab(
-                    viewModel = viewModel,
-                    onClipClick = { item ->
-                      val parentProject = uiState.projects.find { it.id == item.projectId }
-                      if (parentProject != null) {
-                        clipEditorArgs =
-                          ClipEditorArgs(
-                            project = parentProject,
-                            savedClip = item.clip,
-                            searchQuery = item.clip.searchQuery,
+              }
+            },
+            bottomBar = {
+              // Bottom navigation bar to switch between two tabs.
+              NavigationBar {
+                // Tab 0: Videos.
+                NavigationBarItem(
+                  icon = {
+                    Icon(
+                      ImageVector.vectorResource(R.drawable.video_search),
+                      contentDescription = stringResource(R.string.videomomentfinder_tab_videos),
+                    )
+                  },
+                  label = { Text(stringResource(R.string.videomomentfinder_tab_videos)) },
+                  selected = selectedTab == 0,
+                  onClick = {
+                    logButtonClick("videomomentfinder_tab_videos")
+                    selectedTab = 0
+                  },
+                )
+                // Tab 1: Moments.
+                NavigationBarItem(
+                  icon = {
+                    Icon(
+                      Icons.Outlined.VideoLibrary,
+                      contentDescription = stringResource(R.string.videomomentfinder_tab_moments),
+                    )
+                  },
+                  label = { Text(stringResource(R.string.videomomentfinder_tab_moments)) },
+                  selected = selectedTab == 1,
+                  onClick = {
+                    logButtonClick("videomomentfinder_tab_moments")
+                    selectedTab = 1
+                  },
+                )
+              }
+            },
+          ) { innerPadding ->
+            Box(
+              modifier =
+                Modifier.fillMaxSize()
+                  .padding(bottom = innerPadding.calculateBottomPadding())
+                  .background(
+                    brush =
+                      Brush.verticalGradient(
+                        colors =
+                          listOf(
+                            MaterialTheme.colorScheme.surface,
+                            MaterialTheme.colorScheme.secondaryContainer,
                           )
-                      }
-                    },
+                      )
                   )
+            ) {
+              // Smooth vertical slide and crossfade transition when switching bottom navigation tabs.
+              AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                  slideInVertically(animationSpec = tween(delayMillis = 50)) { 20 } +
+                    fadeIn(animationSpec = tween(delayMillis = 50)) togetherWith
+                    fadeOut(animationSpec = tween(100))
+                },
+              ) { tabIndex ->
+                when (tabIndex) {
+                  0 -> {
+                    VideosTab(viewModel = viewModel)
+                  }
+                  1 -> {
+                    SavedMomentsTab(
+                      viewModel = viewModel,
+                      onClipClick = { item ->
+                        val parentProject = uiState.projects.find { it.id == item.projectId }
+                        if (parentProject != null) {
+                          clipEditorArgs =
+                            ClipEditorArgs(
+                              project = parentProject,
+                              savedClip = item.clip,
+                              searchQuery = item.clip.searchQuery,
+                            )
+                        }
+                      },
+                    )
+                  }
                 }
               }
             }
           }
-        }
 
-        // Cache the active project state. This pattern guarantees the data instantly
-        // populates the frame being painted for the `enter` animation as well as remaining
-        // safely un-cleared for the `exit` animation when selectedProject becomes null.
-        val projectToShow = remember { mutableStateOf(selectedProject) }
-        if (selectedProject != null) {
-          projectToShow.value = selectedProject
-        }
-
-        AnimatedVisibility(
-          visible = selectedProject != null,
-          enter = slideInVertically(initialOffsetY = { it }),
-          exit = slideOutVertically(targetOffsetY = { it }),
-        ) {
-          val project = projectToShow.value
-          if (project != null) {
-            ProjectDetailsScreen(
-              project = project,
-              viewModel = viewModel,
-              bottomPadding = bottomPadding,
-              setCustomNavigateUpCallback = setCustomNavigateUpCallback,
-              onBackClick = { viewModel.closeSelectedProject() },
-              onChooseEmbeddingBackend = ::openCloudEmbeddingPicker,
-              onOpenClipEditor = { savedClip, selectedResult, query ->
-                clipEditorArgs =
-                  ClipEditorArgs(
-                    project = project,
-                    savedClip = savedClip,
-                    selectedResult = selectedResult,
-                    searchQuery = query,
-                  )
-              },
-            )
+          // Cache the active project state. This pattern guarantees the data instantly
+          // populates the frame being painted for the `enter` animation as well as remaining
+          // safely un-cleared for the `exit` animation when selectedProject becomes null.
+          val projectToShow = remember { mutableStateOf(selectedProject) }
+          if (selectedProject != null) {
+            projectToShow.value = selectedProject
           }
-        }
 
-        // Cache the active editing clip args state for smooth exit animation.
-        val editorArgsToShow = remember { mutableStateOf(clipEditorArgs) }
-        if (clipEditorArgs != null) {
-          editorArgsToShow.value = clipEditorArgs
-        }
+          AnimatedVisibility(
+            visible = selectedProject != null,
+            enter = slideInVertically(initialOffsetY = { it }),
+            exit = slideOutVertically(targetOffsetY = { it }),
+          ) {
+            val project = projectToShow.value
+            if (project != null) {
+              ProjectDetailsScreen(
+                project = project,
+                viewModel = viewModel,
+                bottomPadding = bottomPadding,
+                setCustomNavigateUpCallback = setCustomNavigateUpCallback,
+                onBackClick = { viewModel.closeSelectedProject() },
+                onChooseEmbeddingBackend = ::openCloudEmbeddingPicker,
+                onOpenClipEditor = { savedClip, selectedResult, query ->
+                  clipEditorArgs =
+                    ClipEditorArgs(
+                      project = project,
+                      savedClip = savedClip,
+                      selectedResult = selectedResult,
+                      searchQuery = query,
+                    )
+                },
+              )
+            }
+          }
 
-        AnimatedVisibility(
-          visible = clipEditorArgs != null,
-          enter = slideInVertically(initialOffsetY = { it }),
-          exit = slideOutVertically(targetOffsetY = { it }),
-        ) {
-          val args = editorArgsToShow.value
-          if (args != null) {
-            ClipEditorScreen(
-              project = args.project,
-              selectedResult = args.selectedResult,
-              savedClip = args.savedClip,
-              searchQuery = args.searchQuery,
-              viewModel = viewModel,
-              bottomPadding = bottomPadding,
-              onClose = { clipEditorArgs = null },
-            )
+          // Cache the active editing clip args state for smooth exit animation.
+          val editorArgsToShow = remember { mutableStateOf(clipEditorArgs) }
+          if (clipEditorArgs != null) {
+            editorArgsToShow.value = clipEditorArgs
+          }
+
+          AnimatedVisibility(
+            visible = clipEditorArgs != null,
+            enter = slideInVertically(initialOffsetY = { it }),
+            exit = slideOutVertically(targetOffsetY = { it }),
+          ) {
+            val args = editorArgsToShow.value
+            if (args != null) {
+              ClipEditorScreen(
+                project = args.project,
+                selectedResult = args.selectedResult,
+                savedClip = args.savedClip,
+                searchQuery = args.searchQuery,
+                viewModel = viewModel,
+                bottomPadding = bottomPadding,
+                onClose = { clipEditorArgs = null },
+              )
+            }
           }
         }
       }
     }
-  }
   }
 
   if (showCloudConsent && pendingCloudChoice != null) {
