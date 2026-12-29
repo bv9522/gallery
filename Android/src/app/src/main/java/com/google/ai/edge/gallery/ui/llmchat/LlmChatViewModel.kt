@@ -526,7 +526,9 @@ open class LlmChatViewModelBase(
         }
     ) {
       onError(
-        AskImageFailure.InvalidAttachment("Ask Image accepts image attachments only.").toUserMessage(),
+        AskImageFailure.InvalidAttachment(
+          "Ask Image accepts image attachments only.",
+        ).toUserMessage(),
       )
       return
     }
