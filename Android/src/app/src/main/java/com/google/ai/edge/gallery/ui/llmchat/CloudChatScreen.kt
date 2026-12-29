@@ -195,6 +195,8 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerTextField
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperationSelector
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import com.google.ai.edge.gallery.ui.common.asr.ChatAsrDictationPanel
@@ -237,6 +239,19 @@ internal fun cloudOperationsForInterface(interfaceId: CloudGalleryInterface): Li
 
 internal fun cloudOperationForInterface(interfaceId: CloudGalleryInterface): CloudOperation =
   cloudOperationsForInterface(interfaceId).first()
+
+internal fun askImageOperationForCloud(operation: CloudOperation): AskImageOperation? = when (operation) {
+  CloudOperation.IMAGE_UNDERSTANDING -> AskImageOperation.UNDERSTANDING
+  CloudOperation.IMAGE_EDITING -> AskImageOperation.EDITING
+  CloudOperation.IMAGE_GENERATION -> AskImageOperation.GENERATION
+  else -> null
+}
+
+internal fun cloudOperationForAskImage(operation: AskImageOperation): CloudOperation = when (operation) {
+  AskImageOperation.UNDERSTANDING -> CloudOperation.IMAGE_UNDERSTANDING
+  AskImageOperation.EDITING -> CloudOperation.IMAGE_EDITING
+  AskImageOperation.GENERATION -> CloudOperation.IMAGE_GENERATION
+}
 
 internal fun cloudAttachmentMimeTypeIsSupported(
   mimeType: String,
@@ -1369,36 +1384,51 @@ fun CloudChatScreen(
                 modelOperationSupport[operation]?.gallerySupported == true
             }
           } else emptyList()
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Text("Operation", style = MaterialTheme.typography.labelMedium)
-            Box {
-              OutlinedButton(
-                onClick = { showCloudOperationMenu = true },
-                enabled = operationChoices.isNotEmpty() && initialized &&
-                  !uiState.inProgress && !uiState.isResettingSession,
-              ) {
-                Text(
-                  operationChoices.firstOrNull { it == selectedCloudOperation }?.label()
-                    ?: "Select supported operation"
-                )
-              }
-              DropdownMenu(
-                expanded = showCloudOperationMenu,
-                onDismissRequest = { showCloudOperationMenu = false },
-              ) {
-                operationChoices.forEach { operation ->
-                  DropdownMenuItem(
-                    text = { Text(operation.label()) },
-                    onClick = {
-                      selectedCloudOperation = operation
-                      showCloudOperationMenu = false
-                      cloudAttachmentError = null
-                    },
+          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
+            val askImageChoices = operationChoices.mapNotNull(::askImageOperationForCloud)
+            AskImageOperationSelector(
+              selectedOperation = askImageOperationForCloud(selectedCloudOperation)
+                ?.takeIf { it in askImageChoices },
+              availableOperations = askImageChoices,
+              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+              onOperationSelected = { operation ->
+                selectedCloudOperation = cloudOperationForAskImage(operation)
+                cloudAttachmentError = null
+              },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          } else {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text("Operation", style = MaterialTheme.typography.labelMedium)
+              Box {
+                OutlinedButton(
+                  onClick = { showCloudOperationMenu = true },
+                  enabled = operationChoices.isNotEmpty() && initialized &&
+                    !uiState.inProgress && !uiState.isResettingSession,
+                ) {
+                  Text(
+                    operationChoices.firstOrNull { it == selectedCloudOperation }?.label()
+                      ?: "Select supported operation"
                   )
+                }
+                DropdownMenu(
+                  expanded = showCloudOperationMenu,
+                  onDismissRequest = { showCloudOperationMenu = false },
+                ) {
+                  operationChoices.forEach { operation ->
+                    DropdownMenuItem(
+                      text = { Text(operation.label()) },
+                      onClick = {
+                        selectedCloudOperation = operation
+                        showCloudOperationMenu = false
+                        cloudAttachmentError = null
+                      },
+                    )
+                  }
                 }
               }
             }
