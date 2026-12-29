@@ -302,6 +302,12 @@ class NativeAgentRuntimeExecutor(
     val validOperations = if (config.cloudModel == null) setOf("UNDERSTANDING")
       else setOf("UNDERSTANDING", "EDITING", "GENERATION")
     require(operation in validOperations) { "Ask Image operation is unsupported. No request was sent." }
+    require(request.attachments.size <= 10) {
+      "Ask Image requests support at most 10 image attachments. No request was sent."
+    }
+    require(request.attachments.all { it is Attachment.ImageBitmap || it is Attachment.ImageUri }) {
+      "Ask Image accepts image attachments only. No request was sent."
+    }
     if (config.cloudModel != null) {
       val expectedCloudOperation = when (operation) {
         "UNDERSTANDING" -> CloudOperation.IMAGE_UNDERSTANDING.name
