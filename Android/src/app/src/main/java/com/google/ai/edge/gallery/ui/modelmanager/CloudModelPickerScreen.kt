@@ -60,7 +60,6 @@ import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelProjection
-import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingCatalogSource
 import com.google.ai.edge.gallery.data.cloud.isEmbeddingProvider
 import com.google.ai.edge.gallery.data.cloud.isVideoMomentEligible
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
