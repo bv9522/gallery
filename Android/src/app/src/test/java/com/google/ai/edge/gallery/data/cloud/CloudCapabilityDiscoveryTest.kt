@@ -159,9 +159,20 @@ class CloudCapabilityDiscoveryTest {
 
   @Test
   fun exactVerifiedEvidenceAndCompleteAdaptersDriveAllFiveInterfaces() {
-    val model = model(
+    val openRouterFixture = model(
       modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
       functionCalling = CapabilitySupport.SUPPORTED,
+    )
+    val model = openRouterFixture.copy(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-3.8-flash",
+      displayName = "Gemini 3.8 Flash",
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+      capabilitySourceUrl = "https://ai.google.dev/gemini-api/docs/video-understanding",
+      registryMetadata = openRouterFixture.registryMetadata!!.copy(
+        exactModelId = "gemini-3.8-flash",
+      ),
     )
 
     val results = engine.discoverInterfaces(model)
