@@ -523,6 +523,7 @@ fun ProjectDetailsScreen(
                 uiState = uiState,
                 searchQuery = searchQuery,
                 onSearchQueryChange = { searchQuery = it },
+                onChooseEmbeddingBackend = onChooseEmbeddingBackend,
                 onResultClick = { result ->
                   // Select the clicked moment and start auto-playback from its start time until the
                   // end of the containing merged interval.
@@ -644,7 +645,7 @@ private fun ProcessingPanel(
 @Composable
 private fun AnalysisFailedPanel(
   onRetryClick: () -> Unit,
-  onChangeBackend: () -> Unit,
+  onChangeBackend: (() -> Unit)?,
 ) {
   PanelCard(borderColor = MaterialTheme.colorScheme.error) {
     Text(
@@ -705,6 +706,7 @@ private fun MomentSearchPanel(
   uiState: VideoMomentFinderUiState,
   searchQuery: String,
   onSearchQueryChange: (String) -> Unit,
+  onChooseEmbeddingBackend: (() -> Unit)?,
   onResultClick: (MomentSearchResult) -> Unit,
   onSaveOrEditClipClick: () -> Unit,
 ) {
