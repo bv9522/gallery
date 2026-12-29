@@ -41,7 +41,10 @@ class VideoMomentProjectProcessingStateTest {
 
     assertFalse(updated.projectsList.single { it.id == "reprocess" }.isProcessed)
     assertTrue(updated.projectsList.single { it.id == "untouched" }.isProcessed)
-    assertTrue("The original immutable proto must remain unchanged.", data.projectsList.first().isProcessed)
+    assertTrue(
+      "The original immutable proto must remain unchanged.",
+      data.projectsList.first().isProcessed,
+    )
   }
 
   @Test
