@@ -187,6 +187,7 @@ open class LlmChatViewModelBase(
     }
   }
 
+  @Synchronized
   private fun completeCloudAskImageSessionRetirement() {
     val snapshot = cloudAskImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
@@ -1612,11 +1613,7 @@ llmSessionManager, dataStoreRepository, ioDispatcher) {
 
   override suspend fun onAskImageSessionTransitionAborted() {
     runtimeExecutor.awaitIdle()
-    val snapshot = askImageSessionLifecycle.snapshot()
-    if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
-      val previousIdentity = checkNotNull(snapshot.identity)
-      askImageSessionLifecycle.completeCancellation(previousIdentity)
-    }
+    completePreviousSessionRetirement()
   }
 
   private fun requestPreviousSessionRetirement() {
@@ -1626,14 +1623,17 @@ llmSessionManager, dataStoreRepository, ioDispatcher) {
     }
   }
 
-  private fun completeSessionTransition(model: Model, onDone: () -> Unit) {
+  @Synchronized
+  private fun completePreviousSessionRetirement() {
     val snapshot = askImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
       val previousIdentity = checkNotNull(snapshot.identity)
-      check(askImageSessionLifecycle.completeCancellation(previousIdentity)) {
-        "Ask Image could not complete cleanup of the previous Local session."
-      }
+      askImageSessionLifecycle.completeCancellation(previousIdentity)
     }
+  }
+
+  private fun completeSessionTransition(model: Model, onDone: () -> Unit) {
+    completePreviousSessionRetirement()
     check(askImageSessionLifecycle.snapshot().phase == AskImageSessionLifecycle.Phase.IDLE) {
       "Ask Image cannot activate a new Local session before the previous session is retired."
     }
