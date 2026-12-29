@@ -567,6 +567,83 @@ class CloudCapabilityDiscoveryTest {
     assertFalse(engine.discover(model(), CloudOperation.AUDIO_GENERATION).eligible)
   }
 
+
+  @Test
+  fun askImagePickerEligibilityIsOperationSpecificAndFailsClosed() {
+    val imageUnderstandingOnly = model(
+      modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+    )
+    val understanding = engine.discoverInterface(
+      imageUnderstandingOnly,
+      CloudGalleryInterface.ASK_IMAGE,
+    )
+    assertTrue("Verified image input plus the tested chat adapter enables image understanding", understanding.eligible)
+    assertEquals(
+      listOf(
+        CloudOperation.IMAGE_UNDERSTANDING,
+        CloudOperation.IMAGE_EDITING,
+        CloudOperation.IMAGE_GENERATION,
+      ),
+      understanding.operationResults.map { it.operation },
+    )
+    assertTrue(understanding.operationResults.single {
+      it.operation == CloudOperation.IMAGE_UNDERSTANDING
+    }.eligible)
+    assertFalse("Image input must not imply editing", understanding.operationResults.single {
+      it.operation == CloudOperation.IMAGE_EDITING
+    }.eligible)
+    assertFalse("Image input must not imply generation", understanding.operationResults.single {
+      it.operation == CloudOperation.IMAGE_GENERATION
+    }.eligible)
+
+    val imageOutputOnly = model(modalities = setOf(ModelModality.TEXT)).copy(
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.IMAGE),
+      ),
+    )
+    val outputEligibility = engine.discoverInterface(imageOutputOnly, CloudGalleryInterface.ASK_IMAGE)
+    assertFalse("Image output metadata alone is not a tested Gallery generation adapter", outputEligibility.eligible)
+    assertTrue(outputEligibility.operationResults.all { !it.eligible })
+
+    val embeddingOnly = model(modalities = setOf(ModelModality.TEXT)).copy(
+      id = "openai/exact-embedding-model",
+      modelType = CloudModelType.EMBEDDING,
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.EMBEDDING),
+      ),
+      registryMetadata = model().registryMetadata!!.copy(
+        exactModelId = "openai/exact-embedding-model",
+      ),
+    )
+    val embeddingEligibility = engine.discoverInterface(embeddingOnly, CloudGalleryInterface.ASK_IMAGE)
+    assertFalse("Embedding-only models are not conversational Ask Image models", embeddingEligibility.eligible)
+    assertTrue(embeddingEligibility.operationResults.all { !it.eligible })
+
+    val staleImageModel = imageUnderstandingOnly.copy(
+      registryMetadata = imageUnderstandingOnly.registryMetadata!!.copy(
+        observedAtEpochMillis = now - 181L * 24 * 60 * 60 * 1000,
+      ),
+    )
+    val staleEligibility = engine.discoverInterface(staleImageModel, CloudGalleryInterface.ASK_IMAGE)
+    assertFalse("Stale exact-model evidence must not enable Ask Image", staleEligibility.eligible)
+    assertTrue(staleEligibility.operationResults.all { !it.eligible })
+    assertTrue(staleEligibility.reasons.isNotEmpty())
+  }
+
+  @Test
+  fun askImageEligibilityDoesNotRequireFunctionCalling() {
+    val imageModelWithoutTools = model(
+      modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      functionCalling = CapabilitySupport.UNSUPPORTED,
+    )
+    val eligibility = engine.discoverInterface(imageModelWithoutTools, CloudGalleryInterface.ASK_IMAGE)
+
+    assertTrue("Gallery-managed image understanding does not require model-directed tools", eligibility.eligible)
+    assertEquals(null, eligibility.functionCallingEvidence)
+  }
+
   private fun model(
     modalities: Set<ModelModality> = setOf(ModelModality.TEXT, ModelModality.IMAGE),
     capabilitySource: String? = "https://openrouter.ai/api/v1/models",
