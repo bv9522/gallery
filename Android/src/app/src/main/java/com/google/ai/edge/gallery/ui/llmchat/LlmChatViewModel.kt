@@ -199,17 +199,21 @@ internal fun decodeCloudGeneratedImage(
     }
     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
       ?: error("The provider image could not be decoded.")
-    require(bitmap.width == width && bitmap.height == height) {
+    try {
+      require(bitmap.width == width && bitmap.height == height) {
+        "The provider image dimensions changed during decoding."
+      }
+      val encoded = AskImageImageInput.EncodedBytes.create(
+        bytes = bytes,
+        mimeType = image.mimeType,
+        width = width,
+        height = height,
+      )
+      return bitmap to encoded
+    } catch (failure: Throwable) {
       bitmap.recycle()
-      "The provider image dimensions changed during decoding."
+      throw failure
     }
-    val encoded = AskImageImageInput.EncodedBytes.create(
-      bytes = bytes,
-      mimeType = image.mimeType,
-      width = width,
-      height = height,
-    )
-    return bitmap to encoded
   } finally {
     bytes.fill(0)
     image.clear()
@@ -792,12 +796,22 @@ open class LlmChatViewModelBase(
                   !hasVisibleAssistantResponse
               val outcome =
                 if (emptyAskImageResult) CloudTurnOutcome.FAILED else CloudTurnOutcome.COMPLETED
-              if (!terminalGate.complete(outcome)) return@collect
+              if (!terminalGate.complete(outcome)) {
+                generatedImages.forEach {
+                  it.first.recycle()
+                  it.second.clear()
+                }
+                return@collect
+              }
               if (emptyAskImageResult) {
                 if (askImageTurnLifecycle != null && !askImageTurnLifecycle.rejectResponse()) {
                   return@collect
                 }
               } else if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) {
+                generatedImages.forEach {
+                  it.first.recycle()
+                  it.second.clear()
+                }
                 return@collect
               }
               onTerminal(outcome)

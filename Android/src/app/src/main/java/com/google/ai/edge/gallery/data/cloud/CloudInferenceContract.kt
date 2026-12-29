@@ -113,6 +113,8 @@ class CloudGeneratedImage private constructor(
     payload.fill(0)
   }
 
+  override fun toString(): String = "CloudGeneratedImage(mimeType=$mimeType, sizeBytes=$sizeBytes)"
+
   companion object {
     fun create(bytes: ByteArray, mimeType: String): CloudGeneratedImage {
       val normalized = normalizedCloudMimeType(mimeType)

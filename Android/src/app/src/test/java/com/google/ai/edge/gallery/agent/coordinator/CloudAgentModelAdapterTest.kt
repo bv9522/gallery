@@ -695,6 +695,48 @@ class CloudAgentModelAdapterTest {
     assertArrayEquals(png, response.images.single().copyBytes())
   }
 
+  @Test
+  fun imageArtifactsAreRejectedForNonImageOperations() = runBlocking {
+    val generated = CloudGeneratedImage.create(
+      byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+      "image/png",
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource {
+        CloudInferenceResult(text = "", images = listOf(generated))
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Describe this image.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalStateException)
+    assertTrue(generated.copyBytes().all { it == 0.toByte() })
+  }
+
+  @Test
+  fun imageGenerationRequiresAnImageArtifact() = runBlocking {
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "Here is your image.") },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(emptyList(), CloudOperation.IMAGE_GENERATION)
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Generate an image.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+  }
+
   private fun freeToolModel() = CloudModel(
     provider = CloudProvider.OPENROUTER,
     id = "test-model:free",

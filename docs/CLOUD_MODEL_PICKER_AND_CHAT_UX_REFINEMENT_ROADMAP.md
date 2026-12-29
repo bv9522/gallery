@@ -1075,3 +1075,5 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 - Added coordinator and Cloud adapter unit tests for generated-image artifact propagation. Tests have been added but not run.
 - **Not yet implemented:** Gemini and OpenRouter response parsing, provider generation/editing transport, image-result end-to-end UI instrumentation, and exact-model capability evidence. Those remain F2–F4.
 
+
+- Additional F1 hardening: image-producing operations now fail closed when a provider returns text without an image; image artifacts are rejected for text/understanding operations and for mixed image-plus-tool-call responses. Provider-owned buffers are erased on normal delivery, downstream cancellation, or rejected response paths. The decoded bitmap is recycled if post-decode validation fails.

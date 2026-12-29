@@ -331,15 +331,23 @@ class CloudAgentModelAdapter(
       ) {
         "Cloud provider returned an incomplete or policy-blocked response; structured tool calls were not dispatched."
       }
-      require(response.images.isEmpty() || response.toolCalls.isEmpty()) {
-        "Cloud provider returned image artifacts and tool calls in one response; Gallery cannot safely deliver both."
+      if (response.images.isNotEmpty() && response.toolCalls.isNotEmpty()) {
+        response.images.forEach { it.clear() }
+        error("Cloud provider returned image artifacts and tool calls in one response; Gallery cannot safely deliver both.")
       }
-      if (response.images.isNotEmpty()) {
-        require(
-          activeTurnOperation == CloudOperation.IMAGE_GENERATION ||
-            activeTurnOperation == CloudOperation.IMAGE_EDITING
-        ) {
-          "Cloud provider returned image artifacts for an operation that does not produce images."
+      if (response.images.isNotEmpty() &&
+        activeTurnOperation != CloudOperation.IMAGE_GENERATION &&
+        activeTurnOperation != CloudOperation.IMAGE_EDITING
+      ) {
+        response.images.forEach { it.clear() }
+        error("Cloud provider returned image artifacts for an operation that does not produce images.")
+      }
+      if (
+        activeTurnOperation == CloudOperation.IMAGE_GENERATION ||
+          activeTurnOperation == CloudOperation.IMAGE_EDITING
+      ) {
+        require(response.images.isNotEmpty()) {
+          "The selected image operation completed without returning an image artifact."
         }
       }
       if (response.toolCalls.isNotEmpty()) {
