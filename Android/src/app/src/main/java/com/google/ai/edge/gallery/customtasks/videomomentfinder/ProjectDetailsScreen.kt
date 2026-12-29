@@ -900,6 +900,15 @@ private fun MomentSearchPanel(
         }
       }
 
+      if (uiState.isCloudSearching) {
+        Text(
+          text = "Searching with Cloud embeddings",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(start = 20.dp, top = 6.dp),
+        )
+      }
+
       if (uiState.searchResults.isNotEmpty()) {
         // The whole label is the tap target rather than just the number: keeping it as one
         // translatable sentence lets other languages reorder it freely.
