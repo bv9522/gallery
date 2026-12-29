@@ -201,6 +201,12 @@ data class AskImageConversationResponse(
   val text: String = "",
   val images: List<AskImageImageInput> = emptyList(),
 ) {
+  companion object {
+    /** Normalizes a text-only runtime terminal result without inventing an empty response. */
+    fun fromText(text: String): AskImageConversationResponse? =
+      text.takeIf(String::isNotBlank)?.let(::AskImageConversationResponse)
+  }
+
   init {
     require(text.isNotBlank() || images.isNotEmpty()) {
       "Ask Image responses must contain text or at least one image."
