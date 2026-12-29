@@ -1079,19 +1079,14 @@ private fun openRouterAudioFormat(mimeType: String): String? =
     else -> null
   }
 
-private fun openRouterVideoMimeType(mimeType: String): String =
-  when (normalizedCloudMimeType(mimeType)) {
-    "video/quicktime" -> "video/mov"
-    else -> normalizedCloudMimeType(mimeType)
-  }
-
 private fun openRouterSupportsAttachmentMime(mimeType: String): Boolean {
   val normalized = normalizedCloudMimeType(mimeType)
   return when {
     normalized.startsWith("image/") -> true
-    normalized.startsWith("video/") -> openRouterVideoMimeType(normalized) in setOf(
-      "video/mp4", "video/mpeg", "video/mov", "video/webm",
-    )
+    // OpenRouter documents native video input on its Responses API (input_video). Gallery's
+    // current OpenRouter transport is Chat Completions, so video is rejected until that adapter
+    // and its distinct event/response lifecycle are implemented.
+    normalized.startsWith("video/") -> false
     normalized.startsWith("audio/") -> openRouterAudioFormat(normalized) != null
     normalized == "application/pdf" -> true
     else -> false
@@ -1107,15 +1102,6 @@ private fun openRouterAttachmentPart(attachment: CloudChatAttachment): JsonObjec
         put("type", "image_url")
         putJsonObject("image_url") {
           put("url", "data:$mimeType;base64,$encoded")
-        }
-      }
-    }
-    mimeType.startsWith("video/") -> {
-      val encoded = java.util.Base64.getEncoder().encodeToString(attachment.bytes)
-      buildJsonObject {
-        put("type", "video_url")
-        putJsonObject("video_url") {
-          put("url", "data:${openRouterVideoMimeType(mimeType)};base64,$encoded")
         }
       }
     }
@@ -1250,7 +1236,9 @@ private suspend fun preflightCloudRequest(
       )
     }
   }
-  val aggregateAttachmentBytes = attachments.sumOf { it.bytes.size.toLong() } + remoteFiles.sumOf { it.sizeBytes }
+  // The 24 MiB cap protects inline request bodies only. Provider-hosted file references
+  // are URI handles, not bytes in this request; enforce their separate provider file limits above.
+  val aggregateAttachmentBytes = attachments.sumOf { it.bytes.size.toLong() }
   if (aggregateAttachmentBytes > MAX_CLOUD_REQUEST_ATTACHMENT_BYTES) {
     throw CloudProviderException(adapterProvider, 413, "Combined cloud attachments exceed Gallery's 24 MiB per-request limit.", errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST)
   }
