@@ -229,8 +229,8 @@ data class AskImageConversationRequest(
     require(prompt.isNotBlank() || images.isNotEmpty() || externalImageAttachmentCount > 0) {
       "Ask Image requests require a prompt or at least one image."
     }
-    require(images.size <= MAX_IMAGE_COUNT) {
-      "Ask Image requests support at most $MAX_IMAGE_COUNT images."
+    require(images.size + externalImageAttachmentCount <= MAX_IMAGE_COUNT) {
+      "Ask Image requests support at most $MAX_IMAGE_COUNT images across all transports."
     }
   }
 }

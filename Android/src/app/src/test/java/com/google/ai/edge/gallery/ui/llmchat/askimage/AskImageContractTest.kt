@@ -163,6 +163,16 @@ class AskImageContractTest {
     assertFails {
       request.copy(externalImageAttachmentCount = 11)
     }
+    val image =
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 10,
+        height = 10,
+      )
+    assertFails {
+      request.copy(images = List(9) { image })
+    }
   }
 
   @Test
