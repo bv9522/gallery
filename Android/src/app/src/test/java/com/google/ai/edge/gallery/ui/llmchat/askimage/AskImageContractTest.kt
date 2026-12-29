@@ -134,7 +134,7 @@ class AskImageContractTest {
   @Test
   fun responseRequiresTextOrImageAndCancellationHasStableFailure() {
     assertFails { AskImageConversationResponse() }
-    assertTrue(AskImageFailure.Cancelled is AskImageFailure)
+    assertEquals("Cancelled", AskImageFailure.Cancelled.toString())
     assertEquals("Done", AskImageConversationResponse(text = "Done").text)
   }
 
