@@ -1213,6 +1213,12 @@ open class LlmChatViewModelBase(
             setPreparing(false)
             AgentExecutionDiagnosticsUi.appendIfAvailable(this@LlmChatViewModelBase, model)
             // Preserve completed tool results when the model turn is cancelled afterwards.
+            if (askImageRequest != null) {
+              addMessage(
+                model = model,
+                message = ChatMessageError(AskImageFailure.Cancelled.toUserMessage()),
+              )
+            }
             persistCurrentSession(model = model, taskId = currentTaskId)
           }
         }
