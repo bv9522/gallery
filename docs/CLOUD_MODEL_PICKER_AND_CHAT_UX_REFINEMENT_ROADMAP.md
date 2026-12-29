@@ -1034,3 +1034,30 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 - The shared Ask Image empty-state parity change remains Cloud-only. Cloud retains the Local-matching copy, typography, heading semantics, and scroll behavior.
 - Tests now focus on Cloud operation selection and Cloud/Local empty-state parity; the Local composer and thumbnail are not modified or used as test fixtures for a new shared component.
 - **Validation remains deferred:** no tests, build, or workflow were run as part of this correction.
+
+
+## Ask Image Slice F provider feasibility checkpoint (2026-12-29)
+
+**Scope:** Additional image operations and capability completion. This checkpoint records the provider and Gallery execution audit before enabling any editing or generation operation.
+
+### Provider findings
+
+- **Gemini image generation/editing:** Current Google Cloud Gemini documentation describes image generation through GenerateContent with image output modalities and reference-image editing. The existing Gallery Gemini GenerateContent adapter is currently an understanding/text-result path: it serializes image inputs but its shared result contract, agent coordinator, and chat delivery path do not yet carry generated image artifacts. A provider model exposing `generateContent` is not, by itself, proof that the exact model supports image output.
+- **OpenRouter image generation/editing:** Current OpenRouter documentation describes a dedicated Images API at `POST /api/v1/images` (also `/api/v1/images/generations`), with model discovery through the image-models API and reference-image inputs through `input_references`. Gallery currently implements OpenRouter Chat Completions and Embeddings routes, not this Images API. Image-capable Chat Completions metadata must not be treated as proof of Images API support, or vice versa.
+- **Local Gemma:** The existing Local Ask Image implementation remains image understanding only. No Local editing or generation capability has been established by this audit.
+
+### Gallery integration gap
+
+- The common chat renderer already has an image-message presentation, but the current Cloud inference result and agent final-answer path deliver text/tool-call data. There is no complete typed generated-image result path from provider response parsing through coordinator/runtime events into the Ask Image conversation.
+- A complete image-operation implementation therefore requires a bounded generated-image result contract (validated MIME/signature, encoded-byte limit, decoded dimensions and pixel limit), safe ownership/cleanup of returned bytes, conversation/runtime delivery, UI message mapping, and history behavior before provider adapters can be marked complete.
+- Gemini and OpenRouter must remain separate provider adapters behind the shared Ask Image operation contract. Provider credentials, explicit media-transmission consent, paid/unknown-cost acknowledgement, cancellation/no-replay behavior, and exact-model capability evidence remain mandatory.
+- Editing requires verified source-image input and an image result. Generation requires a text prompt and an image result. Text-only responses from an image-capable model do not satisfy either operation.
+
+### Implementation sequence
+
+1. **F1 — Shared image-result delivery:** Add the bounded result/artifact contract and carry image outputs through the Cloud inference, agent, runtime, and Ask Image message pipeline. Preserve the existing Local UI as the reference; do not change Local merely to simplify Cloud integration.
+2. **F2 — Gemini image operations:** Implement and test exact-model GenerateContent image generation and reference-image editing, including output-part parsing and response limits. Do not infer support from `generateContent` alone; require verified exact-model image output evidence.
+3. **F3 — OpenRouter Images API:** Add a distinct Images API transport and exact endpoint/model evidence, including inline base64 response handling and reference-image serialization. Do not route image-only models through Chat Completions.
+4. **F4 — Capability and UI completion:** Expose only operations whose provider route, exact-model evidence, Gallery adapter, and end-to-end image delivery are all verified. Keep unsupported operations hidden and explain their evidence gaps in Model Details.
+
+**Current status:** Slice F is in progress; this is an audit checkpoint, not an implementation-complete claim. No generated-image provider request, paid inference, device operation, build, test, or GitHub Actions workflow was run. The full validation batch remains deferred until all Ask Image slices are source-complete and Brian initiates it.
