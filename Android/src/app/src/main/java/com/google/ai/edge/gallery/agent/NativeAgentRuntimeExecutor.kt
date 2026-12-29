@@ -208,6 +208,50 @@ internal fun classifyAgentFailureOutcome(
  * AICore remains on the established fallback executor. The optional model never owns authorization,
  * provider selection, execution, or authoritative result capture.
  */
+internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request: AgentRequest) {
+  if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
+  val backend = request.metadata[AgentRequest.ASK_IMAGE_BACKEND] as? String
+    ?: throw IllegalArgumentException("Ask Image request is missing its backend identity.")
+  val provider = request.metadata[AgentRequest.ASK_IMAGE_PROVIDER] as? String
+    ?: throw IllegalArgumentException("Ask Image request is missing its provider identity.")
+  val modelId = request.metadata[AgentRequest.ASK_IMAGE_MODEL] as? String
+    ?: throw IllegalArgumentException("Ask Image request is missing its model identity.")
+  val askImageSession = request.metadata[AgentRequest.ASK_IMAGE_SESSION] as? String
+    ?: throw IllegalArgumentException("Ask Image request is missing its session identity.")
+  val operation = request.metadata[AgentRequest.ASK_IMAGE_OPERATION] as? String
+    ?: throw IllegalArgumentException("Ask Image request is missing its operation.")
+  val expectedBackend = if (config.cloudModel == null) "LOCAL" else "CLOUD"
+  val expectedProvider = config.cloudModel?.provider?.name?.lowercase().orEmpty()
+  val expectedModelId = config.cloudModel?.id ?: config.model?.let { it.modelId.ifBlank { it.name } }
+    ?: throw IllegalArgumentException("Ask Image runtime has no active model identity.")
+  require(backend == expectedBackend) { "Ask Image backend does not match the active runtime. No request was sent." }
+  require(provider == expectedProvider) { "Ask Image provider does not match the active runtime. No request was sent." }
+  require(modelId == expectedModelId) { "Ask Image model does not match the active runtime. No request was sent." }
+  require(askImageSession.isNotBlank() && askImageSession == request.metadata[AgentRequest.SESSION_ID]) {
+    "Ask Image session does not match the active turn. No request was sent."
+  }
+  val validOperations = if (config.cloudModel == null) setOf("UNDERSTANDING")
+    else setOf("UNDERSTANDING", "EDITING", "GENERATION")
+  require(operation in validOperations) { "Ask Image operation is unsupported. No request was sent." }
+  require(request.attachments.size <= 10) {
+    "Ask Image requests support at most 10 image attachments. No request was sent."
+  }
+  require(request.attachments.all { it is Attachment.ImageBitmap || it is Attachment.ImageUri }) {
+    "Ask Image accepts image attachments only. No request was sent."
+  }
+  if (config.cloudModel != null) {
+    val expectedCloudOperation = when (operation) {
+      "UNDERSTANDING" -> CloudOperation.IMAGE_UNDERSTANDING.name
+      "EDITING" -> CloudOperation.IMAGE_EDITING.name
+      "GENERATION" -> CloudOperation.IMAGE_GENERATION.name
+      else -> error("Unsupported Ask Image operation.")
+    }
+    require(request.metadata[AgentRequest.CLOUD_OPERATION] == expectedCloudOperation) {
+      "Ask Image operation does not match the Cloud transport operation. No request was sent."
+    }
+  }
+}
+
 class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools?,
   private val fallbackExecutor: AgentRuntimeExecutor,
@@ -277,49 +321,9 @@ class NativeAgentRuntimeExecutor(
     }
   }
 
-  private fun validateAskImageRequest(config: AgentRuntimeConfig, request: AgentRequest) {
-    if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
-    val backend = request.metadata[AgentRequest.ASK_IMAGE_BACKEND] as? String
-      ?: throw IllegalArgumentException("Ask Image request is missing its backend identity.")
-    val provider = request.metadata[AgentRequest.ASK_IMAGE_PROVIDER] as? String
-      ?: throw IllegalArgumentException("Ask Image request is missing its provider identity.")
-    val modelId = request.metadata[AgentRequest.ASK_IMAGE_MODEL] as? String
-      ?: throw IllegalArgumentException("Ask Image request is missing its model identity.")
-    val askImageSession = request.metadata[AgentRequest.ASK_IMAGE_SESSION] as? String
-      ?: throw IllegalArgumentException("Ask Image request is missing its session identity.")
-    val operation = request.metadata[AgentRequest.ASK_IMAGE_OPERATION] as? String
-      ?: throw IllegalArgumentException("Ask Image request is missing its operation.")
-    val expectedBackend = if (config.cloudModel == null) "LOCAL" else "CLOUD"
-    val expectedProvider = config.cloudModel?.provider?.name?.lowercase().orEmpty()
-    val expectedModelId = config.cloudModel?.id ?: config.model?.let { it.modelId.ifBlank { it.name } }
-      ?: throw IllegalArgumentException("Ask Image runtime has no active model identity.")
-    require(backend == expectedBackend) { "Ask Image backend does not match the active runtime. No request was sent." }
-    require(provider == expectedProvider) { "Ask Image provider does not match the active runtime. No request was sent." }
-    require(modelId == expectedModelId) { "Ask Image model does not match the active runtime. No request was sent." }
-    require(askImageSession.isNotBlank() && askImageSession == request.metadata[AgentRequest.SESSION_ID]) {
-      "Ask Image session does not match the active turn. No request was sent."
-    }
-    val validOperations = if (config.cloudModel == null) setOf("UNDERSTANDING")
-      else setOf("UNDERSTANDING", "EDITING", "GENERATION")
-    require(operation in validOperations) { "Ask Image operation is unsupported. No request was sent." }
-    require(request.attachments.size <= 10) {
-      "Ask Image requests support at most 10 image attachments. No request was sent."
-    }
-    require(request.attachments.all { it is Attachment.ImageBitmap || it is Attachment.ImageUri }) {
-      "Ask Image accepts image attachments only. No request was sent."
-    }
-    if (config.cloudModel != null) {
-      val expectedCloudOperation = when (operation) {
-        "UNDERSTANDING" -> CloudOperation.IMAGE_UNDERSTANDING.name
-        "EDITING" -> CloudOperation.IMAGE_EDITING.name
-        "GENERATION" -> CloudOperation.IMAGE_GENERATION.name
-        else -> error("Unsupported Ask Image operation.")
-      }
-      require(request.metadata[AgentRequest.CLOUD_OPERATION] == expectedCloudOperation) {
-        "Ask Image operation does not match the Cloud transport operation. No request was sent."
-      }
-    }
-  }
+  private fun validateAskImageRequest(config: AgentRuntimeConfig, request: AgentRequest) =
+    validateAskImageRuntimeRequest(config, request)
+
   override fun executeStream(
     context: AgentExecutionContext,
     request: AgentRequest,
