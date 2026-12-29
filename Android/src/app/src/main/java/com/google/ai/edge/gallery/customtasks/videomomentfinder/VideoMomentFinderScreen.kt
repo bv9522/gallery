@@ -222,7 +222,7 @@ fun VideoMomentFinderScreen(
                 OutlinedButton(onClick = openCloudEmbeddingPicker) {
                   Text(
                     cloudSessionState.activeModelIdentity?.let { "Cloud · ${it.substringAfter(':')}" }
-                      ?: "Choose embedding",
+                      ?: "On-device · Gemma",
                   )
                 }
               }
