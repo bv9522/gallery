@@ -59,6 +59,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageMapper
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatView
 import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
+import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.emptyStateContent
 import com.google.ai.edge.gallery.ui.theme.emptyStateTitle
@@ -288,6 +289,12 @@ fun ChatViewWrapper(
           fileMessages.add(message)
         }
       }
+      val normalizedImages =
+        if (taskId == BuiltInTaskId.LLM_ASK_IMAGE) {
+          normalizeLocalAskImageBitmaps(images).map { it.bitmap }
+        } else {
+          images
+        }
       if (
         (text.isNotEmpty() && chatMessageText != null) ||
           audioMessages.isNotEmpty() ||
@@ -299,7 +306,7 @@ fun ChatViewWrapper(
         viewModel.generateResponse(
           model = model,
           input = text,
-          images = images,
+          images = normalizedImages,
           audioMessages = audioMessages,
           files = fileMessages,
           onFirstToken = onFirstToken,
