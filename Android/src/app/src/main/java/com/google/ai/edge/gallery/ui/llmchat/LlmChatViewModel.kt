@@ -174,6 +174,14 @@ open class LlmChatViewModelBase(
 
   protected open fun isLocalAskImageSessionActive(identity: AskImageSessionIdentity): Boolean = true
 
+  /**
+   * Called when a Local session transition fails or is cancelled. Subclasses may retire
+   * backend-specific lifecycle state after the runtime has finished cancellation cleanup.
+   */
+  protected open suspend fun onAskImageSessionTransitionAborted() {
+    runtimeExecutor.awaitIdle()
+  }
+
   private fun requestCloudAskImageSessionRetirement() {
     val snapshot = cloudAskImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE) {
@@ -1361,8 +1369,10 @@ open class LlmChatViewModelBase(
       setIsResettingSession(false)
       onDone()
     } catch (e: CancellationException) {
+      withContext(NonCancellable) { onAskImageSessionTransitionAborted() }
       throw e
     } catch (e: Exception) {
+      withContext(NonCancellable) { onAskImageSessionTransitionAborted() }
       Log.e(TAG, "Failed to reset session: ${e.message}", e)
       setIsResettingSession(false)
     }
@@ -1433,8 +1443,10 @@ open class LlmChatViewModelBase(
             onDone = onDone,
           )
         } catch (e: CancellationException) {
+          withContext(NonCancellable) { onAskImageSessionTransitionAborted() }
           throw e
         } catch (e: Exception) {
+          withContext(NonCancellable) { onAskImageSessionTransitionAborted() }
           Log.e(TAG, "Failed to restore session: ${e.message}", e)
           setIsResettingSession(false)
         }
