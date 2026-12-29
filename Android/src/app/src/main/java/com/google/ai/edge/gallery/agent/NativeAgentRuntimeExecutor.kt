@@ -211,6 +211,11 @@ internal fun shouldResolveDeterministicIntent(
 internal fun tryAcquireAgentExecution(activeJob: AtomicReference<Job?>, job: Job): Boolean =
   activeJob.compareAndSet(null, job)
 
+/** Joins the active collector so session transitions cannot race its cleanup. */
+internal suspend fun awaitAgentExecutionIdle(activeJob: AtomicReference<Job?>) {
+  activeJob.get()?.join()
+}
+
 /** Validates Ask Image identity, operation, and attachment invariants before runtime dispatch. */
 internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request: AgentRequest) {
   if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
@@ -597,7 +602,7 @@ class NativeAgentRuntimeExecutor(
       fallbackExecutor.awaitIdle()
       return
     }
-    activeJob.get()?.join()
+    awaitAgentExecutionIdle(activeJob)
   }
 
   override suspend fun resetSession(config: AgentRuntimeConfig) {
