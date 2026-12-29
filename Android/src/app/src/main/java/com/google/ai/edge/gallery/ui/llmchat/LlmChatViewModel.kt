@@ -510,7 +510,7 @@ open class LlmChatViewModelBase(
           )
         } catch (error: IllegalArgumentException) {
           onError(
-            AskImageFailure.InvalidAttachment(
+            AskImageFailure.InvalidRequest(
               error.message ?: "The Cloud Ask Image request is invalid.",
             ).toUserMessage(),
           )
