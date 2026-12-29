@@ -234,6 +234,35 @@ class AskImageContractTest {
     assertFails { lifecycle.start(active) }
   }
 
+  @Test
+  fun lifecycleAllowsRepeatedBackendAndModelTransitionsOnlyAfterRetirement() {
+    val lifecycle = AskImageSessionLifecycle()
+    val local = localIdentity()
+    val cloud = cloudIdentity()
+    val secondCloudModel = cloud.copy(modelId = "different-cloud-model", sessionId = "session-cloud-2")
+
+    lifecycle.start(local)
+    assertTrue(lifecycle.requestCancellation(local))
+    assertTrue(lifecycle.completeCancellation(local))
+    lifecycle.start(cloud)
+    assertTrue(lifecycle.requestCancellation(cloud))
+    assertTrue(lifecycle.completeCancellation(cloud))
+    lifecycle.start(secondCloudModel)
+
+    assertEquals(AskImageSessionLifecycle.Phase.ACTIVE, lifecycle.snapshot().phase)
+    assertEquals(secondCloudModel, lifecycle.snapshot().identity)
+    assertFalse(lifecycle.finish(cloud))
+    assertTrue(lifecycle.finish(secondCloudModel))
+  }
+
+  @Test
+  fun cloudSessionIdentitySeparatesProviderModelAndConversation() {
+    val original = cloudIdentity()
+    assertNotEquals(original, original.copy(providerId = "gemini"))
+    assertNotEquals(original, original.copy(modelId = "another-model"))
+    assertNotEquals(original, original.copy(sessionId = "another-session"))
+  }
+
   private fun localIdentity() =
     AskImageSessionIdentity(AskImageBackend.LOCAL, null, "gemma-model-id", "session-local")
 
