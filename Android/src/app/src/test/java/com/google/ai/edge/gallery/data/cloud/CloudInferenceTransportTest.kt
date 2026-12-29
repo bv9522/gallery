@@ -996,9 +996,11 @@ data: [DONE]
   }
 
   @Test
-  fun geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText() = runBlocking {
+  fun geminiVideoAnalysisSupportsInlineAndLargeProviderHostedVideoFiles() = runBlocking {
     var capturedBody = ""
+    var requestCount = 0
     val client = HttpClient(MockEngine { request ->
+      requestCount++
       capturedBody = (request.body as TextContent).text
       respond(
         """{"candidates":[{"content":{"parts":[{"text":"A person walks into frame."}]},"finishReason":"STOP"}]}""",
@@ -1011,13 +1013,39 @@ data: [DONE]
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
-      val result = source.generate(attachmentRequest(
+      val inlineResult = source.generate(attachmentRequest(
         CloudProvider.GEMINI_DEVELOPER, CloudOperation.VIDEO_ANALYSIS,
         CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
       ))
-      assertEquals("A person walks into frame.", result.text)
+      assertEquals("A person walks into frame.", inlineResult.text)
       assertTrue(capturedBody.contains("\"mimeType\":\"video/mp4\""))
       assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+
+      val largeFile = CloudRemoteFileReference(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = "files/video-123",
+        uri = "https://generativelanguage.googleapis.com/v1beta/files/video-123",
+        displayName = "long-recording.mp4",
+        mimeType = "video/mp4",
+        sizeBytes = 512L * 1024L * 1024L,
+        state = CloudRemoteFileState.ACTIVE,
+      )
+      val largeResult = source.generate(
+        request(CloudProvider.GEMINI_DEVELOPER).copy(
+          stream = false,
+          operation = CloudOperation.VIDEO_ANALYSIS,
+          messages = listOf(CloudChatMessage(
+            CloudMessageRole.USER,
+            "Find the important moments in this video.",
+            remoteFileReferences = listOf(largeFile),
+          )),
+        ),
+      )
+      assertEquals("A person walks into frame.", largeResult.text)
+      assertTrue(capturedBody.contains("\"fileData\":"))
+      assertTrue(capturedBody.contains("\"fileUri\":\"https://generativelanguage.googleapis.com/v1beta/files/video-123\""))
+      assertTrue(!capturedBody.contains("\"inlineData\":"))
+      assertEquals(2, requestCount)
     } finally {
       client.close()
     }
@@ -1085,28 +1113,26 @@ data: [DONE]
   }
 
   @Test
-  fun openRouterVideoAnalysisSerializesVideoAndParsesText() = runBlocking {
-    var capturedBody = ""
-    val client = HttpClient(MockEngine { request ->
-      capturedBody = (request.body as TextContent).text
-      respond(
-        """{"choices":[{"message":{"content":"A person walks into frame."},"finish_reason":"stop"}]}""",
-        HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType to listOf("application/json")),
-      )
+  fun openRouterVideoAnalysisIsRejectedUntilResponsesAdapterExists() = runBlocking {
+    var requestCount = 0
+    val client = HttpClient(MockEngine {
+      requestCount++
+      error("OpenRouter Chat Completions must not receive native video input.")
     })
     try {
       val source = openRouterSource(
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
-      val result = source.generate(attachmentRequest(
-        CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS,
-        CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
-      ))
-      assertEquals("A person walks into frame.", result.text)
-      assertTrue(capturedBody.contains("\"type\":\"video_url\""))
-      assertTrue(capturedBody.contains("data:video/mp4;base64,AQI="))
+      val result = runCatching {
+        source.generate(attachmentRequest(
+          CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS,
+          CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
+        ))
+      }
+      assertTrue(result.isFailure)
+      assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("does not support attachment MIME type"))
+      assertEquals(0, requestCount)
     } finally {
       client.close()
     }
