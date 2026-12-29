@@ -7,6 +7,8 @@ package com.google.ai.edge.gallery.ui.llmchat
 import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
+import com.google.ai.edge.gallery.ui.llmchat.askimage.localAskImageOperations
 import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import org.junit.Assert.assertEquals
@@ -54,6 +56,44 @@ class CloudChatScreenCapabilityTest {
       listOf(CloudOperation.TEXT_CONVERSATION),
       cloudOperationsForInterface(CloudGalleryInterface.AI_CHAT),
     )
+  }
+
+  @Test
+  fun sharedAskImageOperationProjectionMapsOnlyImageOperations() {
+    assertEquals(
+      listOf(
+        AskImageOperation.UNDERSTANDING,
+        AskImageOperation.EDITING,
+        AskImageOperation.GENERATION,
+      ),
+      askImageOperationsForCloud(
+        listOf(
+          CloudOperation.IMAGE_UNDERSTANDING,
+          CloudOperation.IMAGE_EDITING,
+          CloudOperation.IMAGE_GENERATION,
+          CloudOperation.TEXT_CONVERSATION,
+          CloudOperation.AUDIO_TRANSCRIPTION,
+        ),
+      ),
+    )
+    assertEquals(
+      AskImageOperation.UNDERSTANDING,
+      askImageOperationForCloud(CloudOperation.IMAGE_UNDERSTANDING),
+    )
+    assertEquals(
+      AskImageOperation.EDITING,
+      askImageOperationForCloud(CloudOperation.IMAGE_EDITING),
+    )
+    assertEquals(
+      AskImageOperation.GENERATION,
+      askImageOperationForCloud(CloudOperation.IMAGE_GENERATION),
+    )
+    assertEquals(null, askImageOperationForCloud(CloudOperation.TEXT_CONVERSATION))
+  }
+
+  @Test
+  fun localAskImageOnlyAdvertisesItsImplementedUnderstandingOperation() {
+    assertEquals(listOf(AskImageOperation.UNDERSTANDING), localAskImageOperations())
   }
 
   @Test
