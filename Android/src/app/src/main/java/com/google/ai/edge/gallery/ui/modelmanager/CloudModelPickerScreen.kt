@@ -57,6 +57,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudEvidenceField
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
 import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
+import com.google.ai.edge.gallery.data.cloud.CloudInterfaceEligibility
+import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelProjection
@@ -75,6 +77,11 @@ import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.cloudEvidenceObservationIsFresh
 import com.google.ai.edge.gallery.data.cloud.cloudRegistryEvidenceFreshnessLabel
 import com.google.ai.edge.gallery.data.cloud.pricingEvidenceObservedAtEpochMillis
+
+internal data class CloudPickerExcludedModel(
+  val model: CloudModel,
+  val eligibility: CloudInterfaceEligibility,
+)
 
 /**
  * Shared provider-native Cloud Picker for interface models and independent embedding providers.
@@ -99,9 +106,22 @@ fun CloudModelPickerScreen(
 
   val snapshot = state.snapshots[provider]
   val capabilityDiscovery = remember { CloudCapabilityDiscoveryEngine() }
-  val compatibleModels = remember(snapshot?.models, interfaceId, capabilityDiscovery) {
-    snapshot?.models.orEmpty().filter { model ->
-      capabilityDiscovery.discoverInterface(model, interfaceId).eligible
+  val modelEligibility = remember(snapshot?.models, interfaceId, capabilityDiscovery) {
+    snapshot?.models.orEmpty().map { model ->
+      model to capabilityDiscovery.discoverInterface(model, interfaceId)
+    }
+  }
+  val compatibleModels = modelEligibility.filter { it.second.eligible }.map { it.first }
+  val excludedImageModels = remember(modelEligibility, interfaceId) {
+    if (interfaceId != CloudGalleryInterface.ASK_IMAGE) emptyList() else {
+      modelEligibility.filter { (model, eligibility) ->
+        !eligibility.eligible && (
+          ModelModality.IMAGE in model.capabilities.inputModalities ||
+            ModelModality.IMAGE in model.capabilities.outputModalities ||
+            model.modelType.name in setOf("IMAGE", "EMBEDDING")
+          )
+      }.map { (model, eligibility) -> CloudPickerExcludedModel(model, eligibility) }
+        .sortedBy { it.model.displayName.lowercase() }
     }
   }
   val embeddingChoices = remember(
@@ -339,6 +359,8 @@ fun CloudModelPickerScreen(
             models = compatibleModels,
             onModelSelected = onModelSelected,
             stateHolder = pickerStateViewModel.stateHolder,
+            interfaceId = interfaceId,
+            excludedModels = excludedImageModels,
           )
         } else {
           Text(
@@ -346,6 +368,9 @@ fun CloudModelPickerScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodyMedium,
           )
+          if (interfaceId == CloudGalleryInterface.ASK_IMAGE) {
+            AskImageExcludedModelSection(excludedImageModels)
+          }
         }
       } ?: if (loading) {
         CircularProgressIndicator()
@@ -516,6 +541,8 @@ private fun ChangeManifestEntryDetails(entry: CloudPickerManifestEntry) {
 internal fun CloudModelPickerModelList(
   models: List<CloudModel>,
   stateHolder: CloudModelPickerUiStateHolder = remember { CloudModelPickerUiStateHolder() },
+  interfaceId: CloudGalleryInterface = CloudGalleryInterface.AI_CHAT,
+  excludedModels: List<CloudPickerExcludedModel> = emptyList(),
   onModelSelected: (CloudModel, Boolean) -> Unit,
 ) {
   var pendingModel by remember { mutableStateOf<CloudModel?>(null) }
@@ -672,9 +699,14 @@ internal fun CloudModelPickerModelList(
           label = { Text(if (detailsExpanded) "Details ▾" else "Details ▸") },
           modifier = Modifier.testTag("model_details_${model.id}"),
         )
-        if (detailsExpanded) ModelMetadataDetails(model)
+        if (detailsExpanded) ModelMetadataDetails(model, interfaceId)
       }
       HorizontalDivider()
+    }
+    if (interfaceId == CloudGalleryInterface.ASK_IMAGE && excludedModels.isNotEmpty()) {
+      item(key = "ask_image_excluded_models") {
+        AskImageExcludedModelSection(excludedModels)
+      }
     }
   }
 
@@ -705,9 +737,84 @@ internal fun CloudModelPickerModelList(
 }
 
 
+
 @Composable
-private fun ModelMetadataDetails(model: CloudModel) {
+private fun AskImageExcludedModelSection(models: List<CloudPickerExcludedModel>) {
+  var expanded by remember(models) { mutableStateOf(false) }
+  Card(
+    modifier = Modifier.fillMaxWidth().testTag("ask_image_excluded_models"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text("Models not eligible for Ask Image (${models.size})", style = MaterialTheme.typography.titleSmall)
+      Text(
+        "These catalog entries advertise or resemble image capabilities, but Gallery could not verify a complete supported Ask Image operation. Expand a model to see the exact operation and evidence gaps.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      TextButton(
+        onClick = { expanded = !expanded },
+        modifier = Modifier.testTag("ask_image_excluded_models_toggle"),
+      ) {
+        Text(if (expanded) "Hide eligibility details ▾" else "Show eligibility details ▸")
+      }
+      if (expanded) {
+        Column(
+          modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          models.take(50).forEach { excluded ->
+            Column(
+              modifier = Modifier.fillMaxWidth().testTag("ask_image_excluded_${excluded.model.id}"),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+              Text(excluded.model.displayName, style = MaterialTheme.typography.labelLarge)
+              Text(excluded.model.id, style = MaterialTheme.typography.bodySmall)
+              excluded.eligibility.operationResults.forEach { operation ->
+                Text(
+                  "${operation.operation.displayLabel()}: ${if (operation.eligible) "Supported" else "Not established"}",
+                  style = MaterialTheme.typography.bodySmall,
+                )
+                if (!operation.eligible) {
+                  operation.reasons.take(3).forEach { reason ->
+                    Text("• $reason", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                  }
+                }
+              }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          }
+          if (models.size > 50) {
+            Text(
+              "Showing the first 50 of ${models.size} excluded image-related models. Search the catalog by exact model ID for another entry.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ModelMetadataDetails(
+  model: CloudModel,
+  interfaceId: CloudGalleryInterface,
+) {
   val capabilities = model.capabilities
+  val interfaceEligibility = remember(model, interfaceId) {
+    CloudCapabilityDiscoveryEngine().discoverInterface(model, interfaceId)
+  }
+  val interfaceLabel = when (interfaceId) {
+    CloudGalleryInterface.AI_CHAT -> "AI Chat"
+    CloudGalleryInterface.AGENT_CHAT -> "Agent Chat"
+    CloudGalleryInterface.ASK_IMAGE -> "Ask Image"
+    CloudGalleryInterface.AUDIO_SCRIBE -> "Audio Scribe"
+    CloudGalleryInterface.VIDEO_MOMENT -> "Video Moment"
+  }
   val freshnessNowEpochMillis = remember(model.provider, model.id) { System.currentTimeMillis() }
   Column(
     modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, end = 8.dp, bottom = 8.dp)
@@ -760,6 +867,22 @@ private fun ModelMetadataDetails(model: CloudModel) {
       capabilities.maxOutputTokens?.let { MetadataLine("Maximum output", "$it tokens") }
       model.supportedGenerationMethods.sorted().takeIf { it.isNotEmpty() }?.let { methods ->
         MetadataLine("Supported generation methods", methods.joinToString())
+      }
+    }
+    MetadataGroup("$interfaceLabel operation eligibility") {
+      MetadataLine("Interface eligibility", if (interfaceEligibility.eligible) "Eligible" else "Not eligible")
+      interfaceEligibility.operationResults.forEach { operation ->
+        MetadataLine(
+          operation.operation.displayLabel(),
+          if (operation.eligible) "Supported by verified model, provider route, and tested Gallery adapter"
+          else "Not established",
+        )
+        if (!operation.eligible) {
+          operation.reasons.forEach { reason -> MetadataLine("Exclusion reason", reason) }
+        }
+      }
+      interfaceEligibility.reasons.takeIf { it.isNotEmpty() && !interfaceEligibility.eligible }?.forEach { reason ->
+        MetadataLine("Eligibility summary", reason)
       }
     }
     MetadataGroup("Gallery operation evidence") {
