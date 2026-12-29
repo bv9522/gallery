@@ -181,11 +181,7 @@ open class LlmChatViewModelBase(
     }
   }
 
-  private fun completeCloudAskImageSessionTransition(
-    taskId: String,
-    identity: ChatModelIdentity,
-    sessionId: String,
-  ) {
+  private fun completeCloudAskImageSessionRetirement() {
     val snapshot = cloudAskImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
       val previousIdentity = checkNotNull(snapshot.identity)
@@ -193,6 +189,14 @@ open class LlmChatViewModelBase(
         "Ask Image could not complete cleanup of the previous Cloud session."
       }
     }
+  }
+
+  private fun completeCloudAskImageSessionTransition(
+    taskId: String,
+    identity: ChatModelIdentity,
+    sessionId: String,
+  ) {
+    completeCloudAskImageSessionRetirement()
     if (taskId == BuiltInTaskId.LLM_ASK_IMAGE) {
       check(cloudAskImageSessionLifecycle.snapshot().phase == AskImageSessionLifecycle.Phase.IDLE) {
         "Ask Image cannot activate a new Cloud session before the previous session is retired."
@@ -369,6 +373,9 @@ open class LlmChatViewModelBase(
       setInProgress(false)
       try {
         runtimeExecutor.interrupt()
+        // Cloud initialization mutates executor configuration. Wait for the prior stream to finish
+        // cancellation before replacing provider/model/session state.
+        runtimeExecutor.awaitIdle()
         val sessionId = session?.sessionId?.takeIf { it.isNotBlank() } ?: generateSessionId()
         currentSessionId = sessionId
 
@@ -436,10 +443,18 @@ open class LlmChatViewModelBase(
         setIsResettingSession(false)
         onDone()
       } catch (cancelled: CancellationException) {
-        setIsResettingSession(false)
+        withContext(NonCancellable) {
+          runtimeExecutor.awaitIdle()
+          completeCloudAskImageSessionRetirement()
+          setIsResettingSession(false)
+        }
         throw cancelled
       } catch (error: Exception) {
-        setIsResettingSession(false)
+        withContext(NonCancellable) {
+          runtimeExecutor.awaitIdle()
+          completeCloudAskImageSessionRetirement()
+          setIsResettingSession(false)
+        }
         Log.e(TAG, "Failed to initialize cloud conversation: ${error.message}", error)
         onError(error.message ?: error.javaClass.simpleName)
       }
