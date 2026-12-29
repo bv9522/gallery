@@ -948,6 +948,16 @@ The architecture work is underway in A and B, and C is now in source implementat
 
 **Acceptance:** Mocked tests prove serialization, limits, malformed response rejection, no-dispatch preflight failures, retry/cancellation behavior, and exact-model capability gating. No live provider request or paid inference is implied by source implementation.
 
+**Slice C implementation checkpoint (2026-12-29):**
+- Reused the existing Gemini GenerateContent and OpenRouter Chat Completions image-understanding routes. Gemini serializes local image bytes as authenticated `inlineData`; OpenRouter serializes them as Chat Completions `image_url` data URLs. No public image hosting or third-party upload service is introduced.
+- Enforced a shared Ask Image MIME allowlist (JPEG, PNG, WebP, GIF) for inline and Gemini remote-file image inputs. SVG, BMP, TIFF, and other unapproved formats fail before provider dispatch.
+- Enforced 1–10 image inputs across inline and provider-hosted references, a 12 MiB per-attachment cap, and the existing 24 MiB aggregate inline-request cap. The runtime's attachment handoff retains its stricter 12 MiB per-message bound.
+- The Android runtime now decodes image bounds without allocating a full bitmap, verifies declared MIME against detected content, rejects unreadable/malformed images, and enforces Gallery's 40-million-pixel ceiling. Validated dimensions are carried in the provider-neutral attachment contract.
+- Existing provider response parsing remains bounded to 8 MiB of text; existing retry logic does not replay a stream after any event is emitted, and cancellation propagates without retry. Existing credential, explicit media-transmission consent, separate paid/unknown-cost acknowledgement, and runtime account-eligibility gates remain in the shared preflight.
+- Added and registered mocked coverage for exact image-count boundaries, over-limit payload rejection, inline and remote MIME rejection, and image-dimension metadata validation. Existing provider round-trip, response validation, rate/quota, retry, and cancellation coverage remains required.
+- No image editing or generation adapter was enabled: these remain unavailable unless a concrete provider route and complete Gallery lifecycle are implemented and evidenced. Provider-specific numeric image dimension limits are not inferred where the provider/model evidence does not publish them; Gallery's conservative pixel guard applies.
+- **Validation remains deferred:** these tests have not been run, and no build, live provider request, paid inference, or device test was performed. The Ask Image workflow remains gated until all six slices are implemented.
+
 ### Slice D — Shared conversation and backend lifecycle integration
 
 - Route Local Gemma and Cloud execution through the shared Ask Image contract and common conversation lifecycle.
