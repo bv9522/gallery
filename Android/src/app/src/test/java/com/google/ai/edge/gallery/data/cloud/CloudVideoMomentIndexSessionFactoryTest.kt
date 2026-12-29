@@ -2,7 +2,6 @@ package com.google.ai.edge.gallery.data.cloud
 
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingProvider
-import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingSpaceIdentity
 import com.google.ai.edge.gallery.services.semanticretrieval.SemanticRetrievalResult
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndexCreator
@@ -13,7 +12,6 @@ import io.ktor.client.engine.mock.MockEngine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertIs
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -156,7 +154,7 @@ class CloudVideoMomentIndexSessionFactoryTest {
         paidOrUnknownCostAcknowledged = true,
       ),
     )
-    assertIs<CloudVideoMomentIndexSessionResult.Rejected>(noConsent)
+    assertTrue(noConsent is CloudVideoMomentIndexSessionResult.Rejected)
     assertEquals(0, accountChecks)
     assertTrue(createdProvider == null)
 
@@ -167,7 +165,7 @@ class CloudVideoMomentIndexSessionFactoryTest {
         paidOrUnknownCostAcknowledged = false,
       ),
     )
-    assertIs<CloudVideoMomentIndexSessionResult.Rejected>(noCostAcknowledgement)
+    assertTrue(noCostAcknowledgement is CloudVideoMomentIndexSessionResult.Rejected)
     assertEquals(0, accountChecks)
     assertTrue(createdProvider == null)
   }
@@ -181,7 +179,8 @@ class CloudVideoMomentIndexSessionFactoryTest {
         paidOrUnknownCostAcknowledged = true,
       ),
     )
-    val ready = assertIs<CloudVideoMomentIndexSessionResult.Ready>(result)
+    assertTrue(result is CloudVideoMomentIndexSessionResult.Ready)
+    val ready = result as CloudVideoMomentIndexSessionResult.Ready
     assertEquals("GEMINI_DEVELOPER:gemini-embedding-2", ready.session.modelIdentity)
     assertEquals(1, accountChecks)
     assertTrue(createdProvider != null)
@@ -204,7 +203,8 @@ class CloudVideoMomentIndexSessionFactoryTest {
         paidOrUnknownCostAcknowledged = false,
       ),
     )
-    val rejected = assertIs<CloudVideoMomentIndexSessionResult.Rejected>(result)
+    assertTrue(result is CloudVideoMomentIndexSessionResult.Rejected)
+    val rejected = result as CloudVideoMomentIndexSessionResult.Rejected
     assertTrue(rejected.explanation.contains("locally extracted Video Moment frames"))
     assertEquals(1, accountChecks)
     assertEquals(0, indexCreatorCalls)
