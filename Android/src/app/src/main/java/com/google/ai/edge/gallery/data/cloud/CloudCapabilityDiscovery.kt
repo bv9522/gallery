@@ -1295,8 +1295,8 @@ class CloudCapabilityDiscoveryEngine(
       )
       chatOps.forEach { operation -> openRouter(
         operation, chat,
-        if (operation == CloudOperation.AUDIO_TRANSCRIPTION || operation == CloudOperation.VIDEO_ANALYSIS) OPENROUTER_MULTIMODAL_DOC else OPENROUTER_CHAT_DOC,
-        "Chat Completions messages; exact-model-supported text/image/audio/video content parts",
+        if (operation == CloudOperation.AUDIO_TRANSCRIPTION) OPENROUTER_MULTIMODAL_DOC else OPENROUTER_CHAT_DOC,
+        "Chat Completions messages; exact-model-supported text/image/audio content parts",
       ) }
       openRouter(CloudOperation.DOCUMENT_ANALYSIS, chat, OPENROUTER_PDF_DOC,
         "Chat Completions messages with documented `file` PDF content part")
