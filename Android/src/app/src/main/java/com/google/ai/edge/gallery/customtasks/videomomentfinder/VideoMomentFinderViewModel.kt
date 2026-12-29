@@ -89,7 +89,9 @@ internal fun VideoMomentProject.effectiveIncludeAudio(): Boolean =
  * If reindexing is cancelled or fails after old records are deleted, the persisted project must not
  * continue claiming that its index is complete.
  */
-internal fun VideoMomentFinderData.markProjectUnprocessed(projectId: String): VideoMomentFinderData {
+internal fun VideoMomentFinderData.markProjectUnprocessed(
+  projectId: String,
+): VideoMomentFinderData {
   var projectFound = false
   val updatedProjects =
     projectsList.map { project ->
@@ -1390,7 +1392,11 @@ constructor(
             } catch (e: CancellationException) {
               throw e
             } catch (e: Exception) {
-              Log.e(TAG, "Failed to mark project ${project.id} unprocessed before reindexing", e)
+              Log.e(
+                TAG,
+                "Failed to mark project ${project.id} unprocessed before reindexing",
+                e,
+              )
               markProcessingFailed(
                 project.id,
                 "videomomentfinder_process_mark_unprocessed_error",
