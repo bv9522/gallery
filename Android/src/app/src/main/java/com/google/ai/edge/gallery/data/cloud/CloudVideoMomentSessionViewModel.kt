@@ -74,6 +74,8 @@ class CloudVideoMomentSessionViewModel @Inject constructor(
         _uiState.update { it.copy(isCreating = false) }
         throw cancelled
       } catch (failure: Exception) {
+        pendingSession?.close()
+        pendingSession = null
         _uiState.update {
           it.copy(
             isCreating = false,
