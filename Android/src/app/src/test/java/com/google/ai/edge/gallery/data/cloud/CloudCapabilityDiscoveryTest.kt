@@ -572,6 +572,9 @@ class CloudCapabilityDiscoveryTest {
   fun askImagePickerEligibilityIsOperationSpecificAndFailsClosed() {
     val imageUnderstandingOnly = model(
       modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+    ).copy(
+      modelType = CloudModelType.MULTIMODAL,
+      chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
     )
     val understanding = engine.discoverInterface(
       imageUnderstandingOnly,
