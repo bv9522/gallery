@@ -146,6 +146,51 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun geminiRejectsUnsupportedRemoteAskImageMimeBeforeDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Unexpected request"}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val remoteImage = CloudRemoteFileReference(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = "files/test_image",
+        displayName = "vector.svg",
+        mimeType = "image/svg+xml",
+        sizeBytes = 3L,
+        state = CloudRemoteFileState.ACTIVE,
+        uri = "https://generativelanguage.googleapis.com/v1beta/files/test_image",
+      )
+      val failure = runCatching {
+        source.generate(
+          request(CloudProvider.GEMINI_DEVELOPER).copy(
+            operation = CloudOperation.IMAGE_UNDERSTANDING,
+            messages = listOf(CloudChatMessage(
+              CloudMessageRole.USER,
+              "Describe this image.",
+              remoteFileReferences = listOf(remoteImage),
+            )),
+          ),
+        )
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("JPEG, PNG, WebP, and GIF"))
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine {
