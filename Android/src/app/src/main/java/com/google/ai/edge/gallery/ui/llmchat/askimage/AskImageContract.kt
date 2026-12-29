@@ -310,6 +310,14 @@ class AskImageTurnLifecycle {
     return true
   }
 
+  /** The runtime explicitly reports that dispatch may have occurred without confirmation. */
+  @Synchronized
+  fun markUncertain(): Boolean {
+    if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
+    phase = Phase.UNCERTAIN
+    return true
+  }
+
   @Synchronized
   fun fail(): Boolean {
     if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
