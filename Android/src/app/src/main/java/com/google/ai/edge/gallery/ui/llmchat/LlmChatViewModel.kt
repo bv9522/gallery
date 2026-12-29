@@ -1112,6 +1112,24 @@ open class LlmChatViewModelBase(
                 )
               }
             }
+            val normalizedAskImageResponse =
+              askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
+            if (
+              normalizedAskImageResponse != null &&
+                getLastMessage(model = model)?.let {
+                  it is ChatMessageText && it.side == ChatSide.AGENT
+                } != true
+            ) {
+              addMessage(
+                model = model,
+                message =
+                  ChatMessageText(
+                    content = normalizedAskImageResponse.text,
+                    side = ChatSide.AGENT,
+                    accelerator = accelerator,
+                  ),
+              )
+            }
             setPreparing(false)
             try {
               persistCurrentSession(model = model, taskId = currentTaskId)
