@@ -1073,8 +1073,8 @@ open class LlmChatViewModelBase(
 
       if (sessionStoppedByModel[model.name] == true) {
         sessionStoppedByModel[model.name] = false
-        // The messages of the current turn (its attached files followed by its text, if any) have
-        // already been added to the chat, but they are sent with this request rather than seeded.
+        // The current turn's image, file, and text messages are already in the UI, but their
+        // attachments are sent with this request rather than seeded into the rebuilt history.
         val currentTurnMessageCount =
           files.size +
             (if (input.isNotEmpty()) 1 else 0) +
@@ -1313,8 +1313,8 @@ open class LlmChatViewModelBase(
               askImageTurnLifecycle?.rejectResponse()
               val errorMessage =
                 AskImageFailure.ExecutionFailed(
-                  "The selected model completed without returning a response.",
-                  retryable = true,
+                  "The selected model completed without returning a usable response.",
+                  retryable = false,
                 ).toUserMessage()
               addMessage(model = model, message = ChatMessageError(errorMessage))
               setPreparing(false)
