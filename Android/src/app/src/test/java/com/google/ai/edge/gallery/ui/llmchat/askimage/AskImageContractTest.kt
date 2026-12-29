@@ -147,6 +147,25 @@ class AskImageContractTest {
   }
 
   @Test
+  fun cloudConversationAcceptsImageOnlyAttachmentsOwnedByConsentAwareTransport() {
+    val request =
+      AskImageConversationRequest(
+        identity = cloudIdentity(),
+        operation = AskImageOperation.UNDERSTANDING,
+        systemInstruction = null,
+        history = emptyList(),
+        prompt = "",
+        images = emptyList(),
+        externalImageAttachmentCount = 2,
+      )
+    assertTrue(request.prompt.isEmpty())
+    assertEquals(2, request.externalImageAttachmentCount)
+    assertFails {
+      request.copy(externalImageAttachmentCount = 11)
+    }
+  }
+
+  @Test
   fun conversationAcceptsImageOnlyTurnWithoutInventingPrompt() {
     val image =
       AskImageImageInput.EncodedBytes.create(
