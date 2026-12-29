@@ -1568,6 +1568,40 @@ data: [DONE]
   }
 
   @Test
+  fun cloudImageAttachmentBoundsMustBeCompletePositiveAndWithinPixelLimit() {
+    val valid = CloudChatAttachment(
+      displayName = "photo.png",
+      mimeType = "image/png",
+      bytes = byteArrayOf(1),
+      imageWidth = 4_000,
+      imageHeight = 10_000,
+    )
+    assertEquals(4_000, valid.imageWidth)
+    assertEquals(10_000, valid.imageHeight)
+
+    val missingHeight = runCatching {
+      CloudChatAttachment("photo.png", "image/png", byteArrayOf(1), imageWidth = 100)
+    }.exceptionOrNull()
+    assertTrue(missingHeight is IllegalArgumentException)
+
+    val excessiveDimensions = runCatching {
+      CloudChatAttachment(
+        "photo.png", "image/png", byteArrayOf(1),
+        imageWidth = 10_000, imageHeight = 10_000,
+      )
+    }.exceptionOrNull()
+    assertTrue(excessiveDimensions is IllegalArgumentException)
+
+    val dimensionsOnNonImage = runCatching {
+      CloudChatAttachment(
+        "voice.wav", "audio/wav", byteArrayOf(1),
+        imageWidth = 1, imageHeight = 1,
+      )
+    }.exceptionOrNull()
+    assertTrue(dimensionsOnNonImage is IllegalArgumentException)
+  }
+
+  @Test
   fun imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine { request ->
