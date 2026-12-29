@@ -404,8 +404,14 @@ fun VideoMomentFinderScreen(
               "to ${choice.model.provider.name}. The original video stays on this device.",
           )
           Text(
-            "Provider usage may incur charges under your account's pricing and quota. " +
-              "Your media-transmission consent is required before Gallery checks account access.",
+            when (choice.model.pricing.classification) {
+              com.google.ai.edge.gallery.data.cloud.PricingClass.FREE ->
+                "The provider currently lists this model as Free; account quotas and terms still apply."
+              com.google.ai.edge.gallery.data.cloud.PricingClass.PAID ->
+                "You acknowledged the paid pricing in the picker. Provider usage may be billed to your account."
+              com.google.ai.edge.gallery.data.cloud.PricingClass.UNKNOWN ->
+                "You acknowledged that pricing is unknown and use may incur charges."
+            } + " Your media-transmission consent is required before Gallery checks account access.",
           )
           cloudSessionState.error?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
