@@ -509,9 +509,13 @@ fun ProjectDetailsScreen(
                 progress = processProgress ?: 0f,
                 isCloud = uiState.isCloudProcessing,
                 modelIdentity = uiState.activeEmbeddingModelIdentity,
+                onChangeBackend = onChooseEmbeddingBackend,
               )
             ProjectPanel.FAILED ->
-              AnalysisFailedPanel(onRetryClick = { processWithProjectSettings() })
+              AnalysisFailedPanel(
+                onRetryClick = { processWithProjectSettings() },
+                onChangeBackend = onChooseEmbeddingBackend,
+              )
             ProjectPanel.SEARCH ->
               MomentSearchPanel(
                 project = currentProject,
@@ -597,6 +601,7 @@ private fun ProcessingPanel(
   progress: Float,
   isCloud: Boolean = false,
   modelIdentity: String? = null,
+  onChangeBackend: () -> Unit,
 ) {
   PanelCard(borderColor = MaterialTheme.colorScheme.primary) {
     Text(
@@ -622,6 +627,9 @@ private fun ProcessingPanel(
     }
 
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+    androidx.compose.material3.TextButton(onClick = onChangeBackend) {
+      Text("Change embedding model")
+    }
   }
 }
 
@@ -632,7 +640,10 @@ private fun ProcessingPanel(
  * every search reports "No moments found" and the user has no way to tell that indexing broke.
  */
 @Composable
-private fun AnalysisFailedPanel(onRetryClick: () -> Unit) {
+private fun AnalysisFailedPanel(
+  onRetryClick: () -> Unit,
+  onChangeBackend: () -> Unit,
+) {
   PanelCard(borderColor = MaterialTheme.colorScheme.error) {
     Text(
       text = stringResource(R.string.videomomentfinder_analysis_failed),
@@ -647,14 +658,19 @@ private fun AnalysisFailedPanel(onRetryClick: () -> Unit) {
       textAlign = TextAlign.Center,
     )
 
-    FilledTonalButton(
-      onClick = {
-        logButtonClick("videomomentfinder_retry_analysis")
-        onRetryClick()
-      },
-      contentPadding = SMALL_BUTTON_CONTENT_PADDING,
-    ) {
-      Text(stringResource(R.string.retry))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      FilledTonalButton(
+        onClick = {
+          logButtonClick("videomomentfinder_retry_analysis")
+          onRetryClick()
+        },
+        contentPadding = SMALL_BUTTON_CONTENT_PADDING,
+      ) {
+        Text(stringResource(R.string.retry))
+      }
+      androidx.compose.material3.TextButton(onClick = onChangeBackend) {
+        Text("Change model")
+      }
     }
   }
 }
