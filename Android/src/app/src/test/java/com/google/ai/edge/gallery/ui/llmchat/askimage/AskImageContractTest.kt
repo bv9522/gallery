@@ -340,6 +340,38 @@ class AskImageContractTest {
   }
 
   @Test
+  fun conversationRequestPreservesOrderedImageToMessageAssociation() {
+    val image = AskImageImageInput.EncodedBytes.create(pngBytes(), "image/png", 1, 1)
+    val history = listOf(
+      AskImageMessage(
+        role = AskImageMessageRole.USER,
+        text = "Compare this photo.",
+        images = listOf(image),
+      ),
+      AskImageMessage(
+        role = AskImageMessageRole.ASSISTANT,
+        text = "The photo shows a red bicycle.",
+      ),
+      AskImageMessage(
+        role = AskImageMessageRole.USER,
+        text = "Focus on the front wheel.",
+      ),
+    )
+    val request = AskImageConversationRequest(
+      identity = localIdentity(),
+      operation = AskImageOperation.UNDERSTANDING,
+      systemInstruction = null,
+      history = history,
+      prompt = "Is the tire damaged?",
+      images = emptyList(),
+    )
+
+    assertEquals(history, request.history)
+    assertEquals(1, request.history.first().images.size)
+    assertTrue(request.history[1].images.isEmpty())
+  }
+
+  @Test
   fun turnLifecycleCompletesExactlyOnce() {
     val turn = AskImageTurnLifecycle()
 
