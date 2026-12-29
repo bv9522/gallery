@@ -1643,7 +1643,7 @@ data: [DONE]
   }
 
   @Test
-  fun openRouterAttachmentOperationsCompleteStreamingRoundTrip() = runBlocking {
+  fun openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization() = runBlocking {
     val capturedBodies = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
       val body = (request.body as TextContent).text
