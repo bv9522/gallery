@@ -518,20 +518,26 @@ class NativeAgentRuntimeExecutor(
           emit(AgentEvent.CloudMetrics(metrics))
         }
         if (result.isSuccessful) {
-          // Assemble source facts independently of model prose. Validation flags unsupported
-          // numeric claims; it never silently edits the model's response.
-          val finalText = AuthoritativeAgentResponseAssembler.assemble(
-            result.finalText,
-            result.authoritativeToolResults,
-          ).text
-          AgentExecutionDiagnostics.recordDeliveredResponse(finalText)
-          AgentExecutionDiagnostics.finish("completed")
-          if (finalText.isNotEmpty()) {
-            val streamed = lastModelTurnText.toString()
-            val remaining = if (finalText.startsWith(streamed)) finalText.removePrefix(streamed) else finalText
-            emit(AgentEvent.StreamToken(token = remaining, done = true))
+          try {
+            // Assemble source facts independently of model prose. Validation flags unsupported
+            // numeric claims; it never silently edits the model's response.
+            val finalText = AuthoritativeAgentResponseAssembler.assemble(
+              result.finalText,
+              result.authoritativeToolResults,
+            ).text
+            AgentExecutionDiagnostics.recordDeliveredResponse(finalText)
+            AgentExecutionDiagnostics.finish("completed")
+            if (finalText.isNotEmpty()) {
+              val streamed = lastModelTurnText.toString()
+              val remaining = if (finalText.startsWith(streamed)) finalText.removePrefix(streamed) else finalText
+              emit(AgentEvent.StreamToken(token = remaining, done = true))
+            }
+            emit(AgentEvent.LoopTerminated(finalText, result.generatedImages))
+          } finally {
+            // Flow emission is suspending: downstream has decoded the images when it returns.
+            // Clear the owned provider buffers even if collection is cancelled mid-delivery.
+            result.generatedImages.forEach { it.clear() }
           }
-          emit(AgentEvent.LoopTerminated(finalText, result.generatedImages))
         } else {
           AgentExecutionDiagnostics.finish("failed")
           discardAgentConversation()

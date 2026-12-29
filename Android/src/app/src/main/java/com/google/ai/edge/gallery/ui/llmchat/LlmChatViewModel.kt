@@ -822,6 +822,9 @@ open class LlmChatViewModelBase(
                 onError(errorMessage)
                 return@collect
               }
+              normalizedAskImageResponse?.images?.forEach { image ->
+                (image as? AskImageImageInput.EncodedBytes)?.clear()
+              }
               if (generatedImages.isNotEmpty()) {
                 val bitmaps = generatedImages.map { it.first }
                 addMessage(

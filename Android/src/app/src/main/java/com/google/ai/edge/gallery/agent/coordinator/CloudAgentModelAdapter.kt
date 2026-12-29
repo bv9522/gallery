@@ -331,6 +331,17 @@ class CloudAgentModelAdapter(
       ) {
         "Cloud provider returned an incomplete or policy-blocked response; structured tool calls were not dispatched."
       }
+      require(response.images.isEmpty() || response.toolCalls.isEmpty()) {
+        "Cloud provider returned image artifacts and tool calls in one response; Gallery cannot safely deliver both."
+      }
+      if (response.images.isNotEmpty()) {
+        require(
+          activeTurnOperation == CloudOperation.IMAGE_GENERATION ||
+            activeTurnOperation == CloudOperation.IMAGE_EDITING
+        ) {
+          "Cloud provider returned image artifacts for an operation that does not produce images."
+        }
+      }
       if (response.toolCalls.isNotEmpty()) {
         require(toolCallsInCurrentTurn + response.toolCalls.size <= MAX_TOOL_CALLS_PER_USER_TURN) {
           "Cloud agent stopped after reaching the limit of $MAX_TOOL_CALLS_PER_USER_TURN tool calls in one user turn."
@@ -390,14 +401,6 @@ class CloudAgentModelAdapter(
 
       if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
         error("Provider reported tool calls but returned no structured tool-call payload.")
-      }
-      if (response.images.isNotEmpty()) {
-        require(
-          activeTurnOperation == CloudOperation.IMAGE_GENERATION ||
-            activeTurnOperation == CloudOperation.IMAGE_EDITING
-        ) {
-          "Cloud provider returned image artifacts for an operation that does not produce images."
-        }
       }
       // Once the user turn is complete, retain only text/tool transcript data. Media bytes are
       // needed across tool round-trips, but must not linger in the session history after the answer.

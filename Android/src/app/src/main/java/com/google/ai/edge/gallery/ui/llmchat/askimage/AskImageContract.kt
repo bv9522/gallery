@@ -145,6 +145,11 @@ sealed interface AskImageImageInput {
     /** Returns a defensive copy so callers cannot mutate a validated attachment. */
     fun copyBytes(): ByteArray = content.copyOf()
 
+    /** Erases the owned encoded payload after a response has been validated and rendered. */
+    internal fun clear() {
+      content.fill(0)
+    }
+
     companion object {
       fun create(
         bytes: ByteArray,
