@@ -247,6 +247,9 @@ internal fun askImageOperationForCloud(operation: CloudOperation): AskImageOpera
   else -> null
 }
 
+internal fun askImageOperationsForCloud(operations: List<CloudOperation>): List<AskImageOperation> =
+  operations.mapNotNull(::askImageOperationForCloud).distinct()
+
 internal fun cloudOperationForAskImage(operation: AskImageOperation): CloudOperation = when (operation) {
   AskImageOperation.UNDERSTANDING -> CloudOperation.IMAGE_UNDERSTANDING
   AskImageOperation.EDITING -> CloudOperation.IMAGE_EDITING
@@ -1385,7 +1388,7 @@ fun CloudChatScreen(
             }
           } else emptyList()
           if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
-            val askImageChoices = operationChoices.mapNotNull(::askImageOperationForCloud)
+            val askImageChoices = askImageOperationsForCloud(operationChoices)
             AskImageOperationSelector(
               selectedOperation = askImageOperationForCloud(selectedCloudOperation)
                 ?.takeIf { it in askImageChoices },
