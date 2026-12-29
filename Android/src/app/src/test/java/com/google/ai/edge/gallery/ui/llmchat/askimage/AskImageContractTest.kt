@@ -134,11 +134,30 @@ class AskImageContractTest {
   @Test
   fun responseRequiresTextOrImageAndCancellationHasStableFailure() {
     assertFails { AskImageConversationResponse() }
-    assertEquals(
-      AskImageFailure.Cancelled,
-      AskImageFailure.Cancelled,
-    )
-    assertTrue(AskImageConversationResponse(text = "Done").text == "Done")
+    assertTrue(AskImageFailure.Cancelled is AskImageFailure)
+    assertEquals("Done", AskImageConversationResponse(text = "Done").text)
+  }
+
+  @Test
+  fun conversationAcceptsImageOnlyTurnWithoutInventingPrompt() {
+    val image =
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 10,
+        height = 10,
+      )
+    val request =
+      AskImageConversationRequest(
+        identity = localIdentity(),
+        operation = AskImageOperation.UNDERSTANDING,
+        systemInstruction = null,
+        history = emptyList(),
+        prompt = "",
+        images = listOf(image),
+      )
+    assertTrue(request.prompt.isEmpty())
+    assertEquals(1, request.images.size)
   }
 
   @Test
