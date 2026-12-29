@@ -1552,17 +1552,21 @@ data: [DONE]
         val images = (1..11).map { index ->
           CloudChatAttachment("image-$index.png", "image/png", byteArrayOf(index.toByte()))
         }
-        val failure = runCatching {
-          source.generate(base.copy(
+        listOf(false, true).forEach { streaming ->
+          val request = base.copy(
+            stream = streaming,
             messages = listOf(CloudChatMessage(
               CloudMessageRole.USER,
               "Compare these images.",
               attachments = images,
             )),
-          ))
-        }.exceptionOrNull() as CloudProviderException
-        assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
-        assertTrue(failure.message.orEmpty().contains("between 1 and 10 image inputs"))
+          )
+          val failure = runCatching {
+            if (streaming) source.stream(request).toList() else source.generate(request)
+          }.exceptionOrNull() as CloudProviderException
+          assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+          assertTrue(failure.message.orEmpty().contains("between 1 and 10 image inputs"))
+        }
       }
       assertEquals("Excess image count must be rejected before network dispatch", 0, attempts)
     } finally {
