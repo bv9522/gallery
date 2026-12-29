@@ -181,9 +181,14 @@ private class GeminiEmbeddingProvider(
         )
       }
       if (!response.status.isSuccess()) {
-        val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
+        val retryAfterHeader = response.headers["Retry-After"]
+        val retryAfter = retryAfterHeader?.toLongOrNull()
         val retryableServerFailure = response.status.value in 500..599
-        val retryDelayAllowed = retryAfter == null || retryAfter <= GEMINI_EMBEDDING_MAX_RETRY_AFTER_SECONDS
+        val retryDelayAllowed = when {
+          retryAfterHeader == null -> true
+          retryAfter == null -> false
+          else -> retryAfter <= GEMINI_EMBEDDING_MAX_RETRY_AFTER_SECONDS
+        }
         if (attempt < GEMINI_EMBEDDING_MAX_ATTEMPTS && retryableServerFailure && retryDelayAllowed) {
           delay((retryAfter ?: GEMINI_EMBEDDING_RETRY_DELAY_SECONDS)
             .coerceIn(0L, GEMINI_EMBEDDING_MAX_RETRY_AFTER_SECONDS) * 1_000L)
