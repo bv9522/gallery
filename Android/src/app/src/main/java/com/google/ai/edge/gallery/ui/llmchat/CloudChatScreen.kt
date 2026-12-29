@@ -1413,27 +1413,29 @@ fun CloudChatScreen(
                   modelOperationSupport[operation]?.gallerySupported == true
               }
             } else emptyList()
-          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE && shouldShowCloudAskImageOperationSelector(operationChoices)) {
-            val askImageChoices = askImageOperationsForCloud(operationChoices)
-            LaunchedEffect(askImageChoices, selectedCloudOperation) {
-              resolveAskImageOperationSelection(
-                askImageOperationForCloud(selectedCloudOperation),
-                askImageChoices,
-              )?.let { selectedCloudOperation = cloudOperationForAskImage(it) }
+          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
+            if (shouldShowCloudAskImageOperationSelector(operationChoices)) {
+              val askImageChoices = askImageOperationsForCloud(operationChoices)
+              LaunchedEffect(askImageChoices, selectedCloudOperation) {
+                resolveAskImageOperationSelection(
+                  askImageOperationForCloud(selectedCloudOperation),
+                  askImageChoices,
+                )?.let { selectedCloudOperation = cloudOperationForAskImage(it) }
+              }
+              AskImageOperationSelector(
+                selectedOperation = resolveAskImageOperationSelection(
+                  askImageOperationForCloud(selectedCloudOperation),
+                  askImageChoices,
+                ),
+                availableOperations = askImageChoices,
+                enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
+                onOperationSelected = { operation ->
+                  selectedCloudOperation = cloudOperationForAskImage(operation)
+                  cloudAttachmentError = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+              )
             }
-            AskImageOperationSelector(
-              selectedOperation = resolveAskImageOperationSelection(
-                askImageOperationForCloud(selectedCloudOperation),
-                askImageChoices,
-              ),
-              availableOperations = askImageChoices,
-              enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
-              onOperationSelected = { operation ->
-                selectedCloudOperation = cloudOperationForAskImage(operation)
-                cloudAttachmentError = null
-              },
-              modifier = Modifier.fillMaxWidth(),
-            )
           } else {
             Row(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

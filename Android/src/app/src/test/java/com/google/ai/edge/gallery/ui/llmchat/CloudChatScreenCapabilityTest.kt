@@ -137,7 +137,7 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
-  fun sharedAskImageSelectorUsesTheOnlyAvailableOperationAndRejectsStaleSelection() {
+  fun cloudAskImageSelectorUsesTheOnlyAvailableOperationAndRejectsStaleSelection() {
     assertEquals(
       AskImageOperation.GENERATION,
       resolveAskImageOperationSelection(
