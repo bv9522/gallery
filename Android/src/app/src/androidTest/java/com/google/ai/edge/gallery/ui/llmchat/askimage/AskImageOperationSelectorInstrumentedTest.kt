@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +37,7 @@ class AskImageOperationSelectorInstrumentedTest {
 
   @Test
   fun sharedOperationSelectorDisplaysAndChangesTheSelectedOperation() {
-    var selected = AskImageOperation.UNDERSTANDING
+    var selected by mutableStateOf(AskImageOperation.UNDERSTANDING)
     compose.setContent {
       MaterialTheme {
         AskImageOperationSelector(
@@ -54,6 +55,7 @@ class AskImageOperationSelectorInstrumentedTest {
     compose.onNodeWithText("Understand image").assertIsDisplayed()
     compose.onNodeWithTag("ask_image_operation_selector").performClick()
     compose.onNodeWithText("Edit image").performClick()
+    compose.onNodeWithText("Edit image").assertIsDisplayed()
     compose.runOnIdle { assertEquals(AskImageOperation.EDITING, selected) }
   }
 
@@ -74,7 +76,7 @@ class AskImageOperationSelectorInstrumentedTest {
 
       compose.onNodeWithContentDescription("Selected image preview").assertIsDisplayed()
       compose.onNodeWithContentDescription("Remove image").performClick()
-      compose.runOnIdle { assertEquals(true, removed) }
+      compose.runOnIdle { assertTrue(removed) }
     } finally {
       bitmap.recycle()
     }
