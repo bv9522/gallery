@@ -7,6 +7,42 @@ import org.junit.Test
 
 class CloudEmbeddingSelectionTest {
   @Test
+  fun videoMomentEligibilityRequiresFreshValidatedGeminiEmbedding2Adapter() {
+    val gemini = CloudEmbeddingModelChoice(
+      model = CloudModel(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        id = "gemini-embedding-2",
+        displayName = "Gemini Embedding 2",
+      ),
+      catalogSource = CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG,
+      exactModelEvidence = CloudCapabilityEvidence(
+        status = CloudEvidenceStatus.VERIFIED,
+        exactModelIdentity = "GEMINI_DEVELOPER:gemini-embedding-2",
+        explanation = "Exact Gemini embedding model evidence.",
+      ),
+      galleryAdapterReady = true,
+      galleryAdapterStatus = GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED,
+      catalogIsStale = false,
+    )
+    val openRouter = gemini.copy(
+      model = gemini.model.copy(
+        provider = CloudProvider.OPENROUTER,
+        id = "vendor/text-image-embed",
+      ),
+      catalogSource = CloudEmbeddingCatalogSource.OPENROUTER_EMBEDDING_CATALOG,
+      exactModelEvidence = gemini.exactModelEvidence.copy(
+        exactModelIdentity = "OPENROUTER:vendor/text-image-embed",
+      ),
+    )
+
+    assertTrue(gemini.isVideoMomentEligible())
+    assertFalse(openRouter.isVideoMomentEligible())
+    assertFalse(gemini.copy(catalogIsStale = true).isVideoMomentEligible())
+    assertFalse(gemini.copy(galleryAdapterReady = false).isVideoMomentEligible())
+    assertFalse(gemini.copy(model = gemini.model.copy(id = "gemini-embedding-preview")).isVideoMomentEligible())
+  }
+
+  @Test
   fun geminiPickerRequiresExactModelAndEmbedContentMethod() {
     val supported = CloudModel(
       provider = CloudProvider.GEMINI_DEVELOPER,
