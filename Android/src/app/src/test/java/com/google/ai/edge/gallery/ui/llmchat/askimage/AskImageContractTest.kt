@@ -231,6 +231,8 @@ class AskImageContractTest {
     assertFalse(lifecycle.completeCancellation(stale))
     assertFalse(lifecycle.finish(active))
     assertEquals(AskImageSessionLifecycle.Phase.CANCELLING, lifecycle.snapshot().phase)
+    assertFails { lifecycle.close() }
+    assertEquals(AskImageSessionLifecycle.Phase.CANCELLING, lifecycle.snapshot().phase)
     assertTrue(lifecycle.completeCancellation(active))
     assertEquals(AskImageSessionLifecycle.Phase.IDLE, lifecycle.snapshot().phase)
   }
