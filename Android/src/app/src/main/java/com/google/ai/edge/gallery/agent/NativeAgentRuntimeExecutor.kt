@@ -30,6 +30,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudProviderException
 import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_ATTACHMENT_BYTES
+import com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_IMAGE_PIXELS
 import com.google.ai.edge.gallery.agent.coordinator.CloudAttachmentAwareAgentModel
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicIntentResolver
 import com.google.ai.edge.gallery.agent.coordinator.DeterministicOperationDispatcher
@@ -1004,7 +1005,7 @@ class NativeAgentRuntimeExecutor(
     require(options.outMimeType?.equals(normalizedMimeType, ignoreCase = true) == true) {
       "The selected image's content does not match its declared MIME type."
     }
-    require(options.outWidth.toLong() * options.outHeight.toLong() <= 40_000_000L) {
+    require(options.outWidth.toLong() * options.outHeight.toLong() <= MAX_CLOUD_IMAGE_PIXELS) {
       "The selected image exceeds Gallery's 40-million-pixel limit."
     }
     return options.outWidth to options.outHeight
