@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,10 +39,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.AgentSkillsURLs
+import com.google.ai.edge.gallery.ui.theme.emptyStateContent
+import com.google.ai.edge.gallery.ui.theme.emptyStateTitle
 
 /** Empty transcript state shared by Cloud Standard and Agent chat, including startup loading. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,20 +64,22 @@ fun CloudChatEmptyConversationState(
       if (!WindowInsets.isImeVisible) {
         if (isAskImageChat) {
           Column(
-            modifier = Modifier.padding(horizontal = 48.dp).padding(bottom = 48.dp),
+            modifier = Modifier
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = 48.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             Text(
               stringResource(R.string.askimage_emptystate_title),
-              style = MaterialTheme.typography.headlineSmall,
-              textAlign = TextAlign.Center,
+              style = emptyStateTitle,
+              modifier = Modifier.semantics { heading() },
             )
             Text(
               stringResource(R.string.askimage_emptystate_content),
-              style = MaterialTheme.typography.bodyLarge,
+              style = emptyStateContent,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               textAlign = TextAlign.Center,
-              modifier = Modifier.padding(top = 12.dp),
             )
           }
         } else if (isAgentChat) {
