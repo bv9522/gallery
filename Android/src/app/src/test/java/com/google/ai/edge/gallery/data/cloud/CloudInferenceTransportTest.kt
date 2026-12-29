@@ -115,10 +115,14 @@ class CloudInferenceTransportTest {
         FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
       val unsupported = listOf(
-        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mov", "video/quicktime", byteArrayOf(1)),
-        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1)),
-        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
-        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
+        CloudOperation.VIDEO_ANALYSIS to
+          CloudChatAttachment("clip.mov", "video/quicktime", byteArrayOf(1)),
+        CloudOperation.VIDEO_ANALYSIS to
+          CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1)),
+        CloudOperation.VIDEO_ANALYSIS to
+          CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
+        CloudOperation.AUDIO_TRANSCRIPTION to
+          CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
       )
       unsupported.forEach { (operation, attachment) ->
         val failure = runCatching {
@@ -127,7 +131,11 @@ class CloudInferenceTransportTest {
         assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
         assertTrue(failure.message.orEmpty().contains("does not support attachment MIME type"))
       }
-      assertEquals("Unsupported attachments must be rejected before Chat Completions dispatch.", 0, attempts)
+      assertEquals(
+        "Unsupported attachments must be rejected before Chat Completions dispatch.",
+        0,
+        attempts,
+      )
     } finally {
       client.close()
     }
