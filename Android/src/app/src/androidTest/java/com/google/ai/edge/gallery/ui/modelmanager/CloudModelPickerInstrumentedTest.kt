@@ -25,10 +25,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
+import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
+import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
+import com.google.ai.edge.gallery.data.cloud.CloudModelType
 import com.google.ai.edge.gallery.data.cloud.CloudRegistryFieldEvidence
 import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
@@ -541,6 +544,63 @@ class CloudModelPickerInstrumentedTest {
     scrollPickerTo("cloud_model_unavailable-model")
     composeRule.onNodeWithText("Unavailable Model").assertIsNotEnabled()
     assertTrue(selections.isEmpty())
+  }
+
+
+  @Test
+  fun askImagePickerExplainsImageRelatedModelsThatFailEligibility() {
+    val excluded = model(
+      "embedding-only",
+      "Embedding Only Model",
+      PricingClass.FREE,
+    ).copy(modelType = CloudModelType.EMBEDDING)
+    val eligibility = CloudCapabilityDiscoveryEngine().discoverInterface(
+      excluded,
+      CloudGalleryInterface.ASK_IMAGE,
+    )
+    assertTrue(!eligibility.eligible)
+
+    composeRule.setContent {
+      MaterialTheme {
+        CloudModelPickerModelList(
+          models = emptyList(),
+          interfaceId = CloudGalleryInterface.ASK_IMAGE,
+          excludedModels = listOf(CloudPickerExcludedModel(excluded, eligibility)),
+          onModelSelected = { _, _ -> },
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("ask_image_excluded_models_toggle").performClick()
+    composeRule.onNodeWithTag("ask_image_excluded_embedding-only").assertExists()
+    composeRule.onNodeWithText("Embedding Only Model").assertExists()
+    composeRule.onNodeWithText("openai/exact-embedding-model").assertExists()
+    composeRule.onNodeWithText("Not established").assertExists()
+  }
+
+  @Test
+  fun askImageModelDetailsShowInterfaceSpecificOperationEvidence() {
+    val imageCandidate = model(
+      "image-candidate",
+      "Image Candidate",
+      PricingClass.FREE,
+      imageInput = true,
+    )
+    composeRule.setContent {
+      MaterialTheme {
+        CloudModelPickerModelList(
+          models = listOf(imageCandidate),
+          interfaceId = CloudGalleryInterface.ASK_IMAGE,
+          onModelSelected = { _, _ -> },
+        )
+      }
+    }
+
+    composeRule.onNodeWithTag("model_details_image-candidate").performClick()
+    composeRule.onNodeWithText("Ask Image operation eligibility").assertExists()
+    composeRule.onNodeWithText("Image understanding").assertExists()
+    composeRule.onNodeWithText("Image editing").assertExists()
+    composeRule.onNodeWithText("Image generation").assertExists()
   }
 
   @Test
