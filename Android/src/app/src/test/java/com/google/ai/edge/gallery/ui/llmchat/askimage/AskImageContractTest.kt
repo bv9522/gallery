@@ -1,0 +1,192 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.ui.llmchat.askimage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AskImageContractTest {
+  @Test
+  fun cloudIdentityRequiresProviderAndLocalIdentityRejectsProvider() {
+    assertFails {
+      AskImageSessionIdentity(AskImageBackend.CLOUD, null, "model-id", "session-1")
+    }
+    assertFails {
+      AskImageSessionIdentity(AskImageBackend.LOCAL, "gemma", "model-id", "session-1")
+    }
+  }
+
+  @Test
+  fun encodedImageRequiresSupportedMimeMatchingSignatureAndValidDimensions() {
+    assertFails {
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "application/octet-stream",
+        width = 10,
+        height = 10,
+      )
+    }
+    assertFails {
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/jpeg",
+        width = 10,
+        height = 10,
+      )
+    }
+    assertFails {
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 0,
+        height = 10,
+      )
+    }
+  }
+
+  @Test
+  fun encodedImageEnforcesByteAndPixelBounds() {
+    assertFails {
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 10,
+        height = 10,
+        maxBytes = 4,
+      )
+    }
+    assertFails {
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 10_000,
+        height = 10_000,
+      )
+    }
+  }
+
+  @Test
+  fun encodedImageDefensivelyCopiesBytes() {
+    val source = pngBytes()
+    val image =
+      AskImageImageInput.EncodedBytes.create(
+        bytes = source,
+        mimeType = "image/png",
+        width = 10,
+        height = 10,
+      )
+    source[0] = 0
+    val returned = image.copyBytes()
+    assertEquals(0x89.toByte(), returned[0])
+    returned[0] = 0
+    assertEquals(0x89.toByte(), image.copyBytes()[0])
+  }
+
+  @Test
+  fun conversationRequiresPromptOrImageAndBoundsImageCount() {
+    val identity = localIdentity()
+    assertFails {
+      AskImageConversationRequest(
+        identity = identity,
+        operation = AskImageOperation.UNDERSTANDING,
+        systemInstruction = null,
+        history = emptyList(),
+        prompt = " ",
+        images = emptyList(),
+      )
+    }
+    assertFails {
+      AskImageConversationRequest(
+        identity = identity,
+        operation = AskImageOperation.UNDERSTANDING,
+        systemInstruction = null,
+        history = emptyList(),
+        prompt = "Describe these",
+        images = List(11) {
+          AskImageImageInput.EncodedBytes.create(
+            bytes = pngBytes(),
+            mimeType = "image/png",
+            width = 10,
+            height = 10,
+          )
+        },
+      )
+    }
+  }
+
+  @Test
+  fun lifecycleRequiresCleanupBeforeSwitchingIdentity() {
+    val lifecycle = AskImageSessionLifecycle()
+    val local = localIdentity()
+    val cloud = cloudIdentity()
+
+    lifecycle.start(local)
+    assertEquals(AskImageSessionLifecycle.Phase.ACTIVE, lifecycle.snapshot().phase)
+    assertFails { lifecycle.start(cloud) }
+
+    assertTrue(lifecycle.requestCancellation(local))
+    assertEquals(AskImageSessionLifecycle.Phase.CANCELLING, lifecycle.snapshot().phase)
+    assertFails { lifecycle.start(cloud) }
+
+    assertTrue(lifecycle.completeCancellation(local))
+    lifecycle.start(cloud)
+    assertEquals(cloud, lifecycle.snapshot().identity)
+  }
+
+  @Test
+  fun lifecycleRejectsStaleIdentityAndAllowsNormalFinish() {
+    val lifecycle = AskImageSessionLifecycle()
+    val active = localIdentity()
+    val stale = active.copy(sessionId = "stale-session")
+    lifecycle.start(active)
+
+    assertFalse(lifecycle.requestCancellation(stale))
+    assertFalse(lifecycle.finish(stale))
+    assertNotEquals(AskImageSessionLifecycle.Phase.IDLE, lifecycle.snapshot().phase)
+
+    assertTrue(lifecycle.finish(active))
+    assertEquals(AskImageSessionLifecycle.Phase.IDLE, lifecycle.snapshot().phase)
+    lifecycle.close()
+    assertEquals(AskImageSessionLifecycle.Phase.CLOSED, lifecycle.snapshot().phase)
+    assertFails { lifecycle.start(active) }
+  }
+
+  private fun localIdentity() =
+    AskImageSessionIdentity(AskImageBackend.LOCAL, null, "gemma-model-id", "session-local")
+
+  private fun cloudIdentity() =
+    AskImageSessionIdentity(AskImageBackend.CLOUD, "openrouter", "cloud-model-id", "session-cloud")
+
+  private fun pngBytes() =
+    byteArrayOf(
+      0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00,
+    )
+
+  private fun assertFails(block: () -> Unit) {
+    try {
+      block()
+    } catch (_: IllegalArgumentException) {
+      return
+    } catch (_: IllegalStateException) {
+      return
+    }
+    throw AssertionError("Expected operation to fail.")
+  }
+}
