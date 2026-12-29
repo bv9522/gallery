@@ -161,6 +161,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
 import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
 import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
+import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType
 import com.google.ai.edge.gallery.data.cloud.label
 import com.google.ai.edge.gallery.data.cloud.identity
