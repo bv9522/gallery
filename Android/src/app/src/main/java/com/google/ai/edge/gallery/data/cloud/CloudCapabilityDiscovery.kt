@@ -260,7 +260,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_MIME_NORMALIZATION("CloudInferenceTransportTest", "openRouterNormalizesMimeTypeCaseAndParametersBeforeSerialization"),
   OPENROUTER_TEXT_STREAM("CloudInferenceTransportTest", "openRouterTextStreamingCompletesWithoutToolCalls"),
   OPENROUTER_TEXT_JSON("CloudInferenceTransportTest", "openRouterTextOperationsCompleteJsonRoundTrip"),
-  OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterAttachmentOperationsCompleteStreamingRoundTrip"),
+  OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterSupportedAttachmentOperationsCompleteStreamingRoundTrip"),
   OPENROUTER_IMAGE_JSON("CloudInferenceTransportTest", "openRouterImageUnderstandingSerializesImageAndParsesText"),
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
   OPENROUTER_VIDEO_CHAT_REJECTION("CloudInferenceTransportTest", "openRouterVideoAnalysisIsRejectedUntilResponsesAdapterExists"),
