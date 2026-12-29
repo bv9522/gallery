@@ -241,7 +241,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_ATTACHMENT_STREAM("CloudInferenceTransportTest", "geminiAttachmentOperationsCompleteStreamingRoundTrip"),
   GEMINI_IMAGE_JSON("CloudInferenceTransportTest", "geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"),
   GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
-  GEMINI_VIDEO_JSON("CloudInferenceTransportTest", "geminiVideoAnalysisSerializesAuthenticatedVideoAndReturnsText"),
+  GEMINI_VIDEO_JSON("CloudInferenceTransportTest", "geminiVideoAnalysisSupportsInlineAndLargeProviderHostedVideoFiles"),
   GEMINI_DOCUMENT_JSON("CloudInferenceTransportTest", "geminiSerializesPdfAsInlineDataWithoutProviderRequest"),
   GEMINI_ATTACHMENT_ROLE_PREFLIGHT("CloudInferenceTransportTest", "geminiRejectsAttachmentsOnNonUserMessagesBeforeDispatch"),
   GEMINI_MIME_NORMALIZATION("CloudInferenceTransportTest", "geminiNormalizesMimeTypeCaseAndParametersBeforeSerialization"),
