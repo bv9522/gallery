@@ -146,6 +146,44 @@ class CloudInferenceTransportTest {
   }
 
   @Test
+  fun imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Unexpected request"}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
+        val credentials = FakeCloudCredentialStore(mapOf(provider to "${provider.name}-test-key"))
+        val source = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+          geminiSource(client, credentials)
+        } else {
+          openRouterSource(client, credentials)
+        }
+        listOf("image/svg+xml", "image/bmp", "image/tiff").forEach { mimeType ->
+          val attachment = CloudChatAttachment("unsupported-image", mimeType, byteArrayOf(1, 2, 3))
+          val request = attachmentRequest(provider, CloudOperation.IMAGE_UNDERSTANDING, attachment)
+          listOf(false, true).forEach { streaming ->
+            val failure = runCatching {
+              if (streaming) source.stream(request.copy(stream = true)).toList()
+              else source.generate(request)
+            }.exceptionOrNull() as CloudProviderException
+            assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+            assertTrue(failure.message.orEmpty().contains("JPEG, PNG, WebP, and GIF"))
+          }
+        }
+      }
+      assertEquals("Unsupported image formats must never reach either provider", 0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterNormalizesInBandErrorEventsAndGenerationIds() = runBlocking {
     assertEquals(
       "Bearer [redacted] and [redacted]",
