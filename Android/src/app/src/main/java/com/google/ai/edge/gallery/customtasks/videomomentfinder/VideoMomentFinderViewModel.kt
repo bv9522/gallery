@@ -1304,7 +1304,7 @@ constructor(
       processJob = viewModelScope.launch {
         val thisProcessingJob = coroutineContext[Job]
         var serviceForCancellationCleanup: VideoMomentIndex? = null
-        var projectMarkedProcessed = false
+        var preserveCompletedIndexOnCancellation = false
         try {
           previousJob?.cancelAndJoin()
           withContext(ioDispatcher) {
@@ -1660,8 +1660,12 @@ constructor(
 
             // Step 5: Persist configuration parameters to DataStore. The embeddings themselves now
             // live in the vector store.
+            // From this point onward every window has been indexed successfully. If the final
+            // DataStore commit is cancelled, preserve the complete vectors: the project remains
+            // unprocessed unless the commit landed, and a later pass can safely reconcile them.
+            preserveCompletedIndexOnCancellation = true
             var updatedProject: VideoMomentProject = project
-            dataStore.updateData { data ->
+            dataStore.updateData {
               val modifiedProjects =
                 data.projectsList.map { p ->
                   if (p.id == project.id) {
@@ -1685,8 +1689,6 @@ constructor(
                 projects += modifiedProjects
               }
             }
-            projectMarkedProcessed = true
-
             // Logged separately from the pass request because whether audio was actually interleaved
             // is only known once the model and the video's audio track have both been inspected.
             firebaseAnalytics?.logEvent(
@@ -1721,10 +1723,11 @@ constructor(
             }
           }
         } catch (cancelled: CancellationException) {
-          // A cancelled Cloud request may have followed earlier successful windows. Remove those
-          // partial vectors while the same index is still active; never touch a replacement index.
+          // A cancelled request before all windows succeeded may have left partial vectors. Remove
+          // those while the same index is still active; never touch a replacement index. Once all
+          // windows are complete, preserve them across cancellation of the final DataStore commit.
           val cleanupIndex = serviceForCancellationCleanup
-          if (!projectMarkedProcessed && cleanupIndex != null && videoMomentIndex === cleanupIndex) {
+          if (!preserveCompletedIndexOnCancellation && cleanupIndex != null && videoMomentIndex === cleanupIndex) {
             try {
               withContext(NonCancellable + ioDispatcher) {
                 cleanupIndex.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
