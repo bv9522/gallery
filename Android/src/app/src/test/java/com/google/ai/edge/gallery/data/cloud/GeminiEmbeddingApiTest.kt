@@ -108,6 +108,7 @@ class GeminiEmbeddingApiTest {
         .create(testModel())
       val invalidItems = listOf(
         EmbeddingItem(listOf(EmbedPart.Image(byteArrayOf(1, 2, 3)))),
+        EmbeddingItem(listOf(EmbedPart.RemoteImageUrl("https://images.example.test/frame.jpg"))),
         EmbeddingItem(List(7) { EmbedPart.Image(pngBytes()) }),
         EmbeddingItem(listOf(EmbedPart.Audio(ShortArray(181), sampleRateHz = 1))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/webm", 1_000L))),
