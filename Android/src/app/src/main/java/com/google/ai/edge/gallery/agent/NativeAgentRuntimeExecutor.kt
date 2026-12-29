@@ -207,6 +207,10 @@ internal fun shouldResolveDeterministicIntent(
 ): Boolean =
   agentToolsAvailable && !hasAttachments && taskId != BuiltInTaskId.LLM_ASK_IMAGE
 
+/** Prevents overlapping collectors from replacing the execution job used by cancellation. */
+internal fun tryAcquireAgentExecution(activeJob: AtomicReference<Job?>, job: Job): Boolean =
+  activeJob.compareAndSet(null, job)
+
 /** Validates Ask Image identity, operation, and attachment invariants before runtime dispatch. */
 internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request: AgentRequest) {
   if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
@@ -357,8 +361,17 @@ class NativeAgentRuntimeExecutor(
       }
     }
     return flow {
-      val job = currentCoroutineContext()[Job]
-      activeJob.set(job)
+      val job = checkNotNull(currentCoroutineContext()[Job])
+      if (!tryAcquireAgentExecution(activeJob, job)) {
+        emit(AgentEvent.LoopInitiated(request))
+        emit(
+          AgentEvent.Error(
+            "Another agent execution is still active. Wait for it to finish before sending another request.",
+            AgentEvent.FailureOutcome.FAILED,
+          ),
+        )
+        return@flow
+      }
       AgentExecutionDiagnostics.begin()
       AgentExecutionDiagnostics.recordRuntimeStage("Runtime request started")
       emit(AgentEvent.LoopInitiated(request))
