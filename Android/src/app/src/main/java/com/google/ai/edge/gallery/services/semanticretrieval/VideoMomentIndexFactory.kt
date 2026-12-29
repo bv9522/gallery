@@ -23,8 +23,8 @@ import com.google.ai.edge.gallery.di.IoDispatcher
 class VideoMomentIndexFactory @Inject constructor(
   @ApplicationContext private val context: Context,
   @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-) {
-  fun create(provider: EmbeddingProvider): VideoMomentIndex {
+) : VideoMomentIndexCreator {
+  override fun create(provider: EmbeddingProvider): VideoMomentIndex {
     require(EmbeddingModality.TEXT in provider.capabilities.inputModalities) {
       "Video Moment search requires an embedding provider that supports text queries."
     }
