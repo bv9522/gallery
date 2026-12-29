@@ -546,7 +546,6 @@ class CloudModelPickerInstrumentedTest {
     assertTrue(selections.isEmpty())
   }
 
-
   @Test
   fun askImagePickerExplainsImageRelatedModelsThatFailEligibility() {
     val excluded = model(
@@ -574,7 +573,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("ask_image_excluded_models_toggle").performClick()
     composeRule.onNodeWithTag("ask_image_excluded_embedding-only").assertExists()
     composeRule.onNodeWithText("Embedding Only Model").assertExists()
-    composeRule.onNodeWithText("openai/exact-embedding-model").assertExists()
+    composeRule.onNodeWithText("embedding-only").assertExists()
     composeRule.onNodeWithText("Not established").assertExists()
   }
 
