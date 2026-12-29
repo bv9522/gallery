@@ -416,7 +416,7 @@ fun ChatView(
                       onNativeCommandsClicked = onNativeCommandsClicked,
                       modifier = Modifier.weight(1f),
                       showStopButtonInInputWhenInProgress = showStopButtonInInputWhenInProgress,
-                       composableAboveComposer = composableAboveComposer,
+                      composableAboveComposer = composableAboveComposer,
                       showImagePicker = showImagePicker,
                       showAudioPicker = showAudioPicker,
                       showTextFilePicker = showTextFilePicker,
