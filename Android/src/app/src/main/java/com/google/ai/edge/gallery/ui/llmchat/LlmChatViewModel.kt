@@ -1241,6 +1241,7 @@ open class LlmChatViewModelBase(
             }
           }
           is AgentEvent.LoopTerminated -> {
+            if (askImageTurnLifecycle?.isTerminal() == true) return@collect
             terminalEventReceived = true
             if (firstRun) {
               firstRun = false
