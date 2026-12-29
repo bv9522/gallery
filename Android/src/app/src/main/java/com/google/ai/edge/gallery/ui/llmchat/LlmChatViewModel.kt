@@ -169,6 +169,8 @@ open class LlmChatViewModelBase(
   private var sessionTransitionJob: Job? = null
   private val cloudAskImageSessionLifecycle = AskImageSessionLifecycle()
 
+  protected open fun isLocalAskImageSessionActive(identity: AskImageSessionIdentity): Boolean = true
+
   private fun requestCloudAskImageSessionRetirement() {
     val snapshot = cloudAskImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE) {
@@ -510,6 +512,13 @@ open class LlmChatViewModelBase(
       } else {
         null
       }
+    if (askImageRequest != null) {
+      val snapshot = cloudAskImageSessionLifecycle.snapshot()
+      if (snapshot.phase != AskImageSessionLifecycle.Phase.ACTIVE || snapshot.identity != askImageRequest.identity) {
+        onError("The active Cloud Ask Image session does not match this request. Reinitialize the session before sending.")
+        return
+      }
+    }
     val accelerator = "cloud"
     _cloudInferenceMetrics.value = null
     viewModelScope.launch(Dispatchers.Default) {
@@ -858,6 +867,10 @@ open class LlmChatViewModelBase(
       } else {
         null
       }
+    if (askImageRequest != null && !isLocalAskImageSessionActive(askImageRequest.identity)) {
+      onError("The active Local Ask Image session does not match this request. Reinitialize the session before sending.")
+      return
+    }
     viewModelScope.launch(Dispatchers.Default) {
       setInProgress(true)
       setPreparing(true)
@@ -1465,6 +1478,11 @@ constructor(
 LlmChatViewModelBase(systemPromptRepository, null, runtimeExecutor,
 llmSessionManager, dataStoreRepository, ioDispatcher) {
   private val askImageSessionLifecycle = AskImageSessionLifecycle()
+
+  override fun isLocalAskImageSessionActive(identity: AskImageSessionIdentity): Boolean {
+    val snapshot = askImageSessionLifecycle.snapshot()
+    return snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE && snapshot.identity == identity
+  }
 
   private fun requestPreviousSessionRetirement() {
     val snapshot = askImageSessionLifecycle.snapshot()
