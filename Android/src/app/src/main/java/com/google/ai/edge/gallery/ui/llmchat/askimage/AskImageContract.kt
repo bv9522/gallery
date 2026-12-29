@@ -200,7 +200,10 @@ sealed interface AskImageFailure {
     val reason: String,
   ) : AskImageFailure
   data object Cancelled : AskImageFailure
-  data class ExecutionFailed(val message: String, val retryable: Boolean) : AskImageFailure
+  data class ExecutionFailed(
+    val message: String,
+    val retryable: Boolean,
+  ) : AskImageFailure
 }
 
 /**
@@ -327,5 +330,4 @@ class AskImageSessionLifecycle {
     check(phase == Phase.IDLE) { "Ask Image session must finish cleanup before closing." }
     phase = Phase.CLOSED
   }
-
 }
