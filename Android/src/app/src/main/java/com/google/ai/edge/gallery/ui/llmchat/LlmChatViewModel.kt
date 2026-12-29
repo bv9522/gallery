@@ -65,6 +65,7 @@ import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageBackend
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionIdentity
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionLifecycle
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationRequest
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationResponse
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessage
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessageRole
@@ -644,8 +645,11 @@ open class LlmChatViewModelBase(
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
               }
+              val normalizedAskImageResponse =
+                askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
+              val finalResponse = normalizedAskImageResponse?.text ?: event.finalResponse
               if (
-                event.finalResponse.isNotBlank() &&
+                finalResponse.isNotBlank() &&
                   getLastMessage(identity)?.let {
                     it is ChatMessageText && it.side == ChatSide.AGENT
                   } != true
@@ -653,7 +657,7 @@ open class LlmChatViewModelBase(
                 addMessage(
                   identity,
                   ChatMessageText(
-                    content = event.finalResponse,
+                    content = finalResponse,
                     side = ChatSide.AGENT,
                     accelerator = accelerator,
                   ),
