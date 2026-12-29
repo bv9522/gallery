@@ -75,6 +75,7 @@ import com.google.ai.edge.gallery.proto.VideoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 data class ClipEditorArgs(
@@ -439,6 +440,17 @@ fun VideoMomentFinderScreen(
                     cloudSessionViewModel.activate(session)
                     showCloudConsent = false
                     pendingCloudChoice = null
+                  } catch (cancelled: CancellationException) {
+                    cloudSessionViewModel.discardPending(
+                      session,
+                      "Cloud backend switching was cancelled.",
+                    )
+                    throw cancelled
+                  } catch (failure: Exception) {
+                    cloudSessionViewModel.discardPending(
+                      session,
+                      failure.message ?: "Could not activate the Cloud embedding model.",
+                    )
                   } finally {
                     isSwitchingBackend = false
                   }
