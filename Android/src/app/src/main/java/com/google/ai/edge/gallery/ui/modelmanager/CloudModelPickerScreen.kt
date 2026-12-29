@@ -737,7 +737,6 @@ internal fun CloudModelPickerModelList(
 }
 
 
-
 @Composable
 private fun AskImageExcludedModelSection(models: List<CloudPickerExcludedModel>) {
   var expanded by remember(models) { mutableStateOf(false) }
@@ -748,7 +747,10 @@ private fun AskImageExcludedModelSection(models: List<CloudPickerExcludedModel>)
       modifier = Modifier.fillMaxWidth().padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      Text("Models not eligible for Ask Image (${models.size})", style = MaterialTheme.typography.titleSmall)
+      Text(
+        "Models not eligible for Ask Image (${models.size})",
+        style = MaterialTheme.typography.titleSmall,
+      )
       Text(
         "These catalog entries advertise or resemble image capabilities, but Gallery could not verify a complete supported Ask Image operation. Expand a model to see the exact operation and evidence gaps.",
         style = MaterialTheme.typography.bodySmall,
@@ -779,7 +781,11 @@ private fun AskImageExcludedModelSection(models: List<CloudPickerExcludedModel>)
                 )
                 if (!operation.eligible) {
                   operation.reasons.take(3).forEach { reason ->
-                    Text("• $reason", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                      "• $reason",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                   }
                 }
               }
