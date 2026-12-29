@@ -514,8 +514,13 @@ class NativeAgentRuntimeExecutor(
           "Coordinator finished",
           "status=${result.status}, modelTurns=${result.modelTurns}, toolCalls=${result.toolCalls}",
         )
-        (activeModel as? CloudInferenceMetricsProvider)?.currentTurnMetrics()?.let { metrics ->
-          emit(AgentEvent.CloudMetrics(metrics))
+        try {
+          (activeModel as? CloudInferenceMetricsProvider)?.currentTurnMetrics()?.let { metrics ->
+            emit(AgentEvent.CloudMetrics(metrics))
+          }
+        } catch (failure: Throwable) {
+          result.generatedImages.forEach { it.clear() }
+          throw failure
         }
         if (result.isSuccessful) {
           try {
@@ -539,6 +544,7 @@ class NativeAgentRuntimeExecutor(
             result.generatedImages.forEach { it.clear() }
           }
         } else {
+          result.generatedImages.forEach { it.clear() }
           AgentExecutionDiagnostics.finish("failed")
           discardAgentConversation()
           emit(

@@ -1077,3 +1077,6 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 
 
 - Additional F1 hardening: image-producing operations now fail closed when a provider returns text without an image; image artifacts are rejected for text/understanding operations and for mixed image-plus-tool-call responses. Provider-owned buffers are erased on normal delivery, downstream cancellation, or rejected response paths. The decoded bitmap is recycled if post-decode validation fails.
+
+- The F1 decode boundary also verifies Android's decoded MIME type and enforces a 40-million-pixel aggregate budget across all generated images in a single response, preventing a multi-image response from multiplying the per-image allocation ceiling.
+- Generated images are visible and persisted in the chat timeline. They are not yet rehydrated into provider-native conversation context for follow-up turns; F2/F3 must implement and test provider-specific assistant-image history serialization before claiming iterative editing continuity.

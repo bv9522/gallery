@@ -186,6 +186,7 @@ internal suspend fun persistCompletedCloudTurn(persist: suspend () -> Boolean): 
  */
 internal fun decodeCloudGeneratedImage(
   image: CloudGeneratedImage,
+  maxPixels: Long = MAX_CLOUD_IMAGE_PIXELS,
 ): Pair<Bitmap, AskImageImageInput.EncodedBytes> {
   val bytes = image.copyBytes()
   try {
@@ -194,8 +195,13 @@ internal fun decodeCloudGeneratedImage(
     val width = bounds.outWidth
     val height = bounds.outHeight
     require(width > 0 && height > 0) { "The provider returned an unreadable image." }
-    require(width.toLong() * height.toLong() <= MAX_CLOUD_IMAGE_PIXELS) {
-      "The provider image exceeds Gallery's 40-million-pixel limit."
+    val pixelCount = width.toLong() * height.toLong()
+    require(pixelCount <= minOf(MAX_CLOUD_IMAGE_PIXELS, maxPixels)) {
+      "The provider image exceeds Gallery's generated-image pixel budget."
+    }
+    val decodedMimeType = bounds.outMimeType?.substringBefore(';')?.lowercase()
+    require(decodedMimeType == image.mimeType) {
+      "The provider image's decoded MIME type does not match its declared MIME type."
     }
     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
       ?: error("The provider image could not be decoded.")
@@ -770,8 +776,14 @@ open class LlmChatViewModelBase(
             }
             is AgentEvent.LoopTerminated -> {
               val generatedImages = mutableListOf<Pair<Bitmap, AskImageImageInput.EncodedBytes>>()
+              var remainingImagePixels =
+                com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_GENERATED_IMAGE_TOTAL_PIXELS
               try {
-                event.images.forEach { generatedImages += decodeCloudGeneratedImage(it) }
+                event.images.forEach { image ->
+                  val decoded = decodeCloudGeneratedImage(image, remainingImagePixels)
+                  remainingImagePixels -= decoded.first.width.toLong() * decoded.first.height.toLong()
+                  generatedImages += decoded
+                }
               } catch (error: Exception) {
                 event.images.forEach(CloudGeneratedImage::clear)
                 generatedImages.forEach { it.first.recycle() }

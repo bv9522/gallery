@@ -93,6 +93,7 @@ const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
 const val MAX_CLOUD_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024
 const val MAX_CLOUD_GENERATED_IMAGE_TOTAL_BYTES = 24 * 1024 * 1024
 const val MAX_CLOUD_GENERATED_IMAGE_COUNT = 10
+const val MAX_CLOUD_GENERATED_IMAGE_TOTAL_PIXELS = 40_000_000L
 
 /**
  * A bounded provider-produced image artifact. The constructor validates the MIME family and
