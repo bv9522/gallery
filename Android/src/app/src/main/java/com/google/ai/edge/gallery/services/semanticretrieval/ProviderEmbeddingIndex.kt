@@ -114,6 +114,7 @@ class ProviderEmbeddingIndex(
   ) {
     require(id.isNotBlank()) { "Video Moment record ID must not be blank." }
     require(parts.isNotEmpty()) { "Video Moment index records must contain at least one part." }
+    check(!closed) { "Video Moment embedding index is closed." }
     ensureSupported(parts)
 
     val result = provider.embed(EmbeddingRequest(listOf(EmbeddingItem(parts))))
