@@ -189,7 +189,7 @@ fun ProjectDetailsScreen(
   bottomPadding: Dp,
   setCustomNavigateUpCallback: ((() -> Unit)?) -> Unit,
   onBackClick: () -> Unit,
-  onChooseEmbeddingBackend: () -> Unit = {},
+  onChooseEmbeddingBackend: (() -> Unit)? = null,
   onOpenClipEditor:
     (savedClip: VideoClip?, selectedResult: MomentSearchResult?, searchQuery: String) -> Unit =
     { _, _, _ ->
@@ -601,7 +601,7 @@ private fun ProcessingPanel(
   progress: Float,
   isCloud: Boolean = false,
   modelIdentity: String? = null,
-  onChangeBackend: () -> Unit,
+  onChangeBackend: (() -> Unit)?,
 ) {
   PanelCard(borderColor = MaterialTheme.colorScheme.primary) {
     Text(
@@ -627,8 +627,10 @@ private fun ProcessingPanel(
     }
 
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-    androidx.compose.material3.TextButton(onClick = onChangeBackend) {
-      Text("Change embedding model")
+    onChangeBackend?.let { onChange ->
+      androidx.compose.material3.TextButton(onClick = onChange) {
+        Text("Change embedding model")
+      }
     }
   }
 }
@@ -668,8 +670,10 @@ private fun AnalysisFailedPanel(
       ) {
         Text(stringResource(R.string.retry))
       }
-      androidx.compose.material3.TextButton(onClick = onChangeBackend) {
-        Text("Change model")
+      onChangeBackend?.let { onChange ->
+        androidx.compose.material3.TextButton(onClick = onChange) {
+          Text("Change model")
+        }
       }
     }
   }
@@ -807,8 +811,10 @@ private fun MomentSearchPanel(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
         )
-        androidx.compose.material3.TextButton(onClick = onChooseEmbeddingBackend) {
-          Text("Change")
+        onChooseEmbeddingBackend?.let { onChoose ->
+          androidx.compose.material3.TextButton(onClick = onChoose) {
+            Text("Change")
+          }
         }
       }
       // A search view consisting of an outlined text field for users to submit text queries
