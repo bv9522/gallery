@@ -724,8 +724,8 @@ open class LlmChatViewModelBase(
               if (emptyAskImageResult) {
                 val errorMessage =
                   AskImageFailure.ExecutionFailed(
-                    "The selected model completed without returning a response.",
-                    retryable = true,
+                    "The selected model completed without returning a usable response.",
+                    retryable = false,
                   ).toUserMessage()
                 addMessage(identity, ChatMessageError(errorMessage))
                 setPreparing(false)
@@ -809,7 +809,8 @@ open class LlmChatViewModelBase(
               setInProgress(false)
               setPreparing(false)
               val message = if (requestSubmitted) {
-                "The request may have reached the provider before it was stopped."
+                "The request may have reached the provider before it was stopped. " +
+                "Gallery will not resend it automatically."
               } else {
                 "The request was stopped before submission."
               }
@@ -835,7 +836,8 @@ open class LlmChatViewModelBase(
               removeLastMessage(identity)
             }
             val message = if (requestSubmitted) {
-              "The request may have reached the provider, but no final result was received."
+              "The request may have reached the provider, but no final result was received. " +
+                "Gallery will not resend it automatically."
             } else {
               "The request ended before it was submitted."
             }
@@ -891,7 +893,14 @@ open class LlmChatViewModelBase(
           val errorMessage = error.message ?: error.javaClass.simpleName
           val displayMessage =
             if (askImageRequest != null) {
-              AskImageFailure.ExecutionFailed(errorMessage, retryable = false).toUserMessage()
+              val uncertain = askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
+              AskImageFailure.ExecutionFailed(
+                if (uncertain) {
+                  "The image request may have reached the provider, but its final result is unknown. " +
+                    "Gallery will not resend it automatically. $errorMessage"
+                } else errorMessage,
+                retryable = false,
+              ).toUserMessage()
             } else {
               errorMessage
             }
