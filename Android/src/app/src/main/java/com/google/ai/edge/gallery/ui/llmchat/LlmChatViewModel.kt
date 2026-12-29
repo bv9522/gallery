@@ -65,6 +65,8 @@ import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageBackend
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationRequest
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationResponse
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImageInput
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageFailure
+import com.google.ai.edge.gallery.ui.llmchat.askimage.toUserMessage
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessage
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessageRole
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
@@ -700,11 +702,17 @@ open class LlmChatViewModelBase(
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
               }
-              addMessage(identity, ChatMessageError(event.errorMessage))
+              val errorMessage =
+                if (askImageRequest != null) {
+                  AskImageFailure.ExecutionFailed(event.errorMessage, retryable = false).toUserMessage()
+                } else {
+                  event.errorMessage
+                }
+              addMessage(identity, ChatMessageError(errorMessage))
               setInProgress(false)
               setPreparing(false)
               persistCurrentSession(identity, currentTaskId)
-              onError(event.errorMessage)
+              onError(errorMessage)
             }
             is AgentEvent.LoopCancelled -> {
               val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
@@ -720,11 +728,14 @@ open class LlmChatViewModelBase(
               } else {
                 "The request was stopped before submission."
               }
-              addMessage(identity, ChatMessageError(message))
+              val displayMessage =
+                if (askImageRequest != null) AskImageFailure.Cancelled.toUserMessage(message)
+                else message
+              addMessage(identity, ChatMessageError(displayMessage))
               withContext(NonCancellable) {
                 persistCurrentSession(identity, currentTaskId)
               }
-              onError(message)
+              onError(displayMessage)
             }
           }
         }
@@ -1155,7 +1166,13 @@ open class LlmChatViewModelBase(
             onDone()
           }
           is AgentEvent.Error -> {
-            Log.e(TAG, "Error occurred while running inference: ${event.errorMessage}")
+            val errorMessage =
+              if (askImageRequest != null) {
+                AskImageFailure.ExecutionFailed(event.errorMessage, retryable = false).toUserMessage()
+              } else {
+                event.errorMessage
+              }
+            Log.e(TAG, "Error occurred while running inference: $errorMessage")
             if (getContextCompactionStatus(model) == ContextCompactionStatus.COMPACTING) {
               setContextCompactionStatus(model, ContextCompactionStatus.IDLE)
             }
@@ -1164,7 +1181,7 @@ open class LlmChatViewModelBase(
             AgentExecutionDiagnosticsUi.appendIfAvailable(this@LlmChatViewModelBase, model)
             // Tool evidence is durable even when the model fails after execution.
             persistCurrentSession(model = model, taskId = currentTaskId)
-            onError(event.errorMessage)
+            onError(errorMessage)
           }
           is AgentEvent.LoopCancelled -> {
             if (getContextCompactionStatus(model) == ContextCompactionStatus.COMPACTING) {
