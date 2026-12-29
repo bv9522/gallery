@@ -561,8 +561,10 @@ open class LlmChatViewModelBase(
           snapshot.identity != askImageRequest.identity
       ) {
         onError(
-          "The active Cloud Ask Image session does not match this request. " +
-            "Reinitialize the session before sending.",
+          AskImageFailure.InvalidRequest(
+            "The active Cloud Ask Image session does not match this request. " +
+              "Reinitialize the session before sending.",
+          ).toUserMessage(),
         )
         return
       }
@@ -701,7 +703,7 @@ open class LlmChatViewModelBase(
               if (emptyAskImageResult) {
                 val errorMessage =
                   AskImageFailure.ExecutionFailed(
-                    "The selected model completed without returning an image response.",
+                    "The selected model completed without returning a response.",
                     retryable = true,
                   ).toUserMessage()
                 addMessage(identity, ChatMessageError(errorMessage))
@@ -990,8 +992,10 @@ open class LlmChatViewModelBase(
     }
     if (askImageRequest != null && !isLocalAskImageSessionActive(askImageRequest.identity)) {
       onError(
-        "The active Local Ask Image session does not match this request. " +
-          "Reinitialize the session before sending.",
+        AskImageFailure.InvalidRequest(
+          "The active Local Ask Image session does not match this request. " +
+            "Reinitialize the session before sending.",
+        ).toUserMessage(),
       )
       return
     }
@@ -1227,7 +1231,7 @@ open class LlmChatViewModelBase(
             ) {
               val errorMessage =
                 AskImageFailure.ExecutionFailed(
-                  "The selected model completed without returning an image response.",
+                  "The selected model completed without returning a response.",
                   retryable = true,
                 ).toUserMessage()
               addMessage(model = model, message = ChatMessageError(errorMessage))
