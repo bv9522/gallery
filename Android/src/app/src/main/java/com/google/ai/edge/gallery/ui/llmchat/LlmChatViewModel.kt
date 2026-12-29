@@ -756,9 +756,12 @@ open class LlmChatViewModelBase(
             } else {
               "The request ended before it was submitted."
             }
-            addMessage(identity, ChatMessageError(message))
+            val displayMessage =
+              if (askImageRequest != null) AskImageFailure.Cancelled.toUserMessage(message)
+              else message
+            addMessage(identity, ChatMessageError(displayMessage))
             persistCurrentSession(identity, currentTaskId)
-            onError(message)
+            onError(displayMessage)
           }
         }
       } catch (cancelled: CancellationException) {
@@ -792,9 +795,15 @@ open class LlmChatViewModelBase(
             removeLastMessage(identity)
           }
           val errorMessage = error.message ?: error.javaClass.simpleName
-          addMessage(identity, ChatMessageError(errorMessage))
+          val displayMessage =
+            if (askImageRequest != null) {
+              AskImageFailure.ExecutionFailed(errorMessage, retryable = false).toUserMessage()
+            } else {
+              errorMessage
+            }
+          addMessage(identity, ChatMessageError(displayMessage))
           persistCurrentSession(identity, currentTaskId)
-          onError(errorMessage)
+          onError(displayMessage)
         } else {
           setInProgress(false)
           setPreparing(false)
