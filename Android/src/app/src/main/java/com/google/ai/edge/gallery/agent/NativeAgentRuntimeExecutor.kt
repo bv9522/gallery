@@ -199,15 +199,7 @@ internal fun classifyAgentFailureOutcome(
   return AgentEvent.FailureOutcome.FAILED
 }
 
-/**
- * Agent Chat runtime with an optional model session behind an injectable provider boundary.
- *
- * Deterministic operations dispatch before any model session is created. When interpretation is
- * needed, the default LiteRT-LM adapter receives the model-visible schemas; skills, MCP, JS,
- * intents, and native providers still pass through the single AgentCoordinator/AgentToolExecutor.
- * AICore remains on the established fallback executor. The optional model never owns authorization,
- * provider selection, execution, or authoritative result capture.
- */
+/** Validates Ask Image identity, operation, and attachment invariants before runtime dispatch. */
 internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request: AgentRequest) {
   if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
   val backend = request.metadata[AgentRequest.ASK_IMAGE_BACKEND] as? String
@@ -252,6 +244,15 @@ internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request:
   }
 }
 
+/**
+ * Agent Chat runtime with an optional model session behind an injectable provider boundary.
+ *
+ * Deterministic operations dispatch before any model session is created. When interpretation is
+ * needed, the default LiteRT-LM adapter receives the model-visible schemas; skills, MCP, JS,
+ * intents, and native providers still pass through the single AgentCoordinator/AgentToolExecutor.
+ * AICore remains on the established fallback executor. The optional model never owns authorization,
+ * provider selection, execution, or authoritative result capture.
+ */
 class NativeAgentRuntimeExecutor(
   private val agentTools: AgentTools?,
   private val fallbackExecutor: AgentRuntimeExecutor,
