@@ -214,7 +214,7 @@ fun VideoMomentFinderScreen(
           )
           if (navigateToCloudModels != null) {
             OutlinedButton(
-              onClick = openCloudEmbeddingPicker,
+              onClick = { openCloudEmbeddingPicker() },
               modifier = Modifier.padding(top = 20.dp),
             ) {
               Text("Cloud embeddings")
@@ -232,7 +232,7 @@ fun VideoMomentFinderScreen(
                   modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                   horizontalArrangement = Arrangement.End,
                 ) {
-                  OutlinedButton(onClick = openCloudEmbeddingPicker) {
+                  OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
                     Text(
                       cloudSessionState.activeModelIdentity?.let { "Cloud · ${it.substringAfter(':')}" }
                         ?: "On-device · Gemma",
