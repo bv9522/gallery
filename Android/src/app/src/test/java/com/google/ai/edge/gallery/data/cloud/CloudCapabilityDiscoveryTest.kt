@@ -616,9 +616,9 @@ class CloudCapabilityDiscoveryTest {
         inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
         outputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
       ),
-      supportedGenerationMethods = setOf("generateContent"),
-      generationMethodsReported = true,
-      capabilitySourceUrl = CloudCapabilityDiscoveryEngine.GEMINI_CONTENT_DOC,
+      supportedGenerationMethods = emptySet(),
+      generationMethodsReported = false,
+      capabilitySourceUrl = CloudCapabilityDiscoveryEngine.GEMINI_IMAGE_MODEL_CAPABILITY_DOC,
       registryMetadata = imageUnderstandingOnly.registryMetadata!!.copy(
         exactModelId = "gemini-2.5-flash-image",
       ),
@@ -657,7 +657,7 @@ class CloudCapabilityDiscoveryTest {
       ),
     )
     assertFalse(
-      "The separate virtual try-on prediction model is not routed through GenerateContent.",
+      "The separate virtual try-on prediction model is not in the documented Gemini Interactions image generation/editing set.",
       engine.discover(predictOnlyModel, CloudOperation.IMAGE_GENERATION).eligible,
     )
 

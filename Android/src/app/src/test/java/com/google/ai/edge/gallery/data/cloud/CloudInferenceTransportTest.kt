@@ -1062,14 +1062,11 @@ data: [DONE]
   @Test
   fun geminiImageGenerationParsesInlineImageAndText() = runBlocking {
     var capturedBody = ""
-    val png = byteArrayOf(
-      0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
-    )
     val client = HttpClient(MockEngine { request ->
       capturedBody = (request.body as TextContent).text
-      assertTrue(request.url.toString().endsWith(":generateContent"))
+      assertTrue(request.url.toString().endsWith("/v1beta/interactions"))
       respond(
-        """{"candidates":[{"content":{"parts":[{"text":"A blue square."},{"thought":true,"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}},{"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}}]},"finishReason":"STOP"}]}""",
+        """{"id":"interaction-1","status":"completed","output_text":"A blue square.","steps":[{"type":"model_output","content":[{"type":"text","text":"A blue square."},{"type":"image","thought":true,"mime_type":"image/png","data":"iVBORw0KGgo="},{"type":"image","mime_type":"image/png","data":"iVBORw0KGgo="}]}],"output_image":{"mime_type":"image/png","data":"iVBORw0KGgo="}}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -1079,21 +1076,16 @@ data: [DONE]
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
-      val base = request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.1-flash-image")
-      val result = source.generate(base.copy(
-        stream = false,
-        operation = CloudOperation.IMAGE_GENERATION,
-        model = base.model.copy(
-          capabilities = base.model.capabilities.copy(
-            outputModalities = setOf(ModelModality.IMAGE),
-          ),
-        ),
-      ))
+      val result = source.generate(geminiImageGenerationRequest())
       assertEquals("A blue square.", result.text)
       assertEquals(1, result.images.size)
       assertEquals("image/png", result.images.single().mimeType)
-      assertEquals(png.toList(), result.images.single().copyBytes().toList())
-      assertTrue(capturedBody.contains("\"responseModalities\":[\"TEXT\",\"IMAGE\"]"))
+      assertEquals(
+        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).toList(),
+        result.images.single().copyBytes().toList(),
+      )
+      assertTrue(capturedBody.contains("\"response_format\":{\"type\":\"image\"}"))
+      assertTrue(capturedBody.contains("\"store\":false"))
     } finally {
       client.close()
     }
@@ -1105,7 +1097,7 @@ data: [DONE]
     val client = HttpClient(MockEngine { request ->
       capturedBody = (request.body as TextContent).text
       respond(
-        """{"candidates":[{"content":{"parts":[{"text":"Edited image."},{"inlineData":{"mimeType":"image/png","data":"iVBORw0KGgo="}}]},"finishReason":"STOP"}]}""",
+        """{"id":"interaction-2","status":"completed","steps":[{"type":"model_output","content":[{"type":"image","mime_type":"image/png","data":"iVBORw0KGgo="}]}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -1115,26 +1107,12 @@ data: [DONE]
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
-      val base = attachmentRequest(
-        CloudProvider.GEMINI_DEVELOPER,
-        CloudOperation.IMAGE_EDITING,
-        CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
-      )
-      val result = source.generate(base.copy(
-        model = base.model.copy(
-          id = "gemini-2.5-flash-image",
-          registryMetadata = base.model.registryMetadata!!.copy(
-            exactModelId = "gemini-2.5-flash-image",
-          ),
-          capabilities = base.model.capabilities.copy(
-            outputModalities = setOf(ModelModality.IMAGE),
-          ),
-        ),
-      ))
-      assertEquals("Edited image.", result.text)
+      val result = source.generate(geminiImageEditingRequest())
       assertEquals(1, result.images.size)
-      assertTrue(capturedBody.contains("\"responseModalities\":[\"TEXT\",\"IMAGE\"]"))
+      assertTrue(capturedBody.contains("\"type\":\"image\""))
+      assertTrue(capturedBody.contains("\"mime_type\":\"image/png\""))
       assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+      assertTrue(capturedBody.contains("\"store\":false"))
     } finally {
       client.close()
     }
@@ -1144,7 +1122,7 @@ data: [DONE]
   fun geminiRejectsMalformedGeneratedImageParts() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"not-base64"}}]},"finishReason":"STOP"}]}""",
+        """{"id":"interaction-3","status":"completed","steps":[{"type":"model_output","content":[{"type":"image","mime_type":"image/png","data":"not-base64"}]}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
@@ -1154,23 +1132,113 @@ data: [DONE]
         client,
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
-      val base = request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.1-flash-image")
-      val failure = runCatching {
-        source.generate(base.copy(
-          stream = false,
-          operation = CloudOperation.IMAGE_GENERATION,
-          model = base.model.copy(
-            capabilities = base.model.capabilities.copy(
-              outputModalities = setOf(ModelModality.IMAGE),
-            ),
-          ),
-        ))
-      }.exceptionOrNull()
+      val failure = runCatching { source.generate(geminiImageGenerationRequest()) }.exceptionOrNull()
       assertTrue(failure is CloudProviderException)
       assertTrue(failure?.message.orEmpty().contains("malformed base64"))
     } finally {
       client.close()
     }
+  }
+
+  @Test
+  fun geminiImageInteractionUsesApiRevisionAndApiKeyHeaders() = runBlocking {
+    val client = HttpClient(MockEngine { request ->
+      assertEquals("2026-05-20", request.headers["Api-Revision"])
+      assertEquals("gemini-test-key", request.headers["x-goog-api-key"])
+      respond(
+        """{"id":"interaction-4","status":"completed","output_image":{"mime_type":"image/png","data":"iVBORw0KGgo="}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      assertEquals(1, source.generate(geminiImageGenerationRequest()).images.size)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiImageInteractionUsesStatelessStorePolicy() = runBlocking {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"id":"interaction-5","status":"completed","output_image":{"mime_type":"image/png","data":"iVBORw0KGgo="}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      source.generate(geminiImageGenerationRequest())
+      assertTrue(capturedBody.contains("\"store\":false"))
+      assertFalse(capturedBody.contains("\"background\""))
+      assertFalse(capturedBody.contains("\"previous_interaction_id\""))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiImageInteractionNormalizesProviderError() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"error":{"message":"quota exhausted"}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val failure = runCatching { source.generate(geminiImageGenerationRequest()) }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(429, (failure as CloudProviderException).statusCode)
+    } finally {
+      client.close()
+    }
+  }
+
+  private fun geminiImageGenerationRequest(): CloudInferenceRequest {
+    val base = request(CloudProvider.GEMINI_DEVELOPER, modelId = "gemini-3.1-flash-image")
+    return base.copy(
+      stream = false,
+      operation = CloudOperation.IMAGE_GENERATION,
+      model = base.model.copy(
+        capabilities = base.model.capabilities.copy(
+          outputModalities = setOf(ModelModality.IMAGE),
+        ),
+      ),
+    )
+  }
+
+  private fun geminiImageEditingRequest(): CloudInferenceRequest {
+    val base = attachmentRequest(
+      CloudProvider.GEMINI_DEVELOPER,
+      CloudOperation.IMAGE_EDITING,
+      CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+    )
+    return base.copy(
+      model = base.model.copy(
+        id = "gemini-2.5-flash-image",
+        registryMetadata = base.model.registryMetadata!!.copy(
+          exactModelId = "gemini-2.5-flash-image",
+        ),
+        capabilities = base.model.capabilities.copy(
+          outputModalities = setOf(ModelModality.IMAGE),
+        ),
+      ),
+    )
   }
 
   @Test

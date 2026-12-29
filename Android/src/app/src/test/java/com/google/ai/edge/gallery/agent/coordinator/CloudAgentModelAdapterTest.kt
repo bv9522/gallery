@@ -668,6 +668,30 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun geminiImageGenerationDoesNotRetryAmbiguousProviderFailure() = runBlocking {
+    var attempts = 0
+    val adapter = CloudAgentModelAdapter(
+      model = geminiImageModel(),
+      inferenceSource = FakeCloudInferenceSource {
+        attempts++
+        throw CloudProviderException(CloudProvider.GEMINI_DEVELOPER, 429, "Rate limited.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(emptyList(), CloudOperation.IMAGE_GENERATION)
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Generate an image."))
+      )
+    }.exceptionOrNull()
+
+    assertTrue(failure is CloudProviderException)
+    assertEquals(1, attempts)
+  }
+
+  @Test
   fun imageGenerationReturnsValidatedImageArtifactsWithFinalAnswer() = runBlocking {
     val png = byteArrayOf(
       0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -675,7 +699,7 @@ class CloudAgentModelAdapterTest {
     )
     val generated = CloudGeneratedImage.create(png, "image/png")
     val adapter = CloudAgentModelAdapter(
-      model = freeToolModel(),
+      model = geminiImageModel(),
       inferenceSource = FakeCloudInferenceSource { request ->
         assertEquals(CloudOperation.IMAGE_GENERATION, request.operation)
         CloudInferenceResult(text = "", images = listOf(generated))
@@ -722,7 +746,7 @@ class CloudAgentModelAdapterTest {
   @Test
   fun imageGenerationRequiresAnImageArtifact() = runBlocking {
     val adapter = CloudAgentModelAdapter(
-      model = freeToolModel(),
+      model = geminiImageModel(),
       inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "Here is your image.") },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
@@ -735,6 +759,31 @@ class CloudAgentModelAdapterTest {
     }.exceptionOrNull()
 
     assertTrue(failure is IllegalArgumentException)
+  }
+
+  private fun geminiImageModel(): CloudModel {
+    val base = freeToolModel()
+    val modelId = "gemini-2.5-flash-image"
+    return base.copy(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = modelId,
+      displayName = "Gemini 2.5 Flash Image",
+      capabilities = base.capabilities.copy(
+        inputModalities = setOf(
+          com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE,
+        ),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE),
+        functionCalling = CapabilitySupport.UNSUPPORTED,
+      ),
+      capabilitySourceUrl = com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine.GEMINI_IMAGE_MODEL_CAPABILITY_DOC,
+      supportedGenerationMethods = emptySet(),
+      generationMethodsReported = false,
+      registryMetadata = base.registryMetadata!!.copy(
+        exactModelId = modelId,
+        providerApiCapabilitiesJson = """{"api_methods":["/v1beta/interactions"]}""",
+      ),
+    )
   }
 
   private fun freeToolModel() = CloudModel(

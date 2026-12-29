@@ -262,11 +262,11 @@ internal fun cloudAskImageOperationChoices(
 ): List<CloudOperation> =
   operations.filter { operation ->
     isSupported(operation) &&
-      if (hasImageAttachments) {
+      (if (hasImageAttachments) {
         operation.inputModality == ModelModality.IMAGE
       } else {
         operation == CloudOperation.IMAGE_GENERATION
-      }
+      })
   }
 
 internal fun cloudOperationForAskImage(operation: AskImageOperation): CloudOperation = when (operation) {
@@ -784,7 +784,7 @@ fun CloudChatScreen(
         }
       }
     } else {
-      selectedCloudOperation.takeIf { operation ->
+      resolvedSelectedOperation.takeIf { operation ->
         attachmentModalities.size == 1 &&
           operation.inputModality == attachmentModalities.single() &&
           modelOperationSupport[operation]?.gallerySupported == true

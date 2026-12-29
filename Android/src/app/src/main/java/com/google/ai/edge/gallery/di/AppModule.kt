@@ -91,8 +91,9 @@ internal object AppModule {
       expectSuccess = false
       engine {
         connectTimeout = 30_000
-        // Keep the socket timeout above the provider SSE idle-read deadline (120 seconds).
-        socketTimeout = 150_000
+        // Covers the Gemini Interactions image-operation ceiling (300 seconds) while remaining
+        // above the provider SSE idle-read deadline (120 seconds).
+        socketTimeout = 330_000
       }
     }
   }

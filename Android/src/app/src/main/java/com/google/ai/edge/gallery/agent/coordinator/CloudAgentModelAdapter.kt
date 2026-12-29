@@ -168,8 +168,16 @@ class CloudAgentModelAdapter(
     var responseImageArtifacts =
       emptyList<com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage>()
     try {
-      require(model.supportsGalleryGenerateContentAdapter()) {
-        "${model.displayName} requires Gemini Live API transport, which Gallery's GenerateContent adapter does not implement."
+      val hasOperationAdapter =
+        if (activeTurnOperation == CloudOperation.IMAGE_EDITING ||
+          activeTurnOperation == CloudOperation.IMAGE_GENERATION
+        ) {
+          model.supportsGalleryOperation(checkNotNull(activeTurnOperation))
+        } else {
+          model.supportsGalleryGenerateContentAdapter()
+        }
+      require(hasOperationAdapter) {
+        "${model.displayName} has no complete Gallery adapter for the selected operation."
       }
       val requestStartedAt = System.nanoTime() / NANOS_PER_MILLISECOND
       var firstTextDeltaAt: Long? = null
@@ -264,7 +272,16 @@ class CloudAgentModelAdapter(
       } else {
         // Do not call a provider's streaming endpoint when the catalog says streaming is unsupported
         // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
-        val result = inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
+        val result = if (
+          activeTurnOperation == CloudOperation.IMAGE_EDITING ||
+          activeTurnOperation == CloudOperation.IMAGE_GENERATION
+        ) {
+          // Image generation/editing is billable and non-idempotent; never replay a request after
+          // an ambiguous transport failure, even when no response bytes reached the client.
+          inferenceSource.generate(inferenceRequest.copy(stream = false))
+        } else {
+          inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
+        }
         retryCount = result.retryCount
         if (result.text.isNotEmpty()) {
           // The complete response becomes visible at this point; record that client-observed time.

@@ -117,9 +117,9 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       httpMethod = "POST",
       requiredHeaderNames = setOf("x-goog-api-key", "content-type", "api-revision"),
       streamingHeaderNames = emptySet(),
-      requestFormatMarker = "Gemini Interactions background JSON",
+      requestFormatMarker = "Gemini Interactions",
       responseFormatMarker = "Interaction resource",
-      lifecycleMarkers = setOf("background submit/get/cancel/delete", "stored interaction retention"),
+      lifecycleMarkers = setOf("interaction", "cancel"),
     )
     CloudProviderApiFamily.UNKNOWN -> null
   }
@@ -243,6 +243,9 @@ enum class GalleryAdapterTestCase(
   GEMINI_IMAGE_GENERATION_JSON("CloudInferenceTransportTest", "geminiImageGenerationParsesInlineImageAndText"),
   GEMINI_IMAGE_EDITING_JSON("CloudInferenceTransportTest", "geminiImageEditingSerializesReferenceImageAndParsesInlineImage"),
   GEMINI_IMAGE_OUTPUT_VALIDATION("CloudInferenceTransportTest", "geminiRejectsMalformedGeneratedImageParts"),
+  GEMINI_IMAGE_INTERACTION_HEADERS("CloudInferenceTransportTest", "geminiImageInteractionUsesApiRevisionAndApiKeyHeaders"),
+  GEMINI_IMAGE_INTERACTION_STORE_POLICY("CloudInferenceTransportTest", "geminiImageInteractionUsesStatelessStorePolicy"),
+  GEMINI_IMAGE_INTERACTION_ERROR("CloudInferenceTransportTest", "geminiImageInteractionNormalizesProviderError"),
   IMAGE_INPUT_COUNT_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches"),
   IMAGE_REQUEST_PAYLOAD_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsAggregatePayloadOverLimitBeforeDispatch"),
   IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches"),
@@ -464,7 +467,9 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_IMAGE_GENERATION_JSON,
         GalleryAdapterTestCase.GEMINI_IMAGE_EDITING_JSON,
         GalleryAdapterTestCase.GEMINI_IMAGE_OUTPUT_VALIDATION,
-        GalleryAdapterTestCase.GEMINI_JSON_RESPONSE_VALIDATION,
+        GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_HEADERS,
+        GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_STORE_POLICY,
+        GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_ERROR,
         GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
         GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
         GalleryAdapterTestCase.GEMINI_RETRY_BOUNDARY,
@@ -877,7 +882,7 @@ class CloudCapabilityDiscoveryEngine(
         CloudEvidenceStatus.UNSUPPORTED,
         identity,
         listOf(definition.evidenceSource),
-        "The exact Gemini model ID is not in the documented GenerateContent image generation/editing model set.",
+        "The exact Gemini model ID is not in the documented Interactions API image generation/editing model set.",
       )
     }
     if (model.provider == CloudProvider.OPENROUTER) {
@@ -1214,10 +1219,10 @@ class CloudCapabilityDiscoveryEngine(
     const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/background-execution"
     const val GEMINI_OMNI_VIDEO_DOC = "https://github.com/google/skills/blob/main/skills/cloud/gemini-api/references/media_generation.md"
     const val GEMINI_OMNI_VIDEO_MODEL_ID = "gemini-omni-1.2-flash"
-    const val GEMINI_IMAGE_GENERATION_DOC =
+    const val GEMINI_IMAGE_GENERATION_DOC = "https://ai.google.dev/gemini-api/docs/image-generation"
+    const val GEMINI_IMAGE_EDITING_DOC = "https://ai.google.dev/gemini-api/docs/image-generation"
+    const val GEMINI_IMAGE_MODEL_CAPABILITY_DOC =
       "https://docs.cloud.google.com/gemini/platform/models/capabilities/image-generation"
-    const val GEMINI_IMAGE_EDITING_DOC =
-      "https://docs.cloud.google.com/gemini/platform/models/capabilities/gemini-edit-images"
     val GEMINI_IMAGE_OUTPUT_MODEL_IDS = setOf(
       "gemini-nano-banana-3",
       "gemini-nano-banana-2.1",
@@ -1259,17 +1264,29 @@ class CloudCapabilityDiscoveryEngine(
         CloudOperation.DOCUMENT_ANALYSIS).forEach { gemini(it) }
       gemini(
         CloudOperation.IMAGE_EDITING,
-        request = "Gemini Content/Part JSON; GenerateContent text prompt plus inline image parts; generationConfig.responseModalities TEXT and IMAGE",
-        response = "GenerateContent candidate inlineData image parts; bounded MIME/signature validation and shared chat image delivery",
+        method = "interactions",
+        request = "Gemini Interactions JSON; image and text content blocks; response_format type image; store=false",
+        response = "Interaction resource with model_output image content blocks and output_image fallback",
         source = GEMINI_IMAGE_EDITING_DOC,
-        lifecycle = "Single GenerateContent JSON response for Gallery; provider streamGenerateContent SSE route exists but Gallery intentionally uses JSON for image output; cancellation propagates through Ktor",
+        lifecycle = "Synchronous interaction create; store=false; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates",
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions",
+        streamingEndpoint = null,
+        apiFamily = CloudProviderApiFamily.GEMINI_INTERACTIONS,
+        exactModelMethods = emptySet(),
+        requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json", "Api-Revision"),
       )
       gemini(
         CloudOperation.IMAGE_GENERATION,
-        request = "Gemini Content/Part JSON; GenerateContent text prompt; generationConfig.responseModalities TEXT and IMAGE",
-        response = "GenerateContent candidate inlineData image parts; bounded MIME/signature validation and shared chat image delivery",
+        method = "interactions",
+        request = "Gemini Interactions JSON; text content block; response_format type image; store=false",
+        response = "Interaction resource with model_output image content blocks and output_image fallback",
         source = GEMINI_IMAGE_GENERATION_DOC,
-        lifecycle = "Single GenerateContent JSON response for Gallery; provider streamGenerateContent SSE route exists but Gallery intentionally uses JSON for image output; cancellation propagates through Ktor",
+        lifecycle = "Synchronous interaction create; store=false; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates",
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions",
+        streamingEndpoint = null,
+        apiFamily = CloudProviderApiFamily.GEMINI_INTERACTIONS,
+        exactModelMethods = emptySet(),
+        requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json", "Api-Revision"),
       )
       gemini(
         CloudOperation.AUDIO_GENERATION,
@@ -1408,7 +1425,7 @@ class CloudCapabilityDiscoveryEngine(
           } else if (provider == CloudProvider.GEMINI_DEVELOPER &&
             operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION)
           ) {
-            "Single GenerateContent JSON response with responseModalities TEXT and IMAGE; no SSE image output."
+            "Single synchronous Gemini Interactions request with store=false and a 330-second Cloud socket timeout for the documented 300-second provider ceiling; no background polling or SSE; billable image requests are never automatically retried."
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
@@ -1455,18 +1472,18 @@ class CloudCapabilityDiscoveryEngine(
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.DOCUMENT_ANALYSIS), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/document-processing"))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_EDITING,
         setOf(ModelModality.TEXT, ModelModality.IMAGE),
-        "Gemini GenerateContent text prompt plus one or more inlineData reference images; responseModalities TEXT and IMAGE",
-        "geminiContents serializes source images; generationConfig explicitly requests image output",
-        "Candidate text plus validated inlineData image parts; thought parts skipped; malformed, oversized, or non-image artifacts rejected",
+        "Gemini Interactions input image and text content blocks; response_format type image; store=false",
+        "Stateless POST /v1beta/interactions with inline base64 reference images and explicit Api-Revision",
+        "Interaction model_output image blocks and output_image fallback; bounded base64/MIME/signature validation",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_EDITING),
-        listOf(GEMINI_IMAGE_EDITING_DOC))
+        listOf(GEMINI_IMAGE_EDITING_DOC, GEMINI_IMAGE_MODEL_CAPABILITY_DOC))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_GENERATION,
         setOf(ModelModality.TEXT),
-        "Gemini GenerateContent text prompt; responseModalities TEXT and IMAGE",
-        "Text prompt serializer plus explicit generationConfig.responseModalities",
-        "Candidate text plus validated inlineData image parts; thought parts skipped; malformed, oversized, or non-image artifacts rejected",
+        "Gemini Interactions input text content block; response_format type image; store=false",
+        "Stateless POST /v1beta/interactions with text prompt and explicit Api-Revision",
+        "Interaction model_output image blocks and output_image fallback; bounded base64/MIME/signature validation",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_GENERATION),
-        listOf(GEMINI_IMAGE_GENERATION_DOC))
+        listOf(GEMINI_IMAGE_GENERATION_DOC, GEMINI_IMAGE_MODEL_CAPABILITY_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING, image,
         "OpenRouter Chat Completions image_url content part", "OpenRouter image_url/data-URL serializer", "Chat Completions text/tool response parser",
         requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING), listOf(OPENROUTER_CHAT_DOC, OPENROUTER_MULTIMODAL_DOC))
