@@ -16,6 +16,7 @@ import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingResult
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingSpaceIdentity
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingVector
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
+import java.io.IOException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -32,6 +33,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -129,42 +131,79 @@ private class GeminiEmbeddingProvider(
       "Gemini inline embedding requests cannot exceed 20 MB; larger media requires the deferred Files API embedding handoff."
     }
     val startedAt = System.nanoTime()
-    val response = try {
-      httpClient.post(
-        "https://generativelanguage.googleapis.com/v1beta/models/$modelId:batchEmbedContents",
-      ) {
-        contentType(ContentType.Application.Json)
-        header("x-goog-api-key", apiKey)
-        setBody(bodyText)
+    var responseBody: String? = null
+    var responseRequestId: String? = null
+    var attempt = 0
+    while (responseBody == null) {
+      attempt++
+      currentCoroutineContext().ensureActive()
+      val response = try {
+        httpClient.post(
+          "https://generativelanguage.googleapis.com/v1beta/models/$modelId:batchEmbedContents",
+        ) {
+          contentType(ContentType.Application.Json)
+          header("x-goog-api-key", apiKey)
+          setBody(bodyText)
+        }
+      } catch (failure: CancellationException) {
+        throw failure
+      } catch (failure: Throwable) {
+        if (attempt < GEMINI_EMBEDDING_MAX_ATTEMPTS && failure.isRetryableGeminiEmbeddingNetworkFailure()) {
+          delay(GEMINI_EMBEDDING_RETRY_DELAY_MILLIS)
+          continue
+        }
+        throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER,
+          null,
+          "Gemini embedding request failed before a response was received.",
+          errorKindOverride = CloudProviderErrorKind.NETWORK,
+          requestDurationMillis = elapsedMillis(startedAt),
+        )
       }
-    } catch (failure: CancellationException) {
-      throw failure
-    } catch (failure: Throwable) {
-      throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER,
-        null,
-        "Gemini embedding request failed before a response was received.",
-        errorKindOverride = CloudProviderErrorKind.NETWORK,
-        requestDurationMillis = elapsedMillis(startedAt),
-      )
+
+      responseRequestId = response.headers["x-goog-request-id"] ?: response.headers["x-request-id"]
+      val body = try {
+        response.readBoundedCloudResponseText(CloudProvider.GEMINI_DEVELOPER)
+      } catch (failure: CancellationException) {
+        throw failure
+      } catch (failure: Throwable) {
+        if (attempt < GEMINI_EMBEDDING_MAX_ATTEMPTS && failure.isRetryableGeminiEmbeddingNetworkFailure()) {
+          delay(GEMINI_EMBEDDING_RETRY_DELAY_MILLIS)
+          continue
+        }
+        throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER,
+          null,
+          "Gemini embedding response could not be read completely.",
+          errorKindOverride = CloudProviderErrorKind.NETWORK,
+          providerRequestId = responseRequestId,
+          requestDurationMillis = elapsedMillis(startedAt),
+        )
+      }
+      if (!response.status.isSuccess()) {
+        val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
+        val retryableServerFailure = response.status.value in 500..599
+        val retryDelayAllowed = retryAfter == null || retryAfter <= GEMINI_EMBEDDING_MAX_RETRY_AFTER_SECONDS
+        if (attempt < GEMINI_EMBEDDING_MAX_ATTEMPTS && retryableServerFailure && retryDelayAllowed) {
+          delay((retryAfter ?: GEMINI_EMBEDDING_RETRY_DELAY_SECONDS)
+            .coerceIn(0L, GEMINI_EMBEDDING_MAX_RETRY_AFTER_SECONDS) * 1_000L)
+          continue
+        }
+        throw CloudProviderException(
+          CloudProvider.GEMINI_DEVELOPER,
+          response.status.value,
+          "Gemini embedding request returned HTTP ${response.status.value}.",
+          retryAfterSeconds = retryAfter,
+          providerRequestId = responseRequestId,
+          requestDurationMillis = elapsedMillis(startedAt),
+        )
+      }
+      responseBody = body
     }
-    val responseBody = response.readBoundedCloudResponseText(CloudProvider.GEMINI_DEVELOPER)
     val duration = elapsedMillis(startedAt)
-    if (!response.status.isSuccess()) {
-      val retryAfter = response.headers["Retry-After"]?.toLongOrNull()
-      throw CloudProviderException(
-        CloudProvider.GEMINI_DEVELOPER,
-        response.status.value,
-        "Gemini embedding request returned HTTP ${response.status.value}.",
-        retryAfterSeconds = retryAfter,
-        providerRequestId = response.headers["x-goog-request-id"]
-          ?: response.headers["x-request-id"],
-        requestDurationMillis = duration,
-      )
-    }
     currentCoroutineContext().ensureActive()
     val root = try {
-      Json.parseToJsonElement(responseBody) as? JsonObject
+      Json.parseToJsonElement(checkNotNull(responseBody)) as? JsonObject
     } catch (failure: Throwable) {
       null
     } ?: throw malformedGeminiEmbeddingResponse(duration)
@@ -202,6 +241,7 @@ private class GeminiEmbeddingProvider(
           put("model", "models/$modelId")
           put("content", buildJsonObject {
             put("parts", buildJsonArray {
+              require(item.parts.isNotEmpty()) { "Gemini embedding item must contain at least one part." }
               val imageCount = item.parts.count { it is EmbedPart.Image }
               val audioDurationSeconds = item.parts.filterIsInstance<EmbedPart.Audio>()
                 .sumOf { it.pcm.size.toDouble() / it.sampleRateHz }
@@ -236,6 +276,10 @@ private class GeminiEmbeddingProvider(
                       "Gemini Embedding 2 Gallery adapter requires local image bytes, not remote image URLs.",
                     )
                   is EmbedPart.Audio -> {
+                    require(part.pcm.isNotEmpty()) { "Gemini audio embedding input cannot be empty." }
+                    require(part.sampleRateHz in 8_000..192_000) {
+                      "Gemini PCM audio sample rate must be between 8 kHz and 192 kHz."
+                    }
                     val wav = pcm16MonoToWav(part.pcm, part.sampleRateHz)
                     add(buildJsonObject {
                       put("inlineData", buildJsonObject {
@@ -245,7 +289,9 @@ private class GeminiEmbeddingProvider(
                     })
                   }
                   is EmbedPart.Video -> {
-                    val mimeType = part.mimeType.lowercase()
+                    require(part.videoData.isNotEmpty()) { "Gemini video embedding input cannot be empty." }
+                    require(part.durationMillis > 0L) { "Gemini video duration must be positive." }
+                    val mimeType = part.mimeType.trim().lowercase()
                     require(mimeType == "video/mp4" || mimeType == "video/quicktime") {
                       "Gemini Embedding 2 video input supports MP4 and MOV only."
                     }
@@ -281,10 +327,29 @@ private class GeminiEmbeddingProvider(
     ((System.nanoTime() - startedAtNanos) / 1_000_000L).coerceAtLeast(0L)
 }
 
+private const val GEMINI_EMBEDDING_MAX_ATTEMPTS = 2
+private const val GEMINI_EMBEDDING_RETRY_DELAY_MILLIS = 1_000L
+private const val GEMINI_EMBEDDING_RETRY_DELAY_SECONDS = 1L
+private const val GEMINI_EMBEDDING_MAX_RETRY_AFTER_SECONDS = 60L
 private const val GEMINI_EMBEDDING_2_MAX_IMAGES_PER_ITEM = 6
 private const val GEMINI_EMBEDDING_2_MAX_AUDIO_SECONDS = 180.0
 private const val GEMINI_EMBEDDING_2_MAX_VIDEO_MILLIS = 120_000L
 private const val GEMINI_EMBEDDING_2_MAX_INLINE_REQUEST_BYTES = 20_000_000
+
+private fun Throwable.isRetryableGeminiEmbeddingNetworkFailure(): Boolean {
+  var current: Throwable? = this
+  while (current != null) {
+    if (current is IOException) return true
+    if (current.javaClass.simpleName in setOf(
+        "ConnectTimeoutException",
+        "HttpRequestTimeoutException",
+        "SocketTimeoutException",
+      )
+    ) return true
+    current = current.cause
+  }
+  return false
+}
 
 private fun geminiImageMimeType(bytes: ByteArray): String {
   require(bytes.isNotEmpty()) { "Gemini image embedding input cannot be empty." }
@@ -302,6 +367,9 @@ private fun geminiImageMimeType(bytes: ByteArray): String {
 
 private fun pcm16MonoToWav(pcm: ShortArray, sampleRateHz: Int): ByteArray {
   require(pcm.isNotEmpty()) { "Gemini audio embedding input cannot be empty." }
+  require(sampleRateHz in 8_000..192_000) {
+    "Gemini PCM audio sample rate must be between 8 kHz and 192 kHz."
+  }
   val dataSize = Math.multiplyExact(pcm.size, 2)
   val byteRate = sampleRateHz.toLong() * 2L
   require(byteRate <= 0xFFFF_FFFFL) { "Audio sample rate is outside the WAV format range." }
