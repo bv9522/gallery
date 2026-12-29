@@ -173,6 +173,16 @@ class NativeAgentRuntimeExecutorTest {
   }
 
   @Test
+  fun askImageRuntimeRejectsEmptyTurnWithoutPromptOrImage() {
+    val valid = askImageRequest()
+    assertThrowsIllegalArgument {
+      validateAskImageRuntimeRequest(
+        askImageCloudConfig(),
+        valid.copy(query = "", attachments = emptyList()),
+      )
+    }
+  }
+  @Test
   fun askImageRuntimeRejectsNonImageAndExcessiveAttachments() {
     val config = askImageCloudConfig()
     val valid = askImageRequest()
