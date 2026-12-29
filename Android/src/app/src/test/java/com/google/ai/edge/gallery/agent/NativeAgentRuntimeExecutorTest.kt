@@ -167,7 +167,7 @@ class NativeAgentRuntimeExecutorTest {
     yield()
     assertFalse(waiter.isCompleted)
 
-    execution.complete()
+    execution.cancel()
     assertTrue(waiter.await())
   }
 
