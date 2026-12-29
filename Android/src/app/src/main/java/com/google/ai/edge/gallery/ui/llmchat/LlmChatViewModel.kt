@@ -64,6 +64,10 @@ import com.google.ai.edge.gallery.data.awaitInitialization
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageBackend
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionIdentity
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionLifecycle
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationRequest
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImageInput
+import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
 import com.google.ai.edge.gallery.di.IoDispatcher
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.tools.ToolAction
@@ -771,6 +775,30 @@ open class LlmChatViewModelBase(
   ) {
     observeLiveMetrics(model)
     val accelerator = model.currentAccelerator?.name ?: ""
+    val askImageRequest =
+      if (currentTaskId == BuiltInTaskId.LLM_ASK_IMAGE) {
+        try {
+          AskImageConversationRequest(
+            identity =
+              AskImageSessionIdentity(
+                backend = AskImageBackend.LOCAL,
+                providerId = null,
+                modelId = model.modelId.ifBlank { model.name },
+                sessionId = currentSessionId,
+              ),
+            operation = AskImageOperation.UNDERSTANDING,
+            systemInstruction = _uiSystemPrompt.value.ifEmpty { null },
+            history = emptyList(),
+            prompt = input,
+            images = normalizeLocalAskImageBitmaps(images),
+          )
+        } catch (error: IllegalArgumentException) {
+          onError(error.message ?: "The selected image cannot be used by Ask Image.")
+          return
+        }
+      } else {
+        null
+      }
     viewModelScope.launch(Dispatchers.Default) {
       setInProgress(true)
       setPreparing(true)
@@ -809,7 +837,9 @@ open class LlmChatViewModelBase(
       addMessage(model = model, message = ChatMessageLoading(accelerator = accelerator))
 
       val attachments = mutableListOf<Attachment>()
-      for (image in images) {
+      val requestImages =
+        askImageRequest?.images?.map { (it as AskImageImageInput.LocalBitmap).bitmap } ?: images
+      for (image in requestImages) {
         attachments.add(Attachment.ImageBitmap(image))
       }
       for (audioMessage in audioMessages) {
