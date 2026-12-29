@@ -206,7 +206,7 @@ class CloudVideoMomentIndexSessionFactoryTest {
     assertTrue(result is CloudVideoMomentIndexSessionResult.Rejected)
     val rejected = result as CloudVideoMomentIndexSessionResult.Rejected
     assertTrue(rejected.explanation.contains("locally extracted Video Moment frames"))
-    assertEquals(1, accountChecks)
+    assertEquals(0, accountChecks)
     assertEquals(0, indexCreatorCalls)
     assertFalse(fakeIndex.closed)
   }
