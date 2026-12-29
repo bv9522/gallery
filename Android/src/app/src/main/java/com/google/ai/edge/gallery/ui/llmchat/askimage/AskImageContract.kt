@@ -191,8 +191,14 @@ fun normalizeLocalAskImageBitmaps(bitmaps: List<Bitmap>): List<AskImageImageInpu
 sealed interface AskImageFailure {
   data class InvalidRequest(val reason: String) : AskImageFailure
   data class InvalidAttachment(val reason: String) : AskImageFailure
-  data class UnsupportedOperation(val operation: AskImageOperation, val reason: String) : AskImageFailure
-  data class BackendUnavailable(val backend: AskImageBackend, val reason: String) : AskImageFailure
+  data class UnsupportedOperation(
+    val operation: AskImageOperation,
+    val reason: String,
+  ) : AskImageFailure
+  data class BackendUnavailable(
+    val backend: AskImageBackend,
+    val reason: String,
+  ) : AskImageFailure
   data object Cancelled : AskImageFailure
   data class ExecutionFailed(val message: String, val retryable: Boolean) : AskImageFailure
 }
