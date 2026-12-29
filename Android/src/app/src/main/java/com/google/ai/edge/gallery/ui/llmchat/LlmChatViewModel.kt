@@ -180,6 +180,7 @@ open class LlmChatViewModelBase(
    */
   protected open suspend fun onAskImageSessionTransitionAborted() = Unit
 
+  @Synchronized
   private fun requestCloudAskImageSessionRetirement() {
     val snapshot = cloudAskImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE) {
@@ -1683,6 +1684,7 @@ llmSessionManager, dataStoreRepository, ioDispatcher) {
     completePreviousSessionRetirement()
   }
 
+  @Synchronized
   private fun requestPreviousSessionRetirement() {
     val snapshot = askImageSessionLifecycle.snapshot()
     if (snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE) {
