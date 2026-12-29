@@ -1526,6 +1526,51 @@ data: [DONE]
   }
 
   @Test
+  fun imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"candidates":[{"content":{"parts":[{"text":"Accepted."}]},"finishReason":"STOP"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      listOf(CloudProvider.GEMINI_DEVELOPER, CloudProvider.OPENROUTER).forEach { provider ->
+        val credentials = FakeCloudCredentialStore(mapOf(provider to "${provider.name}-test-key"))
+        val source = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+          geminiSource(client, credentials)
+        } else {
+          openRouterSource(client, credentials)
+        }
+        val base = attachmentRequest(
+          provider,
+          CloudOperation.IMAGE_UNDERSTANDING,
+          CloudChatAttachment("image-1.png", "image/png", byteArrayOf(1)),
+        )
+        val images = (1..11).map { index ->
+          CloudChatAttachment("image-$index.png", "image/png", byteArrayOf(index.toByte()))
+        }
+        val failure = runCatching {
+          source.generate(base.copy(
+            messages = listOf(CloudChatMessage(
+              CloudMessageRole.USER,
+              "Compare these images.",
+              attachments = images,
+            )),
+          ))
+        }.exceptionOrNull() as CloudProviderException
+        assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
+        assertTrue(failure.message.orEmpty().contains("between 1 and 10 image inputs"))
+      }
+      assertEquals("Excess image count must be rejected before network dispatch", 0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiRejectsAttachmentsOnNonUserMessagesBeforeDispatch() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine {
