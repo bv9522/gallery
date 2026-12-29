@@ -504,7 +504,12 @@ fun ProjectDetailsScreen(
           modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
         ) { targetPanel ->
           when (targetPanel) {
-            ProjectPanel.PROCESSING -> ProcessingPanel(progress = processProgress ?: 0f)
+            ProjectPanel.PROCESSING ->
+              ProcessingPanel(
+                progress = processProgress ?: 0f,
+                isCloud = uiState.isCloudProcessing,
+                modelIdentity = uiState.activeEmbeddingModelIdentity,
+              )
             ProjectPanel.FAILED ->
               AnalysisFailedPanel(onRetryClick = { processWithProjectSettings() })
             ProjectPanel.SEARCH ->
@@ -588,7 +593,11 @@ fun ProjectDetailsScreen(
 
 /** Floating card shown while the project is being indexed. */
 @Composable
-private fun ProcessingPanel(progress: Float) {
+private fun ProcessingPanel(
+  progress: Float,
+  isCloud: Boolean = false,
+  modelIdentity: String? = null,
+) {
   PanelCard(borderColor = MaterialTheme.colorScheme.primary) {
     Text(
       text = stringResource(R.string.videomomentfinder_analyzing_video),
@@ -602,6 +611,15 @@ private fun ProcessingPanel(progress: Float) {
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
     )
+
+    if (isCloud) {
+      Text(
+        text = "Sending extracted media windows to ${modelIdentity?.substringAfter(':') ?: "Cloud"}",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+      )
+    }
 
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
   }
