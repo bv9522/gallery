@@ -17,8 +17,8 @@
 package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.coordinator.AgentMessage
-import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudModel
+import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudProviderErrorKind
 import com.google.ai.edge.gallery.data.cloud.CloudProviderException
@@ -148,6 +148,7 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("TERMUX_RISH"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
   }
+
   @Test
   fun askImageRuntimeAcceptsMatchingCloudIdentityAndImageAttachments() {
     val config = askImageCloudConfig()
@@ -233,6 +234,7 @@ class NativeAgentRuntimeExecutorTest {
     }
     throw AssertionError("Expected IllegalArgumentException.")
   }
+
   @Test
   fun cloudRuntimeConfigUsesProviderNativeModelWithoutLocalModel() {
     val cloudModel = CloudModel(
