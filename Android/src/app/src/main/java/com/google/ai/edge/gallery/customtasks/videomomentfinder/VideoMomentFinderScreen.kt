@@ -402,7 +402,7 @@ fun VideoMomentFinderScreen(
           Text("Model: ${choice.model.displayName}")
           Text(
             "Gallery will send your search text, locally extracted video frames, and (when enabled) " +
-              "audio segments to ${choice.model.provider.name}. The original video stays on this device.",
+              "audio segments to ${if (choice.model.provider == com.google.ai.edge.gallery.data.cloud.CloudProvider.GEMINI_DEVELOPER) "Gemini" else "OpenRouter"}. The original video stays on this device.",
           )
           Text(
             when (choice.model.pricing.classification) {
