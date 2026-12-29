@@ -37,7 +37,7 @@ class AskImageOperationSelectorInstrumentedTest {
   @get:Rule val compose = createComposeRule()
 
   @Test
-  fun sharedOperationSelectorDisplaysAndChangesTheSelectedOperation() {
+  fun cloudOperationSelectorDisplaysAndChangesTheSelectedOperation() {
     var selected by mutableStateOf(AskImageOperation.UNDERSTANDING)
     compose.setContent {
       MaterialTheme {
@@ -61,7 +61,7 @@ class AskImageOperationSelectorInstrumentedTest {
   }
 
   @Test
-  fun sharedOperationSelectorKeepsUnsupportedOperationsOutOfTheMenu() {
+  fun cloudOperationSelectorKeepsUnsupportedOperationsOutOfTheMenu() {
     compose.setContent {
       MaterialTheme {
         AskImageOperationSelector(
@@ -76,7 +76,6 @@ class AskImageOperationSelectorInstrumentedTest {
     compose.onNodeWithText("Understand image").assertIsDisplayed()
     compose.onNodeWithTag("ask_image_operation_selector").performClick()
     compose.onNodeWithText("Edit image").assertIsDisplayed()
-    compose.onNodeWithText("Generate image").assertDoesNotExist()
     compose.onNodeWithText("Generate image").assertDoesNotExist()
   }
 }

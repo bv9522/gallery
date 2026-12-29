@@ -252,6 +252,9 @@ internal fun askImageOperationForCloud(operation: CloudOperation): AskImageOpera
 internal fun askImageOperationsForCloud(operations: List<CloudOperation>): List<AskImageOperation> =
   operations.mapNotNull(::askImageOperationForCloud).distinct()
 
+internal fun shouldShowCloudAskImageOperationSelector(operations: List<CloudOperation>): Boolean =
+  askImageOperationsForCloud(operations).size > 1
+
 internal fun cloudAskImageOperationChoices(
   operations: List<CloudOperation>,
   hasImageAttachments: Boolean,
@@ -332,22 +335,21 @@ internal fun CloudAttachmentPreview(
   onRemove: () -> Unit,
 ) {
   if (selected.imagePreview != null) {
-          Box(contentAlignment = Alignment.TopEnd) {
-        Image(
-          bitmap = selected.imagePreview.asImageBitmap(),
-          contentDescription = "Preview of ${selected.displayName}",
-          modifier = Modifier.height(80.dp)
-            .shadow(2.dp, shape = RoundedCornerShape(8.dp))
-            .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
-        )
-        IconButton(
-          onClick = onRemove,
-          modifier = Modifier.size(28.dp)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
-        ) {
-          Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
-        }
+    Box(contentAlignment = Alignment.TopEnd) {
+      Image(
+        bitmap = selected.imagePreview.asImageBitmap(),
+        contentDescription = "Preview of ${selected.displayName}",
+        modifier = Modifier.height(80.dp)
+          .shadow(2.dp, shape = RoundedCornerShape(8.dp))
+          .clip(RoundedCornerShape(8.dp))
+          .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
+      )
+      IconButton(
+        onClick = onRemove,
+        modifier = Modifier.size(28.dp)
+          .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+      ) {
+        Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
       }
     }
   } else {
@@ -1411,7 +1413,7 @@ fun CloudChatScreen(
                   modelOperationSupport[operation]?.gallerySupported == true
               }
             } else emptyList()
-          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE && askImageOperationsForCloud(operationChoices).size > 1) {
+          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE && shouldShowCloudAskImageOperationSelector(operationChoices)) {
             val askImageChoices = askImageOperationsForCloud(operationChoices)
             LaunchedEffect(askImageChoices, selectedCloudOperation) {
               resolveAskImageOperationSelection(

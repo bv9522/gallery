@@ -127,6 +127,16 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
+  fun cloudAskImageSelectorIsOnlyNeededWhenMultipleOperationsAreSupported() {
+    assertFalse(shouldShowCloudAskImageOperationSelector(listOf(CloudOperation.IMAGE_UNDERSTANDING)))
+    assertTrue(
+      shouldShowCloudAskImageOperationSelector(
+        listOf(CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.IMAGE_EDITING),
+      ),
+    )
+  }
+
+  @Test
   fun sharedAskImageSelectorUsesTheOnlyAvailableOperationAndRejectsStaleSelection() {
     assertEquals(
       AskImageOperation.GENERATION,
