@@ -143,7 +143,9 @@ fun CloudModelPickerScreen(
       style = MaterialTheme.typography.headlineSmall,
     )
     Text(
-      if (pickerMode.isEmbeddingProvider) {
+      if (pickerMode == CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER) {
+        "Choose the Cloud embedding model used for Video Moment indexing and search. Local media is transmitted only after your explicit consent."
+      } else if (pickerMode.isEmbeddingProvider) {
         "Choose a separate provider for Gallery-managed vector embeddings. This does not change the conversational model."
       } else {
         "Cloud models are separate from local Gemma downloads. Provider API usage and pricing depend on the selected model and account."
