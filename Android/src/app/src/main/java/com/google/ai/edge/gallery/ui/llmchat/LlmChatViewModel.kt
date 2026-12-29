@@ -823,8 +823,14 @@ open class LlmChatViewModelBase(
               "The request ended before it was submitted."
             }
             val displayMessage =
-              if (askImageRequest != null) AskImageFailure.Cancelled.toUserMessage(message)
-              else message
+              if (askImageRequest != null) {
+                AskImageFailure.ExecutionFailed(
+                  message,
+                  retryable = !requestSubmitted,
+                ).toUserMessage()
+              } else {
+                message
+              }
             addMessage(identity, ChatMessageError(displayMessage))
             persistCurrentSession(identity, currentTaskId)
             onError(displayMessage)
@@ -1091,6 +1097,7 @@ open class LlmChatViewModelBase(
       val executionContext = AgentExecutionContext()
 
       var firstRun = true
+      var terminalEventReceived = false
       val start = System.currentTimeMillis()
 
       // Run inference.
@@ -1203,6 +1210,7 @@ open class LlmChatViewModelBase(
             }
           }
           is AgentEvent.LoopTerminated -> {
+            terminalEventReceived = true
             if (firstRun) {
               firstRun = false
               setPreparing(false)
@@ -1291,6 +1299,7 @@ open class LlmChatViewModelBase(
             onDone()
           }
           is AgentEvent.Error -> {
+            terminalEventReceived = true
             val errorMessage =
               if (askImageRequest != null) {
                 AskImageFailure.ExecutionFailed(
@@ -1312,6 +1321,7 @@ open class LlmChatViewModelBase(
             onError(errorMessage)
           }
           is AgentEvent.LoopCancelled -> {
+            terminalEventReceived = true
             if (getContextCompactionStatus(model) == ContextCompactionStatus.COMPACTING) {
               setContextCompactionStatus(model, ContextCompactionStatus.IDLE)
             }
@@ -1328,6 +1338,18 @@ open class LlmChatViewModelBase(
             persistCurrentSession(model = model, taskId = currentTaskId)
           }
         }
+      }
+      if (askImageRequest != null && !terminalEventReceived) {
+        val errorMessage =
+          AskImageFailure.ExecutionFailed(
+            "The request ended without a final response.",
+            retryable = true,
+          ).toUserMessage()
+        addMessage(model = model, message = ChatMessageError(errorMessage))
+        setPreparing(false)
+        setInProgress(false)
+        persistCurrentSession(model = model, taskId = currentTaskId)
+        onError(errorMessage)
       }
     }
   }
