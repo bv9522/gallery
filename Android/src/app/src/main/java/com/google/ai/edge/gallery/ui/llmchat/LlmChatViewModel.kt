@@ -509,7 +509,11 @@ open class LlmChatViewModelBase(
             },
           )
         } catch (error: IllegalArgumentException) {
-          onError(error.message ?: "The Cloud Ask Image request is invalid.")
+          onError(
+            AskImageFailure.InvalidAttachment(
+              error.message ?: "The Cloud Ask Image request is invalid.",
+            ).toUserMessage(),
+          )
           return
         }
       } else {
@@ -521,7 +525,9 @@ open class LlmChatViewModelBase(
           attachment !is Attachment.ImageBitmap && attachment !is Attachment.ImageUri
         }
     ) {
-      onError("Ask Image accepts image attachments only.")
+      onError(
+        AskImageFailure.InvalidAttachment("Ask Image accepts image attachments only.").toUserMessage(),
+      )
       return
     }
     if (askImageRequest != null) {
@@ -906,14 +912,20 @@ open class LlmChatViewModelBase(
             images = normalizeLocalAskImageBitmaps(images),
           )
         } catch (error: IllegalArgumentException) {
-          onError(error.message ?: "The selected image cannot be used by Ask Image.")
+          onError(
+            AskImageFailure.InvalidAttachment(
+              error.message ?: "The selected image cannot be used by Ask Image.",
+            ).toUserMessage(),
+          )
           return
         }
       } else {
         null
       }
     if (askImageRequest != null && (audioMessages.isNotEmpty() || files.isNotEmpty())) {
-      onError("Ask Image accepts image attachments only.")
+      onError(
+        AskImageFailure.InvalidAttachment("Ask Image accepts image attachments only.").toUserMessage(),
+      )
       return
     }
     if (askImageRequest != null && !isLocalAskImageSessionActive(askImageRequest.identity)) {
