@@ -204,9 +204,12 @@ constructor(
   /**
    * Attaches the selected provider-neutral index used to index and search Video Moment windows.
    *
-   * The ViewModel cancels work using the previous index before replacing it and closes the
-   * provider-neutral index contract on replacement or teardown. The task also closes its Local
-   * index before releasing the shared Gemma embedder; close is idempotent across both boundaries.
+   * The ViewModel cancels work using the previous index before replacing it. By default it
+   * closes the previous index; shared Local/Cloud switching passes [closePrevious] = false so the
+   * owning model/session lifecycle can close the inactive index after cancellation cleanup.
+   * The task also closes its Local index before releasing the shared Gemma embedder.
+   *
+   * @param closePrevious Whether this ViewModel should close the previous index immediately.
    */
   fun setVideoMomentIndex(
     index: VideoMomentIndex?,
