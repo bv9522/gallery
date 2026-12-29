@@ -1096,3 +1096,5 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 - Tests have been added but not run. No live Gemini provider request, paid inference, build, device test, or workflow was run.
 
 **F2 status:** Source implementation and tests are in place. Eligibility remains gated by the existing adapter-validation evidence manifest until the full Ask Image validation workflow is run at the end. OpenRouter's separate Images API remains F3 work.
+
+- Cloud Ask Image now resolves the sole supported operation even when the selector is intentionally hidden: prompt-only turns select image generation, while turns with an image attachment select only understanding/editing operations. The send path independently resolves the available operation to avoid a first-frame state race.

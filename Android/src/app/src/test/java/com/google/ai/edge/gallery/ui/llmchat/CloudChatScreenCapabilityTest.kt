@@ -92,7 +92,7 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
-  fun cloudAskImageChoicesRemainVisibleBeforeAttachmentAndMatchImageInputsAfterward() {
+  fun cloudAskImageChoicesSelectGenerationWithoutAttachmentsAndImageOperationsWithAttachments() {
     val supported = setOf(
       CloudOperation.IMAGE_UNDERSTANDING,
       CloudOperation.IMAGE_EDITING,
@@ -101,11 +101,19 @@ class CloudChatScreenCapabilityTest {
     val operations = cloudOperationsForInterface(CloudGalleryInterface.ASK_IMAGE)
 
     assertEquals(
-      operations,
+      listOf(CloudOperation.IMAGE_GENERATION),
       cloudAskImageOperationChoices(
         operations = operations,
         hasImageAttachments = false,
         isSupported = { it in supported },
+      ),
+    )
+    assertEquals(
+      emptyList<CloudOperation>(),
+      cloudAskImageOperationChoices(
+        operations = operations,
+        hasImageAttachments = false,
+        isSupported = { it != CloudOperation.IMAGE_GENERATION },
       ),
     )
     assertEquals(

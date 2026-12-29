@@ -262,7 +262,11 @@ internal fun cloudAskImageOperationChoices(
 ): List<CloudOperation> =
   operations.filter { operation ->
     isSupported(operation) &&
-      (!hasImageAttachments || operation.inputModality == ModelModality.IMAGE)
+      if (hasImageAttachments) {
+        operation.inputModality == ModelModality.IMAGE
+      } else {
+        operation == CloudOperation.IMAGE_GENERATION
+      }
   }
 
 internal fun cloudOperationForAskImage(operation: AskImageOperation): CloudOperation = when (operation) {
@@ -749,12 +753,26 @@ fun CloudChatScreen(
     val attachmentModalities = selectedAttachments.mapNotNull {
       attachmentModalityForMimeType(it.mimeType)
     }.toSet()
+    val resolvedSelectedOperation = if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
+      val available = cloudAskImageOperationChoices(
+        operations = cloudOperationsForInterface(CloudGalleryInterface.ASK_IMAGE),
+        hasImageAttachments = ModelModality.IMAGE in attachmentModalities,
+        isSupported = { modelOperationSupport[it]?.gallerySupported == true },
+      )
+      resolveAskImageOperationSelection(
+        askImageOperationForCloud(selectedCloudOperation),
+        askImageOperationsForCloud(available),
+      )?.let(::cloudOperationForAskImage)
+    } else selectedCloudOperation
     val requestedOperation = if (selectedAttachments.isEmpty()) {
       when {
         requiredInterfaceOperation == CloudOperation.TEXT_CONVERSATION -> CloudOperation.TEXT_CONVERSATION
-        selectedCloudOperation in cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT) &&
-          selectedCloudOperation.inputModality == null &&
-          modelOperationSupport[selectedCloudOperation]?.gallerySupported == true -> selectedCloudOperation
+        resolvedSelectedOperation != null &&
+          resolvedSelectedOperation in cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT) &&
+          (resolvedSelectedOperation.inputModality == null ||
+            (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE &&
+              resolvedSelectedOperation == CloudOperation.IMAGE_GENERATION)) &&
+          modelOperationSupport[resolvedSelectedOperation]?.gallerySupported == true -> resolvedSelectedOperation
         else -> {
           cloudAttachmentError = when (requiredInterfaceOperation) {
             CloudOperation.IMAGE_UNDERSTANDING -> "Attach an image or select a supported image-generation operation."
@@ -1420,14 +1438,14 @@ fun CloudChatScreen(
               }
             } else emptyList()
           if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
+            val askImageChoices = askImageOperationsForCloud(operationChoices)
+            LaunchedEffect(askImageChoices, selectedCloudOperation) {
+              resolveAskImageOperationSelection(
+                askImageOperationForCloud(selectedCloudOperation),
+                askImageChoices,
+              )?.let { selectedCloudOperation = cloudOperationForAskImage(it) }
+            }
             if (shouldShowCloudAskImageOperationSelector(operationChoices)) {
-              val askImageChoices = askImageOperationsForCloud(operationChoices)
-              LaunchedEffect(askImageChoices, selectedCloudOperation) {
-                resolveAskImageOperationSelection(
-                  askImageOperationForCloud(selectedCloudOperation),
-                  askImageChoices,
-                )?.let { selectedCloudOperation = cloudOperationForAskImage(it) }
-              }
               AskImageOperationSelector(
                 selectedOperation = resolveAskImageOperationSelection(
                   askImageOperationForCloud(selectedCloudOperation),
