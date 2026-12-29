@@ -166,7 +166,7 @@ fun VideoMomentFinderScreen(
       CloudModelPickerScreen(
         onBack = { showCloudPicker = false },
         onModelSelected = { _, _ -> },
-        pickerMode = CloudModelPickerMode.EMBEDDING_PROVIDER,
+        pickerMode = CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER,
         onEmbeddingModelSelected = { choice, costAcknowledged ->
           pendingCloudChoice = choice
           pendingCostAcknowledgement = costAcknowledged
