@@ -463,7 +463,16 @@ open class LlmChatViewModelBase(
           setIsResettingSession(false)
         }
         Log.e(TAG, "Failed to initialize cloud conversation: ${error.message}", error)
-        onError(error.message ?: error.javaClass.simpleName)
+        val errorMessage =
+          if (task.id == BuiltInTaskId.LLM_ASK_IMAGE) {
+            AskImageFailure.BackendUnavailable(
+              AskImageBackend.CLOUD,
+              error.message ?: error.javaClass.simpleName,
+            ).toUserMessage()
+          } else {
+            error.message ?: error.javaClass.simpleName
+          }
+        onError(errorMessage)
       }
     }
   }
