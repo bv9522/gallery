@@ -78,7 +78,7 @@ fun AskImageOperationSelector(
       style = MaterialTheme.typography.labelMedium,
       modifier = Modifier.alignByBaseline(),
     )
-    androidx.compose.foundation.layout.Box {
+    Box {
       OutlinedButton(
         onClick = { expanded = true },
         enabled = enabled && distinctOperations.size > 1,
@@ -121,8 +121,8 @@ fun AskImageImagePreview(
   onRemove: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  androidx.compose.foundation.layout.Box(
-    contentAlignment = androidx.compose.ui.Alignment.TopEnd,
+  Box(
+    contentAlignment = Alignment.TopEnd,
     modifier = modifier,
   ) {
     Image(
