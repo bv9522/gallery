@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.ConfigKeys
 import com.google.ai.edge.gallery.data.ValueType
@@ -114,6 +115,26 @@ class SharedChatLayoutInstrumentedTest {
       assertEquals(1, backClicks)
       assertEquals(1, settingsClicks)
     }
+  }
+
+  @Test
+  fun cloudAskImageUsesTheLocalAskImageEmptyStateCopyAndHeading() {
+    compose.setContent {
+      MaterialTheme {
+        CloudChatEmptyConversationState(
+          modelName = "Cloud vision model",
+          isAgentChat = false,
+          initialized = true,
+          isAskImageChat = true,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+    }
+
+    compose.onNodeWithText("Ask Image").assertIsDisplayed()
+    compose.onNodeWithText(
+      "To get started, tap the + below to add an image (max 10 images per chat) and type a prompt to ask a question about it!"
+    ).assertIsDisplayed()
   }
 
   @Test
