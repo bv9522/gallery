@@ -396,8 +396,11 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
-  fun videoAnalysisRunsWithoutNativeFunctionCalling() = runBlocking {
-    var capturedRequest: CloudInferenceRequest? = null
+  fun videoAnalysisRejectsModelsWithoutVerifiedGalleryAdapterBeforeDispatch() = runBlocking {
+    var dispatched = false
+    // Adding VIDEO to a generic OpenRouter model's modality list is not evidence of a
+    // Gallery-executable video route. OpenRouter's current Chat Completions adapter does not
+    // implement native video input; the Gemini video adapter is a separate provider route.
     val model = freeToolModel().copy(
       capabilities = freeToolModel().capabilities.copy(
         inputModalities = freeToolModel().capabilities.inputModalities +
@@ -407,9 +410,9 @@ class CloudAgentModelAdapterTest {
     )
     val adapter = CloudAgentModelAdapter(
       model = model,
-      inferenceSource = FakeCloudInferenceSource { request ->
-        capturedRequest = request
-        CloudInferenceResult(text = "Video analysis result.")
+      inferenceSource = FakeCloudInferenceSource {
+        dispatched = true
+        CloudInferenceResult(text = "Unexpected video response.")
       },
       visibleTools = { AgentToolRegistry(emptyList()) },
       paidOrUnknownAcknowledged = false,
@@ -420,12 +423,13 @@ class CloudAgentModelAdapterTest {
       operation = CloudOperation.VIDEO_ANALYSIS,
     )
 
-    val response = adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Find the key moment.")))
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Find the key moment.")))
+    }.exceptionOrNull()
 
-    assertTrue(response is AgentModelResponse.FinalAnswer)
-    assertEquals(CloudOperation.VIDEO_ANALYSIS, capturedRequest!!.operation)
-    assertEquals("video/mp4", capturedRequest!!.messages.flatMap { it.attachments }.single().mimeType)
-    assertTrue("Function Calling is optional for Gallery-managed video analysis", capturedRequest!!.tools.isEmpty())
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("no verified Gallery adapter"))
+    assertFalse(dispatched)
     assertTrue(adapter.visibleToolNames().isEmpty())
   }
 
