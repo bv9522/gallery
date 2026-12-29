@@ -160,6 +160,41 @@ open class LlmChatViewModelBase(
   private val sessionStoppedByModel = mutableMapOf<String, Boolean>()
   // Active session transition job to ensure transitions (restore, new session, reset) do not race.
   private var sessionTransitionJob: Job? = null
+  private val cloudAskImageSessionLifecycle = AskImageSessionLifecycle()
+
+  private fun requestCloudAskImageSessionRetirement() {
+    val snapshot = cloudAskImageSessionLifecycle.snapshot()
+    if (snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE) {
+      snapshot.identity?.let(cloudAskImageSessionLifecycle::requestCancellation)
+    }
+  }
+
+  private fun completeCloudAskImageSessionTransition(
+    taskId: String,
+    identity: ChatModelIdentity,
+    sessionId: String,
+  ) {
+    val snapshot = cloudAskImageSessionLifecycle.snapshot()
+    if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
+      val previousIdentity = checkNotNull(snapshot.identity)
+      check(cloudAskImageSessionLifecycle.completeCancellation(previousIdentity)) {
+        "Ask Image could not complete cleanup of the previous Cloud session."
+      }
+    }
+    if (taskId == BuiltInTaskId.LLM_ASK_IMAGE) {
+      check(cloudAskImageSessionLifecycle.snapshot().phase == AskImageSessionLifecycle.Phase.IDLE) {
+        "Ask Image cannot activate a new Cloud session before the previous session is retired."
+      }
+      cloudAskImageSessionLifecycle.start(
+        AskImageSessionIdentity(
+          backend = AskImageBackend.CLOUD,
+          providerId = identity.provider,
+          modelId = identity.modelId,
+          sessionId = sessionId,
+        ),
+      )
+    }
+  }
 
   private fun promptComponentSizesForMessages(
     messages: List<ChatMessage>,
@@ -309,6 +344,7 @@ open class LlmChatViewModelBase(
     onError: (String) -> Unit = {},
   ) {
     val identity = selection.identity
+    requestCloudAskImageSessionRetirement()
     currentTaskId = task.id
     currentCloudAgentSessionConfiguration =
       session?.takeIf { it.hasCloudAgentSessionConfiguration() }
@@ -380,6 +416,11 @@ open class LlmChatViewModelBase(
           initializationError.ifEmpty { "Cloud runtime initialization failed." }
         }
         runtimeExecutor.resetSession(config)
+        completeCloudAskImageSessionTransition(
+          taskId = task.id,
+          identity = identity,
+          sessionId = sessionId,
+        )
         setIsResettingSession(false)
         onDone()
       } catch (cancelled: CancellationException) {
