@@ -147,6 +147,14 @@ class AskImageContractTest {
   }
 
   @Test
+  fun textTerminalResponseNormalizationPreservesContentAndRejectsEmptyResults() {
+    assertEquals("Completed response", AskImageConversationResponse.fromText("Completed response")?.text)
+    assertEquals("  response  ", AskImageConversationResponse.fromText("  response  ")?.text)
+    assertEquals(null, AskImageConversationResponse.fromText(""))
+    assertEquals(null, AskImageConversationResponse.fromText("  "))
+  }
+
+  @Test
   fun cloudConversationAcceptsImageOnlyAttachmentsOwnedByConsentAwareTransport() {
     val request =
       AskImageConversationRequest(
