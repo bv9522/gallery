@@ -205,6 +205,9 @@ data class AskImageConversationResponse(
     require(text.isNotBlank() || images.isNotEmpty()) {
       "Ask Image responses must contain text or at least one image."
     }
+    require(images.size <= MAX_IMAGE_COUNT) {
+      "Ask Image responses support at most $MAX_IMAGE_COUNT images."
+    }
   }
 }
 
