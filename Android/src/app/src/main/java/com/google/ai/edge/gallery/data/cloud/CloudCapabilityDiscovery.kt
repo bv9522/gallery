@@ -1357,8 +1357,10 @@ class CloudCapabilityDiscoveryEngine(
           },
           streamingOrAsyncLifecycle = if (operation == CloudOperation.VIDEO_GENERATION) {
             "Background Interactions submit/get/cancel/delete; durable local handle reconciliation; bounded caller-driven polling; no automatic submit replay."
-          } else if (operation == CloudOperation.EMBEDDINGS) {
+          } else if (operation == CloudOperation.EMBEDDINGS && provider == CloudProvider.GEMINI_DEVELOPER) {
             "Single JSON response; no streaming; one bounded retry for transient network/5xx failures; 429 is not replayed; coroutine cancellation propagates through Ktor."
+          } else if (operation == CloudOperation.EMBEDDINGS) {
+            "Single JSON response; no streaming; OpenRouter's bounded transient retry policy and coroutine cancellation."
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
