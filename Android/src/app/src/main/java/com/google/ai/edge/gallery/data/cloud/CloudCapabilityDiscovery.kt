@@ -263,7 +263,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterAttachmentOperationsCompleteStreamingRoundTrip"),
   OPENROUTER_IMAGE_JSON("CloudInferenceTransportTest", "openRouterImageUnderstandingSerializesImageAndParsesText"),
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
-  OPENROUTER_VIDEO_JSON("CloudInferenceTransportTest", "openRouterVideoAnalysisSerializesVideoAndParsesText"),
+  OPENROUTER_VIDEO_CHAT_REJECTION("CloudInferenceTransportTest", "openRouterVideoAnalysisIsRejectedUntilResponsesAdapterExists"),
   OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
   GEMINI_AUTH_FAILURE("CloudInferenceTransportTest", "geminiHttpAuthenticationFailureIsNormalizedWithoutRetrying"),
   GEMINI_TRANSIENT_FAILURE("CloudInferenceTransportTest", "gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody"),
@@ -470,7 +470,6 @@ private fun requiredGalleryAdapterTestCoverage(
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
-      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       else -> emptySet()
     }
@@ -1031,7 +1030,7 @@ class CloudCapabilityDiscoveryEngine(
   private fun CloudOperation.isOpenRouterChatCompletionsOperation(): Boolean = when (this) {
     CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
     CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.AUDIO_TRANSCRIPTION,
-    CloudOperation.VIDEO_ANALYSIS, CloudOperation.DOCUMENT_ANALYSIS -> true
+    CloudOperation.DOCUMENT_ANALYSIS -> true
     else -> false
   }
 
@@ -1293,7 +1292,6 @@ class CloudCapabilityDiscoveryEngine(
       val chatOps = listOf(
         CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
         CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.AUDIO_TRANSCRIPTION,
-        CloudOperation.VIDEO_ANALYSIS,
       )
       chatOps.forEach { operation -> openRouter(
         operation, chat,
@@ -1411,9 +1409,6 @@ class CloudCapabilityDiscoveryEngine(
       adapter(CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION, audio,
         "OpenRouter Chat Completions input_audio content part with MIME-derived format", "OpenRouter input_audio serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION), listOf(OPENROUTER_MULTIMODAL_DOC))
-      adapter(CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS, video,
-        "OpenRouter Chat Completions video_url content part", "OpenRouter video_url/data-URL serializer",
-        "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS), listOf(OPENROUTER_MULTIMODAL_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "OpenRouter Chat Completions file content part carrying base64 PDF", "OpenRouter PDF file-part serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS), listOf(OPENROUTER_PDF_DOC))
