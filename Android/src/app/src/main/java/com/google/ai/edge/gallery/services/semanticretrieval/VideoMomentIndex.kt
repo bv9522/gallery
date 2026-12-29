@@ -9,17 +9,17 @@ package com.google.ai.edge.gallery.services.semanticretrieval
 
 import kotlinx.coroutines.flow.StateFlow
 
+/** Injectable construction seam used by provider/session orchestration and deterministic tests. */
+fun interface VideoMomentIndexCreator {
+  fun create(provider: EmbeddingProvider): VideoMomentIndex
+}
+
 /**
  * Provider-neutral vector index consumed by Video Moment.
  *
  * The feature owns project/window metadata and media extraction; an index owns vectors for exactly
  * one [EmbeddingSpaceIdentity]. Implementations must never mix vectors from different spaces.
  */
-/** Injectable construction seam used by provider/session orchestration and deterministic tests. */
-fun interface VideoMomentIndexCreator {
-  fun create(provider: EmbeddingProvider): VideoMomentIndex
-}
-
 interface VideoMomentIndex : AutoCloseable {
   val indexedIds: StateFlow<Set<String>>
 
