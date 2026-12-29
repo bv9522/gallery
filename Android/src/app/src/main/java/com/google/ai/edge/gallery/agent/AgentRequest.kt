@@ -32,5 +32,10 @@ data class AgentRequest(
     const val LITERTLM_EXTRA_CONTEXT = "litertlm_extra_context"
     const val SESSION_ID = "sessionId"
     const val CLOUD_OPERATION = "cloud_operation"
+    const val ASK_IMAGE_BACKEND = "ask_image_backend"
+    const val ASK_IMAGE_PROVIDER = "ask_image_provider"
+    const val ASK_IMAGE_MODEL = "ask_image_model"
+    const val ASK_IMAGE_SESSION = "ask_image_session"
+    const val ASK_IMAGE_OPERATION = "ask_image_operation"
   }
 }
