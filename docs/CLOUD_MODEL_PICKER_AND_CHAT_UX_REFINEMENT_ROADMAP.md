@@ -1025,3 +1025,12 @@ The architecture work is underway in A and B, and C is now in source implementat
 Implement Ask Image progressively from Slice A through F, reviewing each slice before moving on. Reuse Video Moment's proven principles—shared contracts, capability-evidence-driven Picker eligibility, provider adapters, consent/cost boundaries, shared Local/Cloud UI, and independent validation gates—while adapting the contract to interactive image conversations rather than video indexing.
 
 Audio Scribe is the next separate project after Ask Image. It should receive its own source audit and staged parity plan; do not fold Audio Scribe implementation into Ask Image or assume that audio transcription, editing, and generation share one interchangeable capability.
+
+
+**Slice E direction correction (2026-12-29):**
+- Local is the immutable UI reference for this parity pass. The first Slice E implementation added a composer extension point through Local `LlmChatScreen`, `ChatViewWrapper`, `ChatView`, and `ChatPanel`, and changed Local's Ask Image thumbnail renderer. Those Local-side changes have been reverted to the pre-Slice-E baseline; Local's composer, attachment preview, and shared chat layout are left unchanged.
+- Cloud now conforms to the existing Local composer presentation. Its Ask Image attachment preview uses Cloud's original thumbnail/remove implementation rather than introducing a shared preview abstraction that would require Local changes.
+- Cloud only displays the operation selector when more than one verified operation is available. A Cloud model with image understanding only therefore retains the same uncluttered composer as Local; models with additional verified operations receive the necessary Cloud-only selector.
+- The shared Ask Image empty-state parity change remains Cloud-only. Cloud retains the Local-matching copy, typography, heading semantics, and scroll behavior.
+- Tests now focus on Cloud operation selection and Cloud/Local empty-state parity; the Local composer and thumbnail are not modified or used as test fixtures for a new shared component.
+- **Validation remains deferred:** no tests, build, or workflow were run as part of this correction.

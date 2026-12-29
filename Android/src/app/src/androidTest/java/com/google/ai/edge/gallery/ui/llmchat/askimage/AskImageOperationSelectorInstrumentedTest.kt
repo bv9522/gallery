@@ -16,7 +16,6 @@
 
 package com.google.ai.edge.gallery.ui.llmchat.askimage
 
-import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,13 +23,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,35 +61,12 @@ class AskImageOperationSelectorInstrumentedTest {
   }
 
   @Test
-  fun sharedImagePreviewExposesTheSameRemovableThumbnail() {
-    val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-    var removed = false
-    try {
-      compose.setContent {
-        MaterialTheme {
-          AskImageImagePreview(
-            bitmap = bitmap,
-            contentDescription = "Selected image preview",
-            onRemove = { removed = true },
-          )
-        }
-      }
-
-      compose.onNodeWithContentDescription("Selected image preview").assertIsDisplayed()
-      compose.onNodeWithContentDescription("Remove image").performClick()
-      compose.runOnIdle { assertTrue(removed) }
-    } finally {
-      bitmap.recycle()
-    }
-  }
-
-  @Test
   fun sharedOperationSelectorKeepsUnsupportedOperationsOutOfTheMenu() {
     compose.setContent {
       MaterialTheme {
         AskImageOperationSelector(
           selectedOperation = AskImageOperation.UNDERSTANDING,
-          availableOperations = localAskImageOperations(),
+          availableOperations = listOf(AskImageOperation.UNDERSTANDING, AskImageOperation.EDITING),
           enabled = true,
           onOperationSelected = {},
         )
@@ -100,8 +74,9 @@ class AskImageOperationSelectorInstrumentedTest {
     }
 
     compose.onNodeWithText("Understand image").assertIsDisplayed()
-    compose.onNodeWithTag("ask_image_operation_selector").assertIsDisplayed()
-    compose.onNodeWithText("Edit image").assertDoesNotExist()
+    compose.onNodeWithTag("ask_image_operation_selector").performClick()
+    compose.onNodeWithText("Edit image").assertIsDisplayed()
+    compose.onNodeWithText("Generate image").assertDoesNotExist()
     compose.onNodeWithText("Generate image").assertDoesNotExist()
   }
 }

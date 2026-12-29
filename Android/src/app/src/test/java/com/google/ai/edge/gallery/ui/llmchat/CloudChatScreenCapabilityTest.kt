@@ -8,7 +8,6 @@ import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
-import com.google.ai.edge.gallery.ui.llmchat.askimage.localAskImageOperations
 import com.google.ai.edge.gallery.ui.llmchat.askimage.resolveAskImageOperationSelection
 import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.BuiltInTaskId
@@ -125,11 +124,6 @@ class CloudChatScreenCapabilityTest {
         isSupported = { it == CloudOperation.IMAGE_UNDERSTANDING },
       ),
     )
-  }
-
-  @Test
-  fun localAskImageOnlyAdvertisesItsImplementedUnderstandingOperation() {
-    assertEquals(listOf(AskImageOperation.UNDERSTANDING), localAskImageOperations())
   }
 
   @Test
