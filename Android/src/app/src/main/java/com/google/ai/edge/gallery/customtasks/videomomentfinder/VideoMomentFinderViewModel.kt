@@ -759,840 +759,282 @@ constructor(
       }
       try {
         withContext(ioDispatcher) {
-          // Step 2: Ensure the retrieval service is available.
-          val service = videoMomentIndex
-          if (service == null) {
-            Log.w(TAG, "Semantic retrieval service is not available for search")
-            logErrorToFirebase(
-              GalleryEvent.GENERATE_ACTION,
-              "videomomentfinder_search_service_unavailable",
-              null,
-            )
-            return@withContext
-          }
-
-          // Step 3: Validate video duration and local video file existence.
-          val durationMs = project.durationMs
-          if (durationMs <= 0L) {
-            logErrorToFirebase(
-              GalleryEvent.GENERATE_ACTION,
-              "videomomentfinder_search_invalid_duration",
-              null,
-            )
-            return@withContext
-          }
-
-          val projectDir =
-            File(context.getExternalFilesDir(null), "$VIDEO_MOMENT_FINDER_DIR/${project.id}")
-          val videoFile = File(projectDir, VIDEO_FILE_NAME)
-          if (!videoFile.exists()) {
-            logErrorToFirebase(
-              GalleryEvent.GENERATE_ACTION,
-              "videomomentfinder_search_video_file_missing",
-              null,
-            )
-            return@withContext
-          }
-
-          // Step 4: Query the vector store for the top K windows belonging to this project.
-          val currentProject =
-            _uiState.value.selectedProject?.takeIf { it.id == project.id } ?: project
-          val topK = if (currentProject.topK > 0) currentProject.topK else DEFAULT_TOP_K
-          val results =
-            try {
-              service.retrieveEntities(
-                queryText = query,
-                metadataFilter = mapOf(METADATA_KEY_PARENT_ID to currentProject.id),
-                limit = topK,
-              )
-            } catch (e: CancellationException) {
-              throw e
-            } catch (e: Exception) {
-              Log.d(TAG, "Failed semantic search query: '$query'")
-              Log.e(TAG, "Failed to run semantic search (queryLength=${query.length})", e)
+            // Step 2: Ensure the retrieval service is available.
+            val service = videoMomentIndex
+            if (service == null) {
+              Log.w(TAG, "Semantic retrieval service is not available for search")
               logErrorToFirebase(
                 GalleryEvent.GENERATE_ACTION,
-                "videomomentfinder_search_retrieval_error",
-                e.message,
+                "videomomentfinder_search_service_unavailable",
+                null,
               )
               return@withContext
             }
 
-          // Step 5: Map retrieved records back to their time windows.
-          val topFrames = results.mapNotNull { result ->
-            val startTimeMs = result.metadata[METADATA_KEY_START_TIME_MS]?.toLongOrNull()
-            val endTimeMs = result.metadata[METADATA_KEY_END_TIME_MS]?.toLongOrNull()
-            if (startTimeMs == null || endTimeMs == null) {
-              Log.w(TAG, "Skipping record ${result.id} with missing time window metadata")
-              null
-            } else {
-              ScoredFrame(
-                startTimeMs = startTimeMs,
-                endTimeMs = endTimeMs,
-                score = result.similarityScore ?: 0f,
-              )
-            }
-          }
-
-          Log.d(TAG, "Retrieved ${topFrames.size} windows for '$query' (topK requested: $topK)")
-          for (frame in topFrames) {
-            Log.d(
-              TAG,
-              "Selected moment window [${frame.startTimeMs / 1000f}s - ${frame.endTimeMs / 1000f}s] with score: ${frame.score}",
-            )
-          }
-
-          if (topFrames.isEmpty()) {
-            // An empty result can mean either "nothing matched" or "this project has no vectors at
-            // all", which happens when the embedding-space database was deleted while
-            // the project stayed marked processed. Distinguish them so the cause is diagnosable.
-            val indexedWindowCount =
-              service.indexedIds.value.count {
-                it.startsWith(projectRecordIdPrefix(currentProject.id))
-              }
-            if (indexedWindowCount == 0) {
-              Log.w(
-                TAG,
-                "Project ${currentProject.id} is marked processed but has no indexed windows; it" +
-                  " must be reprocessed before search can return results",
-              )
-            }
-            _uiState.update { state ->
-              state.copy(searchResults = emptyList(), mergedIntervals = emptyList())
-            }
-            return@withContext
-          }
-
-          // Step 6: Extract representative preview frames for each unmerged moment in top-K
-          // matches.
-          val searchResults = mutableListOf<MomentSearchResult>()
-          val retriever = MediaMetadataRetriever()
-          try {
-            retriever.setDataSource(videoFile.absolutePath)
-            for (frame in topFrames) {
-              coroutineContext.ensureActive()
-              val startMs = frame.startTimeMs
-              val endMs = frame.endTimeMs
-              val midMs = (startMs + endMs) / 2L
-              val score = frame.score
-
-              val bitmap =
-                retriever.getScaledFrameAtTime(
-                  startMs * 1000L,
-                  MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                  MAX_SEARCH_RESULT_FRAME_DIMENSION,
-                  MAX_SEARCH_RESULT_FRAME_DIMENSION,
-                )
-                  ?: retriever.getFrameAtTime(
-                    startMs * 1000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                  )
-              if (bitmap != null) {
-                val clipId = UUID.randomUUID().toString()
-                searchResults.add(
-                  MomentSearchResult(
-                    id = clipId,
-                    startTimeMs = startMs,
-                    endTimeMs = endMs,
-                    timeMs = midMs,
-                    frameBitmap = bitmap,
-                    similarityScore = score,
-                  )
-                )
-              }
-            }
-          } catch (t: Throwable) {
-            for (result in searchResults) {
-              result.frameBitmap.recycle()
-            }
-            searchResults.clear()
-            if (t is Exception && t !is CancellationException) {
-              Log.e(TAG, "Error extracting frames for search results", t)
+            // Step 3: Validate video duration and local video file existence.
+            val durationMs = project.durationMs
+            if (durationMs <= 0L) {
               logErrorToFirebase(
                 GalleryEvent.GENERATE_ACTION,
-                "videomomentfinder_search_frame_extraction_error",
-                t.message,
+                "videomomentfinder_search_invalid_duration",
+                null,
               )
-            } else {
-              throw t
+              return@withContext
             }
-          } finally {
-            retriever.release()
-          }
 
-          // Step 7: Merge adjacent or overlapping matches for scrubber range indicators.
-          val mergedIntervals = computeMergedIntervals(searchResults)
-
-          // Step 8: Publish search results (sorted by similarity score descending) and merged
-          // intervals.
-          _uiState.update { state ->
-            state.copy(searchResults = searchResults, mergedIntervals = mergedIntervals)
-          }
-        }
-      } finally {
-        // A cancelled search can finish its finally block after a newer search has started.
-        // Only the currently registered job may clear the shared searching state.
-        if (searchJob === coroutineContext[Job]) {
-          searchJob = null
-          _uiState.update { it.copy(isSearching = false) }
-        }
-      }
-    }
-  }
-
-  /** Clears the current search results and resets search state in the UI. */
-  fun clearSearchResults() {
-    _uiState.update {
-      it.copy(
-        searchResults = emptyList(),
-        mergedIntervals = emptyList(),
-        selectedResultId = null,
-        hasPerformedSearch = false,
-      )
-    }
-  }
-
-  /** Selects a specific search result by its [id]. */
-  fun selectResult(id: String) {
-    _uiState.update { state -> state.copy(selectedResultId = id) }
-  }
-
-  /**
-   * Generates a representative thumbnail for the moment defined by [startTimeMs]..[endTimeMs],
-   * saves it under `$VIDEO_MOMENT_FINDER_DIR/{projectId}/$CLIPS_DIR/{clipId}/$THUMBNAIL_FILE_NAME`,
-   * and saves the [VideoClip] metadata to the project.
-   *
-   * If [clipId] is provided, it updates the existing clip's thumbnail and metadata in place without
-   * creating a duplicate clip. If omitted or `null`, a new UUID is generated and a new clip is
-   * appended to the project.
-   */
-  suspend fun saveClip(
-    project: VideoMomentProject,
-    startTimeMs: Long,
-    endTimeMs: Long,
-    searchQuery: String = "",
-    clipId: String? = null,
-  ): Boolean =
-    withContext(ioDispatcher) {
-      val targetClipId = clipId ?: UUID.randomUUID().toString()
-      val isUpdating = clipId != null
-      val relativeScreenshotPath =
-        "$VIDEO_MOMENT_FINDER_DIR/${project.id}/$CLIPS_DIR/$targetClipId/$THUMBNAIL_FILE_NAME"
-
-      val clipScreenshotFile = File(context.getExternalFilesDir(null), relativeScreenshotPath)
-      clipScreenshotFile.parentFile?.mkdirs()
-
-      // Extract frame at startTimeMs to save as clip thumbnail
-      val sourceVideoFile = File(context.getExternalFilesDir(null), project.relativeVideoPath)
-      val retriever = MediaMetadataRetriever()
-      try {
-        retriever.setDataSource(sourceVideoFile.absolutePath)
-        val frame =
-          retriever.getFrameAtTime(startTimeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-        try {
-          if (frame != null) {
-            FileOutputStream(clipScreenshotFile).use { out ->
-              frame.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            val projectDir =
+              File(context.getExternalFilesDir(null), "$VIDEO_MOMENT_FINDER_DIR/${project.id}")
+            val videoFile = File(projectDir, VIDEO_FILE_NAME)
+            if (!videoFile.exists()) {
+              logErrorToFirebase(
+                GalleryEvent.GENERATE_ACTION,
+                "videomomentfinder_search_video_file_missing",
+                null,
+              )
+              return@withContext
             }
-          }
-        } finally {
-          frame?.recycle()
-        }
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to generate thumbnail for clip $targetClipId", e)
-        logErrorToFirebase(
-          GalleryEvent.BUTTON_CLICKED,
-          "videomomentfinder_clip_thumbnail_error",
-          e.message,
-        )
-      } finally {
-        retriever.release()
-      }
 
-      // Build the VideoClip proto instance with time boundaries, screenshot path, and search query
-      val videoClip = videoClip {
-        id = targetClipId
-        this.startTimeMs = startTimeMs
-        this.endTimeMs = endTimeMs
-        this.relativeScreenshotPath = relativeScreenshotPath
-        this.searchQuery = searchQuery
-      }
-
-      // Persist the clip to DataStore: update existing clip at its index or append as a new clip
-      dataStore.updateData { data ->
-        val modifiedProjects =
-          data.projectsList.map { p ->
-            if (p.id == project.id) {
-              p.copy {
-                if (isUpdating) {
-                  val clipIndex = p.savedClipsList.indexOfFirst { it.id == targetClipId }
-                  if (clipIndex >= 0) {
-                    savedClips[clipIndex] = videoClip
-                  } else {
-                    savedClips += videoClip
-                  }
-                } else {
-                  savedClips += videoClip
-                }
+            // Step 4: Query the vector store for the top K windows belonging to this project.
+            val currentProject =
+              _uiState.value.selectedProject?.takeIf { it.id == project.id } ?: project
+            val topK = if (currentProject.topK > 0) currentProject.topK else DEFAULT_TOP_K
+            val results =
+              try {
+                service.retrieveEntities(
+                  queryText = query,
+                  metadataFilter = mapOf(METADATA_KEY_PARENT_ID to currentProject.id),
+                  limit = topK,
+                )
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                Log.d(TAG, "Failed semantic search query: '$query'")
+                Log.e(TAG, "Failed to run semantic search (queryLength=${query.length})", e)
+                logErrorToFirebase(
+                  GalleryEvent.GENERATE_ACTION,
+                  "videomomentfinder_search_retrieval_error",
+                  e.message,
+                )
+                return@withContext
               }
-            } else {
-              p
-            }
-          }
-        data.copy {
-          projects.clear()
-          projects += modifiedProjects
-        }
-      }
 
-      true
-    }
-
-  /**
-   * Ranks [scoredFrames] by descending cosine similarity and returns at most [topK] of them.
-   *
-   * [topK] is the value configured on the project, which falls back to [DEFAULT_TOP_K] when it is
-   * not positive, e.g. for projects created before top-K became configurable.
-   */
-  internal fun selectTopScoredFrames(
-    scoredFrames: List<ScoredFrame>,
-    topK: Int,
-  ): List<ScoredFrame> {
-    val effectiveTopK = if (topK > 0) topK else DEFAULT_TOP_K
-    return scoredFrames.sortedByDescending { it.score }.take(effectiveTopK)
-  }
-
-  /**
-   * Merges adjacent or overlapping search result moments into continuous time intervals with a
-   * tolerance of [overlapToleranceMs], mapping each interval to the IDs of its constituent results.
-   */
-  internal fun computeMergedIntervals(
-    results: List<MomentSearchResult>,
-    overlapToleranceMs: Long = 500L,
-  ): List<MergedMomentInterval> {
-    if (results.isEmpty()) return emptyList()
-    val sortedResults = results.sortedBy { it.startTimeMs }
-    val merged = mutableListOf<MergedMomentInterval>()
-
-    for (result in sortedResults) {
-      val last = merged.lastOrNull()
-      if (last != null && result.startTimeMs <= last.endTimeMs + overlapToleranceMs) {
-        merged[merged.lastIndex] =
-          MergedMomentInterval(
-            startTimeMs = last.startTimeMs,
-            endTimeMs = maxOf(last.endTimeMs, result.endTimeMs),
-            resultIds = last.resultIds + result.id,
-          )
-      } else {
-        merged.add(
-          MergedMomentInterval(
-            startTimeMs = result.startTimeMs,
-            endTimeMs = result.endTimeMs,
-            resultIds = setOf(result.id),
-          )
-        )
-      }
-    }
-    return merged
-  }
-
-  /**
-   * Clears `is_processed` for every project whose indexed windows can no longer be trusted: either
-   * the vector store holds none of them, or they were embedded against a model whose audio support
-   * differs from the current one.
-   *
-   * The flag lives in [dataStore] while vectors live in an embedding-space-specific database, so
-   * losing that database does not touch the flag. Reconciling against the store each time an index
-   * is attached makes that divergence self-healing, whatever caused it.
-   *
-   * The empty case is unambiguous because a successfully processed project always has at least one
-   * indexed window: [processProject] aborts without setting the flag when it indexes none. So
-   * "processed but zero windows" is always stale, never legitimately empty.
-   *
-   * The audio case matters because windows embedded with interleaved audio and windows embedded
-   * from frames alone are not comparable within one vector space, so a model swap that adds or
-   * removes audio support silently degrades ranking until the project is rebuilt.
-   */
-  private suspend fun markUnindexedProjectsAsUnprocessed(service: VideoMomentIndex) {
-    // Fetched rather than read from the state flow: the service loads its IDs from disk lazily, and
-    // treating a not-yet-loaded (empty) set as truth would unprocess every project below.
-    val indexedIds =
-      try {
-        service.fetchRecordIdentifiers()
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        // A failed database read is unknown state, not an empty index. Preserve project flags so a
-        // transient store-open failure cannot trigger destructive or expensive automatic reindexing.
-        Log.e(TAG, "Failed to load Video Moment index identifiers for reconciliation", e)
-        logErrorToFirebase(
-          GalleryEvent.GENERATE_ACTION,
-          "videomomentfinder_reconcile_index_read_error",
-          e.message,
-        )
-        return
-      }
-    // A replacement can race the asynchronous disk read. Never let an older embedding
-    // space reconcile project flags after a newer one has been attached.
-    if (videoMomentIndex !== service) return
-    withContext(ioDispatcher) {
-      if (videoMomentIndex !== service) return@withContext
-      // Null means the capability could not be read, e.g. the model is not on the device. Left
-      // unreconciled in that case rather than assumed absent, which would reprocess everything.
-      val supportsAudio = service.supportsAudioEmbedding()
-      if (videoMomentIndex !== service) return@withContext
-      _uiState.update { it.copy(supportsAudio = supportsAudio == true) }
-      try {
-        dataStore.updateData { data ->
-          if (videoMomentIndex !== service) return@updateData data
-          val reconciled =
-            data.projectsList.map { project ->
-              val hasIndexedWindows = indexedIds.any {
-                it.startsWith(projectRecordIdPrefix(project.id))
-              }
-              val expectedAudioSupport =
-                supportsAudio != null && project.effectiveIncludeAudio() && supportsAudio
-              val audioSupportChanged =
-                supportsAudio != null && project.indexedWithAudioSupport != expectedAudioSupport
-              when {
-                !project.isProcessed -> project
-                !hasIndexedWindows -> {
-                  Log.w(
-                    TAG,
-                    "Project ${project.id} is marked processed but has no indexed windows;" +
-                      " marking it unprocessed so it is reindexed when next opened",
-                  )
-                  project.copy { isProcessed = false }
-                }
-                audioSupportChanged -> {
-                  Log.i(
-                    TAG,
-                    "Project ${project.id} was indexed with audio support" +
-                      " ${project.indexedWithAudioSupport} but now requires" +
-                      " $expectedAudioSupport; marking it unprocessed so it is reindexed",
-                  )
-                  project.copy { isProcessed = false }
-                }
-                else -> project
-              }
-            }
-          // Return the original instance when nothing changed to avoid a pointless disk write on
-          // every screen open.
-          if (reconciled == data.projectsList) {
-            data
-          } else {
-            data.copy {
-              projects.clear()
-              projects += reconciled
-            }
-          }
-        }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (e: Exception) {
-        Log.e(TAG, "Failed to reconcile processed flags against the vector store", e)
-        logErrorToFirebase(
-          GalleryEvent.GENERATE_ACTION,
-          "videomomentfinder_reconcile_error",
-          e.message,
-        )
-      }
-    }
-  }
-
-  private fun processProject(
-    project: VideoMomentProject,
-    framesPerWindow: Int =
-      if (project.framesPerWindow > 0) project.framesPerWindow else DEFAULT_FRAMES_PER_WINDOW,
-    windowDurationSec: Int =
-      if (project.windowDurationSec > 0) project.windowDurationSec else DEFAULT_WINDOW_DURATION_SEC,
-    overlapDurationSec: Int =
-      if (project.overlapDurationSec >= 0 && project.framesPerWindow > 0) {
-        project.overlapDurationSec
-      } else {
-        DEFAULT_OVERLAP_DURATION_SEC
-      },
-    topK: Int =
-      if (project.topK > 0) {
-        project.topK
-      } else {
-        DEFAULT_TOP_K
-      },
-    includeAudio: Boolean = project.effectiveIncludeAudio(),
-    searchQueryAfterProcess: String? = null,
-  ) {
-    // Log the indexing pass. Logged before the coroutine so every requested pass is counted.
-    firebaseAnalytics?.logEvent(
-      GalleryEvent.GENERATE_ACTION.id,
-      Bundle().apply {
-        putString("capability_name", BuiltInTaskId.VIDEO_MOMENT_FINDER)
-        putString("action", "process_project")
-        putInt("frames_per_window", framesPerWindow)
-        putInt("window_duration_sec", windowDurationSec)
-        putInt("overlap_duration_sec", overlapDurationSec)
-        putInt("top_k", topK)
-        putBoolean("include_audio", includeAudio)
-        putLong("video_duration_ms", project.durationMs)
-        putBoolean("is_reprocess", project.isProcessed)
-      },
-    )
-
-    // Enter the processing state synchronously so no caller and no recomposition can observe the
-    // gap between asking for a pass and the coroutine starting it. During that gap the project
-    // looks unprocessed with no progress, which is exactly what a failed pass looks like.
-    val previousJob = processJob
-    processingProjectId = project.id
-    _uiState.update { state ->
-      if (isCurrentProcessingProject(project.id, state)) {
-        state.copy(
-          projectProcessProgress = 0.0f,
-          projectProcessFailed = false,
-          projectProcessFailedDueToVideo = false,
-        )
-      } else {
-        state
-      }
-    }
-
-    processJob = viewModelScope.launch {
-      val thisProcessingJob = coroutineContext[Job]
-      var serviceForCancellationCleanup: VideoMomentIndex? = null
-      var projectMarkedProcessed = false
-      try {
-        previousJob?.cancelAndJoin()
-        withContext(ioDispatcher) {
-        // Step 1: Validate video duration and file existence. A zero duration means the import
-        // could not read the video's metadata, which is what a corrupt or non-video file looks
-        // like.
-        val durationMs = project.durationMs
-        if (durationMs <= 0L) {
-          markProcessingFailed(
-            project.id,
-            "videomomentfinder_process_invalid_duration",
-            causedByVideo = true,
-          )
-          return@withContext
-        }
-
-        val projectDir =
-          File(context.getExternalFilesDir(null), "$VIDEO_MOMENT_FINDER_DIR/${project.id}")
-        val videoFile = File(projectDir, VIDEO_FILE_NAME)
-        if (!videoFile.exists()) {
-          markProcessingFailed(
-            project.id,
-            "videomomentfinder_process_video_file_missing",
-            causedByVideo = true,
-          )
-          return@withContext
-        }
-
-        val service = videoMomentIndex
-        serviceForCancellationCleanup = service
-        if (service == null) {
-          Log.e(TAG, "Semantic retrieval service is not available to process project ${project.id}")
-          markProcessingFailed(project.id, "videomomentfinder_process_service_unavailable")
-          return@withContext
-        }
-        // Video Moment indexes sampled frames, so text-only embedding endpoints (including the
-        // initial OpenRouter embeddings slice) are not eligible for this workflow.
-        if (service.supportsImageEmbedding() != true) {
-          Log.w(TAG, "Selected Video Moment embedding provider cannot embed sampled image frames")
-          markProcessingFailed(
-            project.id,
-            "videomomentfinder_process_image_embedding_unsupported",
-          )
-          return@withContext
-        }
-        val maxImagesPerItem = service.maxImagesPerEmbeddingItem()
-        if (maxImagesPerItem != null && framesPerWindow > maxImagesPerItem) {
-          val message =
-            "This embedding provider accepts at most $maxImagesPerItem frame images per window."
-          Log.w(TAG, message)
-          markProcessingFailed(
-            project.id,
-            "videomomentfinder_process_image_limit_exceeded",
-            message,
-          )
-          return@withContext
-        }
-
-        // Drop any previously indexed windows so reprocessing cannot leave orphaned records
-        // behind when the window parameters change. Progress was already set to 0%, so a failure
-        // here must reset it or the UI stays stuck at 0% forever.
-        try {
-          val staleRecordCount =
-            service.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
-          if (staleRecordCount > 0) {
-            Log.d(
-              TAG,
-              "Cleared $staleRecordCount stale indexed window(s) for project ${project.id}",
-            )
-          }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (e: Exception) {
-          Log.e(TAG, "Failed to clear stale indexed windows for project ${project.id}", e)
-          markProcessingFailed(
-            project.id,
-            "videomomentfinder_process_clear_windows_error",
-            e.message,
-          )
-          return@withContext
-        }
-
-        // Step 2: Calculate sliding time windows and sample frame timestamps.
-        val windowDurationMs = windowDurationSec * 1000L
-        val overlapMs = overlapDurationSec * 1000L
-        val stepMs = (windowDurationMs - overlapMs).coerceAtLeast(1000L)
-
-        val windows = mutableListOf<Triple<Long, Long, List<Long>>>()
-        var windowStartMs = 0L
-        while (windowStartMs < durationMs) {
-          val windowEndMs = minOf(windowStartMs + windowDurationMs, durationMs)
-          val curWindowDuration = windowEndMs - windowStartMs
-          val sampleTimestamps = mutableListOf<Long>()
-          for (i in 0 until framesPerWindow) {
-            val t =
-              if (framesPerWindow == 1) {
-                windowStartMs + curWindowDuration / 2
+            // Step 5: Map retrieved records back to their time windows.
+            val topFrames = results.mapNotNull { result ->
+              val startTimeMs = result.metadata[METADATA_KEY_START_TIME_MS]?.toLongOrNull()
+              val endTimeMs = result.metadata[METADATA_KEY_END_TIME_MS]?.toLongOrNull()
+              if (startTimeMs == null || endTimeMs == null) {
+                Log.w(TAG, "Skipping record ${result.id} with missing time window metadata")
+                null
               } else {
-                windowStartMs + (i * curWindowDuration) / (framesPerWindow - 1)
+                ScoredFrame(
+                  startTimeMs = startTimeMs,
+                  endTimeMs = endTimeMs,
+                  score = result.similarityScore ?: 0f,
+                )
               }
-            sampleTimestamps.add(t.coerceIn(0L, durationMs))
-          }
-          windows.add(Triple(windowStartMs, windowEndMs, sampleTimestamps))
-          windowStartMs += stepMs
-        }
+            }
 
-        val totalWindows = windows.size
-        var indexedWindowCount = 0
-        var embeddingFailed = false
-        // Carries the specific cause to the single failure report at the end of the pass. Each
-        // failure below breaks out of the loop, so at most one cause is ever recorded.
-        var embeddingErrorType: String? = null
-        var embeddingErrorMessage: String? = null
-        // Whether the recorded failure came from the video (unreadable container, undecodable
-        // frames) rather than from the embedding model or engine.
-        var embeddingFailureCausedByVideo = false
+            Log.d(TAG, "Retrieved ${topFrames.size} windows for '$query' (topK requested: $topK)")
+            for (frame in topFrames) {
+              Log.d(
+                TAG,
+                "Selected moment window [${frame.startTimeMs / 1000f}s - ${frame.endTimeMs / 1000f}s] with score: ${frame.score}",
+              )
+            }
 
-        // Step 3: Decide whether this pass interleaves audio with the frames it indexes.
-        //
-        // Gated on both the user's [includeAudio] setting and the modality the model itself
-        // declares, since audio-stripped builds of an otherwise audio-capable model ship to some
-        // hardware tiers. [effectiveAudioSupport] is what gets persisted, because it describes
-        // the embedding space these windows live in; whether audio is actually interleaved
-        // additionally depends on this particular video having a decodable audio track, which
-        // must not make the project look stale the next time it is opened.
-        val audioSupported = service.supportsAudioEmbedding() == true
-        _uiState.update { it.copy(supportsAudio = audioSupported) }
-        val effectiveAudioSupport = includeAudio && audioSupported
-        val estimatedWindowTokens =
-          estimateWindowTokenCount(
-            frameCount = framesPerWindow,
-            visionTokensPerFrame = VideoMomentFinderTask.VISION_TOKEN_BUDGET,
-            audioSliceCount = framesPerWindow,
-            audioSliceDurationSec = windowDurationSec.toFloat() / framesPerWindow.toFloat(),
-          )
-        val fitsTokenBudget =
-          estimatedWindowTokens <= VideoMomentFinderTask.MAX_INPUT_SEQUENCE_LENGTH
-        if (effectiveAudioSupport && !fitsTokenBudget) {
-          Log.w(
-            TAG,
-            "A $framesPerWindow frame window over ${windowDurationSec}s needs about" +
-              " $estimatedWindowTokens tokens with audio, beyond the" +
-              " ${VideoMomentFinderTask.MAX_INPUT_SEQUENCE_LENGTH} token limit; indexing frames only",
-          )
-        }
-        var audioExtractor: VideoAudioExtractor? =
-          if (effectiveAudioSupport && fitsTokenBudget) {
-            VideoAudioExtractor.createOrNull(videoFile.absolutePath)
-          } else {
-            null
-          }
-        var interleaveAudio = audioExtractor != null
+            if (topFrames.isEmpty()) {
+              // An empty result can mean either "nothing matched" or "this project has no vectors at
+              // all", which happens when the embedding-space database was deleted while
+              // the project stayed marked processed. Distinguish them so the cause is diagnosable.
+              val indexedWindowCount =
+                service.indexedIds.value.count {
+                  it.startsWith(projectRecordIdPrefix(currentProject.id))
+                }
+              if (indexedWindowCount == 0) {
+                Log.w(
+                  TAG,
+                  "Project ${currentProject.id} is marked processed but has no indexed windows; it" +
+                    " must be reprocessed before search can return results",
+                )
+              }
+              _uiState.update { state ->
+                state.copy(searchResults = emptyList(), mergedIntervals = emptyList())
+              }
+              return@withContext
+            }
 
-        // Step 4: Extract each window's frames and matching audio, then index their embedding.
-        val retriever = MediaMetadataRetriever()
-        try {
-          // Opened separately from the loop below so that a container the platform cannot parse is
-          // attributed to the video, not lumped in with model and engine errors.
-          val videoOpened =
+            // Step 6: Extract representative preview frames for each unmerged moment in top-K
+            // matches.
+            val searchResults = mutableListOf<MomentSearchResult>()
+            val retriever = MediaMetadataRetriever()
             try {
               retriever.setDataSource(videoFile.absolutePath)
-              true
-            } catch (e: CancellationException) {
-              throw e
-            } catch (e: Exception) {
-              Log.e(TAG, "Failed to open the video of project ${project.id}", e)
-              embeddingFailed = true
-              embeddingErrorType = "videomomentfinder_process_open_video_error"
-              embeddingErrorMessage = e.message
-              embeddingFailureCausedByVideo = true
-              false
-            }
-          val windowsToIndex = if (videoOpened) windows else emptyList()
-          for ((index, window) in windowsToIndex.withIndex()) {
-            val (startMs, endMs, sampleTimes) = window
-            val windowFrames = mutableListOf<ByteArray>()
-            // Collected alongside the frames rather than reused from sampleTimes: a frame that
-            // fails to decode is skipped, and every frame has to stay paired with its own
-            // timestamp and audio slice.
-            val windowFrameTimesMs = mutableListOf<Long>()
-            for (timeMs in sampleTimes) {
-              coroutineContext.ensureActive()
-              val frame =
-                retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-              if (frame != null) {
-                try {
-                  val stream = ByteArrayOutputStream()
-                  frame.compress(Bitmap.CompressFormat.JPEG, 80, stream)
-                  windowFrames.add(stream.toByteArray())
-                  windowFrameTimesMs.add(timeMs)
-                } finally {
-                  frame.recycle()
+              for (frame in topFrames) {
+                coroutineContext.ensureActive()
+                val startMs = frame.startTimeMs
+                val endMs = frame.endTimeMs
+                val midMs = (startMs + endMs) / 2L
+                val score = frame.score
+
+                val bitmap =
+                  retriever.getScaledFrameAtTime(
+                    startMs * 1000L,
+                    MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    MAX_SEARCH_RESULT_FRAME_DIMENSION,
+                    MAX_SEARCH_RESULT_FRAME_DIMENSION,
+                  )
+                    ?: retriever.getFrameAtTime(
+                      startMs * 1000L,
+                      MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    )
+                if (bitmap != null) {
+                  val clipId = UUID.randomUUID().toString()
+                  searchResults.add(
+                    MomentSearchResult(
+                      id = clipId,
+                      startTimeMs = startMs,
+                      endTimeMs = endMs,
+                      timeMs = midMs,
+                      frameBitmap = bitmap,
+                      similarityScore = score,
+                    )
+                  )
                 }
               }
-            }
-
-            if (windowFrames.isEmpty()) {
-              Log.e(TAG, "Failed to extract frames for window [${startMs}ms, ${endMs}ms]")
-              embeddingFailed = true
-              embeddingErrorType = "videomomentfinder_process_frame_extraction_error"
-              embeddingFailureCausedByVideo = true
-              break
-            }
-
-            val extractor = audioExtractor
-            val audioSlices =
-              if (interleaveAudio && extractor != null) {
-                readWindowAudioSlices(extractor, startMs, endMs, windowFrames.size)
-              } else {
-                emptyList()
+            } catch (t: Throwable) {
+              for (result in searchResults) {
+                result.frameBitmap.recycle()
               }
-            val recordId = windowRecordId(project.id, startMs, endMs)
-            val metadata =
-              mapOf(
-                METADATA_KEY_PARENT_ID to project.id,
-                METADATA_KEY_START_TIME_MS to startMs.toString(),
-                METADATA_KEY_END_TIME_MS to endMs.toString(),
-              )
-
-            var failure =
-              indexWindow(
-                service = service,
-                recordId = recordId,
-                parts = buildWindowEmbedParts(windowFrames, windowFrameTimesMs, audioSlices),
-                metadata = metadata,
-              )
-            if (failure != null && interleaveAudio && indexedWindowCount == 0) {
-              // The model declared audio support but the engine refused the audio part, which is
-              // what an audio encoder that cannot run on the configured backend looks like from
-              // here. Retry this window without audio and keep the rest of the pass frame-only,
-              // so that every window of this project still lands in a single embedding space.
-              Log.w(
-                TAG,
-                "Audio-interleaved indexing failed on the first window; falling back to indexing" +
-                  " frames only for project ${project.id}",
-                failure,
-              )
-              interleaveAudio = false
-              audioExtractor?.close()
-              audioExtractor = null
-              failure =
-                indexWindow(
-                  service = service,
-                  recordId = recordId,
-                  parts = buildWindowEmbedParts(windowFrames, windowFrameTimesMs),
-                  metadata = metadata,
+              searchResults.clear()
+              if (t is Exception && t !is CancellationException) {
+                Log.e(TAG, "Error extracting frames for search results", t)
+                logErrorToFirebase(
+                  GalleryEvent.GENERATE_ACTION,
+                  "videomomentfinder_search_frame_extraction_error",
+                  t.message,
                 )
-            }
-            if (failure != null) {
-              Log.e(TAG, "Failed to index window [${startMs}ms, ${endMs}ms]", failure)
-              embeddingFailed = true
-              embeddingErrorType = "videomomentfinder_process_index_window_error"
-              embeddingErrorMessage = failure.message
-              break
-            }
-            indexedWindowCount++
-
-            Log.d(
-              TAG,
-              "Indexed window [${startMs}ms, ${endMs}ms] with ${windowFrames.size} frames" +
-                if (interleaveAudio) " and interleaved audio" else "",
-            )
-
-            val progress = (index + 1).toFloat() / totalWindows.toFloat()
-            _uiState.update { state ->
-              if (isCurrentProcessingProject(project.id, state)) {
-                state.copy(projectProcessProgress = progress)
               } else {
-                state
+                throw t
+              }
+            } finally {
+              retriever.release()
+            }
+
+            // Step 7: Merge adjacent or overlapping matches for scrubber range indicators.
+            val mergedIntervals = computeMergedIntervals(searchResults)
+
+            // Step 8: Publish search results (sorted by similarity score descending) and merged
+            // intervals.
+            _uiState.update { state ->
+              state.copy(searchResults = searchResults, mergedIntervals = mergedIntervals)
+            }
+          }
+        } finally {
+          // A cancelled search can finish its finally block after a newer search has started.
+          // Only the currently registered job may clear the shared searching state.
+          if (searchJob === coroutineContext[Job]) {
+            searchJob = null
+            _uiState.update { it.copy(isSearching = false) }
+          }
+        }
+      }
+    }
+
+    /** Clears the current search results and resets search state in the UI. */
+    fun clearSearchResults() {
+      _uiState.update {
+        it.copy(
+          searchResults = emptyList(),
+          mergedIntervals = emptyList(),
+          selectedResultId = null,
+          hasPerformedSearch = false,
+        )
+      }
+    }
+
+    /** Selects a specific search result by its [id]. */
+    fun selectResult(id: String) {
+      _uiState.update { state -> state.copy(selectedResultId = id) }
+    }
+
+    /**
+     * Generates a representative thumbnail for the moment defined by [startTimeMs]..[endTimeMs],
+     * saves it under `$VIDEO_MOMENT_FINDER_DIR/{projectId}/$CLIPS_DIR/{clipId}/$THUMBNAIL_FILE_NAME`,
+     * and saves the [VideoClip] metadata to the project.
+     *
+     * If [clipId] is provided, it updates the existing clip's thumbnail and metadata in place without
+     * creating a duplicate clip. If omitted or `null`, a new UUID is generated and a new clip is
+     * appended to the project.
+     */
+    suspend fun saveClip(
+      project: VideoMomentProject,
+      startTimeMs: Long,
+      endTimeMs: Long,
+      searchQuery: String = "",
+      clipId: String? = null,
+    ): Boolean =
+      withContext(ioDispatcher) {
+        val targetClipId = clipId ?: UUID.randomUUID().toString()
+        val isUpdating = clipId != null
+        val relativeScreenshotPath =
+          "$VIDEO_MOMENT_FINDER_DIR/${project.id}/$CLIPS_DIR/$targetClipId/$THUMBNAIL_FILE_NAME"
+
+        val clipScreenshotFile = File(context.getExternalFilesDir(null), relativeScreenshotPath)
+        clipScreenshotFile.parentFile?.mkdirs()
+
+        // Extract frame at startTimeMs to save as clip thumbnail
+        val sourceVideoFile = File(context.getExternalFilesDir(null), project.relativeVideoPath)
+        val retriever = MediaMetadataRetriever()
+        try {
+          retriever.setDataSource(sourceVideoFile.absolutePath)
+          val frame =
+            retriever.getFrameAtTime(startTimeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+          try {
+            if (frame != null) {
+              FileOutputStream(clipScreenshotFile).use { out ->
+                frame.compress(Bitmap.CompressFormat.JPEG, 90, out)
               }
             }
-            // Yield to allow UI thread and GPU RenderThread to smoothly draw frames
-            delay(15L)
+          } finally {
+            frame?.recycle()
           }
-        } catch (e: CancellationException) {
-          throw e
         } catch (e: Exception) {
-          Log.e(TAG, "Error generating frame embeddings for project ${project.id}", e)
-          embeddingFailed = true
-          embeddingErrorType = "videomomentfinder_process_embedding_error"
-          embeddingErrorMessage = e.message
+          Log.e(TAG, "Failed to generate thumbnail for clip $targetClipId", e)
+          logErrorToFirebase(
+            GalleryEvent.BUTTON_CLICKED,
+            "videomomentfinder_clip_thumbnail_error",
+            e.message,
+          )
         } finally {
           retriever.release()
-          audioExtractor?.close()
         }
 
-        if (embeddingFailed || indexedWindowCount == 0) {
-          Log.e(
-            TAG,
-            "Frame embedding generation failed for project ${project.id}; aborting without marking processed",
-          )
-          // Record the failure before the discard below: if the discard throws, the UI must not
-          // be left stuck showing a processing indicator forever.
-          // A null error type means nothing threw, so the pass simply produced no windows to
-          // index.
-          markProcessingFailed(
-            project.id,
-            embeddingErrorType ?: "videomomentfinder_process_no_windows_indexed",
-            embeddingErrorMessage,
-            causedByVideo = embeddingFailureCausedByVideo,
-          )
-          try {
-            val discardedRecordCount =
-              service.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
-            Log.d(
-              TAG,
-              "Discarded $discardedRecordCount partially indexed window(s) for project" +
-                " ${project.id}",
-            )
-          } catch (e: CancellationException) {
-            throw e
-          } catch (e: Exception) {
-            Log.e(TAG, "Failed to discard partially indexed windows for ${project.id}", e)
-          }
-          return@withContext
+        // Build the VideoClip proto instance with time boundaries, screenshot path, and search query
+        val videoClip = videoClip {
+          id = targetClipId
+          this.startTimeMs = startTimeMs
+          this.endTimeMs = endTimeMs
+          this.relativeScreenshotPath = relativeScreenshotPath
+          this.searchQuery = searchQuery
         }
 
-        // Step 5: Persist configuration parameters to DataStore. The embeddings themselves now
-        // live in the vector store.
-        var updatedProject: VideoMomentProject = project
+        // Persist the clip to DataStore: update existing clip at its index or append as a new clip
         dataStore.updateData { data ->
           val modifiedProjects =
             data.projectsList.map { p ->
               if (p.id == project.id) {
-                val newProject = p.copy {
-                  isProcessed = true
-                  this.framesPerWindow = framesPerWindow
-                  this.windowDurationSec = windowDurationSec
-                  this.overlapDurationSec = overlapDurationSec
-                  this.topK = topK
-                  this.includeAudio = includeAudio
-                  indexedWithAudioSupport = effectiveAudioSupport
+                p.copy {
+                  if (isUpdating) {
+                    val clipIndex = p.savedClipsList.indexOfFirst { it.id == targetClipId }
+                    if (clipIndex >= 0) {
+                      savedClips[clipIndex] = videoClip
+                    } else {
+                      savedClips += videoClip
+                    }
+                  } else {
+                    savedClips += videoClip
+                  }
                 }
-                updatedProject = newProject
-                newProject
               } else {
                 p
               }
@@ -1602,40 +1044,598 @@ constructor(
             projects += modifiedProjects
           }
         }
-        projectMarkedProcessed = true
 
-        // Logged separately from the pass request because whether audio was actually interleaved
-        // is only known once the model and the video's audio track have both been inspected.
-        firebaseAnalytics?.logEvent(
-          GalleryEvent.GENERATE_ACTION.id,
-          Bundle().apply {
-            putString("capability_name", BuiltInTaskId.VIDEO_MOMENT_FINDER)
-            putString("action", "process_project_complete")
-            putBoolean("include_audio", includeAudio)
-            putBoolean("audio_supported", audioSupported)
-            putBoolean("audio_interleaved", interleaveAudio)
-            putInt("indexed_window_count", indexedWindowCount)
-          },
-        )
+        true
+      }
 
-        // Step 6: Update UI state with the processed project and clear progress.
-        _uiState.update { state ->
-          val isCurrent = isCurrentProcessingProject(project.id, state)
-          state.copy(
-            selectedProject =
-              if (state.selectedProject?.id == project.id) {
-                updatedProject
-              } else {
-                state.selectedProject
-              },
-            projectProcessProgress = if (isCurrent) null else state.projectProcessProgress,
+    /**
+     * Ranks [scoredFrames] by descending cosine similarity and returns at most [topK] of them.
+     *
+     * [topK] is the value configured on the project, which falls back to [DEFAULT_TOP_K] when it is
+     * not positive, e.g. for projects created before top-K became configurable.
+     */
+    internal fun selectTopScoredFrames(
+      scoredFrames: List<ScoredFrame>,
+      topK: Int,
+    ): List<ScoredFrame> {
+      val effectiveTopK = if (topK > 0) topK else DEFAULT_TOP_K
+      return scoredFrames.sortedByDescending { it.score }.take(effectiveTopK)
+    }
+
+    /**
+     * Merges adjacent or overlapping search result moments into continuous time intervals with a
+     * tolerance of [overlapToleranceMs], mapping each interval to the IDs of its constituent results.
+     */
+    internal fun computeMergedIntervals(
+      results: List<MomentSearchResult>,
+      overlapToleranceMs: Long = 500L,
+    ): List<MergedMomentInterval> {
+      if (results.isEmpty()) return emptyList()
+      val sortedResults = results.sortedBy { it.startTimeMs }
+      val merged = mutableListOf<MergedMomentInterval>()
+
+      for (result in sortedResults) {
+        val last = merged.lastOrNull()
+        if (last != null && result.startTimeMs <= last.endTimeMs + overlapToleranceMs) {
+          merged[merged.lastIndex] =
+            MergedMomentInterval(
+              startTimeMs = last.startTimeMs,
+              endTimeMs = maxOf(last.endTimeMs, result.endTimeMs),
+              resultIds = last.resultIds + result.id,
+            )
+        } else {
+          merged.add(
+            MergedMomentInterval(
+              startTimeMs = result.startTimeMs,
+              endTimeMs = result.endTimeMs,
+              resultIds = setOf(result.id),
+            )
           )
         }
+      }
+      return merged
+    }
 
-        // Step 7: Automatically execute search if a pending query was specified.
-        if (!searchQueryAfterProcess.isNullOrBlank()) {
-          searchForMoment(updatedProject, searchQueryAfterProcess)
+    /**
+     * Clears `is_processed` for every project whose indexed windows can no longer be trusted: either
+     * the vector store holds none of them, or they were embedded against a model whose audio support
+     * differs from the current one.
+     *
+     * The flag lives in [dataStore] while vectors live in an embedding-space-specific database, so
+     * losing that database does not touch the flag. Reconciling against the store each time an index
+     * is attached makes that divergence self-healing, whatever caused it.
+     *
+     * The empty case is unambiguous because a successfully processed project always has at least one
+     * indexed window: [processProject] aborts without setting the flag when it indexes none. So
+     * "processed but zero windows" is always stale, never legitimately empty.
+     *
+     * The audio case matters because windows embedded with interleaved audio and windows embedded
+     * from frames alone are not comparable within one vector space, so a model swap that adds or
+     * removes audio support silently degrades ranking until the project is rebuilt.
+     */
+    private suspend fun markUnindexedProjectsAsUnprocessed(service: VideoMomentIndex) {
+      // Fetched rather than read from the state flow: the service loads its IDs from disk lazily, and
+      // treating a not-yet-loaded (empty) set as truth would unprocess every project below.
+      val indexedIds =
+        try {
+          service.fetchRecordIdentifiers()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          // A failed database read is unknown state, not an empty index. Preserve project flags so a
+          // transient store-open failure cannot trigger destructive or expensive automatic reindexing.
+          Log.e(TAG, "Failed to load Video Moment index identifiers for reconciliation", e)
+          logErrorToFirebase(
+            GalleryEvent.GENERATE_ACTION,
+            "videomomentfinder_reconcile_index_read_error",
+            e.message,
+          )
+          return
         }
+      // A replacement can race the asynchronous disk read. Never let an older embedding
+      // space reconcile project flags after a newer one has been attached.
+      if (videoMomentIndex !== service) return
+      withContext(ioDispatcher) {
+        if (videoMomentIndex !== service) return@withContext
+        // Null means the capability could not be read, e.g. the model is not on the device. Left
+        // unreconciled in that case rather than assumed absent, which would reprocess everything.
+        val supportsAudio = service.supportsAudioEmbedding()
+        if (videoMomentIndex !== service) return@withContext
+        _uiState.update { it.copy(supportsAudio = supportsAudio == true) }
+        try {
+          dataStore.updateData { data ->
+            if (videoMomentIndex !== service) return@updateData data
+            val reconciled =
+              data.projectsList.map { project ->
+                val hasIndexedWindows = indexedIds.any {
+                  it.startsWith(projectRecordIdPrefix(project.id))
+                }
+                val expectedAudioSupport =
+                  supportsAudio != null && project.effectiveIncludeAudio() && supportsAudio
+                val audioSupportChanged =
+                  supportsAudio != null && project.indexedWithAudioSupport != expectedAudioSupport
+                when {
+                  !project.isProcessed -> project
+                  !hasIndexedWindows -> {
+                    Log.w(
+                      TAG,
+                      "Project ${project.id} is marked processed but has no indexed windows;" +
+                        " marking it unprocessed so it is reindexed when next opened",
+                    )
+                    project.copy { isProcessed = false }
+                  }
+                  audioSupportChanged -> {
+                    Log.i(
+                      TAG,
+                      "Project ${project.id} was indexed with audio support" +
+                        " ${project.indexedWithAudioSupport} but now requires" +
+                        " $expectedAudioSupport; marking it unprocessed so it is reindexed",
+                    )
+                    project.copy { isProcessed = false }
+                  }
+                  else -> project
+                }
+              }
+            // Return the original instance when nothing changed to avoid a pointless disk write on
+            // every screen open.
+            if (reconciled == data.projectsList) {
+              data
+            } else {
+              data.copy {
+                projects.clear()
+                projects += reconciled
+              }
+            }
+          }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          Log.e(TAG, "Failed to reconcile processed flags against the vector store", e)
+          logErrorToFirebase(
+            GalleryEvent.GENERATE_ACTION,
+            "videomomentfinder_reconcile_error",
+            e.message,
+          )
+        }
+      }
+    }
+
+    private fun processProject(
+      project: VideoMomentProject,
+      framesPerWindow: Int =
+        if (project.framesPerWindow > 0) project.framesPerWindow else DEFAULT_FRAMES_PER_WINDOW,
+      windowDurationSec: Int =
+        if (project.windowDurationSec > 0) project.windowDurationSec else DEFAULT_WINDOW_DURATION_SEC,
+      overlapDurationSec: Int =
+        if (project.overlapDurationSec >= 0 && project.framesPerWindow > 0) {
+          project.overlapDurationSec
+        } else {
+          DEFAULT_OVERLAP_DURATION_SEC
+        },
+      topK: Int =
+        if (project.topK > 0) {
+          project.topK
+        } else {
+          DEFAULT_TOP_K
+        },
+      includeAudio: Boolean = project.effectiveIncludeAudio(),
+      searchQueryAfterProcess: String? = null,
+    ) {
+      // Log the indexing pass. Logged before the coroutine so every requested pass is counted.
+      firebaseAnalytics?.logEvent(
+        GalleryEvent.GENERATE_ACTION.id,
+        Bundle().apply {
+          putString("capability_name", BuiltInTaskId.VIDEO_MOMENT_FINDER)
+          putString("action", "process_project")
+          putInt("frames_per_window", framesPerWindow)
+          putInt("window_duration_sec", windowDurationSec)
+          putInt("overlap_duration_sec", overlapDurationSec)
+          putInt("top_k", topK)
+          putBoolean("include_audio", includeAudio)
+          putLong("video_duration_ms", project.durationMs)
+          putBoolean("is_reprocess", project.isProcessed)
+        },
+      )
+
+      // Enter the processing state synchronously so no caller and no recomposition can observe the
+      // gap between asking for a pass and the coroutine starting it. During that gap the project
+      // looks unprocessed with no progress, which is exactly what a failed pass looks like.
+      val previousJob = processJob
+      processingProjectId = project.id
+      _uiState.update { state ->
+        if (isCurrentProcessingProject(project.id, state)) {
+          state.copy(
+            projectProcessProgress = 0.0f,
+            projectProcessFailed = false,
+            projectProcessFailedDueToVideo = false,
+          )
+        } else {
+          state
+        }
+      }
+
+      processJob = viewModelScope.launch {
+        val thisProcessingJob = coroutineContext[Job]
+        var serviceForCancellationCleanup: VideoMomentIndex? = null
+        var projectMarkedProcessed = false
+        try {
+          previousJob?.cancelAndJoin()
+          withContext(ioDispatcher) {
+          // Step 1: Validate video duration and file existence. A zero duration means the import
+          // could not read the video's metadata, which is what a corrupt or non-video file looks
+          // like.
+          val durationMs = project.durationMs
+          if (durationMs <= 0L) {
+            markProcessingFailed(
+              project.id,
+              "videomomentfinder_process_invalid_duration",
+              causedByVideo = true,
+            )
+            return@withContext
+          }
+
+          val projectDir =
+            File(context.getExternalFilesDir(null), "$VIDEO_MOMENT_FINDER_DIR/${project.id}")
+          val videoFile = File(projectDir, VIDEO_FILE_NAME)
+          if (!videoFile.exists()) {
+            markProcessingFailed(
+              project.id,
+              "videomomentfinder_process_video_file_missing",
+              causedByVideo = true,
+            )
+            return@withContext
+          }
+
+          val service = videoMomentIndex
+          serviceForCancellationCleanup = service
+          if (service == null) {
+            Log.e(TAG, "Semantic retrieval service is not available to process project ${project.id}")
+            markProcessingFailed(project.id, "videomomentfinder_process_service_unavailable")
+            return@withContext
+          }
+          // Video Moment indexes sampled frames, so text-only embedding endpoints (including the
+          // initial OpenRouter embeddings slice) are not eligible for this workflow.
+          if (service.supportsImageEmbedding() != true) {
+            Log.w(TAG, "Selected Video Moment embedding provider cannot embed sampled image frames")
+            markProcessingFailed(
+              project.id,
+              "videomomentfinder_process_image_embedding_unsupported",
+            )
+            return@withContext
+          }
+          val maxImagesPerItem = service.maxImagesPerEmbeddingItem()
+          if (maxImagesPerItem != null && framesPerWindow > maxImagesPerItem) {
+            val message =
+              "This embedding provider accepts at most $maxImagesPerItem frame images per window."
+            Log.w(TAG, message)
+            markProcessingFailed(
+              project.id,
+              "videomomentfinder_process_image_limit_exceeded",
+              message,
+            )
+            return@withContext
+          }
+
+          // Drop any previously indexed windows so reprocessing cannot leave orphaned records
+          // behind when the window parameters change. Progress was already set to 0%, so a failure
+          // here must reset it or the UI stays stuck at 0% forever.
+          try {
+            val staleRecordCount =
+              service.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
+            if (staleRecordCount > 0) {
+              Log.d(
+                TAG,
+                "Cleared $staleRecordCount stale indexed window(s) for project ${project.id}",
+              )
+            }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear stale indexed windows for project ${project.id}", e)
+            markProcessingFailed(
+              project.id,
+              "videomomentfinder_process_clear_windows_error",
+              e.message,
+            )
+            return@withContext
+          }
+
+          // Step 2: Calculate sliding time windows and sample frame timestamps.
+          val windowDurationMs = windowDurationSec * 1000L
+          val overlapMs = overlapDurationSec * 1000L
+          val stepMs = (windowDurationMs - overlapMs).coerceAtLeast(1000L)
+
+          val windows = mutableListOf<Triple<Long, Long, List<Long>>>()
+          var windowStartMs = 0L
+          while (windowStartMs < durationMs) {
+            val windowEndMs = minOf(windowStartMs + windowDurationMs, durationMs)
+            val curWindowDuration = windowEndMs - windowStartMs
+            val sampleTimestamps = mutableListOf<Long>()
+            for (i in 0 until framesPerWindow) {
+              val t =
+                if (framesPerWindow == 1) {
+                  windowStartMs + curWindowDuration / 2
+                } else {
+                  windowStartMs + (i * curWindowDuration) / (framesPerWindow - 1)
+                }
+              sampleTimestamps.add(t.coerceIn(0L, durationMs))
+            }
+            windows.add(Triple(windowStartMs, windowEndMs, sampleTimestamps))
+            windowStartMs += stepMs
+          }
+
+          val totalWindows = windows.size
+          var indexedWindowCount = 0
+          var embeddingFailed = false
+          // Carries the specific cause to the single failure report at the end of the pass. Each
+          // failure below breaks out of the loop, so at most one cause is ever recorded.
+          var embeddingErrorType: String? = null
+          var embeddingErrorMessage: String? = null
+          // Whether the recorded failure came from the video (unreadable container, undecodable
+          // frames) rather than from the embedding model or engine.
+          var embeddingFailureCausedByVideo = false
+
+          // Step 3: Decide whether this pass interleaves audio with the frames it indexes.
+          //
+          // Gated on both the user's [includeAudio] setting and the modality the model itself
+          // declares, since audio-stripped builds of an otherwise audio-capable model ship to some
+          // hardware tiers. [effectiveAudioSupport] is what gets persisted, because it describes
+          // the embedding space these windows live in; whether audio is actually interleaved
+          // additionally depends on this particular video having a decodable audio track, which
+          // must not make the project look stale the next time it is opened.
+          val audioSupported = service.supportsAudioEmbedding() == true
+          _uiState.update { it.copy(supportsAudio = audioSupported) }
+          val effectiveAudioSupport = includeAudio && audioSupported
+          val estimatedWindowTokens =
+            estimateWindowTokenCount(
+              frameCount = framesPerWindow,
+              visionTokensPerFrame = VideoMomentFinderTask.VISION_TOKEN_BUDGET,
+              audioSliceCount = framesPerWindow,
+              audioSliceDurationSec = windowDurationSec.toFloat() / framesPerWindow.toFloat(),
+            )
+          val fitsTokenBudget =
+            estimatedWindowTokens <= VideoMomentFinderTask.MAX_INPUT_SEQUENCE_LENGTH
+          if (effectiveAudioSupport && !fitsTokenBudget) {
+            Log.w(
+              TAG,
+              "A $framesPerWindow frame window over ${windowDurationSec}s needs about" +
+                " $estimatedWindowTokens tokens with audio, beyond the" +
+                " ${VideoMomentFinderTask.MAX_INPUT_SEQUENCE_LENGTH} token limit; indexing frames only",
+            )
+          }
+          var audioExtractor: VideoAudioExtractor? =
+            if (effectiveAudioSupport && fitsTokenBudget) {
+              VideoAudioExtractor.createOrNull(videoFile.absolutePath)
+            } else {
+              null
+            }
+          var interleaveAudio = audioExtractor != null
+
+          // Step 4: Extract each window's frames and matching audio, then index their embedding.
+          val retriever = MediaMetadataRetriever()
+          try {
+            // Opened separately from the loop below so that a container the platform cannot parse is
+            // attributed to the video, not lumped in with model and engine errors.
+            val videoOpened =
+              try {
+                retriever.setDataSource(videoFile.absolutePath)
+                true
+              } catch (e: CancellationException) {
+                throw e
+              } catch (e: Exception) {
+                Log.e(TAG, "Failed to open the video of project ${project.id}", e)
+                embeddingFailed = true
+                embeddingErrorType = "videomomentfinder_process_open_video_error"
+                embeddingErrorMessage = e.message
+                embeddingFailureCausedByVideo = true
+                false
+              }
+            val windowsToIndex = if (videoOpened) windows else emptyList()
+            for ((index, window) in windowsToIndex.withIndex()) {
+              val (startMs, endMs, sampleTimes) = window
+              val windowFrames = mutableListOf<ByteArray>()
+              // Collected alongside the frames rather than reused from sampleTimes: a frame that
+              // fails to decode is skipped, and every frame has to stay paired with its own
+              // timestamp and audio slice.
+              val windowFrameTimesMs = mutableListOf<Long>()
+              for (timeMs in sampleTimes) {
+                coroutineContext.ensureActive()
+                val frame =
+                  retriever.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (frame != null) {
+                  try {
+                    val stream = ByteArrayOutputStream()
+                    frame.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                    windowFrames.add(stream.toByteArray())
+                    windowFrameTimesMs.add(timeMs)
+                  } finally {
+                    frame.recycle()
+                  }
+                }
+              }
+
+              if (windowFrames.isEmpty()) {
+                Log.e(TAG, "Failed to extract frames for window [${startMs}ms, ${endMs}ms]")
+                embeddingFailed = true
+                embeddingErrorType = "videomomentfinder_process_frame_extraction_error"
+                embeddingFailureCausedByVideo = true
+                break
+              }
+
+              val extractor = audioExtractor
+              val audioSlices =
+                if (interleaveAudio && extractor != null) {
+                  readWindowAudioSlices(extractor, startMs, endMs, windowFrames.size)
+                } else {
+                  emptyList()
+                }
+              val recordId = windowRecordId(project.id, startMs, endMs)
+              val metadata =
+                mapOf(
+                  METADATA_KEY_PARENT_ID to project.id,
+                  METADATA_KEY_START_TIME_MS to startMs.toString(),
+                  METADATA_KEY_END_TIME_MS to endMs.toString(),
+                )
+
+              var failure =
+                indexWindow(
+                  service = service,
+                  recordId = recordId,
+                  parts = buildWindowEmbedParts(windowFrames, windowFrameTimesMs, audioSlices),
+                  metadata = metadata,
+                )
+              if (failure != null && interleaveAudio && indexedWindowCount == 0) {
+                // The model declared audio support but the engine refused the audio part, which is
+                // what an audio encoder that cannot run on the configured backend looks like from
+                // here. Retry this window without audio and keep the rest of the pass frame-only,
+                // so that every window of this project still lands in a single embedding space.
+                Log.w(
+                  TAG,
+                  "Audio-interleaved indexing failed on the first window; falling back to indexing" +
+                    " frames only for project ${project.id}",
+                  failure,
+                )
+                interleaveAudio = false
+                audioExtractor?.close()
+                audioExtractor = null
+                failure =
+                  indexWindow(
+                    service = service,
+                    recordId = recordId,
+                    parts = buildWindowEmbedParts(windowFrames, windowFrameTimesMs),
+                    metadata = metadata,
+                  )
+              }
+              if (failure != null) {
+                Log.e(TAG, "Failed to index window [${startMs}ms, ${endMs}ms]", failure)
+                embeddingFailed = true
+                embeddingErrorType = "videomomentfinder_process_index_window_error"
+                embeddingErrorMessage = failure.message
+                break
+              }
+              indexedWindowCount++
+
+              Log.d(
+                TAG,
+                "Indexed window [${startMs}ms, ${endMs}ms] with ${windowFrames.size} frames" +
+                  if (interleaveAudio) " and interleaved audio" else "",
+              )
+
+              val progress = (index + 1).toFloat() / totalWindows.toFloat()
+              _uiState.update { state ->
+                if (isCurrentProcessingProject(project.id, state)) {
+                  state.copy(projectProcessProgress = progress)
+                } else {
+                  state
+                }
+              }
+              // Yield to allow UI thread and GPU RenderThread to smoothly draw frames
+              delay(15L)
+            }
+          } catch (e: CancellationException) {
+            throw e
+          } catch (e: Exception) {
+            Log.e(TAG, "Error generating frame embeddings for project ${project.id}", e)
+            embeddingFailed = true
+            embeddingErrorType = "videomomentfinder_process_embedding_error"
+            embeddingErrorMessage = e.message
+          } finally {
+            retriever.release()
+            audioExtractor?.close()
+          }
+
+          if (embeddingFailed || indexedWindowCount == 0) {
+            Log.e(
+              TAG,
+              "Frame embedding generation failed for project ${project.id}; aborting without marking processed",
+            )
+            // Record the failure before the discard below: if the discard throws, the UI must not
+            // be left stuck showing a processing indicator forever.
+            // A null error type means nothing threw, so the pass simply produced no windows to
+            // index.
+            markProcessingFailed(
+              project.id,
+              embeddingErrorType ?: "videomomentfinder_process_no_windows_indexed",
+              embeddingErrorMessage,
+              causedByVideo = embeddingFailureCausedByVideo,
+            )
+            try {
+              val discardedRecordCount =
+                service.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
+              Log.d(
+                TAG,
+                "Discarded $discardedRecordCount partially indexed window(s) for project" +
+                  " ${project.id}",
+              )
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              Log.e(TAG, "Failed to discard partially indexed windows for ${project.id}", e)
+            }
+            return@withContext
+          }
+
+          // Step 5: Persist configuration parameters to DataStore. The embeddings themselves now
+          // live in the vector store.
+          var updatedProject: VideoMomentProject = project
+          dataStore.updateData { data ->
+            val modifiedProjects =
+              data.projectsList.map { p ->
+                if (p.id == project.id) {
+                  val newProject = p.copy {
+                    isProcessed = true
+                    this.framesPerWindow = framesPerWindow
+                    this.windowDurationSec = windowDurationSec
+                    this.overlapDurationSec = overlapDurationSec
+                    this.topK = topK
+                    this.includeAudio = includeAudio
+                    indexedWithAudioSupport = effectiveAudioSupport
+                  }
+                  updatedProject = newProject
+                  newProject
+                } else {
+                  p
+                }
+              }
+            data.copy {
+              projects.clear()
+              projects += modifiedProjects
+            }
+          }
+          projectMarkedProcessed = true
+
+          // Logged separately from the pass request because whether audio was actually interleaved
+          // is only known once the model and the video's audio track have both been inspected.
+          firebaseAnalytics?.logEvent(
+            GalleryEvent.GENERATE_ACTION.id,
+            Bundle().apply {
+              putString("capability_name", BuiltInTaskId.VIDEO_MOMENT_FINDER)
+              putString("action", "process_project_complete")
+              putBoolean("include_audio", includeAudio)
+              putBoolean("audio_supported", audioSupported)
+              putBoolean("audio_interleaved", interleaveAudio)
+              putInt("indexed_window_count", indexedWindowCount)
+            },
+          )
+
+          // Step 6: Update UI state with the processed project and clear progress.
+          _uiState.update { state ->
+            val isCurrent = isCurrentProcessingProject(project.id, state)
+            state.copy(
+              selectedProject =
+                if (state.selectedProject?.id == project.id) {
+                  updatedProject
+                } else {
+                  state.selectedProject
+                },
+              projectProcessProgress = if (isCurrent) null else state.projectProcessProgress,
+            )
+          }
+
+          // Step 7: Automatically execute search if a pending query was specified.
+          if (!searchQueryAfterProcess.isNullOrBlank()) {
+            searchForMoment(updatedProject, searchQueryAfterProcess)
+          }
         }
       } catch (cancelled: CancellationException) {
         // A cancelled Cloud request may have followed earlier successful windows. Remove those
