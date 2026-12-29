@@ -318,7 +318,10 @@ class NativeAgentRuntimeExecutor(
     context: AgentExecutionContext,
     request: AgentRequest,
   ): Flow<AgentEvent> {
-    if (usingFallback) return fallbackExecutor.executeStream(context, request)
+    if (usingFallback) {
+      config?.let { validateAskImageRequest(it, request) }
+      return fallbackExecutor.executeStream(context, request)
+    }
     return flow {
       val job = currentCoroutineContext()[Job]
       activeJob.set(job)
