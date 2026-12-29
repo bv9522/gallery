@@ -178,9 +178,7 @@ open class LlmChatViewModelBase(
    * Called when a Local session transition fails or is cancelled. Subclasses may retire
    * backend-specific lifecycle state after the runtime has finished cancellation cleanup.
    */
-  protected open suspend fun onAskImageSessionTransitionAborted() {
-    runtimeExecutor.awaitIdle()
-  }
+  protected open suspend fun onAskImageSessionTransitionAborted() = Unit
 
   private fun requestCloudAskImageSessionRetirement() {
     val snapshot = cloudAskImageSessionLifecycle.snapshot()
@@ -1610,6 +1608,15 @@ llmSessionManager, dataStoreRepository, ioDispatcher) {
   override fun isLocalAskImageSessionActive(identity: AskImageSessionIdentity): Boolean {
     val snapshot = askImageSessionLifecycle.snapshot()
     return snapshot.phase == AskImageSessionLifecycle.Phase.ACTIVE && snapshot.identity == identity
+  }
+
+  override suspend fun onAskImageSessionTransitionAborted() {
+    runtimeExecutor.awaitIdle()
+    val snapshot = askImageSessionLifecycle.snapshot()
+    if (snapshot.phase == AskImageSessionLifecycle.Phase.CANCELLING) {
+      val previousIdentity = checkNotNull(snapshot.identity)
+      askImageSessionLifecycle.completeCancellation(previousIdentity)
+    }
   }
 
   private fun requestPreviousSessionRetirement() {
