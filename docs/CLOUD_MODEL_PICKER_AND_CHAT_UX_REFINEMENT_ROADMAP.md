@@ -988,6 +988,15 @@ The architecture work is underway in A and B, and C is now in source implementat
 
 **Acceptance:** UI/state tests demonstrate the same user-facing affordances and behavior for Local and Cloud, with only necessary backend status/consent information varying. Existing Local Ask Image behavior remains intact.
 
+**Slice E implementation checkpoint (2026-12-29):**
+- Added a shared Ask Image operation selector used by both Local and Cloud composers. It presents only operations actually supported by the active backend/model. Local currently advertises image understanding only; Cloud choices remain driven by exact-model Gallery adapter evidence and adjust to the selected image attachments.
+- Fixed the Cloud empty-conversation state to use the same Ask Image title, instructions, typography, heading semantics, and scroll behavior as the Local Ask Image screen.
+- Extracted the Ask Image image thumbnail/remove affordance into a shared composable and applied it to both Local and Cloud Ask Image attachment previews. The change is task-scoped; other Local and Cloud interfaces retain their existing preview components.
+- Added a composer extension point to the common Local chat surface so the shared operation selector sits in the same position above the composer. Both backends continue to use the common composer primitives and shared message-body renderers.
+- Preserved the existing camera/gallery affordances and common history/session controls. Cloud provider identity, model settings, media-transmission consent, and cost acknowledgement remain backend-specific status/authorization information rather than alternate conversation flows.
+- Added unit coverage for Local/Cloud operation projection, capability-sensitive choices before/after image selection, stale-selection fallback, and Local's currently supported operation set. Added Android UI instrumentation coverage for selector interaction, unsupported-option exclusion, shared thumbnail removal, and Cloud/Local Ask Image empty-state parity.
+- **Validation remains deferred:** the new unit and instrumentation tests have not been run. No build, workflow, live provider request, paid inference, or device test was performed.
+
 ### Slice F — Additional image operations and capability completion
 
 - Complete a provider/API evidence review for image editing, image generation, and any other candidate image operations.
