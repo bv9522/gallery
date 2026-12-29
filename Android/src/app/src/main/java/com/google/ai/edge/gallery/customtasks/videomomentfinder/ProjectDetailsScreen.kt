@@ -189,6 +189,7 @@ fun ProjectDetailsScreen(
   bottomPadding: Dp,
   setCustomNavigateUpCallback: ((() -> Unit)?) -> Unit,
   onBackClick: () -> Unit,
+  onChooseEmbeddingBackend: () -> Unit = {},
   onOpenClipEditor:
     (savedClip: VideoClip?, selectedResult: MomentSearchResult?, searchQuery: String) -> Unit =
     { _, _, _ ->
@@ -757,6 +758,25 @@ private fun MomentSearchPanel(
     }
 
     Column(modifier = Modifier.padding(top = 16.dp).fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = if (uiState.isCloudEmbedding) {
+            "Cloud · ${uiState.activeEmbeddingModelIdentity?.substringAfter(':') ?: "embedding model"}"
+          } else {
+            "On-device · Gemma"
+          },
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+        )
+        androidx.compose.material3.TextButton(onClick = onChooseEmbeddingBackend) {
+          Text("Change")
+        }
+      }
       // A search view consisting of an outlined text field for users to submit text queries
       // and a config button to tune processing parameters.
       val primaryContainerColor = MaterialTheme.colorScheme.primaryContainer
