@@ -54,6 +54,7 @@ import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageFile
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageError
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageImage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageMapper
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
@@ -291,7 +292,17 @@ fun ChatViewWrapper(
       }
       val normalizedImages =
         if (taskId == BuiltInTaskId.LLM_ASK_IMAGE) {
-          normalizeLocalAskImageBitmaps(images).map { it.bitmap }
+          try {
+            normalizeLocalAskImageBitmaps(images).map { it.bitmap }
+          } catch (e: IllegalArgumentException) {
+            viewModel.addMessage(
+              model = model,
+              message = ChatMessageError(
+                content = e.message ?: "The selected image cannot be used by Ask Image.",
+              ),
+            )
+            return@ChatView
+          }
         } else {
           images
         }
