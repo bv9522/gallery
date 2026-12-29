@@ -187,6 +187,27 @@ fun normalizeLocalAskImageBitmaps(bitmaps: List<Bitmap>): List<AskImageImageInpu
   return bitmaps.map(AskImageImageInput.LocalBitmap::create)
 }
 
+/** Stable, provider-neutral failures so Local and Cloud surfaces can present errors consistently. */
+sealed interface AskImageFailure {
+  data class InvalidAttachment(val reason: String) : AskImageFailure
+  data class UnsupportedOperation(val operation: AskImageOperation, val reason: String) : AskImageFailure
+  data class BackendUnavailable(val backend: AskImageBackend, val reason: String) : AskImageFailure
+  data object Cancelled : AskImageFailure
+  data class ExecutionFailed(val message: String, val retryable: Boolean) : AskImageFailure
+}
+
+/** A normalized result; editing/generation may return image payloads as well as text. */
+data class AskImageConversationResponse(
+  val text: String = "",
+  val images: List<AskImageImageInput> = emptyList(),
+) {
+  init {
+    require(text.isNotBlank() || images.isNotEmpty()) {
+      "Ask Image responses must contain text or at least one image."
+    }
+  }
+}
+
 /** A complete, backend-neutral Ask Image turn. */
 data class AskImageConversationRequest(
   val identity: AskImageSessionIdentity,
