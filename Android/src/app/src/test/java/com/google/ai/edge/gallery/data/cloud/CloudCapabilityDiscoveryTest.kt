@@ -609,6 +609,22 @@ class CloudCapabilityDiscoveryTest {
     assertFalse("Image output metadata alone is not a tested Gallery generation adapter", outputEligibility.eligible)
     assertTrue(outputEligibility.operationResults.all { !it.eligible })
 
+    val imageEditingCandidate = imageUnderstandingOnly.copy(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        outputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      ),
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+      capabilitySourceUrl = CloudCapabilityDiscoveryEngine.GEMINI_CONTENT_DOC,
+    )
+    val editing = engine.discover(imageEditingCandidate, CloudOperation.IMAGE_EDITING)
+    assertEquals(CloudEvidenceStatus.VERIFIED, editing.modelCapability.status)
+    assertEquals(CloudEvidenceStatus.VERIFIED, editing.providerOperation.status)
+    assertFalse("Image input and output do not replace a Gallery editing adapter", editing.eligible)
+    assertTrue(editing.reasons.any { it.contains("adapter", ignoreCase = true) })
+
     val embeddingOnly = model(modalities = setOf(ModelModality.TEXT)).copy(
       id = "openai/exact-embedding-model",
       modelType = CloudModelType.EMBEDDING,
