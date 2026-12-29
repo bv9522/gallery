@@ -238,6 +238,27 @@ class GeminiEmbeddingApiTest {
       rateLimitClient.close()
     }
 
+    var longRetryAfterRequests = 0
+    val longRetryAfterClient = HttpClient(MockEngine {
+      longRetryAfterRequests++
+      respond(
+        """{"error":{"code":503,"message":"retry later"}}""",
+        HttpStatusCode.ServiceUnavailable,
+        headersOf(HttpHeaders.ContentType to listOf("application/json"), "Retry-After" to listOf("61")),
+      )
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(longRetryAfterClient, FakeCredentialStore("key"))
+        .create(testModel())
+      val failure = runCatching {
+        provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("respect retry ceiling"))))))
+      }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(1, longRetryAfterRequests)
+    } finally {
+      longRetryAfterClient.close()
+    }
+
     var networkRequests = 0
     val networkClient = HttpClient(MockEngine {
       networkRequests++
