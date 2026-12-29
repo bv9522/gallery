@@ -570,11 +570,12 @@ class CloudModelPickerInstrumentedTest {
       }
     }
 
+    scrollPickerTo("ask_image_excluded_models_toggle")
     composeRule.onNodeWithTag("ask_image_excluded_models_toggle").performClick()
     composeRule.onNodeWithTag("ask_image_excluded_embedding-only").assertExists()
     composeRule.onNodeWithText("Embedding Only Model").assertExists()
     composeRule.onNodeWithText("embedding-only").assertExists()
-    composeRule.onNodeWithText("Not established").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Not established").fetchSemanticsNodes().isNotEmpty())
   }
 
   @Test
@@ -597,9 +598,9 @@ class CloudModelPickerInstrumentedTest {
 
     composeRule.onNodeWithTag("model_details_image-candidate").performClick()
     composeRule.onNodeWithText("Ask Image operation eligibility").assertExists()
-    composeRule.onNodeWithText("Image understanding").assertExists()
-    composeRule.onNodeWithText("Image editing").assertExists()
-    composeRule.onNodeWithText("Image generation").assertExists()
+    assertTrue(composeRule.onAllNodesWithText("Image understanding").fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Image editing").fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Image generation").fetchSemanticsNodes().isNotEmpty())
   }
 
   @Test
