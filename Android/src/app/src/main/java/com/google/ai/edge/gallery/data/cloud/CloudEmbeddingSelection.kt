@@ -40,6 +40,18 @@ data class CloudEmbeddingModelChoice(
   val exactIdentity: String get() = "${model.provider}:${model.id}"
 }
 
+/**
+ * Video Moment currently requires locally supplied image bytes plus text search embeddings.
+ * Gemini Embedding 2 is the only adapter in this implementation with that executable profile;
+ * OpenRouter's remote-URL image support is deliberately not treated as local-byte support.
+ */
+fun CloudEmbeddingModelChoice.isVideoMomentEligible(): Boolean =
+  galleryAdapterReady &&
+    !catalogIsStale &&
+    catalogSource == CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG &&
+    model.provider == CloudProvider.GEMINI_DEVELOPER &&
+    model.id == "gemini-embedding-2"
+
 object CloudEmbeddingModelProjection {
   private const val GEMINI_EMBEDDING_2_ID = "gemini-embedding-2"
 
