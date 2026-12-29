@@ -806,7 +806,11 @@ open class LlmChatViewModelBase(
                 CloudTurnOutcome.UNCERTAIN
               } else CloudTurnOutcome.FAILED
               if (!terminalGate.complete(outcome)) return@collect
-              askImageTurnLifecycle?.fail()
+              if (event.outcome == AgentEvent.FailureOutcome.UNCERTAIN) {
+                askImageTurnLifecycle?.markUncertain()
+              } else {
+                askImageTurnLifecycle?.fail()
+              }
               onTerminal(outcome)
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
