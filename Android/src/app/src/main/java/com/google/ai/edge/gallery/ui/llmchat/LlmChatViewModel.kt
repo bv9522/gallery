@@ -499,6 +499,9 @@ open class LlmChatViewModelBase(
             // The existing Cloud adapter owns media serialization and consent-gated attachment
             // transport. Keep those payloads in AgentRequest rather than copying bytes here.
             images = emptyList(),
+            externalImageAttachmentCount = attachments.count { attachment ->
+              attachment is Attachment.ImageBitmap || attachment is Attachment.ImageUri
+            },
           )
         } catch (error: IllegalArgumentException) {
           onError(error.message ?: "The Cloud Ask Image request is invalid.")
