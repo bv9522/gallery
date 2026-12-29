@@ -101,27 +101,24 @@ class CloudInferenceTransportTest {
   @Test
   fun openRouterRejectsUnsupportedAttachmentMimeBeforeDispatch() = runBlocking {
     var attempts = 0
-    var capturedBody = ""
-    val client = HttpClient(MockEngine { request ->
+    val client = HttpClient(MockEngine {
       attempts++
-      capturedBody = (request.body as TextContent).text
       respond(
-        """{"choices":[{"message":{"content":"Accepted"},"finish_reason":"stop"}]}""",
+        """{"choices":[{"message":{"content":"Unexpected request"},"finish_reason":"stop"}]}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
     })
     try {
-      val source = openRouterSource(client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")))
-      val quickTimeResult = source.generate(attachmentRequest(
-        CloudProvider.OPENROUTER, CloudOperation.VIDEO_ANALYSIS,
-        CloudChatAttachment("clip.mov", "video/quicktime", byteArrayOf(1)),
-      ))
-      assertEquals("Accepted", quickTimeResult.text)
-      assertTrue(capturedBody.contains("data:video/mov;base64,AQ=="))
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
       val unsupported = listOf(
-        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mov", "video/quicktime", byteArrayOf(1)),
+        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1)),
         CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.avi", "video/avi", byteArrayOf(1)),
+        CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.opus", "audio/opus", byteArrayOf(1)),
       )
       unsupported.forEach { (operation, attachment) ->
         val failure = runCatching {
@@ -130,8 +127,10 @@ class CloudInferenceTransportTest {
         assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
         assertTrue(failure.message.orEmpty().contains("does not support attachment MIME type"))
       }
-      assertEquals(1, attempts)
-    } finally { client.close() }
+      assertEquals("Unsupported attachments must be rejected before Chat Completions dispatch.", 0, attempts)
+    } finally {
+      client.close()
+    }
   }
 
   @Test
