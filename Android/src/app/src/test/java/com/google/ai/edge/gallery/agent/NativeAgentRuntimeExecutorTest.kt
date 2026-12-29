@@ -150,6 +150,38 @@ class NativeAgentRuntimeExecutorTest {
   }
 
   @Test
+  fun askImageBypassesDeterministicNativeIntentRoutingEvenWithoutAttachments() {
+    assertFalse(
+      shouldResolveDeterministicIntent(
+        taskId = com.google.ai.edge.gallery.data.BuiltInTaskId.LLM_ASK_IMAGE,
+        hasAttachments = false,
+        agentToolsAvailable = true,
+      ),
+    )
+    assertTrue(
+      shouldResolveDeterministicIntent(
+        taskId = "llm_chat",
+        hasAttachments = false,
+        agentToolsAvailable = true,
+      ),
+    )
+    assertFalse(
+      shouldResolveDeterministicIntent(
+        taskId = "llm_chat",
+        hasAttachments = true,
+        agentToolsAvailable = true,
+      ),
+    )
+    assertFalse(
+      shouldResolveDeterministicIntent(
+        taskId = "llm_chat",
+        hasAttachments = false,
+        agentToolsAvailable = false,
+      ),
+    )
+  }
+
+  @Test
   fun askImageRuntimeAcceptsMatchingCloudIdentityAndImageAttachments() {
     val config = askImageCloudConfig()
     validateAskImageRuntimeRequest(config, askImageRequest())
