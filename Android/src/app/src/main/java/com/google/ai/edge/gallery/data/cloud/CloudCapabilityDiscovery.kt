@@ -242,6 +242,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_IMAGE_JSON("CloudInferenceTransportTest", "geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"),
   IMAGE_INPUT_COUNT_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches"),
   IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches"),
+  REMOTE_IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "geminiRejectsUnsupportedRemoteAskImageMimeBeforeDispatch"),
   GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
   GEMINI_VIDEO_JSON("CloudInferenceTransportTest", "geminiVideoAnalysisSupportsInlineAndLargeProviderHostedVideoFiles"),
   GEMINI_DOCUMENT_JSON("CloudInferenceTransportTest", "geminiSerializesPdfAsInlineDataWithoutProviderRequest"),
@@ -454,7 +455,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_STREAM_TOOL_VALIDATION,
         GalleryAdapterTestCase.GEMINI_SSE_FRAMING,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.REMOTE_IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
