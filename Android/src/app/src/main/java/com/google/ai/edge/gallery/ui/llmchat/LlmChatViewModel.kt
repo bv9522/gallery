@@ -705,7 +705,13 @@ open class LlmChatViewModelBase(
               val outcome =
                 if (emptyAskImageResult) CloudTurnOutcome.FAILED else CloudTurnOutcome.COMPLETED
               if (!terminalGate.complete(outcome)) return@collect
-              if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) return@collect
+              if (emptyAskImageResult) {
+                if (askImageTurnLifecycle != null && !askImageTurnLifecycle.rejectResponse()) {
+                  return@collect
+                }
+              } else if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) {
+                return@collect
+              }
               onTerminal(outcome)
               if (firstRun) {
                 firstRun = false
@@ -775,8 +781,12 @@ open class LlmChatViewModelBase(
               }
               val errorMessage =
                 if (askImageRequest != null) {
+                  val uncertain = askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
                   AskImageFailure.ExecutionFailed(
-                    event.errorMessage,
+                    if (uncertain) {
+                      "The image request may have reached the provider, but no reliable final result was received. " +
+                        "Gallery will not resend it automatically. ${event.errorMessage}"
+                    } else event.errorMessage,
                     retryable = false,
                   ).toUserMessage()
                 } else {
@@ -816,6 +826,7 @@ open class LlmChatViewModelBase(
         }
         if (!terminalGate.isTerminal) {
           val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+          askImageTurnLifecycle?.fail()
           if (terminalGate.complete(outcome)) {
             onTerminal(outcome)
             setInProgress(false)
@@ -844,6 +855,7 @@ open class LlmChatViewModelBase(
         }
       } catch (cancelled: CancellationException) {
         val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+        askImageTurnLifecycle?.cancel()
         if (terminalGate.complete(outcome)) {
           withContext(NonCancellable) {
             onTerminal(outcome)
@@ -868,6 +880,7 @@ open class LlmChatViewModelBase(
         throw cancelled
       } catch (error: Exception) {
         val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
+        askImageTurnLifecycle?.fail()
         if (terminalGate.complete(outcome)) {
           onTerminal(outcome)
           setInProgress(false)
@@ -1219,9 +1232,6 @@ open class LlmChatViewModelBase(
             }
           }
           is AgentEvent.LoopTerminated -> {
-            if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) {
-              return@collect
-            }
             terminalEventReceived = true
             if (firstRun) {
               firstRun = false
@@ -1260,6 +1270,7 @@ open class LlmChatViewModelBase(
                 normalizedAskImageResponse == null &&
                 !hasVisibleAssistantResponse
             ) {
+              askImageTurnLifecycle?.rejectResponse()
               val errorMessage =
                 AskImageFailure.ExecutionFailed(
                   "The selected model completed without returning a response.",
@@ -1270,6 +1281,9 @@ open class LlmChatViewModelBase(
               setInProgress(false)
               persistCurrentSession(model = model, taskId = currentTaskId)
               onError(errorMessage)
+              return@collect
+            }
+            if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) {
               return@collect
             }
             if (
