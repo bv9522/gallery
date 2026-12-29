@@ -64,15 +64,15 @@ import com.google.ai.edge.gallery.data.awaitInitialization
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageBackend
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationRequest
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageConversationResponse
-import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImageInput
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageFailure
-import com.google.ai.edge.gallery.ui.llmchat.askimage.toUserMessage
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImageInput
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessage
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessageRole
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionIdentity
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionLifecycle
 import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
+import com.google.ai.edge.gallery.ui.llmchat.askimage.toUserMessage
 import com.google.ai.edge.gallery.di.IoDispatcher
 import com.google.ai.edge.gallery.proto.ChatSessionProto
 import com.google.ai.edge.gallery.tools.ToolAction
@@ -704,7 +704,10 @@ open class LlmChatViewModelBase(
               }
               val errorMessage =
                 if (askImageRequest != null) {
-                  AskImageFailure.ExecutionFailed(event.errorMessage, retryable = false).toUserMessage()
+                  AskImageFailure.ExecutionFailed(
+                    event.errorMessage,
+                    retryable = false,
+                  ).toUserMessage()
                 } else {
                   event.errorMessage
                 }
@@ -1168,7 +1171,10 @@ open class LlmChatViewModelBase(
           is AgentEvent.Error -> {
             val errorMessage =
               if (askImageRequest != null) {
-                AskImageFailure.ExecutionFailed(event.errorMessage, retryable = false).toUserMessage()
+                AskImageFailure.ExecutionFailed(
+                  event.errorMessage,
+                  retryable = false,
+                ).toUserMessage()
               } else {
                 event.errorMessage
               }
