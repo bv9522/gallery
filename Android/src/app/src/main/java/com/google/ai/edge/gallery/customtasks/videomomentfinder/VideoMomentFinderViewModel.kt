@@ -1665,7 +1665,7 @@ constructor(
             // unprocessed unless the commit landed, and a later pass can safely reconcile them.
             preserveCompletedIndexOnCancellation = true
             var updatedProject: VideoMomentProject = project
-            dataStore.updateData {
+            dataStore.updateData { data ->
               val modifiedProjects =
                 data.projectsList.map { p ->
                   if (p.id == project.id) {
@@ -1727,7 +1727,10 @@ constructor(
           // those while the same index is still active; never touch a replacement index. Once all
           // windows are complete, preserve them across cancellation of the final DataStore commit.
           val cleanupIndex = serviceForCancellationCleanup
-          if (!preserveCompletedIndexOnCancellation && cleanupIndex != null && videoMomentIndex === cleanupIndex) {
+          if (
+            !preserveCompletedIndexOnCancellation && cleanupIndex != null &&
+              videoMomentIndex === cleanupIndex
+          ) {
             try {
               withContext(NonCancellable + ioDispatcher) {
                 cleanupIndex.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
