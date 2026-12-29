@@ -346,7 +346,8 @@ fun VideoMomentFinderScreen(
                 bottomPadding = bottomPadding,
                 setCustomNavigateUpCallback = setCustomNavigateUpCallback,
                 onBackClick = { viewModel.closeSelectedProject() },
-                onChooseEmbeddingBackend = ::openCloudEmbeddingPicker,
+                onChooseEmbeddingBackend =
+                  if (navigateToCloudModels != null) ::openCloudEmbeddingPicker else null,
                 onOpenClipEditor = { savedClip, selectedResult, query ->
                   clipEditorArgs =
                     ClipEditorArgs(
