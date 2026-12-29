@@ -123,7 +123,7 @@ fun VideoMomentFinderScreen(
     showCloudConsent = false
   }
 
-  if (showOnboarding) {
+  if (showOnboarding && !showCloudPicker) {
     VideoMomentFinderOnboardingDialog()
   }
 
@@ -220,7 +220,10 @@ fun VideoMomentFinderScreen(
                 horizontalArrangement = Arrangement.End,
               ) {
                 OutlinedButton(onClick = openCloudEmbeddingPicker) {
-                  Text(if (cloudSessionState.activeModelIdentity == null) "Cloud embeddings" else "Change embedding model")
+                  Text(
+                    cloudSessionState.activeModelIdentity?.let { "Cloud · ${it.substringAfter(':')}" }
+                      ?: "Choose embedding",
+                  )
                 }
               }
             }
