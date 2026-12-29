@@ -62,6 +62,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelProjection
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingCatalogSource
 import com.google.ai.edge.gallery.data.cloud.isEmbeddingProvider
+import com.google.ai.edge.gallery.data.cloud.isVideoMomentEligible
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
@@ -116,15 +117,11 @@ fun CloudModelPickerScreen(
   }
   val selectableEmbeddingModels = embeddingChoices
     .filter { choice ->
-      choice.galleryAdapterReady &&
-        !choice.catalogIsStale &&
-        (
-          pickerMode != CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER ||
-            (
-              choice.catalogSource == CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG &&
-                choice.model.id == "gemini-embedding-2"
-            )
-        )
+      if (pickerMode == CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER) {
+        choice.isVideoMomentEligible()
+      } else {
+        choice.galleryAdapterReady && !choice.catalogIsStale
+      }
     }
     .map { it.model }
   val configured = provider in state.configuredProviders
