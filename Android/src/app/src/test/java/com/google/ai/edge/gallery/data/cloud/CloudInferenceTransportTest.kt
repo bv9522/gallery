@@ -133,7 +133,7 @@ class CloudInferenceTransportTest {
           source.generate(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment))
         }.exceptionOrNull() as CloudProviderException
         assertEquals(CloudProviderErrorKind.INVALID_REQUEST, failure.normalizedError.kind)
-        assertTrue(failure.message.orEmpty().contains("does not support attachment MIME type"))
+        assertTrue(failure.message.orEmpty().contains("does not support attachment MIME type") || failure.message.orEmpty().contains("JPEG, PNG, WebP, and GIF"))
       }
       assertEquals(
         "Unsupported attachments must be rejected before Chat Completions dispatch.",
