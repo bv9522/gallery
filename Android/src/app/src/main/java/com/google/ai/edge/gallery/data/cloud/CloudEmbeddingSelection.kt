@@ -12,7 +12,11 @@ import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
 enum class CloudModelPickerMode {
   INTERFACE_MODEL,
   EMBEDDING_PROVIDER,
+  VIDEO_MOMENT_EMBEDDING_PROVIDER,
 }
+
+val CloudModelPickerMode.isEmbeddingProvider: Boolean
+  get() = this != CloudModelPickerMode.INTERFACE_MODEL
 
 enum class CloudEmbeddingCatalogSource {
   GEMINI_MODEL_CATALOG,
