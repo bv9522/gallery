@@ -16,9 +16,11 @@
 
 package com.google.ai.edge.gallery.ui.llmchat.askimage
 
+import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -53,6 +55,29 @@ class AskImageOperationSelectorInstrumentedTest {
     compose.onNodeWithTag("ask_image_operation_selector").performClick()
     compose.onNodeWithText("Edit image").performClick()
     compose.runOnIdle { assertEquals(AskImageOperation.EDITING, selected) }
+  }
+
+  @Test
+  fun sharedImagePreviewExposesTheSameRemovableThumbnail() {
+    val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+    var removed = false
+    try {
+      compose.setContent {
+        MaterialTheme {
+          AskImageImagePreview(
+            bitmap = bitmap,
+            contentDescription = "Selected image preview",
+            onRemove = { removed = true },
+          )
+        }
+      }
+
+      compose.onNodeWithContentDescription("Selected image preview").assertIsDisplayed()
+      compose.onNodeWithContentDescription("Remove image").performClick()
+      compose.runOnIdle { assertEquals(true, removed) }
+    } finally {
+      bitmap.recycle()
+    }
   }
 
   @Test
