@@ -514,8 +514,14 @@ open class LlmChatViewModelBase(
       }
     if (askImageRequest != null) {
       val snapshot = cloudAskImageSessionLifecycle.snapshot()
-      if (snapshot.phase != AskImageSessionLifecycle.Phase.ACTIVE || snapshot.identity != askImageRequest.identity) {
-        onError("The active Cloud Ask Image session does not match this request. Reinitialize the session before sending.")
+      if (
+        snapshot.phase != AskImageSessionLifecycle.Phase.ACTIVE ||
+          snapshot.identity != askImageRequest.identity
+      ) {
+        onError(
+          "The active Cloud Ask Image session does not match this request. " +
+            "Reinitialize the session before sending.",
+        )
         return
       }
     }
@@ -868,7 +874,10 @@ open class LlmChatViewModelBase(
         null
       }
     if (askImageRequest != null && !isLocalAskImageSessionActive(askImageRequest.identity)) {
-      onError("The active Local Ask Image session does not match this request. Reinitialize the session before sending.")
+      onError(
+        "The active Local Ask Image session does not match this request. " +
+          "Reinitialize the session before sending.",
+      )
       return
     }
     viewModelScope.launch(Dispatchers.Default) {
