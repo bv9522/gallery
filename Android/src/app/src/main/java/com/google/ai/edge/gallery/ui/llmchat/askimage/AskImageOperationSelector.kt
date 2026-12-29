@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 /** One operation selector shared by Local and Cloud Ask Image composers. */
 @Composable
 fun AskImageOperationSelector(
-  selectedOperation: AskImageOperation,
+  selectedOperation: AskImageOperation?,
   availableOperations: List<AskImageOperation>,
   enabled: Boolean,
   onOperationSelected: (AskImageOperation) -> Unit,
@@ -54,7 +54,7 @@ fun AskImageOperationSelector(
         modifier = Modifier.testTag("ask_image_operation_selector"),
       ) {
         Text(
-          text = selectedOperation.label(),
+          text = selectedOperation?.label() ?: "No supported operation",
           modifier = Modifier.testTag("ask_image_selected_operation"),
         )
       }
