@@ -338,18 +338,24 @@ internal fun CloudAttachmentPreview(
     Box(contentAlignment = Alignment.TopEnd) {
       Image(
         bitmap = selected.imagePreview.asImageBitmap(),
-        contentDescription = "Preview of ${selected.displayName}",
+        contentDescription = stringResource(R.string.cd_image_thumbnail),
         modifier = Modifier.height(80.dp)
           .shadow(2.dp, shape = RoundedCornerShape(8.dp))
           .clip(RoundedCornerShape(8.dp))
           .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
       )
-      IconButton(
-        onClick = onRemove,
-        modifier = Modifier.size(28.dp)
-          .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+      Box(
+        modifier = Modifier.offset(x = 10.dp, y = (-10).dp)
+          .clip(CircleShape)
+          .background(MaterialTheme.colorScheme.surface)
+          .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+          .clickable { onRemove() },
       ) {
-        Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
+        Icon(
+          Icons.Rounded.Close,
+          contentDescription = stringResource(R.string.cd_delete_icon),
+          modifier = Modifier.padding(3.dp).size(16.dp),
+        )
       }
     }
   } else {
