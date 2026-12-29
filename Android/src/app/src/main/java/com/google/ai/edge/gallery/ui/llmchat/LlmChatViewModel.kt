@@ -399,7 +399,7 @@ open class LlmChatViewModelBase(
             cloudModel = selection.model,
             taskId = task.id,
             sessionId = sessionId,
-            supportImage = false,
+            supportImage = task.id == BuiltInTaskId.LLM_ASK_IMAGE,
             supportAudio = false,
             systemInstruction = systemInstruction,
             initialCloudMessages = initialCloudMessages,
