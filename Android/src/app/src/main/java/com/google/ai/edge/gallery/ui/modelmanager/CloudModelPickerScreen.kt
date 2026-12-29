@@ -156,7 +156,13 @@ fun CloudModelPickerScreen(
         }
       }
     }
-    if (!configured) {
+    if (
+      !configured &&
+        !(
+          pickerMode == CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER &&
+            provider == CloudProvider.OPENROUTER
+        )
+    ) {
       Text(
         if (pickerMode.isEmbeddingProvider) {
           "Add an API key to load this provider's live embedding catalog."
