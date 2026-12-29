@@ -63,6 +63,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
 import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperationSelector
+import com.google.ai.edge.gallery.ui.llmchat.askimage.localAskImageOperations
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.emptyStateContent
 import com.google.ai.edge.gallery.ui.theme.emptyStateTitle
@@ -148,7 +149,7 @@ fun LlmAskImageScreen(
     composableAboveComposer = {
       AskImageOperationSelector(
         selectedOperation = AskImageOperation.UNDERSTANDING,
-        availableOperations = listOf(AskImageOperation.UNDERSTANDING),
+        availableOperations = localAskImageOperations(),
         enabled = true,
         onOperationSelected = {},
         modifier = Modifier.fillMaxWidth(),
