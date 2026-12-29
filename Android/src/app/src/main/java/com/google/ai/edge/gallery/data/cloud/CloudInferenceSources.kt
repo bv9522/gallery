@@ -1146,6 +1146,8 @@ private fun cloudOperationRejection(
   },
 )
 
+private const val MAX_CLOUD_IMAGE_INPUT_COUNT = 10
+
 private suspend fun preflightCloudRequest(
   request: CloudInferenceRequest,
   adapterProvider: CloudProvider,
@@ -1166,6 +1168,21 @@ private suspend fun preflightCloudRequest(
   }
   val attachments = request.messages.flatMap { it.attachments }
   val remoteFiles = request.messages.flatMap { it.remoteFileReferences }
+  if (request.operation == CloudOperation.IMAGE_UNDERSTANDING) {
+    val imageInputCount = attachments.count {
+      attachmentModalityForMimeType(it.mimeType) == ModelModality.IMAGE
+    } + remoteFiles.count {
+      attachmentModalityForMimeType(it.mimeType) == ModelModality.IMAGE
+    }
+    if (imageInputCount !in 1..MAX_CLOUD_IMAGE_INPUT_COUNT) {
+      throw CloudProviderException(
+        provider = adapterProvider,
+        statusCode = null,
+        message = "Image understanding requires between 1 and $MAX_CLOUD_IMAGE_INPUT_COUNT image inputs. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
+  }
   val fileConstraints = when (adapterProvider) {
     CloudProvider.GEMINI_DEVELOPER -> GEMINI_FILE_CONSTRAINTS
     CloudProvider.OPENROUTER -> OPENROUTER_FILE_CONSTRAINTS
