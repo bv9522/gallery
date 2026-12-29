@@ -83,6 +83,30 @@ const val DEFAULT_INCLUDE_AUDIO = true
 internal fun VideoMomentProject.effectiveIncludeAudio(): Boolean =
   if (hasIncludeAudio()) includeAudio else DEFAULT_INCLUDE_AUDIO
 
+/**
+ * Marks a project unprocessed before its existing vectors are replaced.
+ *
+ * If reindexing is cancelled or fails after old records are deleted, the persisted project must not
+ * continue claiming that its index is complete.
+ */
+internal fun VideoMomentFinderData.markProjectUnprocessed(projectId: String): VideoMomentFinderData {
+  var projectFound = false
+  val updatedProjects =
+    projectsList.map { project ->
+      if (project.id == projectId) {
+        projectFound = true
+        if (project.isProcessed) project.copy { isProcessed = false } else project
+      } else {
+        project
+      }
+    }
+  if (!projectFound || updatedProjects == projectsList) return this
+  return copy {
+    projects.clear()
+    projects += updatedProjects
+  }
+}
+
 /** Metadata key scoping a vector-store record to the video project that produced it. */
 internal const val METADATA_KEY_PARENT_ID = "parent_id"
 
@@ -1335,6 +1359,42 @@ constructor(
                 project.id,
                 "videomomentfinder_process_image_limit_exceeded",
                 message,
+              )
+              return@withContext
+            }
+
+            // Persist the incomplete state before deleting any previously indexed windows.
+            // Otherwise a cancelled reprocess can remove the old vectors while leaving
+            // isProcessed=true, making the empty index look complete on the next visit.
+            try {
+              val updatedData =
+                dataStore.updateData { data -> data.markProjectUnprocessed(project.id) }
+              if (updatedData.projectsList.none { it.id == project.id }) {
+                markProcessingFailed(
+                  project.id,
+                  "videomomentfinder_process_project_missing",
+                  "The project no longer exists in Video Moment storage.",
+                )
+                return@withContext
+              }
+              _uiState.update { state ->
+                val selected =
+                  state.selectedProject?.takeIf { it.id == project.id }?.copy {
+                    isProcessed = false
+                  }
+                state.copy(
+                  projects = updatedData.projectsList,
+                  selectedProject = selected ?: state.selectedProject,
+                )
+              }
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              Log.e(TAG, "Failed to mark project ${project.id} unprocessed before reindexing", e)
+              markProcessingFailed(
+                project.id,
+                "videomomentfinder_process_mark_unprocessed_error",
+                e.message,
               )
               return@withContext
             }
