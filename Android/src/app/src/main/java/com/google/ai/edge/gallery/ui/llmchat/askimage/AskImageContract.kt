@@ -63,10 +63,16 @@ enum class AskImageMessageRole {
 /** Provider-neutral conversation history entry. System instructions are stored separately. */
 data class AskImageMessage(
   val role: AskImageMessageRole,
-  val text: String,
+  val text: String = "",
+  val images: List<AskImageImageInput> = emptyList(),
 ) {
   init {
-    require(text.isNotBlank()) { "Ask Image history messages must not be blank." }
+    require(text.isNotBlank() || images.isNotEmpty()) {
+      "Ask Image history messages must contain text or an image."
+    }
+    require(images.size <= MAX_IMAGE_COUNT) {
+      "Ask Image history messages support at most $MAX_IMAGE_COUNT images."
+    }
   }
 }
 
@@ -81,21 +87,21 @@ sealed interface AskImageImageInput {
   val width: Int
   val height: Int
 
-  data class LocalBitmap private constructor(
+  class LocalBitmap private constructor(
     val bitmap: Bitmap,
-    override val mimeType: String,
   ) : AskImageImageInput {
+    override val mimeType: String = "image/bitmap"
     override val width: Int get() = bitmap.width
     override val height: Int get() = bitmap.height
 
     companion object {
-      fun create(bitmap: Bitmap, mimeType: String = "image/bitmap"): LocalBitmap {
+      fun create(bitmap: Bitmap): LocalBitmap {
         require(!bitmap.isRecycled) { "Ask Image bitmap has already been recycled." }
         require(bitmap.width > 0 && bitmap.height > 0) { "Ask Image bitmap dimensions are invalid." }
         require(bitmap.width.toLong() * bitmap.height.toLong() <= MAX_IMAGE_PIXELS) {
           "Ask Image bitmap exceeds the maximum pixel count."
         }
-        return LocalBitmap(bitmap, mimeType)
+        return LocalBitmap(bitmap)
       }
     }
   }
