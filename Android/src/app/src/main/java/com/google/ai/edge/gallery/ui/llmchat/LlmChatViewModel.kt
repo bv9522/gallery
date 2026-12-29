@@ -779,9 +779,12 @@ open class LlmChatViewModelBase(
             } else {
               "The request was stopped before submission."
             }
-            addMessage(identity, ChatMessageError(message))
+            val displayMessage =
+              if (askImageRequest != null) AskImageFailure.Cancelled.toUserMessage(message)
+              else message
+            addMessage(identity, ChatMessageError(displayMessage))
             persistCurrentSession(identity, currentTaskId)
-            onError(message)
+            onError(displayMessage)
           }
         }
         throw cancelled
