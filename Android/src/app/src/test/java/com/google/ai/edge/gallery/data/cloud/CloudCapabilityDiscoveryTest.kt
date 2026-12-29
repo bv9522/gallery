@@ -196,11 +196,26 @@ class CloudCapabilityDiscoveryTest {
 
   @Test
   fun videoMomentAcceptsAnyVerifiedVideoOperationWithoutNativeEmbeddingsOrFunctionCalling() {
-    val videoCapableModel = model(
+    val openRouterVideoModel = model(
       modalities = setOf(ModelModality.VIDEO),
       functionCalling = CapabilitySupport.UNSUPPORTED,
     )
+    val videoCapableModel = openRouterVideoModel.copy(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-3.8-flash",
+      displayName = "Gemini 3.8 Flash",
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+      capabilitySourceUrl = "https://ai.google.dev/gemini-api/docs/video-understanding",
+      registryMetadata = openRouterVideoModel.registryMetadata!!.copy(
+        exactModelId = "gemini-3.8-flash",
+      ),
+    )
 
+    assertFalse(
+      "OpenRouter video input is not executable through Gallery's Chat Completions adapter.",
+      engine.discover(openRouterVideoModel, CloudOperation.VIDEO_ANALYSIS).eligible,
+    )
     val eligibility = engine.discoverInterface(videoCapableModel, CloudGalleryInterface.VIDEO_MOMENT)
 
     assertTrue("A verified, executable video operation is sufficient for Video Moment", eligibility.eligible)
