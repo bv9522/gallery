@@ -197,7 +197,6 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
-import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImagePreview
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperationSelector
 import com.google.ai.edge.gallery.ui.llmchat.askimage.resolveAskImageOperationSelection
 import com.google.ai.edge.gallery.ui.theme.customColors
@@ -331,17 +330,9 @@ internal fun updateCloudAttachmentStates(
 internal fun CloudAttachmentPreview(
   selected: CloudPendingAttachment,
   onRemove: () -> Unit,
-  useAskImagePreview: Boolean = false,
 ) {
   if (selected.imagePreview != null) {
-    if (useAskImagePreview) {
-      AskImageImagePreview(
-        bitmap = selected.imagePreview,
-        contentDescription = "Preview of ${selected.displayName}",
-        onRemove = onRemove,
-      )
-    } else {
-      Box(contentAlignment = Alignment.TopEnd) {
+          Box(contentAlignment = Alignment.TopEnd) {
         Image(
           bitmap = selected.imagePreview.asImageBitmap(),
           contentDescription = "Preview of ${selected.displayName}",
@@ -1420,7 +1411,7 @@ fun CloudChatScreen(
                   modelOperationSupport[operation]?.gallerySupported == true
               }
             } else emptyList()
-          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
+          if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE && askImageOperationsForCloud(operationChoices).size > 1) {
             val askImageChoices = askImageOperationsForCloud(operationChoices)
             LaunchedEffect(askImageChoices, selectedCloudOperation) {
               resolveAskImageOperationSelection(
@@ -1486,7 +1477,6 @@ fun CloudChatScreen(
               CloudAttachmentPreview(
                 selected = selected,
                 onRemove = { pendingCloudAttachments.remove(selected) },
-                useAskImagePreview = task.id == BuiltInTaskId.LLM_ASK_IMAGE,
               )
             }
           }

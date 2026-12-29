@@ -139,8 +139,6 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerSurface
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
-import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageImagePreview
-import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.common.AudioClip
 import com.google.ai.edge.gallery.common.TextFile
 import com.google.ai.edge.gallery.common.convertWavToMonoWithMaxSeconds
@@ -464,25 +462,17 @@ fun MessageInputText(
         Spacer(modifier = Modifier.width(16.dp))
 
         for (image in pickedImages) {
-          if (task.id == BuiltInTaskId.LLM_ASK_IMAGE) {
-            AskImageImagePreview(
-              bitmap = image,
+          Box(contentAlignment = Alignment.TopEnd) {
+            Image(
+              bitmap = image.asImageBitmap(),
               contentDescription = stringResource(R.string.cd_image_thumbnail),
-              onRemove = { pickedImages = pickedImages.filter { it != image } },
+              modifier =
+                Modifier.height(80.dp)
+                  .shadow(2.dp, shape = RoundedCornerShape(8.dp))
+                  .clip(RoundedCornerShape(8.dp))
+                  .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
             )
-          } else {
-            Box(contentAlignment = Alignment.TopEnd) {
-              Image(
-                bitmap = image.asImageBitmap(),
-                contentDescription = stringResource(R.string.cd_image_thumbnail),
-                modifier =
-                  Modifier.height(80.dp)
-                    .shadow(2.dp, shape = RoundedCornerShape(8.dp))
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
-              )
-              MediaPanelCloseButton { pickedImages = pickedImages.filter { it != image } }
-            }
+            MediaPanelCloseButton { pickedImages = pickedImages.filter { image != it } }
           }
         }
 

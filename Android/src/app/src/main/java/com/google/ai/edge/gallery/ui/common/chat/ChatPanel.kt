@@ -167,7 +167,6 @@ fun ChatPanel(
   onImageSelected: (bitmaps: List<Bitmap>, selectedBitmapIndex: Int) -> Unit = { _, _ -> },
   onFileSelected: (ChatMessageFile) -> Unit = {},
   showStopButtonInInputWhenInProgress: Boolean = false,
-  composableAboveComposer: @Composable (Model) -> Unit = {},
   showImagePicker: Boolean = false,
   showAudioPicker: Boolean = false,
   showTextFilePicker: Boolean = false,
@@ -889,8 +888,6 @@ fun ChatPanel(
           )
         }
       }
-
-      composableAboveComposer(selectedModel)
 
       MessageInputText(
         task = task,

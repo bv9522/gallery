@@ -61,9 +61,6 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatView
 import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
 import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
-import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
-import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperationSelector
-import com.google.ai.edge.gallery.ui.llmchat.askimage.localAskImageOperations
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.emptyStateContent
 import com.google.ai.edge.gallery.ui.theme.emptyStateTitle
@@ -146,15 +143,6 @@ fun LlmAskImageScreen(
     viewModel = viewModel,
     modelManagerViewModel = modelManagerViewModel,
     taskId = BuiltInTaskId.LLM_ASK_IMAGE,
-    composableAboveComposer = {
-      AskImageOperationSelector(
-        selectedOperation = AskImageOperation.UNDERSTANDING,
-        availableOperations = localAskImageOperations(),
-        enabled = true,
-        onOperationSelected = {},
-        modifier = Modifier.fillMaxWidth(),
-      )
-    },
     navigateUp = navigateUp,
     modifier = modifier,
     allowEditingSystemPrompt = allowEditingSystemPrompt,
@@ -258,7 +246,6 @@ fun ChatViewWrapper(
   onGenerateResponseDone: (Model) -> Unit = {},
   onResetSessionClickedOverride: ((Task, Model, List<ChatMessage>, Boolean) -> Unit)? = null,
   composableBelowMessageList: @Composable (Model) -> Unit = {},
-  composableAboveComposer: @Composable (Model) -> Unit = {},
   emptyStateComposable: @Composable (Model) -> Unit = {},
   allowEditingSystemPrompt: Boolean = false,
   curSystemPrompt: String = "",
@@ -442,7 +429,6 @@ fun ChatViewWrapper(
       }
     },
     showStopButtonInInputWhenInProgress = true,
-    composableAboveComposer = composableAboveComposer,
     onStopButtonClicked = { model -> viewModel.stopResponse(model = model) },
     onSkillClicked = onSkillClicked,
     onMcpClicked = onMcpClicked,
