@@ -1252,7 +1252,7 @@ class CloudCapabilityDiscoveryEngine(
         request = "Gemini BatchEmbedContents requests[] with Content/Part JSON and outputDimensionality",
         response = "Embedding vectors: one validated vector per Content request; no chat rendering",
         source = "https://ai.google.dev/api/embeddings",
-        lifecycle = "Single response; no streaming; coroutine cancellation propagates through Ktor",
+        lifecycle = "Single response; no streaming; one bounded retry for transient network/5xx failures; 429 is not replayed; coroutine cancellation propagates through Ktor",
         endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents",
         streamingEndpoint = null,
         apiFamily = CloudProviderApiFamily.GEMINI_EMBEDDINGS,
@@ -1358,7 +1358,7 @@ class CloudCapabilityDiscoveryEngine(
           streamingOrAsyncLifecycle = if (operation == CloudOperation.VIDEO_GENERATION) {
             "Background Interactions submit/get/cancel/delete; durable local handle reconciliation; bounded caller-driven polling; no automatic submit replay."
           } else if (operation == CloudOperation.EMBEDDINGS) {
-            "Single JSON response; no streaming; coroutine cancellation propagates through Ktor."
+            "Single JSON response; no streaming; one bounded retry for transient network/5xx failures; 429 is not replayed; coroutine cancellation propagates through Ktor."
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
