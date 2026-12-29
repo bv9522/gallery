@@ -1197,6 +1197,16 @@ private suspend fun preflightCloudRequest(
     CloudProvider.OPENROUTER -> OPENROUTER_FILE_CONSTRAINTS
   }
   remoteFiles.forEach { file ->
+    if (request.operation == CloudOperation.IMAGE_UNDERSTANDING &&
+      attachmentModalityForMimeType(file.mimeType) == ModelModality.IMAGE &&
+      !supportsCloudImageMimeType(file.mimeType)
+    ) {
+      throw CloudProviderException(
+        provider = adapterProvider, statusCode = null,
+        message = "Ask Image supports JPEG, PNG, WebP, and GIF image files; received '${normalizedCloudMimeType(file.mimeType)}'. No request was sent.",
+        errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
+      )
+    }
     if (file.provider != adapterProvider || !fileConstraints.capabilities.directModelInputReference) {
       throw CloudProviderException(
         provider = adapterProvider, statusCode = null,
