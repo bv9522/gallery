@@ -574,7 +574,9 @@ class NativeAgentRuntimeExecutor(
       return
     }
     agentModel?.interrupt()
-    activeJob.getAndSet(null)?.cancel(CancellationException("Agent execution interrupted."))
+    // Keep the reference until executeStream's finally block runs so a subsequent suspend
+    // resetSession can join cancellation cleanup instead of assuming cancellation is complete.
+    activeJob.get()?.cancel(CancellationException("Agent execution interrupted."))
   }
 
   override suspend fun resetSession(config: AgentRuntimeConfig) {
@@ -582,7 +584,9 @@ class NativeAgentRuntimeExecutor(
       fallbackExecutor.resetSession(config)
       return
     }
+    val previousExecution = activeJob.get()
     interrupt()
+    previousExecution?.join()
     val previousConfig = this.config
     val effectiveConfig = config.copy(
       actionChannel = config.actionChannel ?: previousConfig?.actionChannel ?: agentTools?.sendActionChannel,
