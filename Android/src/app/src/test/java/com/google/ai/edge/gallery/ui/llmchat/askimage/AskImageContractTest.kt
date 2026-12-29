@@ -132,6 +132,21 @@ class AskImageContractTest {
   }
 
   @Test
+  fun historyCanRetainImageOnlyTurns() {
+    val image =
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 10,
+        height = 10,
+      )
+    val message = AskImageMessage(role = AskImageMessageRole.USER, images = listOf(image))
+    assertTrue(message.text.isEmpty())
+    assertEquals(1, message.images.size)
+    assertFails { AskImageMessage(role = AskImageMessageRole.USER) }
+  }
+
+  @Test
   fun lifecycleRequiresCleanupBeforeSwitchingIdentity() {
     val lifecycle = AskImageSessionLifecycle()
     val local = localIdentity()
@@ -172,7 +187,12 @@ class AskImageContractTest {
     AskImageSessionIdentity(AskImageBackend.LOCAL, null, "gemma-model-id", "session-local")
 
   private fun cloudIdentity() =
-    AskImageSessionIdentity(AskImageBackend.CLOUD, "openrouter", "cloud-model-id", "session-cloud")
+    AskImageSessionIdentity(
+      AskImageBackend.CLOUD,
+      "openrouter",
+      "cloud-model-id",
+      "session-cloud",
+    )
 
   private fun pngBytes() =
     byteArrayOf(
