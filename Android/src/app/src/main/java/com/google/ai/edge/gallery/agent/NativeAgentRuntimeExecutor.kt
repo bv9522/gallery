@@ -973,11 +973,12 @@ class NativeAgentRuntimeExecutor(
       require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
         "Attached file must be non-empty and no larger than 16 MiB."
       }
-      val imageBounds = if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
-        decodeCloudImageBounds(bytes, mimeType)
-      } else {
-        null
-      }
+      val imageBounds =
+        if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
+          decodeCloudImageBounds(bytes, mimeType)
+        } else {
+          null
+        }
       CloudChatAttachment(
         displayName = displayName,
         mimeType = mimeType,
