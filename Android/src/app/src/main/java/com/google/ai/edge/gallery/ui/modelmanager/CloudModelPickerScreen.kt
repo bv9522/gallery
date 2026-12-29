@@ -60,6 +60,8 @@ import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelProjection
+import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingCatalogSource
+import com.google.ai.edge.gallery.data.cloud.isEmbeddingProvider
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.CloudPickerChangeManifest
@@ -113,12 +115,22 @@ fun CloudModelPickerScreen(
     }
   }
   val selectableEmbeddingModels = embeddingChoices
-    .filter { it.galleryAdapterReady && !it.catalogIsStale }
+    .filter { choice ->
+      choice.galleryAdapterReady &&
+        !choice.catalogIsStale &&
+        (
+          pickerMode != CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER ||
+            (
+              choice.catalogSource == CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG &&
+                choice.model.id == "gemini-embedding-2"
+            )
+        )
+    }
     .map { it.model }
   val configured = provider in state.configuredProviders
   val loading = provider in state.loadingProviders
   val activeCatalogLoading = if (
-    pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+    pickerMode.isEmbeddingProvider &&
     provider == CloudProvider.OPENROUTER
   ) state.loadingOpenRouterEmbeddingCatalog else loading
 
@@ -127,11 +139,11 @@ fun CloudModelPickerScreen(
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Text(
-      if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) "Choose an embedding model" else "Choose a cloud model",
+      if (pickerMode.isEmbeddingProvider) "Choose an embedding model" else "Choose a cloud model",
       style = MaterialTheme.typography.headlineSmall,
     )
     Text(
-      if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) {
+      if (pickerMode.isEmbeddingProvider) {
         "Choose a separate provider for Gallery-managed vector embeddings. This does not change the conversational model."
       } else {
         "Cloud models are separate from local Gemma downloads. Provider API usage and pricing depend on the selected model and account."
@@ -148,7 +160,7 @@ fun CloudModelPickerScreen(
     }
     if (!configured) {
       Text(
-        if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) {
+        if (pickerMode.isEmbeddingProvider) {
           "Add an API key to load this provider's live embedding catalog."
         } else {
           "Add an API key to load this provider's live model catalog."
@@ -168,7 +180,7 @@ fun CloudModelPickerScreen(
         onClick = {
           viewModel.saveApiKey(provider, apiKey.trim())
           apiKey = ""
-          if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+          if (pickerMode.isEmbeddingProvider &&
             provider == CloudProvider.OPENROUTER
           ) {
             viewModel.refreshOpenRouterEmbeddingCatalog()
@@ -179,12 +191,12 @@ fun CloudModelPickerScreen(
             provider == CloudProvider.OPENROUTER
           ) viewModel.refreshOpenRouterUsage()
         },
-      ) { Text(if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) "Save key and load embedding catalog" else "Save key and load catalog") }
+      ) { Text(if (pickerMode.isEmbeddingProvider) "Save key and load embedding catalog" else "Save key and load catalog") }
     } else {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
           onClick = {
-            if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+            if (pickerMode.isEmbeddingProvider &&
               provider == CloudProvider.OPENROUTER
             ) viewModel.refreshOpenRouterEmbeddingCatalog() else viewModel.refresh(provider)
           },
@@ -192,7 +204,7 @@ fun CloudModelPickerScreen(
           modifier = Modifier.testTag("refresh_cloud_catalog"),
         ) {
           Text(
-            if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER &&
+            if (pickerMode.isEmbeddingProvider &&
               provider == CloudProvider.OPENROUTER && state.loadingOpenRouterEmbeddingCatalog
             ) "Refreshing embeddings…"
             else if (activeCatalogLoading) "Refreshing…" else "Refresh"
@@ -242,7 +254,7 @@ fun CloudModelPickerScreen(
         Text("Show recent catalog changes (${manifest.addedCount + manifest.changedCount + manifest.disappearedCount + manifest.reappearedCount})")
       }
     }
-    if (pickerMode == CloudModelPickerMode.EMBEDDING_PROVIDER) {
+    if (pickerMode.isEmbeddingProvider) {
       val embeddingCatalogStale = provider == CloudProvider.OPENROUTER &&
         state.openRouterEmbeddingCatalog?.isStale == true
       if (embeddingCatalogStale) {
@@ -258,7 +270,18 @@ fun CloudModelPickerScreen(
         "${embeddingChoices.size} exact embedding models • " +
           if (provider == CloudProvider.GEMINI_DEVELOPER) "Gemini model catalog" else "Dedicated OpenRouter embedding catalog",
       )
-      if (selectableEmbeddingModels.isNotEmpty() && configured) {
+      if (
+        pickerMode == CloudModelPickerMode.VIDEO_MOMENT_EMBEDDING_PROVIDER &&
+          provider == CloudProvider.OPENROUTER
+      ) {
+        Text(
+          "OpenRouter's current image embedding path accepts already-hosted HTTPS image URLs, " +
+            "not Gallery's locally extracted frame bytes. Gallery will not upload frames to a " +
+            "public hosting service, so OpenRouter is not currently eligible for Video Moment.",
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      } else if (selectableEmbeddingModels.isNotEmpty() && configured) {
         CloudModelPickerModelList(
           models = selectableEmbeddingModels,
           onModelSelected = { selectedModel, costAcknowledged ->
