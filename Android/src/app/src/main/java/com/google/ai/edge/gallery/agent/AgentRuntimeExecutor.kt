@@ -118,6 +118,14 @@ interface AgentRuntimeExecutor {
   fun interrupt()
 
   /**
+   * Suspends until the currently active execution has completed cancellation and cleanup.
+   *
+   * Implementations that own asynchronous execution jobs should join the active job here.
+   * The default is appropriate only for executors whose [interrupt] completes synchronously.
+   */
+  suspend fun awaitIdle() = Unit
+
+  /**
    * Resets the active session with updated operational configuration and conversation history.
    *
    * @param config the updated [AgentRuntimeConfig] containing model details, task ID, tool
