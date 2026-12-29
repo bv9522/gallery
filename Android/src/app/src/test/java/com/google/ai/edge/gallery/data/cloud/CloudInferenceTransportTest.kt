@@ -1647,7 +1647,7 @@ data: [DONE]
   }
 
   @Test
-  fun imageUnderstandingRejectsAggregatePayloadOver24MiBPayloadBeforeDispatch() = runBlocking {
+  fun imageUnderstandingRejectsAggregatePayloadOverLimitBeforeDispatch() = runBlocking {
     var attempts = 0
     val client = HttpClient(MockEngine {
       attempts++
