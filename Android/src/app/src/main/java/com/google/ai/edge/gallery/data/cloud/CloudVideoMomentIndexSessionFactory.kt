@@ -64,6 +64,12 @@ class CloudVideoMomentIndexSessionFactory @Inject constructor(
     choice: CloudEmbeddingModelChoice,
     authorization: CloudVideoMomentAuthorization,
   ): CloudVideoMomentIndexSessionResult {
+    if (!choice.isVideoMomentEligible()) {
+      return CloudVideoMomentIndexSessionResult.Rejected(
+        "This Cloud embedding model cannot accept locally extracted Video Moment frames.",
+      )
+    }
+
     val provider = try {
       when (choice.catalogSource) {
         CloudEmbeddingCatalogSource.GEMINI_MODEL_CATALOG -> {
