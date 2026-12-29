@@ -513,6 +513,15 @@ open class LlmChatViewModelBase(
       } else {
         null
       }
+    if (
+      askImageRequest != null &&
+        attachments.any { attachment ->
+          attachment !is Attachment.ImageBitmap && attachment !is Attachment.ImageUri
+        }
+    ) {
+      onError("Ask Image accepts image attachments only.")
+      return
+    }
     if (askImageRequest != null) {
       val snapshot = cloudAskImageSessionLifecycle.snapshot()
       if (
