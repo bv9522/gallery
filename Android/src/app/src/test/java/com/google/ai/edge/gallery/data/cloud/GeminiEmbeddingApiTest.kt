@@ -106,6 +106,15 @@ class GeminiEmbeddingApiTest {
     try {
       val provider = GeminiEmbeddingProviderFactory(client, FakeCredentialStore("key"))
         .create(testModel())
+      val zeroSampleRateFailure = runCatching {
+        EmbedPart.Audio(shortArrayOf(1), sampleRateHz = 0)
+      }.exceptionOrNull()
+      val negativeSampleRateFailure = runCatching {
+        EmbedPart.Audio(shortArrayOf(1), sampleRateHz = -16_000)
+      }.exceptionOrNull()
+      assertTrue(zeroSampleRateFailure is IllegalArgumentException)
+      assertTrue(negativeSampleRateFailure is IllegalArgumentException)
+
       val invalidItems = listOf(
         EmbeddingItem(listOf(EmbedPart.Image(byteArrayOf(1, 2, 3)))),
         EmbeddingItem(listOf(EmbedPart.RemoteImageUrl("https://images.example.test/frame.jpg"))),
