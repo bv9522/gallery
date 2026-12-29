@@ -219,9 +219,14 @@ data class AskImageConversationRequest(
   val history: List<AskImageMessage>,
   val prompt: String,
   val images: List<AskImageImageInput>,
+  /** Count of validated image attachments retained by an existing consent-aware transport. */
+  val externalImageAttachmentCount: Int = 0,
 ) {
   init {
-    require(prompt.isNotBlank() || images.isNotEmpty()) {
+    require(externalImageAttachmentCount in 0..MAX_IMAGE_COUNT) {
+      "Ask Image requests support at most $MAX_IMAGE_COUNT external image attachments."
+    }
+    require(prompt.isNotBlank() || images.isNotEmpty() || externalImageAttachmentCount > 0) {
       "Ask Image requests require a prompt or at least one image."
     }
     require(images.size <= MAX_IMAGE_COUNT) {
