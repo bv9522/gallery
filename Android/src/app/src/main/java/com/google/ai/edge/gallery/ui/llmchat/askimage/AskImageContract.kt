@@ -268,6 +268,63 @@ data class AskImageConversationRequest(
 }
 
 /**
+ * Tracks one Ask Image request from local preparation through its terminal result.
+ *
+ * Submission is a one-way boundary: cancellation or stream loss after submission is UNCERTAIN,
+ * never an invitation for Gallery to replay the image payload automatically.
+ */
+class AskImageTurnLifecycle {
+  enum class Phase {
+    PREPARING,
+    SUBMITTED,
+    COMPLETED,
+    FAILED,
+    CANCELLED,
+    UNCERTAIN,
+  }
+
+  @Volatile private var phase = Phase.PREPARING
+
+  @Synchronized
+  fun snapshot(): Phase = phase
+
+  @Synchronized
+  fun markSubmitted(): Boolean {
+    if (phase != Phase.PREPARING) return false
+    phase = Phase.SUBMITTED
+    return true
+  }
+
+  @Synchronized
+  fun complete(): Boolean {
+    if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
+    phase = Phase.COMPLETED
+    return true
+  }
+
+  @Synchronized
+  fun fail(): Boolean {
+    if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
+    phase = if (phase == Phase.SUBMITTED) Phase.UNCERTAIN else Phase.FAILED
+    return true
+  }
+
+  @Synchronized
+  fun cancel(): Boolean {
+    if (phase != Phase.PREPARING && phase != Phase.SUBMITTED) return false
+    phase = if (phase == Phase.SUBMITTED) Phase.UNCERTAIN else Phase.CANCELLED
+    return true
+  }
+
+  @Synchronized
+  fun isTerminal(): Boolean =
+    phase == Phase.COMPLETED ||
+      phase == Phase.FAILED ||
+      phase == Phase.CANCELLED ||
+      phase == Phase.UNCERTAIN
+}
+
+/**
  * Synchronous lifecycle guard shared by Local and Cloud session owners.
  *
  * A different backend/provider/model/session cannot start until the previous identity has
