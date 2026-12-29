@@ -765,7 +765,7 @@ data: [DONE]
   }
 
   @Test
-  fun openRouterAttachmentOperationsCompleteStreamingRoundTrip() = runBlocking {
+  fun openRouterSupportedAttachmentOperationsCompleteStreamingRoundTrip() = runBlocking {
     val capturedBodies = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
       capturedBodies += (request.body as TextContent).text
@@ -787,16 +787,14 @@ data: [DONE]
       listOf(
         CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
         CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2)),
-        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
         CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment("notes.pdf", "application/pdf", byteArrayOf(1, 2)),
       ).forEach { (operation, attachment) ->
         val events = source.stream(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment).copy(stream = true)).toList()
         assertEquals("OpenRouter media reply.", events.filterIsInstance<CloudStreamEvent.Completed>().single().result.text)
       }
-      assertEquals(4, capturedBodies.size)
+      assertEquals(3, capturedBodies.size)
       assertTrue(capturedBodies.any { it.contains("image_url") })
       assertTrue(capturedBodies.any { it.contains("input_audio") })
-      assertTrue(capturedBodies.any { it.contains("video_url") })
       assertTrue(capturedBodies.any { it.contains("\"type\":\"file\"") })
     } finally {
       client.close()
@@ -1671,9 +1669,6 @@ data: [DONE]
         CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment(
           "notes.pdf", "APPLICATION/PDF; version=1.7", byteArrayOf(1, 2),
         ),
-        CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment(
-          "clip.mov", "VIDEO/QUICKTIME; codecs=1", byteArrayOf(1, 2),
-        ),
       )
       attachments.forEach { (operation, attachment) ->
         source.generate(attachmentRequest(CloudProvider.OPENROUTER, operation, attachment))
@@ -1681,9 +1676,9 @@ data: [DONE]
           attachmentRequest(CloudProvider.OPENROUTER, operation, attachment).copy(stream = true),
         ).toList()
       }
-      assertEquals(8, capturedBodies.size)
-      val normalizedDataUrlTypes = listOf("image/png", "application/pdf", "video/mov")
-      val dataUrlBodyIndexes = listOf(0, 4, 6)
+      assertEquals(6, capturedBodies.size)
+      val normalizedDataUrlTypes = listOf("image/png", "application/pdf")
+      val dataUrlBodyIndexes = listOf(0, 4)
       normalizedDataUrlTypes.forEachIndexed { index, mimeType ->
         val dataUrl = "data:$mimeType;base64,AQI="
         val bodyIndex = dataUrlBodyIndexes[index]
