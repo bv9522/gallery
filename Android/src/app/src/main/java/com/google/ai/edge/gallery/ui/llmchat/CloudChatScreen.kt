@@ -252,6 +252,16 @@ internal fun askImageOperationForCloud(operation: CloudOperation): AskImageOpera
 internal fun askImageOperationsForCloud(operations: List<CloudOperation>): List<AskImageOperation> =
   operations.mapNotNull(::askImageOperationForCloud).distinct()
 
+internal fun cloudAskImageOperationChoices(
+  operations: List<CloudOperation>,
+  hasImageAttachments: Boolean,
+  isSupported: (CloudOperation) -> Boolean,
+): List<CloudOperation> =
+  operations.filter { operation ->
+    isSupported(operation) &&
+      (!hasImageAttachments || operation.inputModality == ModelModality.IMAGE)
+  }
+
 internal fun cloudOperationForAskImage(operation: AskImageOperation): CloudOperation = when (operation) {
   AskImageOperation.UNDERSTANDING -> CloudOperation.IMAGE_UNDERSTANDING
   AskImageOperation.EDITING -> CloudOperation.IMAGE_EDITING
@@ -1389,16 +1399,26 @@ fun CloudChatScreen(
             attachmentModalityForMimeType(it.mimeType)
           }.toSet()
           val interfaceOperations = cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT)
-          val operationChoices = if (modalities.isEmpty()) {
-            interfaceOperations.filter { operation ->
-              operation.inputModality == null && modelOperationSupport[operation]?.gallerySupported == true
-            }
-          } else if (modalities.size == 1) {
-            interfaceOperations.filter { operation ->
-              operation.inputModality == modalities.single() &&
-                modelOperationSupport[operation]?.gallerySupported == true
-            }
-          } else emptyList()
+          val operationChoices =
+            if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
+              cloudAskImageOperationChoices(
+                operations = interfaceOperations,
+                hasImageAttachments = modalities.isNotEmpty(),
+                isSupported = { operation ->
+                  modelOperationSupport[operation]?.gallerySupported == true
+                },
+              )
+            } else if (modalities.isEmpty()) {
+              interfaceOperations.filter { operation ->
+                operation.inputModality == null &&
+                  modelOperationSupport[operation]?.gallerySupported == true
+              }
+            } else if (modalities.size == 1) {
+              interfaceOperations.filter { operation ->
+                operation.inputModality == modalities.single() &&
+                  modelOperationSupport[operation]?.gallerySupported == true
+              }
+            } else emptyList()
           if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
             val askImageChoices = askImageOperationsForCloud(operationChoices)
             LaunchedEffect(askImageChoices, selectedCloudOperation) {
