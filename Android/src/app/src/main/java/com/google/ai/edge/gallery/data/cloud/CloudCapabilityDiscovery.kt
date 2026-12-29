@@ -241,6 +241,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_ATTACHMENT_STREAM("CloudInferenceTransportTest", "geminiAttachmentOperationsCompleteStreamingRoundTrip"),
   GEMINI_IMAGE_JSON("CloudInferenceTransportTest", "geminiImageUnderstandingSerializesAuthenticatedImageAndReturnsText"),
   IMAGE_INPUT_COUNT_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches"),
+  IMAGE_REQUEST_PAYLOAD_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsAggregatePayloadOver24MiBBeforeEitherProviderDispatches"),
   IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "imageUnderstandingRejectsUnsupportedImageMimeBeforeEitherProviderDispatches"),
   REMOTE_IMAGE_MIME_PREFLIGHT("CloudInferenceTransportTest", "geminiRejectsUnsupportedRemoteAskImageMimeBeforeDispatch"),
   GEMINI_AUDIO_JSON("CloudInferenceTransportTest", "geminiAudioTranscriptionSerializesAuthenticatedAudioAndReturnsText"),
@@ -455,7 +456,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_STREAM_TOOL_VALIDATION,
         GalleryAdapterTestCase.GEMINI_SSE_FRAMING,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.REMOTE_IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.REMOTE_IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON, GalleryAdapterTestCase.GEMINI_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.GEMINI_MIME_NORMALIZATION)
@@ -471,7 +472,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_STREAM_TOOL_VALIDATION,
         GalleryAdapterTestCase.OPENROUTER_ERROR_EVENT,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       else -> emptySet()
