@@ -183,6 +183,7 @@ class NativeAgentRuntimeExecutorTest {
       )
     }
   }
+
   @Test
   fun askImageRuntimeRejectsNonImageAndExcessiveAttachments() {
     val config = askImageCloudConfig()
