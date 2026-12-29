@@ -9,7 +9,6 @@ package com.google.ai.edge.gallery.data.cloud
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelChoice
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
