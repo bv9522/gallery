@@ -1236,8 +1236,11 @@ constructor(
     }
 
     processJob = viewModelScope.launch {
-      previousJob?.cancelAndJoin()
-      withContext(ioDispatcher) {
+      var serviceForCancellationCleanup: VideoMomentIndex? = null
+      var projectMarkedProcessed = false
+      try {
+        previousJob?.cancelAndJoin()
+        withContext(ioDispatcher) {
         // Step 1: Validate video duration and file existence. A zero duration means the import
         // could not read the video's metadata, which is what a corrupt or non-video file looks
         // like.
@@ -1264,6 +1267,7 @@ constructor(
         }
 
         val service = videoMomentIndex
+        serviceForCancellationCleanup = service
         if (service == null) {
           Log.e(TAG, "Semantic retrieval service is not available to process project ${project.id}")
           markProcessingFailed(project.id, "videomomentfinder_process_service_unavailable")
@@ -1578,6 +1582,7 @@ constructor(
             projects += modifiedProjects
           }
         }
+        projectMarkedProcessed = true
 
         // Logged separately from the pass request because whether audio was actually interleaved
         // is only known once the model and the video's audio track have both been inspected.
@@ -1610,6 +1615,34 @@ constructor(
         // Step 7: Automatically execute search if a pending query was specified.
         if (!searchQueryAfterProcess.isNullOrBlank()) {
           searchForMoment(updatedProject, searchQueryAfterProcess)
+        }
+        }
+      } catch (cancelled: CancellationException) {
+        // A cancelled Cloud request may have followed earlier successful windows. Remove those
+        // partial vectors while the same index is still active; never touch a replacement index.
+        val cleanupIndex = serviceForCancellationCleanup
+        if (!projectMarkedProcessed && cleanupIndex != null && videoMomentIndex === cleanupIndex) {
+          try {
+            withContext(NonCancellable + ioDispatcher) {
+              cleanupIndex.deleteRecordsWithIdPrefix(projectRecordIdPrefix(project.id))
+            }
+          } catch (cleanupFailure: Exception) {
+            Log.e(TAG, "Failed to clean cancelled Video Moment indexing pass for ${project.id}", cleanupFailure)
+          }
+        }
+        throw cancelled
+      } finally {
+        // Cancellation is resumable: leave the project unprocessed and clear only this pass's
+        // progress. A newer pass for the same project owns its own progress indicator.
+        if (processingProjectId == project.id && processJob?.isActive != true) {
+          processingProjectId = null
+          _uiState.update { state ->
+            if (state.selectedProject?.id == project.id) {
+              state.copy(projectProcessProgress = null)
+            } else {
+              state
+            }
+          }
         }
       }
     }
