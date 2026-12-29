@@ -97,9 +97,9 @@ import com.google.ai.edge.gallery.ui.common.chat.ContextCompactionTriggerType
 import com.google.ai.edge.gallery.ui.common.chat.convertToLitertMessage
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.shizuku.ShizukuShellClient
-import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.Message
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.ByteArrayOutputStream
@@ -129,7 +129,7 @@ private const val TAG = "AGLlmChatViewModel"
  * Rehydrates a previously displayed Local Ask Image attachment into LiteRT-LM conversation
  * history. Cloud media is deliberately excluded from this helper and remains turn-scoped.
  */
-private fun ChatMessageImage.toAskImageLitertMessage(): Message? {
+internal fun ChatMessageImage.toAskImageLitertMessage(): Message? {
   if (bitmaps.isEmpty()) return null
   val imageContents =
     bitmaps.mapIndexed { index, bitmap ->
@@ -817,7 +817,8 @@ open class LlmChatViewModelBase(
               }
               val errorMessage =
                 if (askImageRequest != null) {
-                  val uncertain = askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
+                  val uncertain =
+                    askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
                   AskImageFailure.ExecutionFailed(
                     if (uncertain) {
                       "The image request may have reached the provider, but no reliable final result was received. " +
