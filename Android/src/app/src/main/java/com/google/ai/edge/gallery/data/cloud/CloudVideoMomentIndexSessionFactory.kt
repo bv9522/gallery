@@ -8,7 +8,6 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
-import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingProvider
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndexCreator
 import javax.inject.Inject
