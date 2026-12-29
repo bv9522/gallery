@@ -174,6 +174,19 @@ sealed interface AskImageImageInput {
   }
 }
 
+/**
+ * Validates Local image attachments without encoding or replacing the original Bitmaps.
+ *
+ * The returned wrappers are the normalized contract representation; callers may pass their
+ * original [Bitmap] instances to the existing Gemma runtime.
+ */
+fun normalizeLocalAskImageBitmaps(bitmaps: List<Bitmap>): List<AskImageImageInput.LocalBitmap> {
+  require(bitmaps.size <= MAX_IMAGE_COUNT) {
+    "Ask Image requests support at most $MAX_IMAGE_COUNT images."
+  }
+  return bitmaps.map(AskImageImageInput.LocalBitmap::create)
+}
+
 /** A complete, backend-neutral Ask Image turn. */
 data class AskImageConversationRequest(
   val identity: AskImageSessionIdentity,
