@@ -11,6 +11,7 @@ import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingNormalizat
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingModality
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbeddingRequest
 import com.google.ai.edge.gallery.services.semanticretrieval.EmbedPart
+import java.io.IOException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -18,6 +19,10 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -107,6 +112,11 @@ class GeminiEmbeddingApiTest {
         EmbeddingItem(listOf(EmbedPart.Audio(ShortArray(181), sampleRateHz = 1))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/webm", 1_000L))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/mp4", 120_001L))),
+        EmbeddingItem(listOf(EmbedPart.Audio(shortArrayOf(1), sampleRateHz = 0))),
+        EmbeddingItem(listOf(EmbedPart.Audio(shortArrayOf(1), sampleRateHz = -16_000))),
+        EmbeddingItem(listOf(EmbedPart.Audio(shortArrayOf(), sampleRateHz = 16_000))),
+        EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(), "video/mp4", 1_000L))),
+        EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/mp4", 0L))),
       )
       invalidItems.forEach { item ->
         val failure = runCatching {
@@ -177,6 +187,92 @@ class GeminiEmbeddingApiTest {
       assertEquals(17L, failure.normalizedError.retryAfterSeconds)
       assertEquals("gemini-request-123", failure.normalizedError.providerRequestId)
       assertTrue((failure.normalizedError.requestDurationMillis ?: -1L) >= 0L)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportRetriesTransientServerFailureButNotRateLimitOrQuotaFailure() = runBlocking {
+    var serverRequests = 0
+    val serverClient = HttpClient(MockEngine {
+      serverRequests++
+      if (serverRequests == 1) {
+        respond(
+          """{"error":{"code":503,"message":"temporary failure"}}""",
+          HttpStatusCode.ServiceUnavailable,
+          headersOf(HttpHeaders.ContentType to listOf("application/json"), "Retry-After" to listOf("0")),
+        )
+      } else {
+        respond(embeddingResponse(1), HttpStatusCode.OK,
+          headersOf(HttpHeaders.ContentType to listOf("application/json")))
+      }
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(serverClient, FakeCredentialStore("key"))
+        .create(testModel())
+      provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("retry once"))))))
+      assertEquals(2, serverRequests)
+    } finally {
+      serverClient.close()
+    }
+
+    var rateLimitRequests = 0
+    val rateLimitClient = HttpClient(MockEngine {
+      rateLimitRequests++
+      respond(
+        """{"error":{"code":429,"message":"Resource exhausted"}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf(HttpHeaders.ContentType to listOf("application/json"), "Retry-After" to listOf("0")),
+      )
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(rateLimitClient, FakeCredentialStore("key"))
+        .create(testModel())
+      val failure = runCatching {
+        provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("do not retry quota"))))))
+      }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(1, rateLimitRequests)
+    } finally {
+      rateLimitClient.close()
+    }
+
+    var networkRequests = 0
+    val networkClient = HttpClient(MockEngine {
+      networkRequests++
+      if (networkRequests == 1) throw IOException("simulated connection interruption")
+      respond(embeddingResponse(1), HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(networkClient, FakeCredentialStore("key"))
+        .create(testModel())
+      provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("retry network"))))))
+      assertEquals(2, networkRequests)
+    } finally {
+      networkClient.close()
+    }
+  }
+
+  @Test
+  fun embeddingTransportPropagatesCancellationWithoutRetrying() = runBlocking {
+    val requestStarted = CompletableDeferred<Unit>()
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      requestStarted.complete(Unit)
+      awaitCancellation()
+    })
+    try {
+      val provider = GeminiEmbeddingProviderFactory(client, FakeCredentialStore("key"))
+        .create(testModel())
+      val job = launch {
+        provider.embed(EmbeddingRequest(listOf(EmbeddingItem(listOf(EmbedPart.Text("cancel this request"))))))
+      }
+      requestStarted.await()
+      job.cancelAndJoin()
+      assertEquals(1, requests)
     } finally {
       client.close()
     }
