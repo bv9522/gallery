@@ -197,6 +197,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerActionRow
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatComposerPrimaryAction
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperationSelector
+import com.google.ai.edge.gallery.ui.llmchat.askimage.resolveAskImageOperationSelection
 import com.google.ai.edge.gallery.ui.theme.customColors
 import com.google.ai.edge.gallery.ui.common.tts.rememberChatTtsController
 import com.google.ai.edge.gallery.ui.common.asr.ChatAsrDictationPanel
@@ -1391,8 +1392,10 @@ fun CloudChatScreen(
           if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
             val askImageChoices = askImageOperationsForCloud(operationChoices)
             AskImageOperationSelector(
-              selectedOperation = askImageOperationForCloud(selectedCloudOperation)
-                ?.takeIf { it in askImageChoices },
+              selectedOperation = resolveAskImageOperationSelection(
+                askImageOperationForCloud(selectedCloudOperation),
+                askImageChoices,
+              ),
               availableOperations = askImageChoices,
               enabled = initialized && !uiState.inProgress && !uiState.isResettingSession,
               onOperationSelected = { operation ->
