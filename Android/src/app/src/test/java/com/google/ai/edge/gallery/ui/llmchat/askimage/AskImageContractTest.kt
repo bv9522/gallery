@@ -134,6 +134,14 @@ class AskImageContractTest {
   @Test
   fun responseRequiresTextOrImageAndCancellationHasStableFailure() {
     assertFails { AskImageConversationResponse() }
+    val image =
+      AskImageImageInput.EncodedBytes.create(
+        bytes = pngBytes(),
+        mimeType = "image/png",
+        width = 10,
+        height = 10,
+      )
+    assertFails { AskImageConversationResponse(images = List(11) { image }) }
     assertEquals("Cancelled", AskImageFailure.Cancelled.toString())
     assertEquals("Done", AskImageConversationResponse(text = "Done").text)
   }
