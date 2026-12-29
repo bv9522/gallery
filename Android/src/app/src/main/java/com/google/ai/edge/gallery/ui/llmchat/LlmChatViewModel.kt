@@ -103,6 +103,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Message
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -131,12 +132,17 @@ private const val TAG = "AGLlmChatViewModel"
 private fun ChatMessageImage.toAskImageLitertMessage(): Message? {
   if (bitmaps.isEmpty()) return null
   val imageContents =
-    bitmaps.map { bitmap ->
-      val output = ByteArrayOutputStream()
-      check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-        "A previous Ask Image attachment could not be encoded for Local history."
+    bitmaps.mapIndexed { index, bitmap ->
+      val persistedPath = persistedPaths?.getOrNull(index)
+      if (persistedPath != null && File(persistedPath).isFile) {
+        Content.ImageFile(persistedPath)
+      } else {
+        val output = ByteArrayOutputStream()
+        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+          "A previous Ask Image attachment could not be encoded for Local history."
+        }
+        Content.ImageBytes(output.toByteArray())
       }
-      Content.ImageBytes(output.toByteArray())
     }
   val contents = Contents.of(imageContents)
   return when (side) {
