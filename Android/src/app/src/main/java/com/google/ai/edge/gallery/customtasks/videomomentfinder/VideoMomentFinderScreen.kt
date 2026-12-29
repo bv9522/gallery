@@ -65,6 +65,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.common.logButtonClick
 import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelChoice
+import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
+import com.google.ai.edge.gallery.data.cloud.CloudVideoMomentSessionViewModel
+import com.google.ai.edge.gallery.ui.modelmanager.CloudModelPickerScreen
 import com.google.ai.edge.gallery.proto.VideoClip
 import com.google.ai.edge.gallery.proto.VideoMomentProject
 import com.google.ai.edge.gallery.services.semanticretrieval.VideoMomentIndex
@@ -91,13 +95,39 @@ fun VideoMomentFinderScreen(
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
   val model = modelManagerUiState.selectedModel
   val initStatus by model.initStatusFlow.collectAsStateWithLifecycle()
+  val cloudSessionViewModel: CloudVideoMomentSessionViewModel = hiltViewModel()
+  val cloudSessionState by cloudSessionViewModel.uiState.collectAsStateWithLifecycle()
+  var showCloudPicker by remember { mutableStateOf(false) }
+  var pendingCloudChoice by remember { mutableStateOf<CloudEmbeddingModelChoice?>(null) }
+  var pendingCostAcknowledgement by remember { mutableStateOf(false) }
+  var showCloudConsent by remember { mutableStateOf(false) }
+
+  fun useLocalEmbedding() {
+    viewModel.setVideoMomentIndex(
+      model.instance as? VideoMomentIndex,
+      closePrevious = false,
+    )
+    cloudSessionViewModel.release()
+    showCloudPicker = false
+    pendingCloudChoice = null
+    showCloudConsent = false
+  }
+
+  fun openCloudEmbeddingPicker() {
+    showCloudPicker = true
+  }
 
   if (showOnboarding) {
     VideoMomentFinderOnboardingDialog()
   }
 
-  LaunchedEffect(model.instance) {
-    viewModel.setVideoMomentIndex(model.instance as? VideoMomentIndex)
+  LaunchedEffect(model.instance, cloudSessionState.activeModelIdentity) {
+    if (cloudSessionState.activeModelIdentity == null) {
+      viewModel.setVideoMomentIndex(
+        model.instance as? VideoMomentIndex,
+        closePrevious = false,
+      )
+    }
   }
 
   val selectedProject = uiState.selectedProject
@@ -110,8 +140,38 @@ fun VideoMomentFinderScreen(
 
   DisposableEffect(Unit) { onDispose { setTopBarVisible(true) } }
 
-  val isModelInitialized = initStatus is Model.InitializationStatus.Initialized
-  // Fade in the main screen once the model is initialized.
+  val isModelInitialized =
+    initStatus is Model.InitializationStatus.Initialized ||
+      cloudSessionState.activeModelIdentity != null
+
+  if (showCloudPicker && navigateToCloudModels != null) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        OutlinedButton(onClick = { showCloudPicker = false }) { Text("Back to Video Moment") }
+        OutlinedButton(
+          onClick = { useLocalEmbedding() },
+          enabled = model.instance is VideoMomentIndex,
+        ) { Text("Use local Gemma") }
+      }
+      CloudModelPickerScreen(
+        onBack = { showCloudPicker = false },
+        onModelSelected = { _, _ -> },
+        pickerMode = CloudModelPickerMode.EMBEDDING_PROVIDER,
+        onEmbeddingModelSelected = { choice, costAcknowledged ->
+          pendingCloudChoice = choice
+          pendingCostAcknowledgement = costAcknowledged
+          showCloudPicker = false
+          showCloudConsent = true
+        },
+        modifier = Modifier.weight(1f),
+      )
+    }
+  } else {
+  // Fade in the shared Video Moment screen once either Local or Cloud indexing is ready.
   AnimatedContent(
     targetState = isModelInitialized,
     transitionSpec = {
@@ -135,10 +195,10 @@ fun VideoMomentFinderScreen(
         )
         if (navigateToCloudModels != null) {
           OutlinedButton(
-            onClick = navigateToCloudModels,
+            onClick = openCloudEmbeddingPicker,
             modifier = Modifier.padding(top = 20.dp),
           ) {
-            Text("Cloud Models")
+            Text("Cloud embeddings")
           }
         }
       }
@@ -153,8 +213,8 @@ fun VideoMomentFinderScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.End,
               ) {
-                OutlinedButton(onClick = navigateToCloudModels) {
-                  Text("Cloud Models")
+                OutlinedButton(onClick = openCloudEmbeddingPicker) {
+                  Text(if (cloudSessionState.activeModelIdentity == null) "Cloud embeddings" else "Change embedding model")
                 }
               }
             }
@@ -265,6 +325,7 @@ fun VideoMomentFinderScreen(
               bottomPadding = bottomPadding,
               setCustomNavigateUpCallback = setCustomNavigateUpCallback,
               onBackClick = { viewModel.closeSelectedProject() },
+              onChooseEmbeddingBackend = ::openCloudEmbeddingPicker,
               onOpenClipEditor = { savedClip, selectedResult, query ->
                 clipEditorArgs =
                   ClipEditorArgs(
@@ -304,5 +365,64 @@ fun VideoMomentFinderScreen(
         }
       }
     }
+  }
+  }
+
+  if (showCloudConsent && pendingCloudChoice != null) {
+    val choice = checkNotNull(pendingCloudChoice)
+    androidx.compose.material3.AlertDialog(
+      onDismissRequest = {
+        if (!cloudSessionState.isCreating) showCloudConsent = false
+      },
+      title = { Text("Use Cloud embeddings?") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Model: ${choice.model.displayName}")
+          Text(
+            "Gallery will send locally extracted video frames and, when enabled, audio segments " +
+              "to ${choice.model.provider.name}. The original video stays on this device.",
+          )
+          Text(
+            "Provider usage may incur charges under your account's pricing and quota. " +
+              "Your media-transmission consent is required before Gallery checks account access.",
+          )
+          cloudSessionState.error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error)
+          }
+        }
+      },
+      confirmButton = {
+        OutlinedButton(
+          enabled = !cloudSessionState.isCreating,
+          onClick = {
+            cloudSessionViewModel.createSession(
+              choice = choice,
+              paidOrUnknownCostAcknowledged = pendingCostAcknowledgement,
+            ) { session ->
+              viewModel.setVideoMomentIndex(
+                session.index,
+                modelIdentity = session.modelIdentity,
+                closePrevious = false,
+              )
+              cloudSessionViewModel.activate(session)
+              showCloudConsent = false
+              pendingCloudChoice = null
+            }
+          },
+        ) {
+          if (cloudSessionState.isCreating) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+          } else {
+            Text("Allow and continue")
+          }
+        }
+      },
+      dismissButton = {
+        OutlinedButton(
+          enabled = !cloudSessionState.isCreating,
+          onClick = { showCloudConsent = false },
+        ) { Text("Cancel") }
+      },
+    )
   }
 }
