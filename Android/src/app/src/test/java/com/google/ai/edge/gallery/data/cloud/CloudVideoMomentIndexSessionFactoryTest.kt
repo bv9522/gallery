@@ -135,7 +135,7 @@ class CloudVideoMomentIndexSessionFactoryTest {
       name = "Text and image embedding",
       description = null,
       contextLength = null,
-      galleryExecutableInputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
+      providerInputModalities = setOf(EmbeddingModality.TEXT, EmbeddingModality.IMAGE),
       promptPricePerToken = "0",
       endpointPaths = setOf("/api/v1/embeddings"),
     )
