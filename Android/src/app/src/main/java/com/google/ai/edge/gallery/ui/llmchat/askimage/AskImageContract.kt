@@ -214,7 +214,7 @@ data class AskImageConversationResponse(
   companion object {
     /** Normalizes a text-only runtime terminal result without inventing an empty response. */
     fun fromText(text: String): AskImageConversationResponse? =
-      text.takeIf(String::isNotBlank)?.let(::AskImageConversationResponse)
+      text.takeIf { it.isNotBlank() }?.let { AskImageConversationResponse(text = it) }
   }
 
   init {
