@@ -93,6 +93,18 @@ class CloudVideoMomentIndexSessionFactory @Inject constructor(
       )
     }
 
+    // Video Moment's frame extractor produces local JPEG bytes. OpenRouter's remote-image URL
+    // support is not a valid substitute, and Gallery must never upload frames to an arbitrary
+    // hosting service to work around that limitation.
+    if (EmbeddingModality.TEXT !in provider.capabilities.inputModalities ||
+      EmbeddingModality.IMAGE !in provider.capabilities.inputModalities ||
+      !provider.capabilities.supportsLocalImageBytes
+    ) {
+      return CloudVideoMomentIndexSessionResult.Rejected(
+        "This Cloud embedding model cannot accept locally extracted Video Moment frames.",
+      )
+    }
+
     val resolution = CloudEmbeddingSelectionResolver.resolve(
       choice = choice,
       credentials = credentials,
@@ -106,18 +118,6 @@ class CloudVideoMomentIndexSessionFactory @Inject constructor(
     )
     if (resolution is CloudEmbeddingSelectionResolution.Rejected) {
       return CloudVideoMomentIndexSessionResult.Rejected(resolution.explanation)
-    }
-
-    // Video Moment's frame extractor produces local JPEG bytes. OpenRouter's remote-image URL
-    // support is not a valid substitute, and Gallery must never upload frames to an arbitrary
-    // hosting service to work around that limitation.
-    if (EmbeddingModality.TEXT !in provider.capabilities.inputModalities ||
-      EmbeddingModality.IMAGE !in provider.capabilities.inputModalities ||
-      !provider.capabilities.supportsLocalImageBytes
-    ) {
-      return CloudVideoMomentIndexSessionResult.Rejected(
-        "This Cloud embedding model cannot accept locally extracted Video Moment frames.",
-      )
     }
 
     return try {
