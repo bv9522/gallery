@@ -1,7 +1,7 @@
 # Cloud Model Picker and Chat UX Refinement Roadmap
 
 **Status:** Approved by Brian on 2026-12-09 — Chunks 1–6 have implementation commits, with validation intentionally deferred until the post-Chunk 6 batch is ready.  
-**Scope:** Cloud model catalog classification, model-picker filters and state, shared Agent Chat UX, and capability-based Cloud model exposure for AI Chat and Agent Chat. The current Cloud screen has entry points only for those two interfaces; Ask Image, Audio Scribe, and Video Moment have no Cloud UI entry point and are not implemented as Cloud experiences by this scope. Discovery-operation mappings for those interfaces do not constitute UI integration.
+**Scope:** Cloud model catalog classification, model-picker filters and state, shared chat UX, and capability-based Cloud model exposure for AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. The original Picker/Agent Chat work is recorded below; subsequent dated roadmap decisions extend the scope to staged Local/Cloud parity for media interfaces. Discovery-operation mappings alone do not constitute completed UI integration.
 **Repository companion:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` remains the authoritative Android MCP/device test ledger. This document is a focused implementation roadmap; it does not change the existing 12-chunk Android MCP test sequence or claim any implementation/test work has been completed.
 
 ## Goals and non-goals
@@ -900,3 +900,99 @@ The architecture work is underway in A and B, and C is now in source implementat
 - Updated capability-discovery regression coverage: Gemini models with exact generateContent and verified video-input evidence can qualify for Video Moment through native video analysis even without native embeddings or Function Calling; an OpenRouter model with only Chat Completions video catalog metadata cannot.
 - Video editing and video generation remain separate operations. No editing/generation adapter was inferred from video analysis, and no speculative operation was added without a concrete Gallery workflow and complete provider lifecycle.
 - **Validation status:** Slice F source changes and mocked regression cases are in place but have not been built or run. No GitHub Actions workflow, live provider request, paid inference or device test was performed. All six Video Moment slices are now source-implemented; the deferred full validation batch is ready for the user's separately initiated workflow.
+
+
+---
+
+## Roadmap decision (2026-12-28) — staged Local/Cloud Ask Image parity
+
+**User direction:** Apply the same architectural principles established for Video Moment to Ask Image and, afterward, Audio Scribe. Ask Image must provide the same user-facing UI and capabilities regardless of whether execution uses Local Gemma or a supported Cloud model. The Cloud Model Picker is the authoritative location for model eligibility and capability filtering; Ask Image must not create a competing model registry or infer capabilities from broad model labels.
+
+**Current repository baseline (source audit; not a completion claim):**
+
+- Local Ask Image is implemented through `LlmAskImageTask` in `ui/llmchat/LlmChatTaskModule.kt`, `LlmAskImageViewModel` in `ui/llmchat/LlmChatViewModel.kt`, and `LlmAskImageScreen` in `ui/llmchat/LlmChatScreen.kt`.
+- The Local task already enables image input and uses the shared chat/session infrastructure and editable system prompt.
+- Cloud routing already maps `BuiltInTaskId.LLM_ASK_IMAGE` to `CloudGalleryInterface.ASK_IMAGE`. The current interface operation set includes image understanding, image editing, and image generation.
+- Existing Gemini and OpenRouter image-understanding transport/adapter paths can be reused where their exact-model evidence, provider limits, and Gallery adapter coverage qualify. Their existence does not prove complete Ask Image parity.
+- Cloud UI currently enters through the generalized `CloudChatScreen`; the Local Ask Image screen remains the visual/behavioral reference. The work must reconcile these paths into one consistent Ask Image experience rather than creating a parallel Cloud-only screen.
+
+### Slice A — Shared Ask Image contract and lifecycle
+
+- Define a provider-neutral Ask Image conversation/operation contract shared by Local and Cloud execution.
+- Normalize image attachment representation, MIME validation, bounded decoding/preprocessing, message history, system-prompt behavior, cancellation, errors, and session lifecycle.
+- Preserve the existing Local Gemma runtime and its on-device behavior; adapt it to the shared contract rather than replacing it.
+- Keep backend/provider/model identity explicit. Do not mix Local and Cloud session state or silently transfer conversation/media data during backend switching.
+- Establish safe backend/model switching semantics, including cancellation and cleanup before retiring an active session.
+
+**Acceptance:** Local Gemma continues to use the shared Ask Image contract with no loss of existing image-question behavior, conversation state guarantees, or local privacy boundaries. Contract tests cover attachment validation, lifecycle, cancellation, and backend isolation.
+
+### Slice B — Authoritative Picker image-capability eligibility
+
+- The Cloud Model Picker is the sole authority for Cloud model eligibility and capability presentation.
+- Include every exact model record with at least one verified, Gallery-executable image-related operation. Do not restrict eligibility to models whose coarse Model Type is “Image”; general multimodal/chat models with verified image input are eligible too.
+- Independently discover image understanding, image editing, image generation, image output, and any other concrete image operation Gallery actually supports. One operation must never imply another.
+- Keep embedding capability separately identified. An image-embedding model is not automatically an Ask Image conversational model; it is eligible only if a concrete Gallery Ask Image workflow can use that capability.
+- Require exact-model evidence, supported API route/format, implemented adapter, and required focused test coverage. Catalog modality metadata alone is not sufficient proof.
+- Present each model's actual supported operations and reasons for exclusion. Do not require Function Calling for ordinary image understanding or Gallery-hosted operations.
+
+**Acceptance:** Picker tests cover image-input-only, image-output-only, editing, generation, multimodal conversational, embedding-only, stale/unverified, and unsupported-adapter cases. Eligibility is operation-specific and does not fabricate parity.
+
+### Slice C — Cloud image execution and provider adapters
+
+- Reuse and harden existing Gemini and OpenRouter image-understanding adapters instead of duplicating transport infrastructure.
+- Add or complete provider adapters for editing/generation only where documented API evidence and a full Gallery request/response/lifecycle implementation exist.
+- Support local image bytes only through explicit, user-approved Cloud media transmission. Do not require public hosting or silently convert local images to public URLs.
+- Enforce provider/model-specific MIME, image count, dimensions, payload, request-size, response-size, and rate/quota limits before dispatch.
+- Preserve streaming where supported, bounded retry rules, cancellation propagation, request uncertainty handling, response validation, and usage/cost reporting.
+- Keep provider-specific request/response serialization behind adapters; shared Ask Image UI and lifecycle must not branch on provider names.
+
+**Acceptance:** Mocked tests prove serialization, limits, malformed response rejection, no-dispatch preflight failures, retry/cancellation behavior, and exact-model capability gating. No live provider request or paid inference is implied by source implementation.
+
+### Slice D — Shared conversation and backend lifecycle integration
+
+- Route Local Gemma and Cloud execution through the shared Ask Image contract and common conversation lifecycle.
+- Preserve message ordering/history, system prompts, attachment-to-message association, session reset, failure recovery, and cancellation.
+- Ensure switching backend/model cannot corrupt, duplicate, or silently replay an image request. Any required re-send or Cloud transmission must be explicit.
+- Keep Local and Cloud credentials, provider sessions, attachment ownership, and errors isolated.
+- Keep Gallery-managed operations independent of Function Calling; optional model-directed tools remain separately capability-gated.
+
+**Acceptance:** Focused tests cover Local/Cloud switching, history/session behavior, cancellation during image preparation/dispatch, uncertain submissions, and recovery without accidental duplicate provider calls.
+
+### Slice E — Identical Local/Cloud Ask Image UI
+
+- Use the existing Local Ask Image screen and shared chat components as the authoritative visual and behavioral design.
+- Local and Cloud must expose the same layout, empty state, image preview/thumbnail behavior, camera/gallery attachment affordances, composer, message rendering, system-prompt controls, and conversation controls.
+- Integrate Cloud model/backend selection and provider status into the shared interface without creating a second Cloud-only Ask Image screen or changing the interaction model.
+- Add Cloud-specific media-transmission consent and separate paid/unknown-cost acknowledgement at the necessary boundary. These controls must not create a different conversation UI or be bypassed by switching paths.
+- Show clear, operation-specific unsupported/error states without presenting unsupported actions as available.
+
+**Acceptance:** UI/state tests demonstrate the same user-facing affordances and behavior for Local and Cloud, with only necessary backend status/consent information varying. Existing Local Ask Image behavior remains intact.
+
+### Slice F — Additional image operations and capability completion
+
+- Complete a provider/API evidence review for image editing, image generation, and any other candidate image operations.
+- Treat image understanding, image editing, image generation, image output, and image embeddings as distinct capabilities with independent request/response formats and lifecycle requirements.
+- Do not advertise editing merely because a model accepts images, or generation merely because it returns image modality metadata.
+- Add each operation to Picker eligibility only after Gallery has an implemented, tested adapter and a real user-facing Ask Image workflow.
+- Keep unsupported provider/API paths explicitly excluded until their separate adapter and lifecycle are implemented.
+
+**Acceptance:** Each exposed operation has exact-model capability evidence, adapter coverage, focused tests, a clear user interaction, and validated output handling. Unsupported operations remain unavailable with an accurate explanation.
+
+### Cross-slice invariants
+
+- One Ask Image experience; Local Gemma and Cloud are execution backends, not separate products or UI implementations.
+- The Picker owns Cloud model eligibility and capability filtering.
+- Include all models that can perform at least one verified image operation supported by Gallery, regardless of coarse Model Type classification.
+- Never infer image editing, generation, or embedding from image understanding (or vice versa).
+- Explicit Cloud media-transmission consent and separate paid/unknown-cost acknowledgement remain mandatory where applicable.
+- No implicit public image hosting, automatic paid fallback, silent re-send, or unbounded retry.
+- Preserve Local Gemma functionality and on-device privacy.
+- Keep Gallery-managed image workflows independent of Function Calling.
+- Source implementation, focused tests, full regression/build workflow, and device/provider validation are separate gates. Do not claim validation until each required gate has actually run.
+- Do not dispatch workflows or make live provider requests/paid inference without the user's separate instruction.
+
+### Sequencing and relationship to Audio Scribe
+
+Implement Ask Image progressively from Slice A through F, reviewing each slice before moving on. Reuse Video Moment's proven principles—shared contracts, capability-evidence-driven Picker eligibility, provider adapters, consent/cost boundaries, shared Local/Cloud UI, and independent validation gates—while adapting the contract to interactive image conversations rather than video indexing.
+
+Audio Scribe is the next separate project after Ask Image. It should receive its own source audit and staged parity plan; do not fold Audio Scribe implementation into Ask Image or assume that audio transcription, editing, and generation share one interchangeable capability.
