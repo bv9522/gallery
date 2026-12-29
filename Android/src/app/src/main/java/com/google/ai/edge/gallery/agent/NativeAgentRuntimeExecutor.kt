@@ -291,7 +291,7 @@ class NativeAgentRuntimeExecutor(
       ?: throw IllegalArgumentException("Ask Image request is missing its operation.")
     val expectedBackend = if (config.cloudModel == null) "LOCAL" else "CLOUD"
     val expectedProvider = config.cloudModel?.provider?.name?.lowercase().orEmpty()
-    val expectedModelId = config.cloudModel?.id ?: config.model?.modelId?.ifBlank { config.model.name }
+    val expectedModelId = config.cloudModel?.id ?: config.model?.let { it.modelId.ifBlank { it.name } }
       ?: throw IllegalArgumentException("Ask Image runtime has no active model identity.")
     require(backend == expectedBackend) { "Ask Image backend does not match the active runtime. No request was sent." }
     require(provider == expectedProvider) { "Ask Image provider does not match the active runtime. No request was sent." }
