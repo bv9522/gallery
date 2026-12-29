@@ -269,10 +269,6 @@ fun ChatViewWrapper(
     viewModel = viewModel,
     modelManagerViewModel = modelManagerViewModel,
     onSendMessage = { model, messages ->
-      for (message in messages) {
-        viewModel.addMessage(model = model, message = message)
-      }
-
       var text = ""
       val images: MutableList<Bitmap> = mutableListOf()
       val audioMessages: MutableList<ChatMessageAudioClip> = mutableListOf()
@@ -306,6 +302,9 @@ fun ChatViewWrapper(
         } else {
           images
         }
+      for (message in messages) {
+        viewModel.addMessage(model = model, message = message)
+      }
       if (
         (text.isNotEmpty() && chatMessageText != null) ||
           audioMessages.isNotEmpty() ||
