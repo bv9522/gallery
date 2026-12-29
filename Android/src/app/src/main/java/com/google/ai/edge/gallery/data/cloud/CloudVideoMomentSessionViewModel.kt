@@ -96,6 +96,15 @@ class CloudVideoMomentSessionViewModel @Inject constructor(
     if (previous !== session) previous?.close()
   }
 
+  /** Closes a candidate session if the shared index could not be switched to it. */
+  fun discardPending(session: CloudVideoMomentIndexSession, explanation: String) {
+    if (pendingSession === session) {
+      pendingSession = null
+      session.close()
+    }
+    _uiState.update { it.copy(error = explanation) }
+  }
+
   /** Releases Cloud resources after the shared Video Moment ViewModel has switched to Local. */
   fun release() {
     creationJob?.cancel()
