@@ -71,6 +71,7 @@ import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageMessageRole
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionIdentity
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageSessionLifecycle
+import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageTurnLifecycle
 import com.google.ai.edge.gallery.ui.llmchat.askimage.normalizeLocalAskImageBitmaps
 import com.google.ai.edge.gallery.ui.llmchat.askimage.toUserMessage
 import com.google.ai.edge.gallery.di.IoDispatcher
@@ -1098,6 +1099,7 @@ open class LlmChatViewModelBase(
 
       var firstRun = true
       var terminalEventReceived = false
+      val askImageTurnLifecycle = askImageRequest?.let { AskImageTurnLifecycle() }
       val start = System.currentTimeMillis()
 
       // Run inference.
@@ -1105,7 +1107,9 @@ open class LlmChatViewModelBase(
         ->
         when (event) {
           is AgentEvent.LoopInitiated -> {}
-          AgentEvent.RequestSubmitted -> {}
+          AgentEvent.RequestSubmitted -> {
+            askImageTurnLifecycle?.markSubmitted()
+          }
           is AgentEvent.CloudMetrics -> {
             _cloudInferenceMetrics.value = event.metrics
           }
@@ -1210,6 +1214,9 @@ open class LlmChatViewModelBase(
             }
           }
           is AgentEvent.LoopTerminated -> {
+            if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) {
+              return@collect
+            }
             terminalEventReceived = true
             if (firstRun) {
               firstRun = false
@@ -1299,11 +1306,18 @@ open class LlmChatViewModelBase(
             onDone()
           }
           is AgentEvent.Error -> {
+            if (askImageTurnLifecycle != null && !askImageTurnLifecycle.fail()) {
+              return@collect
+            }
             terminalEventReceived = true
             val errorMessage =
               if (askImageRequest != null) {
+                val uncertain = askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN
                 AskImageFailure.ExecutionFailed(
-                  event.errorMessage,
+                  if (uncertain) {
+                    "The image request may have reached the model, but no final result was received. " +
+                      "Gallery will not resend it automatically. ${event.errorMessage}"
+                  } else event.errorMessage,
                   retryable = false,
                 ).toUserMessage()
               } else {
@@ -1321,6 +1335,9 @@ open class LlmChatViewModelBase(
             onError(errorMessage)
           }
           is AgentEvent.LoopCancelled -> {
+            if (askImageTurnLifecycle != null && !askImageTurnLifecycle.cancel()) {
+              return@collect
+            }
             terminalEventReceived = true
             if (getContextCompactionStatus(model) == ContextCompactionStatus.COMPACTING) {
               setContextCompactionStatus(model, ContextCompactionStatus.IDLE)
@@ -1332,7 +1349,17 @@ open class LlmChatViewModelBase(
             if (askImageRequest != null) {
               addMessage(
                 model = model,
-                message = ChatMessageError(AskImageFailure.Cancelled.toUserMessage()),
+                message =
+                  ChatMessageError(
+                    AskImageFailure.Cancelled.toUserMessage(
+                      if (askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN) {
+                        "The image request may have reached the model before it was stopped. " +
+                          "Gallery will not resend it automatically."
+                      } else {
+                        "The request was stopped before submission."
+                      },
+                    ),
+                  ),
               )
             }
             persistCurrentSession(model = model, taskId = currentTaskId)
@@ -1340,10 +1367,16 @@ open class LlmChatViewModelBase(
         }
       }
       if (askImageRequest != null && !terminalEventReceived) {
+        askImageTurnLifecycle?.fail()
         val errorMessage =
           AskImageFailure.ExecutionFailed(
-            "The request ended without a final response.",
-            retryable = true,
+            if (askImageTurnLifecycle?.snapshot() == AskImageTurnLifecycle.Phase.UNCERTAIN) {
+              "The image request may have completed, but Gallery did not receive its final result. " +
+                "It was not automatically resent; review the conversation before trying again."
+            } else {
+              "The request ended before submission and did not return a final response."
+            },
+            retryable = false,
           ).toUserMessage()
         addMessage(model = model, message = ChatMessageError(errorMessage))
         setPreparing(false)
