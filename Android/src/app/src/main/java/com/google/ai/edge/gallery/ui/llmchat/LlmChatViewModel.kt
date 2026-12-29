@@ -926,7 +926,9 @@ open class LlmChatViewModelBase(
       }
     if (askImageRequest != null && (audioMessages.isNotEmpty() || files.isNotEmpty())) {
       onError(
-        AskImageFailure.InvalidAttachment("Ask Image accepts image attachments only.").toUserMessage(),
+        AskImageFailure.InvalidAttachment(
+          "Ask Image accepts image attachments only.",
+        ).toUserMessage(),
       )
       return
     }
