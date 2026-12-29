@@ -165,6 +165,8 @@ class CloudAgentModelAdapter(
     messages: List<AgentMessage>,
     onTextDelta: suspend (String) -> Unit,
   ): AgentModelResponse {
+    var responseImageArtifacts =
+      emptyList<com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage>()
     try {
       require(model.supportsGalleryGenerateContentAdapter()) {
         "${model.displayName} requires Gemini Live API transport, which Gallery's GenerateContent adapter does not implement."
@@ -317,6 +319,7 @@ class CloudAgentModelAdapter(
         text = terminal.text.ifEmpty { streamedText.toString() },
         toolCalls = terminal.toolCalls.ifEmpty { streamedToolCalls },
       )
+      responseImageArtifacts = response.images
       require(response.finishReason != CloudFinishReason.CONTENT_FILTER) {
         "Cloud provider blocked this response under its content policy."
       }
@@ -421,6 +424,7 @@ class CloudAgentModelAdapter(
       activeTurnAttachments = emptyList()
       return AgentModelResponse.FinalAnswer(response.text, response.images)
     } catch (failure: Throwable) {
+      responseImageArtifacts.forEach { it.clear() }
       // A failed or cancelled turn must not retain potentially sensitive media bytes until
       // another turn or session close. Successful tool-call returns keep the buffers alive.
       pendingAttachments = emptyList()
