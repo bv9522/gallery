@@ -225,6 +225,9 @@ internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request:
   val validOperations = if (config.cloudModel == null) setOf("UNDERSTANDING")
     else setOf("UNDERSTANDING", "EDITING", "GENERATION")
   require(operation in validOperations) { "Ask Image operation is unsupported. No request was sent." }
+  require(request.query.isNotBlank() || request.attachments.isNotEmpty()) {
+    "Ask Image request requires a prompt or image attachment. No request was sent."
+  }
   require(request.attachments.size <= 10) {
     "Ask Image requests support at most 10 image attachments. No request was sent."
   }
