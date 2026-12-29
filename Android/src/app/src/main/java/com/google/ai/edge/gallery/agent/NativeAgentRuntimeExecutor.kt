@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.agent
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import java.io.IOException
@@ -971,12 +972,42 @@ class NativeAgentRuntimeExecutor(
       require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
         "Attached file must be non-empty and no larger than 16 MiB."
       }
-      CloudChatAttachment(displayName, mimeType, bytes)
+      val imageBounds = if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
+        decodeCloudImageBounds(bytes, mimeType)
+      } else {
+        null
+      }
+      CloudChatAttachment(
+        displayName = displayName,
+        mimeType = mimeType,
+        bytes = bytes,
+        imageWidth = imageBounds?.first,
+        imageHeight = imageBounds?.second,
+      )
     }
     require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
       "Combined cloud attachments must not exceed 12 MiB per message."
     }
     return result
+  }
+
+  private fun decodeCloudImageBounds(bytes: ByteArray, mimeType: String): Pair<Int, Int> {
+    val normalizedMimeType = mimeType.substringBefore(';').trim().lowercase()
+    require(normalizedMimeType in setOf("image/jpeg", "image/png", "image/webp", "image/gif")) {
+      "Ask Image supports JPEG, PNG, WebP, and GIF image attachments."
+    }
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    require(options.outWidth > 0 && options.outHeight > 0) {
+      "The selected image is malformed or its dimensions could not be read."
+    }
+    require(options.outMimeType?.equals(normalizedMimeType, ignoreCase = true) == true) {
+      "The selected image's content does not match its declared MIME type."
+    }
+    require(options.outWidth.toLong() * options.outHeight.toLong() <= 40_000_000L) {
+      "The selected image exceeds Gallery's 40-million-pixel limit."
+    }
+    return options.outWidth to options.outHeight
   }
 
   private fun buildUserContents(context: Context, request: AgentRequest): Contents? {
