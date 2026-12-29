@@ -112,8 +112,12 @@ class GeminiEmbeddingApiTest {
       val negativeSampleRateFailure = runCatching {
         EmbedPart.Audio(shortArrayOf(1), sampleRateHz = -16_000)
       }.exceptionOrNull()
+      val emptyAudioFailure = runCatching {
+        EmbedPart.Audio(shortArrayOf(), sampleRateHz = 16_000)
+      }.exceptionOrNull()
       assertTrue(zeroSampleRateFailure is IllegalArgumentException)
       assertTrue(negativeSampleRateFailure is IllegalArgumentException)
+      assertTrue(emptyAudioFailure is IllegalArgumentException)
 
       val invalidItems = listOf(
         EmbeddingItem(listOf(EmbedPart.Image(byteArrayOf(1, 2, 3)))),
@@ -122,7 +126,6 @@ class GeminiEmbeddingApiTest {
         EmbeddingItem(listOf(EmbedPart.Audio(ShortArray(181), sampleRateHz = 1))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/webm", 1_000L))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/mp4", 120_001L))),
-        EmbeddingItem(listOf(EmbedPart.Audio(shortArrayOf(), sampleRateHz = 16_000))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(), "video/mp4", 1_000L))),
         EmbeddingItem(listOf(EmbedPart.Video(byteArrayOf(1), "video/mp4", 0L))),
       )
