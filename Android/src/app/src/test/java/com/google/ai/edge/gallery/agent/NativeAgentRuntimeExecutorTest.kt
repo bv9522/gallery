@@ -29,6 +29,9 @@ import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 
 class NativeAgentRuntimeExecutorTest {
   @Test
@@ -149,6 +152,23 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("ROUTING"))
     assertTrue(instruction.contains("TERMUX_RISH"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
+  }
+
+  @Test
+  fun runtimeIdleBarrierWaitsForActiveExecutionCleanup() = runBlocking {
+    val activeJob = AtomicReference<Job?>(null)
+    val execution = Job()
+    activeJob.set(execution)
+
+    val waiter = async {
+      awaitAgentExecutionIdle(activeJob)
+      true
+    }
+    yield()
+    assertFalse(waiter.isCompleted)
+
+    execution.complete()
+    assertTrue(waiter.await())
   }
 
   @Test
