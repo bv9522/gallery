@@ -575,8 +575,16 @@ class NativeAgentRuntimeExecutor(
     }
     agentModel?.interrupt()
     // Keep the reference until executeStream's finally block runs so a subsequent suspend
-    // resetSession can join cancellation cleanup instead of assuming cancellation is complete.
+    // awaitIdle/resetSession can join cancellation cleanup instead of assuming cancellation is done.
     activeJob.get()?.cancel(CancellationException("Agent execution interrupted."))
+  }
+
+  override suspend fun awaitIdle() {
+    if (usingFallback) {
+      fallbackExecutor.awaitIdle()
+      return
+    }
+    activeJob.get()?.join()
   }
 
   override suspend fun resetSession(config: AgentRuntimeConfig) {
@@ -584,9 +592,8 @@ class NativeAgentRuntimeExecutor(
       fallbackExecutor.resetSession(config)
       return
     }
-    val previousExecution = activeJob.get()
     interrupt()
-    previousExecution?.join()
+    awaitIdle()
     val previousConfig = this.config
     val effectiveConfig = config.copy(
       actionChannel = config.actionChannel ?: previousConfig?.actionChannel ?: agentTools?.sendActionChannel,
@@ -610,14 +617,19 @@ class NativeAgentRuntimeExecutor(
     }
     val model = config?.model
     val shellClient = shizukuClient
-    activeJob.getAndSet(null)?.cancel(CancellationException("Agent runtime cleaned up."))
-    discardAgentConversation()
-    shizukuClient = null
-    shellRouter = null
-    agentToolSet = null
-    config = null
-    sessionId = null
+    val previousExecution = activeJob.get()
+    agentModel?.interrupt()
+    previousExecution?.cancel(CancellationException("Agent runtime cleaned up."))
     CoroutineScope(Dispatchers.IO).launch {
+      // Do not close model/tool resources while a cancelled turn is still unwinding its finally
+      // block or releasing provider/attachment state.
+      previousExecution?.join()
+      discardAgentConversation()
+      shizukuClient = null
+      shellRouter = null
+      agentToolSet = null
+      config = null
+      sessionId = null
       runCatching { shellClient?.close() }
       if (model == null || model.instance == null) {
         // A deterministic-only session never initialized model weights; cleanup must still finish.
