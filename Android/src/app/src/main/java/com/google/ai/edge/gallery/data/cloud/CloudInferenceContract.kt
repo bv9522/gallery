@@ -58,6 +58,9 @@ data class CloudChatAttachment(
   val displayName: String,
   val mimeType: String,
   val bytes: ByteArray,
+  /** Decoded bounds for image inputs; null for legacy/non-image test fixtures and other media. */
+  val imageWidth: Int? = null,
+  val imageHeight: Int? = null,
 ) {
   init {
     require(displayName.isNotBlank()) { "Attachment display name must not be blank." }
@@ -68,8 +71,22 @@ data class CloudChatAttachment(
     require(bytes.size <= MAX_CLOUD_ATTACHMENT_BYTES) {
       "Cloud attachments must not exceed 12 MiB each."
     }
+    require((imageWidth == null) == (imageHeight == null)) {
+      "Image width and height must be supplied together."
+    }
+    if (imageWidth != null && imageHeight != null) {
+      require(attachmentModalityForMimeType(mimeType) == ModelModality.IMAGE) {
+        "Image dimensions can only be supplied for image attachments."
+      }
+      require(imageWidth > 0 && imageHeight > 0) { "Image dimensions must be positive." }
+      require(imageWidth.toLong() * imageHeight.toLong() <= MAX_CLOUD_IMAGE_PIXELS) {
+        "Cloud image exceeds Gallery's 40-million-pixel limit."
+      }
+    }
   }
 }
+
+const val MAX_CLOUD_IMAGE_PIXELS = 40_000_000L
 
 const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
 
