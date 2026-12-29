@@ -82,6 +82,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageError
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageFile
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageInfo
+import com.google.ai.edge.gallery.ui.common.chat.ChatMessageImage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageLoading
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageMapper
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
@@ -1012,7 +1013,29 @@ open class LlmChatViewModelBase(
               ),
             operation = AskImageOperation.UNDERSTANDING,
             systemInstruction = _uiSystemPrompt.value.ifEmpty { null },
-            history = emptyList(),
+            history =
+              uiState.value.messagesByModel[model.name]
+                .orEmpty()
+                .dropLast(
+                  (if (images.isNotEmpty()) 1 else 0) +
+                    (if (input.isNotEmpty()) 1 else 0),
+                )
+                .mapNotNull { message ->
+                  val role =
+                    if (message.side == ChatSide.USER) AskImageMessageRole.USER
+                    else AskImageMessageRole.ASSISTANT
+                  when (message) {
+                    is ChatMessageText ->
+                      message.content.takeIf(String::isNotBlank)?.let {
+                        AskImageMessage(role = role, text = it)
+                      }
+                    is ChatMessageImage ->
+                      normalizeLocalAskImageBitmaps(message.bitmaps)
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { AskImageMessage(role = role, images = it) }
+                    else -> null
+                  }
+                },
             prompt = input,
             images = normalizedImages,
           )
@@ -1052,10 +1075,17 @@ open class LlmChatViewModelBase(
         sessionStoppedByModel[model.name] = false
         // The messages of the current turn (its attached files followed by its text, if any) have
         // already been added to the chat, but they are sent with this request rather than seeded.
-        val currentTurnMessageCount = files.size + (if (input.isNotEmpty()) 1 else 0)
+        val currentTurnMessageCount =
+          files.size +
+            (if (input.isNotEmpty()) 1 else 0) +
+            (if (askImageRequest != null && images.isNotEmpty()) 1 else 0)
         val seedMessages =
           (uiState.value.messagesByModel[model.name] ?: emptyList())
-            .filter { it is ChatMessageText || it is ChatMessageFile }
+            .filter {
+              it is ChatMessageText ||
+                it is ChatMessageFile ||
+                (askImageRequest != null && it is ChatMessageImage)
+            }
             .dropLast(currentTurnMessageCount)
         val initialMessages = seedMessages.mapNotNull { convertToLitertMessage(it) }
         val promptComponentSizes = promptComponentSizesForMessages(seedMessages)
