@@ -526,11 +526,11 @@ open class LlmChatViewModelBase(
               put(AgentRequest.SESSION_ID, currentSessionId)
               put(AgentRequest.CLOUD_OPERATION, operation.name)
               askImageRequest?.let { askImage ->
-                put("ask_image_backend", askImage.identity.backend.name)
-                put("ask_image_provider", askImage.identity.providerId.orEmpty())
-                put("ask_image_model", askImage.identity.modelId)
-                put("ask_image_session", askImage.identity.sessionId)
-                put("ask_image_operation", askImage.operation.name)
+                put(AgentRequest.ASK_IMAGE_BACKEND, askImage.identity.backend.name)
+                put(AgentRequest.ASK_IMAGE_PROVIDER, askImage.identity.providerId.orEmpty())
+                put(AgentRequest.ASK_IMAGE_MODEL, askImage.identity.modelId)
+                put(AgentRequest.ASK_IMAGE_SESSION, askImage.identity.sessionId)
+                put(AgentRequest.ASK_IMAGE_OPERATION, askImage.operation.name)
               }
             },
           )
@@ -919,6 +919,13 @@ open class LlmChatViewModelBase(
       val metadata =
         buildMap<String, Any> {
           put(AgentRequest.SESSION_ID, currentSessionId)
+          askImageRequest?.let { askImage ->
+            put(AgentRequest.ASK_IMAGE_BACKEND, askImage.identity.backend.name)
+            put(AgentRequest.ASK_IMAGE_PROVIDER, "")
+            put(AgentRequest.ASK_IMAGE_MODEL, askImage.identity.modelId)
+            put(AgentRequest.ASK_IMAGE_SESSION, askImage.identity.sessionId)
+            put(AgentRequest.ASK_IMAGE_OPERATION, askImage.operation.name)
+          }
           if (extraContext.isNotEmpty()) {
             put(AgentRequest.LITERTLM_EXTRA_CONTEXT, extraContext)
           }
