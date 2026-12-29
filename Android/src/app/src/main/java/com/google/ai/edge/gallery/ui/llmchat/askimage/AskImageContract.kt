@@ -196,6 +196,16 @@ sealed interface AskImageFailure {
   data class ExecutionFailed(val message: String, val retryable: Boolean) : AskImageFailure
 }
 
+/** Converts normalized failures to concise UI text while preserving contextual cancellation detail. */
+fun AskImageFailure.toUserMessage(cancellationMessage: String = "The request was cancelled."): String =
+  when (this) {
+    is AskImageFailure.InvalidAttachment -> reason
+    is AskImageFailure.UnsupportedOperation -> reason
+    is AskImageFailure.BackendUnavailable -> reason
+    AskImageFailure.Cancelled -> cancellationMessage
+    is AskImageFailure.ExecutionFailed -> message
+  }
+
 /** A normalized result; editing/generation may return image payloads as well as text. */
 data class AskImageConversationResponse(
   val text: String = "",
