@@ -1159,6 +1159,9 @@ open class LlmChatViewModelBase(
       val askImageTurnLifecycle = askImageRequest?.let { AskImageTurnLifecycle() }
       val start = System.currentTimeMillis()
 
+      // Handing the request to the Local runtime is the submission boundary. Unlike Cloud,
+      // Local execution does not emit a provider RequestSubmitted event.
+      askImageTurnLifecycle?.markSubmitted()
       // Run inference.
       runtimeExecutor.executeStream(context = executionContext, request = request).collect { event
         ->
