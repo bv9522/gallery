@@ -147,6 +147,32 @@ class AskImageContractTest {
   }
 
   @Test
+  fun normalizedFailuresPreserveReasonsAndCancellationContext() {
+    assertEquals(
+      "Unsupported operation",
+      AskImageFailure.UnsupportedOperation(
+        AskImageOperation.GENERATION,
+        "Unsupported operation",
+      ).toUserMessage(),
+    )
+    assertEquals(
+      "Provider unavailable",
+      AskImageFailure.BackendUnavailable(
+        AskImageBackend.CLOUD,
+        "Provider unavailable",
+      ).toUserMessage(),
+    )
+    assertEquals(
+      "The request was stopped before submission.",
+      AskImageFailure.Cancelled.toUserMessage("The request was stopped before submission."),
+    )
+    assertEquals(
+      "Execution failed",
+      AskImageFailure.ExecutionFailed("Execution failed", retryable = false).toUserMessage(),
+    )
+  }
+
+  @Test
   fun textTerminalResponseNormalizationPreservesContentAndRejectsEmptyResults() {
     assertEquals(
       "Completed response",
