@@ -214,15 +214,24 @@ internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request:
     ?: throw IllegalArgumentException("Ask Image request is missing its operation.")
   val expectedBackend = if (config.cloudModel == null) "LOCAL" else "CLOUD"
   val expectedProvider = config.cloudModel?.provider?.name?.lowercase().orEmpty()
-  val expectedModelId = config.cloudModel?.id ?: config.model?.let { it.modelId.ifBlank { it.name } }
-    ?: throw IllegalArgumentException("Ask Image runtime has no active model identity.")
-  require(backend == expectedBackend) { "Ask Image backend does not match the active runtime. No request was sent." }
-  require(provider == expectedProvider) { "Ask Image provider does not match the active runtime. No request was sent." }
-  require(modelId == expectedModelId) { "Ask Image model does not match the active runtime. No request was sent." }
+  val expectedModelId =
+    config.cloudModel?.id
+      ?: config.model?.let { it.modelId.ifBlank { it.name } }
+      ?: throw IllegalArgumentException("Ask Image runtime has no active model identity.")
+  require(backend == expectedBackend) {
+    "Ask Image backend does not match the active runtime. No request was sent."
+  }
+  require(provider == expectedProvider) {
+    "Ask Image provider does not match the active runtime. No request was sent."
+  }
+  require(modelId == expectedModelId) {
+    "Ask Image model does not match the active runtime. No request was sent."
+  }
   require(askImageSession.isNotBlank() && askImageSession == request.metadata[AgentRequest.SESSION_ID]) {
     "Ask Image session does not match the active turn. No request was sent."
   }
-  val validOperations = if (config.cloudModel == null) setOf("UNDERSTANDING")
+  val validOperations =
+    if (config.cloudModel == null) setOf("UNDERSTANDING")
     else setOf("UNDERSTANDING", "EDITING", "GENERATION")
   require(operation in validOperations) { "Ask Image operation is unsupported. No request was sent." }
   require(request.query.isNotBlank() || request.attachments.isNotEmpty()) {
