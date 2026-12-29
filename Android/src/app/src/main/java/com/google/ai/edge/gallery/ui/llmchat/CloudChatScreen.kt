@@ -320,13 +320,34 @@ internal fun updateCloudAttachmentStates(
 internal fun CloudAttachmentPreview(
   selected: CloudPendingAttachment,
   onRemove: () -> Unit,
+  useAskImagePreview: Boolean = false,
 ) {
   if (selected.imagePreview != null) {
-    AskImageImagePreview(
-      bitmap = selected.imagePreview,
-      contentDescription = "Preview of ${selected.displayName}",
-      onRemove = onRemove,
-    )
+    if (useAskImagePreview) {
+      AskImageImagePreview(
+        bitmap = selected.imagePreview,
+        contentDescription = "Preview of ${selected.displayName}",
+        onRemove = onRemove,
+      )
+    } else {
+      Box(contentAlignment = Alignment.TopEnd) {
+        Image(
+          bitmap = selected.imagePreview.asImageBitmap(),
+          contentDescription = "Preview of ${selected.displayName}",
+          modifier = Modifier.height(80.dp)
+            .shadow(2.dp, shape = RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
+        )
+        IconButton(
+          onClick = onRemove,
+          modifier = Modifier.size(28.dp)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), CircleShape),
+        ) {
+          Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
+        }
+      }
+    }
   } else {
     Row(
       modifier = Modifier.clip(RoundedCornerShape(12.dp))
@@ -1444,6 +1465,7 @@ fun CloudChatScreen(
               CloudAttachmentPreview(
                 selected = selected,
                 onRemove = { pendingCloudAttachments.remove(selected) },
+                useAskImagePreview = task.id == BuiltInTaskId.LLM_ASK_IMAGE,
               )
             }
           }
