@@ -244,6 +244,22 @@ constructor(
     }
   }
 
+  /**
+   * Switches the active embedding space only after work against the previous space has finished
+   * cancellation cleanup. This prevents partial Cloud vectors from surviving a backend switch.
+   */
+  suspend fun switchVideoMomentIndex(
+    index: VideoMomentIndex?,
+    modelIdentity: String? = null,
+    closePrevious: Boolean = true,
+  ) {
+    if (videoMomentIndex !== index) {
+      processJob?.cancelAndJoin()
+      searchJob?.cancelAndJoin()
+    }
+    setVideoMomentIndex(index, modelIdentity, closePrevious)
+  }
+
   override fun onCleared() {
     processJob?.cancel()
     searchJob?.cancel()
