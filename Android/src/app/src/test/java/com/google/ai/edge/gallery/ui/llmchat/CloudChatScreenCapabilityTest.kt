@@ -9,6 +9,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudGalleryInterface
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.AskImageOperation
 import com.google.ai.edge.gallery.ui.llmchat.askimage.localAskImageOperations
+import com.google.ai.edge.gallery.ui.llmchat.askimage.resolveAskImageOperationSelection
 import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import org.junit.Assert.assertEquals
@@ -94,6 +95,31 @@ class CloudChatScreenCapabilityTest {
   @Test
   fun localAskImageOnlyAdvertisesItsImplementedUnderstandingOperation() {
     assertEquals(listOf(AskImageOperation.UNDERSTANDING), localAskImageOperations())
+  }
+
+  @Test
+  fun sharedAskImageSelectorUsesTheOnlyAvailableOperationAndRejectsStaleSelection() {
+    assertEquals(
+      AskImageOperation.GENERATION,
+      resolveAskImageOperationSelection(
+        selected = AskImageOperation.UNDERSTANDING,
+        available = listOf(AskImageOperation.GENERATION),
+      ),
+    )
+    assertEquals(
+      AskImageOperation.EDITING,
+      resolveAskImageOperationSelection(
+        selected = AskImageOperation.EDITING,
+        available = listOf(AskImageOperation.UNDERSTANDING, AskImageOperation.EDITING),
+      ),
+    )
+    assertEquals(
+      null,
+      resolveAskImageOperationSelection(
+        selected = AskImageOperation.UNDERSTANDING,
+        available = emptyList(),
+      ),
+    )
   }
 
   @Test
