@@ -589,6 +589,7 @@ open class LlmChatViewModelBase(
       addMessage(identity, ChatMessageLoading(accelerator = accelerator))
       var firstRun = true
       var requestSubmitted = false
+      val askImageTurnLifecycle = askImageRequest?.let { AskImageTurnLifecycle() }
       val terminalGate = CloudTurnTerminalGate()
       val startTime = System.currentTimeMillis()
       try {
@@ -615,6 +616,7 @@ open class LlmChatViewModelBase(
             AgentEvent.RequestSubmitted -> {
               if (!requestSubmitted) {
                 requestSubmitted = true
+                askImageTurnLifecycle?.markSubmitted()
                 onSubmitted()
               }
             }
@@ -703,6 +705,7 @@ open class LlmChatViewModelBase(
               val outcome =
                 if (emptyAskImageResult) CloudTurnOutcome.FAILED else CloudTurnOutcome.COMPLETED
               if (!terminalGate.complete(outcome)) return@collect
+              if (askImageTurnLifecycle != null && !askImageTurnLifecycle.complete()) return@collect
               onTerminal(outcome)
               if (firstRun) {
                 firstRun = false
@@ -765,6 +768,7 @@ open class LlmChatViewModelBase(
                 CloudTurnOutcome.UNCERTAIN
               } else CloudTurnOutcome.FAILED
               if (!terminalGate.complete(outcome)) return@collect
+              askImageTurnLifecycle?.fail()
               onTerminal(outcome)
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
@@ -787,6 +791,7 @@ open class LlmChatViewModelBase(
             is AgentEvent.LoopCancelled -> {
               val outcome = if (requestSubmitted) CloudTurnOutcome.UNCERTAIN else CloudTurnOutcome.FAILED
               if (!terminalGate.complete(outcome)) return@collect
+              askImageTurnLifecycle?.cancel()
               onTerminal(outcome)
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
