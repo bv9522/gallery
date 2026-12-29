@@ -920,6 +920,17 @@ open class LlmChatViewModelBase(
     val accelerator = model.currentAccelerator?.name ?: ""
     val askImageRequest =
       if (currentTaskId == BuiltInTaskId.LLM_ASK_IMAGE) {
+        val normalizedImages =
+          try {
+            normalizeLocalAskImageBitmaps(images)
+          } catch (error: IllegalArgumentException) {
+            onError(
+              AskImageFailure.InvalidAttachment(
+                error.message ?: "The selected image cannot be used by Ask Image.",
+              ).toUserMessage(),
+            )
+            return
+          }
         try {
           AskImageConversationRequest(
             identity =
@@ -933,12 +944,12 @@ open class LlmChatViewModelBase(
             systemInstruction = _uiSystemPrompt.value.ifEmpty { null },
             history = emptyList(),
             prompt = input,
-            images = normalizeLocalAskImageBitmaps(images),
+            images = normalizedImages,
           )
         } catch (error: IllegalArgumentException) {
           onError(
-            AskImageFailure.InvalidAttachment(
-              error.message ?: "The selected image cannot be used by Ask Image.",
+            AskImageFailure.InvalidRequest(
+              error.message ?: "The Local Ask Image request is invalid.",
             ).toUserMessage(),
           )
           return
