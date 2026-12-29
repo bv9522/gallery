@@ -878,3 +878,15 @@ The architecture work is underway in A and B, and C is now in source implementat
 - Added a provider-index creator seam and Hilt binding, plus mocked session-factory tests for consent/cost gating, Gemini session creation, and OpenRouter remote-URL versus local-frame eligibility.
 - **Implementation boundary:** this is the Cloud indexing/retrieval backend and authorization integration. The user-facing shared Local/Cloud selection and progress presentation remains Slice E; native video analysis remains Slice F.
 - **Validation status:** Slice D source changes have not been built or tested. No workflow, live Gemini/OpenRouter embedding request, paid inference, or device test was run. As requested, the full validation batch remains deferred until all six Video Moment slices are implemented.
+
+
+### Video Moment Slice E implementation checkpoint (2026-12-28)
+
+- Integrated the existing shared Cloud Model Picker directly into Video Moment in a dedicated `VIDEO_MOMENT_EMBEDDING_PROVIDER` mode. It is a separate embedding-model choice and does not replace the selected conversational model or put Cloud models into ModelManager's local-model path.
+- The Video Moment picker exposes only the exact, fresh, validated Gemini Embedding 2 adapter because this workflow needs local frame-byte input. OpenRouter's current remote-HTTPS-image path is explicitly explained as ineligible; the picker does not ask users to configure an OpenRouter key solely for this unsupported path.
+- Added a separate, explicit media-transmission consent step after model selection and before the operation-specific account-eligibility request. The existing picker cost acknowledgement is carried into the Cloud session preflight. No embedding request is sent until Video Moment actually indexes or searches.
+- Added a Hilt-managed Cloud session owner with pending/active session states. It keeps the previous Cloud index alive until the shared Video Moment ViewModel has switched and cancellation cleanup has finished, then closes the old session.
+- Added an awaited backend-switch operation. Processing/search jobs against the old embedding space are cancelled and joined before the active index changes, allowing cancellation cleanup to remove partial records from the old space before that session is closed. Local Gemma's index remains owned by the existing local model lifecycle and is not closed merely because Cloud is selected.
+- Added a Local Gemma return action, active backend/model identity in the project screen, Cloud-specific indexing progress text, and Cloud search activity text. Both Local and Cloud continue through the same project/window extraction, timestamp, metadata, retrieval, saved-moment and clip-editing paths.
+- Added a focused eligibility test proving that stale, unvalidated, non-Gemini, and non-Embedding-2 choices cannot be selected for Video Moment.
+- **Validation status:** Slice E source implementation has not been built or tested. No workflow, live provider request, paid inference, or device test was run. The agreed validation batch remains deferred until Slice F is implemented.
