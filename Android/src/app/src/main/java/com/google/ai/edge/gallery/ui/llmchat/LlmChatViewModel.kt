@@ -676,8 +676,20 @@ open class LlmChatViewModelBase(
               }
             }
             is AgentEvent.LoopTerminated -> {
-              if (!terminalGate.complete(CloudTurnOutcome.COMPLETED)) return@collect
-              onTerminal(CloudTurnOutcome.COMPLETED)
+              val normalizedAskImageResponse =
+                askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
+              val hasVisibleAssistantResponse =
+                getLastMessage(identity)?.let {
+                  it is ChatMessageText && it.side == ChatSide.AGENT && it.content.isNotBlank()
+                } == true
+              val emptyAskImageResult =
+                askImageRequest != null &&
+                  normalizedAskImageResponse == null &&
+                  !hasVisibleAssistantResponse
+              val outcome =
+                if (emptyAskImageResult) CloudTurnOutcome.FAILED else CloudTurnOutcome.COMPLETED
+              if (!terminalGate.complete(outcome)) return@collect
+              onTerminal(outcome)
               if (firstRun) {
                 firstRun = false
                 setPreparing(false)
@@ -686,8 +698,19 @@ open class LlmChatViewModelBase(
               if (getLastMessage(identity)?.type == ChatMessageType.LOADING) {
                 removeLastMessage(identity)
               }
-              val normalizedAskImageResponse =
-                askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
+              if (emptyAskImageResult) {
+                val errorMessage =
+                  AskImageFailure.ExecutionFailed(
+                    "The selected model completed without returning an image response.",
+                    retryable = true,
+                  ).toUserMessage()
+                addMessage(identity, ChatMessageError(errorMessage))
+                setPreparing(false)
+                setInProgress(false)
+                persistCurrentSession(identity, currentTaskId)
+                onError(errorMessage)
+                return@collect
+              }
               val finalResponse = normalizedAskImageResponse?.text ?: event.finalResponse
               if (
                 finalResponse.isNotBlank() &&
@@ -1193,11 +1216,30 @@ open class LlmChatViewModelBase(
             }
             val normalizedAskImageResponse =
               askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
+            val hasVisibleAssistantResponse =
+              getLastMessage(model = model)?.let {
+                it is ChatMessageText && it.side == ChatSide.AGENT && it.content.isNotBlank()
+              } == true
+            if (
+              askImageRequest != null &&
+                normalizedAskImageResponse == null &&
+                !hasVisibleAssistantResponse
+            ) {
+              val errorMessage =
+                AskImageFailure.ExecutionFailed(
+                  "The selected model completed without returning an image response.",
+                  retryable = true,
+                ).toUserMessage()
+              addMessage(model = model, message = ChatMessageError(errorMessage))
+              setPreparing(false)
+              setInProgress(false)
+              persistCurrentSession(model = model, taskId = currentTaskId)
+              onError(errorMessage)
+              return@collect
+            }
             if (
               normalizedAskImageResponse != null &&
-                getLastMessage(model = model)?.let {
-                  it is ChatMessageText && it.side == ChatSide.AGENT
-                } != true
+                !hasVisibleAssistantResponse
             ) {
               addMessage(
                 model = model,
