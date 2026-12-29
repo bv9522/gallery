@@ -199,6 +199,14 @@ internal fun classifyAgentFailureOutcome(
   return AgentEvent.FailureOutcome.FAILED
 }
 
+/** Ask Image prompts must reach their selected model, never the native command resolver. */
+internal fun shouldResolveDeterministicIntent(
+  taskId: String,
+  hasAttachments: Boolean,
+  agentToolsAvailable: Boolean,
+): Boolean =
+  agentToolsAvailable && !hasAttachments && taskId != BuiltInTaskId.LLM_ASK_IMAGE
+
 /** Validates Ask Image identity, operation, and attachment invariants before runtime dispatch. */
 internal fun validateAskImageRuntimeRequest(config: AgentRuntimeConfig, request: AgentRequest) {
   if (config.taskId != BuiltInTaskId.LLM_ASK_IMAGE) return
@@ -367,7 +375,7 @@ class NativeAgentRuntimeExecutor(
           discardAgentConversation()
         }
         val userTurnId = UUID.randomUUID().toString()
-        if (agentTools != null && request.attachments.isEmpty()) {
+        if (shouldResolveDeterministicIntent(currentConfig.taskId, request.attachments.isNotEmpty(), agentTools != null)) {
           when (val resolution = DeterministicIntentResolver().resolve(request.query, sessionId, userTurnId)) {
             is IntentResolution.Resolved -> {
               executionStage = "deterministic operation dispatch"
