@@ -27,6 +27,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
 
 class NativeAgentRuntimeExecutorTest {
   @Test
@@ -147,6 +149,21 @@ class NativeAgentRuntimeExecutorTest {
     assertTrue(instruction.contains("ROUTING"))
     assertTrue(instruction.contains("TERMUX_RISH"))
     assertTrue(instruction.contains("No backend substitution or shell fallback"))
+  }
+
+  @Test
+  fun activeExecutionLeaseRejectsConcurrentCollectorsUntilReleased() {
+    val activeJob = AtomicReference<Job?>(null)
+    val first = Job()
+    val second = Job()
+
+    assertTrue(tryAcquireAgentExecution(activeJob, first))
+    assertFalse(tryAcquireAgentExecution(activeJob, second))
+    assertTrue(activeJob.compareAndSet(first, null))
+    assertTrue(tryAcquireAgentExecution(activeJob, second))
+
+    first.cancel()
+    second.cancel()
   }
 
   @Test
