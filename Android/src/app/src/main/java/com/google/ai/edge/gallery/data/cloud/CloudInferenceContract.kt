@@ -90,6 +90,67 @@ const val MAX_CLOUD_IMAGE_PIXELS = 40_000_000L
 
 const val MAX_CLOUD_ATTACHMENT_BYTES = 12 * 1024 * 1024
 
+const val MAX_CLOUD_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024
+const val MAX_CLOUD_GENERATED_IMAGE_TOTAL_BYTES = 24 * 1024 * 1024
+const val MAX_CLOUD_GENERATED_IMAGE_COUNT = 10
+
+/**
+ * A bounded provider-produced image artifact. The constructor validates the MIME family and
+ * encoded signature, and the byte payload is defensively copied. Pixel bounds are checked by the
+ * Android image decoder before the artifact is admitted to a conversation.
+ */
+class CloudGeneratedImage private constructor(
+  val mimeType: String,
+  bytes: ByteArray,
+) {
+  private val payload = bytes.copyOf()
+  val sizeBytes: Int get() = payload.size
+
+  fun copyBytes(): ByteArray = payload.copyOf()
+
+  /** Erases the owned payload after the runtime has decoded or rejected the result. */
+  fun clear() {
+    payload.fill(0)
+  }
+
+  companion object {
+    fun create(bytes: ByteArray, mimeType: String): CloudGeneratedImage {
+      val normalized = normalizedCloudMimeType(mimeType)
+      require(normalized in setOf("image/jpeg", "image/png", "image/webp", "image/gif")) {
+        "Unsupported generated image MIME type: $normalized"
+      }
+      require(bytes.isNotEmpty()) { "Generated image data must not be empty." }
+      require(bytes.size <= MAX_CLOUD_GENERATED_IMAGE_BYTES) {
+        "Generated image data exceeds Gallery's 20 MiB per-image limit."
+      }
+      require(hasCloudImageSignature(bytes, normalized)) {
+        "Generated image bytes do not match MIME type $normalized."
+      }
+      return CloudGeneratedImage(normalized, bytes)
+    }
+
+    private fun hasCloudImageSignature(bytes: ByteArray, mimeType: String): Boolean =
+      when (mimeType) {
+        "image/jpeg" ->
+          bytes.size >= 3 && bytes[0] == 0xFF.toByte() &&
+            bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+        "image/png" ->
+          bytes.size >= 8 &&
+            bytes.take(8).map { it.toInt() and 0xFF } ==
+              listOf(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        "image/webp" ->
+          bytes.size >= 12 &&
+            String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(bytes, 8, 4, Charsets.US_ASCII) == "WEBP"
+        "image/gif" ->
+          bytes.size >= 6 &&
+            (String(bytes, 0, 6, Charsets.US_ASCII) == "GIF87a" ||
+              String(bytes, 0, 6, Charsets.US_ASCII) == "GIF89a")
+        else -> false
+      }
+  }
+}
+
 /** Removes optional MIME parameters and canonicalizes the media type for provider serializers. */
 internal fun normalizedCloudMimeType(mimeType: String): String =
   mimeType.substringBefore(';').trim().lowercase(Locale.ROOT)
@@ -197,7 +258,18 @@ data class CloudInferenceResult(
   val requestDurationMillis: Long? = null,
   /** Provider-reported capacity state; null means the provider did not report it. */
   val rateLimit: CloudRateLimitMetadata? = null,
-)
+  /** Validated image artifacts returned by image editing or generation operations. */
+  val images: List<CloudGeneratedImage> = emptyList(),
+) {
+  init {
+    require(images.size <= MAX_CLOUD_GENERATED_IMAGE_COUNT) {
+      "Cloud responses support at most $MAX_CLOUD_GENERATED_IMAGE_COUNT generated images."
+    }
+    require(images.sumOf { it.sizeBytes.toLong() } <= MAX_CLOUD_GENERATED_IMAGE_TOTAL_BYTES) {
+      "Generated image output exceeds Gallery's 24 MiB aggregate limit."
+    }
+  }
+}
 
 sealed interface CloudStreamEvent {
   data class TextDelta(val text: String) : CloudStreamEvent

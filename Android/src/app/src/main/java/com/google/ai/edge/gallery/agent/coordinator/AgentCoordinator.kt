@@ -33,6 +33,8 @@ data class AgentRunResult(
   val messages: List<AgentMessage>,
   /** Successful and failed bounded tool results captured for this run only. */
   val authoritativeToolResults: List<AuthoritativeToolResult> = emptyList(),
+  /** Image artifacts returned by a completed model turn. */
+  val generatedImages: List<com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage> = emptyList(),
 ) {
   val isSuccessful: Boolean get() = status == AgentRunStatus.COMPLETED
 }
@@ -115,6 +117,7 @@ class AgentCoordinator(
                 toolCalls,
                 conversationMessages.toList(),
                 authoritativeToolResults.toList(),
+                response.images,
               )
             }
             is AgentModelResponse.ToolCall -> {

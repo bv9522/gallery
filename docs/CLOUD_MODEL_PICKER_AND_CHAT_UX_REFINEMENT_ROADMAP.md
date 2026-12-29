@@ -1061,3 +1061,17 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 4. **F4 — Capability and UI completion:** Expose only operations whose provider route, exact-model evidence, Gallery adapter, and end-to-end image delivery are all verified. Keep unsupported operations hidden and explain their evidence gaps in Model Details.
 
 **Current status:** Slice F is in progress; this is an audit checkpoint, not an implementation-complete claim. No generated-image provider request, paid inference, device operation, build, test, or GitHub Actions workflow was run. The full validation batch remains deferred until all Ask Image slices are source-complete and Brian initiates it.
+
+
+### Slice F1 — shared generated-image result delivery (2026-12-29)
+
+**Implemented in source; validation deferred.**
+
+- Added a provider-neutral `CloudGeneratedImage` artifact contract with JPEG/PNG/WebP/GIF signature checks, defensive byte ownership, a 20 MiB per-image bound, a 10-image count bound, and a 24 MiB aggregate output bound.
+- Extended `CloudInferenceResult` with image artifacts without changing existing positional constructor argument order.
+- Carried image artifacts through `CloudAgentModelAdapter`, `AgentModelResponse.FinalAnswer`, `AgentRunResult`, and the terminal `AgentEvent.LoopTerminated` event. The adapter rejects image artifacts on operations other than explicit image editing or generation.
+- Cloud Ask Image now decodes returned image bytes with bounds-only inspection before allocation, rejects unreadable or over-40-million-pixel outputs, validates them against the shared Ask Image encoded-image contract, and adds them as ordinary assistant-side `ChatMessageImage` entries.
+- Generated images use the existing shared chat image renderer and session image persistence path. Local's screen, composer, attachment preview, and runtime behavior are unchanged; Local's existing terminal event construction remains source-compatible through the default empty image list.
+- Added coordinator and Cloud adapter unit tests for generated-image artifact propagation. Tests have been added but not run.
+- **Not yet implemented:** Gemini and OpenRouter response parsing, provider generation/editing transport, image-result end-to-end UI instrumentation, and exact-model capability evidence. Those remain F2–F4.
+

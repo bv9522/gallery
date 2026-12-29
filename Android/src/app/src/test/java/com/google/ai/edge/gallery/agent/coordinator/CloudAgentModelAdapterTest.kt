@@ -24,6 +24,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudInferenceRequest
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceSource
 import com.google.ai.edge.gallery.data.cloud.CloudStreamEvent
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceResult
+import com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudModelPricing
@@ -664,6 +665,34 @@ class CloudAgentModelAdapterTest {
       assertTrue(response is AgentModelResponse.FinalAnswer)
       assertEquals("Recovered after one safe retry.", (response as AgentModelResponse.FinalAnswer).text)
     }
+  }
+
+  @Test
+  fun imageGenerationReturnsValidatedImageArtifactsWithFinalAnswer() = runBlocking {
+    val png = byteArrayOf(
+      0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x00,
+    )
+    val generated = CloudGeneratedImage.create(png, "image/png")
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { request ->
+        assertEquals(CloudOperation.IMAGE_GENERATION, request.operation)
+        CloudInferenceResult(text = "", images = listOf(generated))
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(emptyList(), CloudOperation.IMAGE_GENERATION)
+
+    val response = adapter.generate(
+      listOf(AgentMessage(AgentMessage.Role.USER, "Create a simple blue square.")),
+    ) as AgentModelResponse.FinalAnswer
+
+    assertEquals("", response.text)
+    assertEquals(1, response.images.size)
+    assertArrayEquals(png, response.images.single().copyBytes())
   }
 
   private fun freeToolModel() = CloudModel(

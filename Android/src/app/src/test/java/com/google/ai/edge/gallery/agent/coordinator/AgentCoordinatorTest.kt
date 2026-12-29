@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.gson.JsonObject
+import com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -697,4 +698,20 @@ class AgentCoordinatorTest {
     override val description = "Test tool."
     override suspend fun execute(arguments: JsonObject) = AgentToolResult("ok")
   }
+  @Test
+  fun completedModelImageArtifactsArePreservedInRunResult() = runBlocking {
+    val png = byteArrayOf(
+      0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x00,
+    )
+    val generated = CloudGeneratedImage.create(png, "image/png")
+    val model = AgentModel { AgentModelResponse.FinalAnswer("", listOf(generated)) }
+
+    val result = AgentCoordinator(model, AgentToolRegistry(emptyList()))
+      .run("Generate an image.")
+
+    assertEquals(AgentRunStatus.COMPLETED, result.status)
+    assertEquals(listOf(generated), result.generatedImages)
+  }
+
 }

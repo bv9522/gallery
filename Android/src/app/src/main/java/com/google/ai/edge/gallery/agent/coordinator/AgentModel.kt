@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.gson.JsonObject
 import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage
 
 /** A model-facing conversation entry independent of any inference engine. */
 data class AgentMessage(
@@ -40,7 +41,11 @@ data class AgentMessage(
 
 /** One response from an agent model: a final answer or one or more structured tool requests. */
 sealed interface AgentModelResponse {
-  data class FinalAnswer(val text: String) : AgentModelResponse
+  data class FinalAnswer(
+    val text: String,
+    /** Provider-produced image artifacts are delivered with the terminal answer, never as text. */
+    val images: List<CloudGeneratedImage> = emptyList(),
+  ) : AgentModelResponse
 
   /** Retained for simple adapters and existing deterministic tests. */
   data class ToolCall(

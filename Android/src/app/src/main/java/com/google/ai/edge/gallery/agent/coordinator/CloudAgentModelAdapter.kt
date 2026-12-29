@@ -391,6 +391,14 @@ class CloudAgentModelAdapter(
       if (response.finishReason == CloudFinishReason.TOOL_CALLS) {
         error("Provider reported tool calls but returned no structured tool-call payload.")
       }
+      if (response.images.isNotEmpty()) {
+        require(
+          activeTurnOperation == CloudOperation.IMAGE_GENERATION ||
+            activeTurnOperation == CloudOperation.IMAGE_EDITING
+        ) {
+          "Cloud provider returned image artifacts for an operation that does not produce images."
+        }
+      }
       // Once the user turn is complete, retain only text/tool transcript data. Media bytes are
       // needed across tool round-trips, but must not linger in the session history after the answer.
       val completedTranscript = transcript.map { message ->
@@ -400,7 +408,7 @@ class CloudAgentModelAdapter(
         if (response.text.isNotEmpty()) completedTranscript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
         else completedTranscript
       activeTurnAttachments = emptyList()
-      return AgentModelResponse.FinalAnswer(response.text)
+      return AgentModelResponse.FinalAnswer(response.text, response.images)
     } catch (failure: Throwable) {
       // A failed or cancelled turn must not retain potentially sensitive media bytes until
       // another turn or session close. Successful tool-call returns keep the buffers alive.

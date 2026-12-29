@@ -18,6 +18,7 @@ package com.google.ai.edge.gallery.agent
 
 import com.google.ai.edge.gallery.agent.coordinator.AuthoritativeToolResult
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
+import com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage
 
 /**
  * Sealed hierarchy representing all lifecycle and streaming events emitted by
@@ -59,7 +60,11 @@ sealed interface AgentEvent {
    *
    * @property finalResponse The complete, accumulated response text produced during the turn.
    */
-  data class LoopTerminated(val finalResponse: String) : AgentEvent
+  data class LoopTerminated(
+    val finalResponse: String,
+    /** Validated generated/editing images accompanying the terminal response. */
+    val images: List<CloudGeneratedImage> = emptyList(),
+  ) : AgentEvent
 
   /**
    * Emitted when an agent turn is prematurely cancelled by the caller, indicating that all

@@ -531,7 +531,7 @@ class NativeAgentRuntimeExecutor(
             val remaining = if (finalText.startsWith(streamed)) finalText.removePrefix(streamed) else finalText
             emit(AgentEvent.StreamToken(token = remaining, done = true))
           }
-          emit(AgentEvent.LoopTerminated(finalText))
+          emit(AgentEvent.LoopTerminated(finalText, result.generatedImages))
         } else {
           AgentExecutionDiagnostics.finish("failed")
           discardAgentConversation()

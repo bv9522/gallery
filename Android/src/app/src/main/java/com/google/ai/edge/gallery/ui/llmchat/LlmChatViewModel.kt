@@ -18,9 +18,11 @@ package com.google.ai.edge.gallery.ui.llmchat
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.graphics.asImageBitmap
 import com.google.ai.edge.gallery.agent.coordinator.AgentCoordinator
 import com.google.ai.edge.gallery.agent.coordinator.AgentToolRegistry
 import com.google.ai.edge.gallery.agent.coordinator.IdentityDiagnosticShellTool
@@ -53,6 +55,8 @@ import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
+import com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage
+import com.google.ai.edge.gallery.data.cloud.MAX_CLOUD_IMAGE_PIXELS
 import com.google.ai.edge.gallery.data.cloud.CloudInferenceMetrics
 import com.google.ai.edge.gallery.data.cloud.CloudConversationHistoryMapper
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
@@ -173,6 +177,43 @@ internal suspend fun persistCompletedCloudTurn(persist: suspend () -> Boolean): 
   throw cancelled
 } catch (_: Exception) {
   false
+}
+
+/**
+ * Decodes one provider-produced image only after validating its actual container bounds. The
+ * returned encoded contract is used by Ask Image response validation; the Bitmap is used by the
+ * existing shared chat image renderer and session persistence path.
+ */
+internal fun decodeCloudGeneratedImage(
+  image: CloudGeneratedImage,
+): Pair<Bitmap, AskImageImageInput.EncodedBytes> {
+  val bytes = image.copyBytes()
+  try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val width = bounds.outWidth
+    val height = bounds.outHeight
+    require(width > 0 && height > 0) { "The provider returned an unreadable image." }
+    require(width.toLong() * height.toLong() <= MAX_CLOUD_IMAGE_PIXELS) {
+      "The provider image exceeds Gallery's 40-million-pixel limit."
+    }
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+      ?: error("The provider image could not be decoded.")
+    require(bitmap.width == width && bitmap.height == height) {
+      bitmap.recycle()
+      "The provider image dimensions changed during decoding."
+    }
+    val encoded = AskImageImageInput.EncodedBytes.create(
+      bytes = bytes,
+      mimeType = image.mimeType,
+      width = width,
+      height = height,
+    )
+    return bitmap to encoded
+  } finally {
+    bytes.fill(0)
+    image.clear()
+  }
 }
 
 open class LlmChatViewModelBase(
@@ -724,10 +765,25 @@ open class LlmChatViewModelBase(
               }
             }
             is AgentEvent.LoopTerminated -> {
+              val generatedImages = mutableListOf<Pair<Bitmap, AskImageImageInput.EncodedBytes>>()
+              try {
+                event.images.forEach { generatedImages += decodeCloudGeneratedImage(it) }
+              } catch (error: Exception) {
+                event.images.forEach(CloudGeneratedImage::clear)
+                generatedImages.forEach { it.first.recycle() }
+                throw error
+              }
               val normalizedAskImageResponse =
-                askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
+                askImageRequest?.let {
+                  if (event.finalResponse.isNotBlank() || generatedImages.isNotEmpty()) {
+                    AskImageConversationResponse(
+                      text = event.finalResponse,
+                      images = generatedImages.map { it.second },
+                    )
+                  } else null
+                }
               val hasVisibleAssistantResponse =
-                getLastMessage(identity)?.let {
+                generatedImages.isNotEmpty() || getLastMessage(identity)?.let {
                   it is ChatMessageText && it.side == ChatSide.AGENT && it.content.isNotBlank()
                 } == true
               val emptyAskImageResult =
@@ -765,6 +821,18 @@ open class LlmChatViewModelBase(
                 persistCurrentSession(identity, currentTaskId)
                 onError(errorMessage)
                 return@collect
+              }
+              if (generatedImages.isNotEmpty()) {
+                val bitmaps = generatedImages.map { it.first }
+                addMessage(
+                  identity,
+                  ChatMessageImage(
+                    bitmaps = bitmaps,
+                    imageBitMaps = bitmaps.map { it.asImageBitmap() },
+                    side = ChatSide.AGENT,
+                    accelerator = accelerator,
+                  ),
+                )
               }
               val finalResponse = normalizedAskImageResponse?.text ?: event.finalResponse
               if (
