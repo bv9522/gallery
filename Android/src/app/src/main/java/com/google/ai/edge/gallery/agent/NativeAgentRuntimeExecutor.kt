@@ -330,7 +330,8 @@ class NativeAgentRuntimeExecutor(
   ): Flow<AgentEvent> {
     if (usingFallback) {
       return flow {
-        config?.let { validateAskImageRequest(it, request) }
+        val currentConfig = checkNotNull(config) { "Agent Chat has not been initialized." }
+        validateAskImageRequest(currentConfig, request)
         fallbackExecutor.executeStream(context, request).collect { emit(it) }
       }
     }
