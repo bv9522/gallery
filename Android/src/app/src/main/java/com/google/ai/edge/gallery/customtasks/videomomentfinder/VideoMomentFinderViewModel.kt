@@ -1236,6 +1236,7 @@ constructor(
     }
 
     processJob = viewModelScope.launch {
+      val thisProcessingJob = coroutineContext[Job]
       var serviceForCancellationCleanup: VideoMomentIndex? = null
       var projectMarkedProcessed = false
       try {
@@ -1634,7 +1635,7 @@ constructor(
       } finally {
         // Cancellation is resumable: leave the project unprocessed and clear only this pass's
         // progress. A newer pass for the same project owns its own progress indicator.
-        if (processingProjectId == project.id && processJob?.isActive != true) {
+        if (processingProjectId == project.id && processJob === thisProcessingJob) {
           processingProjectId = null
           _uiState.update { state ->
             if (state.selectedProject?.id == project.id) {
