@@ -1213,6 +1213,10 @@ data: [DONE]
       val model = CloudOperationProjection.project(base.model.copy(
         operationEvidenceModelIdentity = null,
         id = modelId,
+        capabilities = base.model.capabilities.copy(
+          inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+          outputModalities = setOf(ModelModality.IMAGE),
+        ),
         registryMetadata = base.model.registryMetadata!!.copy(exactModelId = modelId),
       ))
       val messages = base.messages.map { it.copy(attachments = listOf(firstImage, secondImage)) }
