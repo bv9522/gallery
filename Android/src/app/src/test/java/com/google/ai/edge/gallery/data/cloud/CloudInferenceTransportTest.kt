@@ -1176,7 +1176,7 @@ data: [DONE]
       assertEquals(CloudProviderErrorKind.INVALID_REQUEST,
         (failure as CloudProviderException).normalizedError.kind)
       assertTrue(failure.message.orEmpty().contains(
-        "The exact Gemini model is not documented for Gallery's Interactions image adapter.",
+        "The exact Gemini model ID is not in the documented Interactions API image generation/editing model set.",
       ))
       assertEquals(0, attempts)
     } finally {
