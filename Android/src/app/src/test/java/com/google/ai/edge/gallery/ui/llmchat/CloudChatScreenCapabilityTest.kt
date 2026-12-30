@@ -297,6 +297,23 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
+  fun audioScribeComposerEnforcesSingleVerifiedThirtySecondClip() {
+    assertEquals(null, cloudAudioAttachmentValidationError(0, 30_000L))
+    assertEquals(
+      "Audio Scribe accepts one audio clip per message. Remove the existing clip before adding another.",
+      cloudAudioAttachmentValidationError(1, 1_000L),
+    )
+    assertEquals(
+      "Gallery could not verify this audio clip's duration. Choose another file with readable duration metadata.",
+      cloudAudioAttachmentValidationError(0, null),
+    )
+    assertEquals(
+      "Audio Scribe supports clips up to 30 seconds. Choose a shorter clip.",
+      cloudAudioAttachmentValidationError(0, 30_001L),
+    )
+  }
+
+  @Test
   fun cloudAttachmentValidationRequiresKnownSupportedModality() {
     assertTrue(cloudAttachmentMimeTypeIsSupported("image/jpeg", setOf(ModelModality.IMAGE)))
     assertTrue(cloudAttachmentMimeTypeIsSupported("audio/wav", setOf(ModelModality.AUDIO)))
