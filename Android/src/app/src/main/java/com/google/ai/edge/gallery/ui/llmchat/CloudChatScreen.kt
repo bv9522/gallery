@@ -565,12 +565,6 @@ fun CloudChatScreen(
     scope.launch {
       cloudAttachmentError = null
       try {
-        runCatching {
-          context.contentResolver.takePersistableUriPermission(
-            uri,
-            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-          )
-        }
         val mimeType = context.contentResolver.getType(uri).orEmpty()
         if (!cloudAttachmentMimeTypeIsSupported(mimeType, supportedAttachmentModalities)) {
           val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
@@ -586,6 +580,16 @@ fun CloudChatScreen(
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Attached media"
         val modality = com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
+        // Audio clips are read into a bounded, ephemeral Cloud handoff at send time and are
+        // deliberately not retained for restored-history replay. Keep their URI grant transient.
+        if (modality != com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO) {
+          runCatching {
+            context.contentResolver.takePersistableUriPermission(
+              uri,
+              android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+          }
+        }
         val preview = if (modality == com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE) {
           withContext(Dispatchers.IO) { decodeSampledBitmapFromUri(context, uri, 512, 512) }
         } else null
