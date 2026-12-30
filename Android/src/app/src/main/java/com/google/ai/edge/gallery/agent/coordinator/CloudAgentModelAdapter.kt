@@ -100,6 +100,8 @@ class CloudAgentModelAdapter(
     sessionId: String?,
     onRequestSubmitted: suspend () -> Unit,
   ) {
+    // Replacing an unconsumed handoff must not leave its raw media buffers reachable.
+    clearAudioAttachmentBytes(pendingAttachments)
     pendingAttachments = attachments.toList()
     pendingOperation = operation
     pendingSessionId = sessionId
@@ -157,6 +159,8 @@ class CloudAgentModelAdapter(
 
   override fun close() {
     // Drop per-session media buffers promptly; application-scoped transport and credentials survive.
+    clearAudioAttachmentBytes(pendingAttachments)
+    clearAudioAttachmentBytes(activeTurnAttachments)
     pendingAttachments = emptyList()
     activeTurnAttachments = emptyList()
     pendingOperation = null
@@ -184,6 +188,9 @@ class CloudAgentModelAdapter(
       // Otherwise the first media turn is incorrectly checked as ordinary text conversation.
       val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
       if (userTurnCount != budgetUserTurnCount) {
+        // A previous turn may have returned a tool call and kept its media alive for the
+        // coordinator round-trip. A new user turn is the hard lifetime boundary.
+        clearAudioAttachmentBytes(activeTurnAttachments)
         budgetUserTurnCount = userTurnCount
         toolCallsInCurrentTurn = 0
         turnMetrics = null
@@ -495,6 +502,7 @@ class CloudAgentModelAdapter(
       latestConversationHistory =
         if (response.text.isNotEmpty()) completedTranscript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
         else completedTranscript
+      clearAudioAttachmentBytes(activeTurnAttachments)
       activeTurnAttachments = emptyList()
       activeTurnSessionId = null
       return AgentModelResponse.FinalAnswer(response.text, response.images)
@@ -502,6 +510,8 @@ class CloudAgentModelAdapter(
       responseImageArtifacts.forEach { it.clear() }
       // A failed or cancelled turn must not retain potentially sensitive media bytes until
       // another turn or session close. Successful tool-call returns keep the buffers alive.
+      clearAudioAttachmentBytes(pendingAttachments)
+      clearAudioAttachmentBytes(activeTurnAttachments)
       pendingAttachments = emptyList()
       activeTurnAttachments = emptyList()
       pendingSessionId = null
@@ -613,6 +623,22 @@ class CloudAgentModelAdapter(
       }
     }
     return output
+  }
+
+  /**
+   * Audio payloads are owned by this adapter after handoff. Erase them at the end of the
+   * successful turn, on failure/cancellation, on replacement, or when the session closes.
+   * Image/video attachment lifetimes remain unchanged by this Audio Scribe-specific policy.
+   */
+  private fun clearAudioAttachmentBytes(attachments: List<CloudChatAttachment>) {
+    attachments.forEach { attachment ->
+      if (com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(
+          attachment.mimeType,
+        ) == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
+      ) {
+        attachment.bytes.fill(0)
+      }
+    }
   }
 
   private fun parseArguments(call: CloudToolCall): JsonObject {
