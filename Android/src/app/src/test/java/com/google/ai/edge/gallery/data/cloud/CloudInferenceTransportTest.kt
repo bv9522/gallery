@@ -1337,7 +1337,8 @@ data: [DONE]
       CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
     )
     return base.copy(
-      model = base.model.copy(
+      model = CloudOperationProjection.project(base.model.copy(
+        operationEvidenceModelIdentity = null,
         id = "gemini-3.1-flash-image",
         registryMetadata = base.model.registryMetadata!!.copy(
           exactModelId = "gemini-3.1-flash-image",
@@ -1345,7 +1346,7 @@ data: [DONE]
         capabilities = base.model.capabilities.copy(
           outputModalities = setOf(ModelModality.IMAGE),
         ),
-      ),
+      )),
     )
   }
 
