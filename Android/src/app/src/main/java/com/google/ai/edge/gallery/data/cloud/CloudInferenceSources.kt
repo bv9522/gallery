@@ -186,14 +186,6 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     }
     val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
-    if (request.operation == CloudOperation.IMAGE_EDITING ||
-      request.operation == CloudOperation.IMAGE_GENERATION
-    ) {
-      require(request.model.id in CloudCapabilityDiscoveryEngine.GEMINI_IMAGE_OUTPUT_MODEL_IDS) {
-        "The exact Gemini model is not documented for Gallery's Interactions image adapter."
-      }
-      return generateGeminiImageInteraction(request, apiKey)
-    }
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
@@ -429,6 +421,14 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     require(!request.stream) { "Use the Gemini streaming adapter for a streaming request." }
     val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
+    if (request.operation == CloudOperation.IMAGE_EDITING ||
+      request.operation == CloudOperation.IMAGE_GENERATION
+    ) {
+      require(request.model.id in CloudCapabilityDiscoveryEngine.GEMINI_IMAGE_OUTPUT_MODEL_IDS) {
+        "The exact Gemini model is not documented for Gallery's Interactions image adapter."
+      }
+      return generateGeminiImageInteraction(request, apiKey)
+    }
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->

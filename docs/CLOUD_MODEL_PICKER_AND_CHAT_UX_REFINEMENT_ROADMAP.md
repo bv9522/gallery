@@ -1168,3 +1168,5 @@ A comprehensive source review identified defects in the first F2–F4 implementa
 - Generated image byte arrays are cleared when ownership ends in the adapter/runtime, but source attachment bytes remain owned by the conversation/UI because clearing them in the adapter would corrupt retained chat history.
 - A dedicated end-to-end Local Ask Image ViewModel lifecycle test remains absent; contract/state-machine/runtime tests cover the component boundaries.
 - These corrections add source and test coverage only. No tests, builds, GitHub Actions workflows, live provider calls, paid inference, or device operations were run. Final validation remains intentionally deferred until the user dispatches the agreed workflow.
+
+- Final-pass correction: Gemini image generation/editing dispatch now occurs in the non-streaming `generate()` implementation. The streaming method rejects these operations before preflight/provider dispatch; a regression test covers that boundary. Existing transport tests exercise successful Interactions generation/editing through `generate()`.

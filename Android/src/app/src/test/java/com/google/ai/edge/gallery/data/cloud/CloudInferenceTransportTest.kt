@@ -1064,6 +1064,29 @@ data: [DONE]
   }
 
   @Test
+  fun geminiImageOperationsRejectStreamingBeforeProviderDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val failure = runCatching {
+        source.stream(geminiImageGenerationRequest().copy(stream = true)).toList()
+      }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure?.message.orEmpty().contains("non-streaming Interactions API"))
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiImageGenerationParsesInlineImageAndText() = runBlocking {
     var capturedBody = ""
     val client = HttpClient(MockEngine { request ->
