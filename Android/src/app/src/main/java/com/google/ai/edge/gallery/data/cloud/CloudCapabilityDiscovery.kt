@@ -131,7 +131,7 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       streamingHeaderNames = emptySet(),
       requestFormatMarker = "Images API JSON",
       responseFormatMarker = "b64_json",
-      lifecycleMarkers = setOf("single response", "cancellation"),
+      lifecycleMarkers = setOf("synchronous response", "cancellation"),
     )
     CloudProviderApiFamily.UNKNOWN -> null
   }
