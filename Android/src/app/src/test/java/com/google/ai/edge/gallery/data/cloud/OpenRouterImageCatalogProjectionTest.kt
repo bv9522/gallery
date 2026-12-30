@@ -64,7 +64,7 @@ class OpenRouterImageCatalogProjectionTest {
     assertEquals("Image-only models must use the dedicated Images API modality evidence.",
       CloudEvidenceStatus.VERIFIED, generation.modelCapability.status)
     assertEquals(CloudEvidenceStatus.VERIFIED, generation.providerOperation.status)
-    val picker = CloudCapabilityDiscoveryEngine.default.discoverInterface(
+    val picker = CloudCapabilityDiscoveryEngine().discoverInterface(
       imageOnly, CloudGalleryInterface.ASK_IMAGE,
     )
     assertEquals(
@@ -73,7 +73,7 @@ class OpenRouterImageCatalogProjectionTest {
         it.operation == CloudOperation.IMAGE_UNDERSTANDING
       }.modelCapability.status,
     )
-    val editing = CloudCapabilityDiscoveryEngine.default.discover(
+    val editing = CloudCapabilityDiscoveryEngine().discover(
       imageOnly, CloudOperation.IMAGE_EDITING,
     )
     assertEquals(CloudEvidenceStatus.VERIFIED, editing.providerOperation.status)
@@ -94,7 +94,7 @@ class OpenRouterImageCatalogProjectionTest {
       )),
     )
     val model = OpenRouterImageCatalogProjection.mergeModels(emptyList(), referenceOnly).single()
-    val editing = CloudCapabilityDiscoveryEngine.default.discover(
+    val editing = CloudCapabilityDiscoveryEngine().discover(
       model, CloudOperation.IMAGE_EDITING,
     )
     assertEquals(CloudEvidenceStatus.UNSUPPORTED, editing.providerOperation.status)
