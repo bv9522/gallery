@@ -443,6 +443,7 @@ fun CloudChatScreen(
   var showMcpManagerSheet by remember { mutableStateOf(false) }
   var showCloudSettingsDialog by remember { mutableStateOf(false) }
   val identity = selection.identity
+  val transientScopeKey = cloudChatTransientScopeKey(identity.storageKey, task.id)
   val providerLabel = when (selection.model.provider) {
     CloudProvider.GEMINI_DEVELOPER -> "Gemini"
     CloudProvider.OPENROUTER -> "OpenRouter"
@@ -479,8 +480,8 @@ fun CloudChatScreen(
     ?.takeIf(String::isNotBlank)
   val cloudAgentToolsSupported = cloudDiscovery.supportsFunctionCalling(selection.model)
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
-  var cloudSettingsLoaded by remember(transientScopeKey) { mutableStateOf(false) }
-  var cloudSettingsError by remember(transientScopeKey) { mutableStateOf<String?>(null) }
+  var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
+  var cloudSettingsError by remember(selection) { mutableStateOf<String?>(null) }
   LaunchedEffect(identity.storageKey, cloudOutputTokenLimit) {
     cloudSettingsLoaded = false
     cloudSettingsError = null
@@ -544,7 +545,6 @@ fun CloudChatScreen(
     if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) rememberChatAsrDictationViewModel(context) else null
   val asrDictationUiState = asrDictationViewModel?.uiState?.collectAsState()?.value
   val softwareKeyboardController = LocalSoftwareKeyboardController.current
-  val transientScopeKey = cloudChatTransientScopeKey(identity.storageKey, task.id)
   val pendingCloudAttachments = remember(transientScopeKey) {
     mutableStateListOf<CloudPendingAttachment>()
   }
@@ -556,11 +556,11 @@ fun CloudChatScreen(
   val transcriptedCloudSubmissions = remember(transientScopeKey) {
     mutableSetOf<Pair<String, List<String>>>()
   }
-  var cloudSubmissionInProgress by remember(selection) { mutableStateOf(false) }
-  var cloudTurnUncertain by remember(selection) { mutableStateOf(false) }
+  var cloudSubmissionInProgress by remember(transientScopeKey) { mutableStateOf(false) }
+  var cloudTurnUncertain by remember(transientScopeKey) { mutableStateOf(false) }
   val transcriptedAttachmentIds = remember(transientScopeKey) { mutableSetOf<String>() }
-  var cloudAttachmentError by remember(selection) { mutableStateOf<String?>(null) }
-  var cloudVoiceInputError by remember(selection) { mutableStateOf<String?>(null) }
+  var cloudAttachmentError by remember(transientScopeKey) { mutableStateOf<String?>(null) }
+  var cloudVoiceInputError by remember(transientScopeKey) { mutableStateOf<String?>(null) }
   var cloudShowMetrics by remember(identity.storageKey) { mutableStateOf(false) }
   var cloudShowAudioRecorder by remember(transientScopeKey) { mutableStateOf(false) }
   var cloudShowTextInputHistory by remember(transientScopeKey) { mutableStateOf(false) }
