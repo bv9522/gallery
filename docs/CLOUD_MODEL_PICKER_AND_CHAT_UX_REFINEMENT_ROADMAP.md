@@ -1180,3 +1180,7 @@ Workflow #1071 reached Kotlin compilation and failed before unit tests or APK va
 - Cloud Ask Image operation resolution dereferenced a nullable selected operation.
 
 Corrected all four issues: explicit JsonArray narrowing before parsing, missing imports, and a safe nullable operation access. No test/build/workflow was run after these source corrections; the next user-dispatched workflow is needed to confirm compilation and expose any subsequent test failures.
+
+### Workflow #1072 nullable operation correction (2026-12-30)
+
+Workflow #1072 reached Kotlin compilation and isolated one remaining nullable receiver error in `CloudChatScreen.kt`. The prior correction had made a property access safe in the no-attachment branch but left the attachment branch invoking `takeIf` on a nullable selected operation; the predicate therefore received a nullable operation. Changed the call to `resolvedSelectedOperation?.takeIf { ... }`, so the predicate only evaluates for a present operation and its receiver is non-null. No tests/build/workflow were run after this source correction.

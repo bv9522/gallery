@@ -784,7 +784,7 @@ fun CloudChatScreen(
         }
       }
     } else {
-      resolvedSelectedOperation.takeIf { operation ->
+      resolvedSelectedOperation?.takeIf { operation ->
         attachmentModalities.size == 1 &&
           operation.inputModality == attachmentModalities.single() &&
           modelOperationSupport[operation]?.gallerySupported == true
