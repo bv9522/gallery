@@ -1170,3 +1170,13 @@ A comprehensive source review identified defects in the first F2–F4 implementa
 - These corrections add source and test coverage only. No tests, builds, GitHub Actions workflows, live provider calls, paid inference, or device operations were run. Final validation remains intentionally deferred until the user dispatches the agreed workflow.
 
 - Final-pass correction: Gemini image generation/editing dispatch now occurs in the non-streaming `generate()` implementation. The streaming method rejects these operations before preflight/provider dispatch; a regression test covers that boundary. Existing transport tests exercise successful Interactions generation/editing through `generate()`.
+
+### Workflow #1071 compile corrections (2026-12-30)
+
+Workflow #1071 reached Kotlin compilation and failed before unit tests or APK validation. Fast static checks passed. The compiler reported:
+- Dedicated Images API JSON modality/parameter arrays were passed to `parseStringArray(JsonArray)` through a nullable `JsonElement` reference without narrowing.
+- `OpenRouterImageApi.kt` used `Locale.ROOT` without importing `java.util.Locale`.
+- `OpenRouterImageCatalogProjection.kt` used the `putJsonObject` builder extension without importing it.
+- Cloud Ask Image operation resolution dereferenced a nullable selected operation.
+
+Corrected all four issues: explicit JsonArray narrowing before parsing, missing imports, and a safe nullable operation access. No test/build/workflow was run after these source corrections; the next user-dispatched workflow is needed to confirm compilation and expose any subsequent test failures.

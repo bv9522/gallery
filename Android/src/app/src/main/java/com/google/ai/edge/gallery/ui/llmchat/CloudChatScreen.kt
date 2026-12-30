@@ -769,7 +769,7 @@ fun CloudChatScreen(
         requiredInterfaceOperation == CloudOperation.TEXT_CONVERSATION -> CloudOperation.TEXT_CONVERSATION
         resolvedSelectedOperation != null &&
           resolvedSelectedOperation in cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT) &&
-          (resolvedSelectedOperation.inputModality == null ||
+          (resolvedSelectedOperation?.inputModality == null ||
             (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE &&
               resolvedSelectedOperation == CloudOperation.IMAGE_GENERATION)) &&
           modelOperationSupport[resolvedSelectedOperation]?.gallerySupported == true -> resolvedSelectedOperation

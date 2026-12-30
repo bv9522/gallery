@@ -16,6 +16,8 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+import java.util.Locale
+
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header

@@ -859,8 +859,8 @@ class CloudCapabilityDiscoveryEngine(
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
         "Dedicated Images API evidence is stale or belongs to a different exact model.")
     }
-    val inputs = imageApi["input_modalities"]?.let(::parseStringArray).orEmpty()
-    val outputs = imageApi["output_modalities"]?.let(::parseStringArray).orEmpty()
+    val inputs = imageApi["input_modalities"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
+    val outputs = imageApi["output_modalities"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
     if (inputs.isEmpty() || outputs.isEmpty()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
         "Dedicated Images API model-level modalities are incomplete.")
@@ -1107,17 +1107,17 @@ class CloudCapabilityDiscoveryEngine(
     if (endpoints.isEmpty()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "No exact Images API provider endpoint is available.")
     }
-    val inputs = imageApi["input_modalities"]?.let(::parseStringArray).orEmpty()
-    val outputs = imageApi["output_modalities"]?.let(::parseStringArray).orEmpty()
-    val parameters = imageApi["supported_parameters"]?.let(::parseStringArray).orEmpty()
+    val inputs = imageApi["input_modalities"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
+    val outputs = imageApi["output_modalities"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
+    val parameters = imageApi["supported_parameters"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
     if ("image" !in outputs) {
       return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, requiredFields.flatMap { it.sources }, "The exact Images API model does not advertise image output.")
     }
     val endpointSupports = endpoints.any { endpointElement ->
       val endpoint = endpointElement as? JsonObject ?: return@any false
-      val endpointInputs = endpoint["input_modalities"]?.let(::parseStringArray).orEmpty()
-      val endpointOutputs = endpoint["output_modalities"]?.let(::parseStringArray).orEmpty()
-      val endpointParameters = endpoint["supported_parameters"]?.let(::parseStringArray).orEmpty()
+      val endpointInputs = endpoint["input_modalities"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
+      val endpointOutputs = endpoint["output_modalities"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
+      val endpointParameters = endpoint["supported_parameters"]?.let { it as? JsonArray }?.let(::parseStringArray).orEmpty()
       val maxReferenceImages = endpoint["max_reference_images"]?.let {
         (it as? JsonPrimitive)?.content?.toIntOrNull()
       } ?: 0
