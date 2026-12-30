@@ -1058,7 +1058,7 @@ data: [DONE]
       assertEquals("A blue square.", result.text)
       assertEquals("gemini-test-key", capturedKey)
       assertTrue(capturedBody.contains("\"mimeType\":\"image/png\""))
-      assertTrue(capturedBody.contains("\"data\":\"iVBORw0KGgo=\""))
+      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
     } finally {
       client.close()
     }
@@ -1164,10 +1164,11 @@ data: [DONE]
       val base = geminiImageEditingRequest()
       val unsupportedId = "gemini-2.5-flash-image"
       val unsupported = base.copy(
-        model = base.model.copy(
+        model = CloudOperationProjection.project(base.model.copy(
+          operationEvidenceModelIdentity = null,
           id = unsupportedId,
           registryMetadata = base.model.registryMetadata!!.copy(exactModelId = unsupportedId),
-        ),
+        )),
       )
       val failure = runCatching { source.generate(unsupported) }.exceptionOrNull()
       assertTrue(failure is IllegalArgumentException)
@@ -1206,10 +1207,11 @@ data: [DONE]
         firstImage,
       )
       val modelId = "gemini-3.1-flash-image"
-      val model = base.model.copy(
+      val model = CloudOperationProjection.project(base.model.copy(
+        operationEvidenceModelIdentity = null,
         id = modelId,
         registryMetadata = base.model.registryMetadata!!.copy(exactModelId = modelId),
-      )
+      ))
       val messages = base.messages.map { it.copy(attachments = listOf(firstImage, secondImage)) }
       val failure = runCatching {
         source.generate(base.copy(model = model, messages = messages))
