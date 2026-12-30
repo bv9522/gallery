@@ -1116,3 +1116,14 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
   - `da85eb96c898e02069d7b795c460842b8d55b5c7` — correct Gemini image-edit output modality in payload fixture.
   - `9fe1101ab8f0f32dee483142afd13df9aa11df13` — assert normalized Gemini exact-model rejection diagnostic.
 - Validation boundary: these changes have **not** been exercised by another workflow. No test suite, APK, adapter-evidence, emulator, physical-device, or provider inference success is claimed. The next user-dispatched workflow must establish the result.
+
+
+## Workflow #1077 — OpenRouter Images lifecycle marker and Gemini exact-model assertion
+
+- Run: `52680956001`; branch: `fix/full-unit-suite-baseline`; tested revision: `dc3d373c76400566c9eaad4a873094bfbeadfca6`.
+- Fast static checks and production/test Kotlin compilation passed. The complete JVM suite executed **909 tests; 8 failed**. Adapter-evidence generation, APK build/signing, and Android 15 instrumentation were skipped because the JVM suite failed.
+- Seven failures shared one root cause: the executable OpenRouter Images transport profile required the lifecycle phrase `single response`, while the provider route and adapter correctly describe a `single synchronous response`. The overly literal marker check therefore marked both image generation and editing adapters incomplete. This caused operation discovery to reject valid image requests before dispatch, making generation/editing transport tests and the endpoint-limit preflight test fail; the no-retry test consequently observed zero requests. The same route inconsistency also surfaced in the capability aggregation test.
+- Production correction: the Images transport profile now checks the semantic marker `synchronous response`, which is present in the route lifecycle contract, while retaining the independent cancellation requirement. The route/adapter consistency gate remains fail-closed; no eligibility or retry requirement was relaxed.
+- The remaining failure was a stale Gemini test assertion. Production correctly rejected `gemini-2.5-flash-image` because it is not in the exact-model allowlist for the Interactions API. The test now asserts the actual normalized rejection reason rather than an older generic wording. No provider request is permitted.
+- Corrections committed in two source updates: OpenRouter lifecycle-profile marker and Gemini exact-model diagnostic expectation.
+- Validation boundary: #1077 remains a failed run. The corrections have not yet been exercised by another workflow. No JVM pass, adapter evidence, APK build/signing, Android 15 instrumentation, real-provider inference, or physical-device validation is claimed.
