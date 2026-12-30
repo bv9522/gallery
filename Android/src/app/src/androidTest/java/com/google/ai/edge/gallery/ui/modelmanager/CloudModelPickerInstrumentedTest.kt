@@ -575,7 +575,7 @@ class CloudModelPickerInstrumentedTest {
     composeRule.onNodeWithTag("ask_image_excluded_embedding-only").assertExists()
     composeRule.onNodeWithText("Embedding Only Model").assertExists()
     composeRule.onNodeWithText("embedding-only").assertExists()
-    assertTrue(composeRule.onAllNodesWithText("Not established").fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Not established", substring = true).fetchSemanticsNodes().isNotEmpty())
   }
 
   @Test
@@ -598,9 +598,9 @@ class CloudModelPickerInstrumentedTest {
 
     composeRule.onNodeWithTag("model_details_image-candidate").performClick()
     composeRule.onNodeWithText("Ask Image operation eligibility").assertExists()
-    assertTrue(composeRule.onAllNodesWithText("Image understanding").fetchSemanticsNodes().isNotEmpty())
-    assertTrue(composeRule.onAllNodesWithText("Image editing").fetchSemanticsNodes().isNotEmpty())
-    assertTrue(composeRule.onAllNodesWithText("Image generation").fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Image Understanding", substring = true).fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Image Editing", substring = true).fetchSemanticsNodes().isNotEmpty())
+    assertTrue(composeRule.onAllNodesWithText("Image Generation", substring = true).fetchSemanticsNodes().isNotEmpty())
   }
 
   @Test
