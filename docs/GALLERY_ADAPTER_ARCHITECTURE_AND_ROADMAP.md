@@ -1127,3 +1127,13 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 - The remaining failure was a stale Gemini test assertion. Production correctly rejected `gemini-2.5-flash-image` because it is not in the exact-model allowlist for the Interactions API. The test now asserts the actual normalized rejection reason rather than an older generic wording. No provider request is permitted.
 - Corrections committed in two source updates: OpenRouter lifecycle-profile marker and Gemini exact-model diagnostic expectation.
 - Validation boundary: #1077 remains a failed run. The corrections have not yet been exercised by another workflow. No JVM pass, adapter evidence, APK build/signing, Android 15 instrumentation, real-provider inference, or physical-device validation is claimed.
+
+
+## Workflow #1078 — Image transport assertion corrections
+
+- Run: `52682604731`; branch: `fix/full-unit-suite-baseline`; tested revision: `b1a607e04ffadfe12ab0412959432513b13a65e7`.
+- Static checks and production/test Kotlin compilation passed. The JVM suite completed **909 tests; 2 failed**. Adapter evidence, APK build/signing, and Android 15 instrumentation were skipped after the JVM failures.
+- OpenRouter Images editing test failure: the fixture's exact provider endpoint declares `provider_tag=verified-provider`, but the assertion expected `provider-edit`. The request serializer correctly derives its `provider.only` restriction from verified endpoint evidence. Corrected the test to assert the fixture's declared tag; production routing is unchanged.
+- Gemini exact-model test failure: the transport's early exact-model guard correctly rejects `gemini-2.5-flash-image` with `The exact Gemini model is not documented for Gallery's Interactions image adapter.` The test was asserting the related but different capability-discovery diagnostic. Updated the assertion to match the transport's actual fail-closed diagnostic; dispatch remains blocked.
+- Both corrections are test-only. No production behavior or eligibility gate was relaxed.
+- Validation boundary: #1078 remains failed. These assertion changes have not yet been exercised by another workflow. No JVM pass, adapter-evidence generation, APK build/signing, Android 15 instrumentation, provider inference, or physical-device validation is claimed.
