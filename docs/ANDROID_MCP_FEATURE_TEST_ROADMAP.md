@@ -3144,3 +3144,27 @@ The following is the reconciled, visible Native Commands catalog derived from th
 **Review boundary and remaining work**
 - Slice E source work is complete. Slice F (regression coverage and final implementation audit) remains.
 - No Gradle build, unit test, instrumentation test, workflow dispatch, physical-device operation, or live provider request was run. The user will run the agreed validation workflow after Audio Scribe implementation is complete.
+
+**Slice F — Audio Scribe regression and final source audit (source implementation complete, 2026-12-30)**
+
+**Cross-slice audit**
+- Re-reviewed the shared AudioScribeContract, exact provider/model operation evidence projection, CloudAgentModelAdapter request construction and dispatch, Gemini/OpenRouter audio transport coverage, NativeAgentRuntimeExecutor attachment ownership, CloudChatScreen composer/timeline behavior, transient state scoping, and Audio Scribe regression tests.
+- Confirmed the transcription contract requires exactly one audio attachment, verifiable positive duration, and a maximum duration of 30 seconds. Unknown duration fails closed before provider dispatch. Generic Cloud audio attachments remain outside the Audio Scribe-only duration/count policy.
+- Confirmed Audio Scribe dispatch requires the exact AUDIO_TRANSCRIPTION Gallery operation evidence gate, passes the active runtime session identity, and propagates media-transmission consent and paid/unknown-cost acknowledgement into the existing Cloud inference preflight.
+- Confirmed audio transcription bypasses bounded automatic retry for both streaming and non-streaming provider paths. Existing streaming ambiguous-failure coverage was supplemented with a non-streaming one-dispatch regression test.
+- Confirmed NativeAgentRuntimeExecutor copies composer-owned PCM/WAV bytes before Cloud handoff. Adapter-owned buffers are erased on successful terminal response, provider/validation failure, coroutine cancellation, handoff replacement, superseding user turn, and adapter session close. Tool-call continuation is the intentional exception: media remains available only across the same user-turn tool round-trip and is cleared on final completion/failure or the next user turn.
+- Confirmed durable Cloud conversation history strips raw media attachments after terminal completion and retains textual/tool transcript only. Audio URI grants are not made persistable; imported audio is ephemeral and is not promised to replay from restored history. This is an intentional privacy boundary, not a history playback feature.
+- Confirmed Cloud Audio Scribe uses the shared message timeline and AudioPlaybackPanel for recorded clips, file-style previews for imported encoded formats, and the same one-clip/30-second UI policy. Live ASR dictation remains separate and is not added to the Audio Scribe interface.
+- Confirmed Cloud transient composer collections, uncertain-turn state, submission bookkeeping, attachment errors, recorder/camera presentation, and text-history presentation are scoped by model identity plus Gallery task/interface. Interface disposal clears pending composer attachments. Local production code remains unchanged.
+- Reviewed WAV normalization concerns in the Local path. Large-file pre-read allocation and assumptions about WAV header layout remain a separate Local hardening follow-up; no unrelated Local behavior was changed as part of Cloud parity.
+
+**Regression additions**
+- Added a non-streaming Audio Scribe ambiguous-provider-failure test proving a single provider dispatch and adapter-owned byte erasure.
+- Added deterministic coroutine-cancellation coverage proving adapter-owned audio payload erasure and absence of media in conversation history after cancellation.
+- Existing tests cover exact route evidence, session identity, one-clip enforcement, verified duration and 30-second boundary, streaming no-retry behavior, replacement/session-close cleanup, successful completion cleanup, and transcript-only history.
+- Source tests were added/reviewed only. No Gradle build, unit test, instrumentation test, workflow dispatch, provider request, or physical-device operation was run.
+
+**Final status and remaining risks**
+- Audio Scribe Slices A–F are source-implementation complete. Local/Cloud parity is limited to the agreed recorded-clip workflow; live ASR dictation, generated-audio playback, audio editing, and audio generation remain unavailable unless and until a complete exact-model/provider Gallery adapter and evidence exist.
+- Imported Cloud audio attachments intentionally do not replay from restored history. Local WAV converter hardening remains a separate follow-up.
+- The user will run the agreed validation workflow after this implementation. CI, compilation, runtime behavior, and physical-device acceptance remain unverified for Audio Scribe.
