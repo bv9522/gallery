@@ -104,7 +104,8 @@ class OpenRouterImageCatalogProjectionTest {
   @Test
   fun staleImageCatalogCannotPresentOldPerImagePricingAsCurrent() {
     val stale = snapshot(isStale = true)
-    val model = OpenRouterImageCatalogProjection.mergeModels(emptyList(), stale).single()
+    val model = OpenRouterImageCatalogProjection.mergeModels(emptyList(), stale)
+      .single { it.id == "vendor/shared-model" }
     assertEquals(PricingClass.UNKNOWN, model.pricing.classification)
     val imageApi = Json.parseToJsonElement(
       model.registryMetadata!!.providerApiCapabilitiesJson!!,
