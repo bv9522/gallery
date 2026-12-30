@@ -1488,13 +1488,7 @@ data: [DONE]
       )
       val result = source.generate(
         base.copy(
-          model = base.model.copy(
-            registryMetadata = imageMetadata,
-            capabilities = base.model.capabilities.copy(
-              inputModalities = setOf(ModelModality.TEXT),
-              outputModalities = setOf(ModelModality.IMAGE),
-            ),
-          ),
+          model = imageModel,
           stream = false,
           operation = CloudOperation.IMAGE_GENERATION,
           messages = listOf(CloudChatMessage(CloudMessageRole.USER, "A tiny red fox.")),
@@ -1585,13 +1579,7 @@ data: [DONE]
       )
       val result = source.generate(
         base.copy(
-          model = base.model.copy(
-            registryMetadata = metadata,
-            capabilities = base.model.capabilities.copy(
-              inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
-              outputModalities = setOf(ModelModality.IMAGE),
-            ),
-          ),
+          model = imageModel,
           stream = false,
           operation = CloudOperation.IMAGE_EDITING,
           messages = listOf(CloudChatMessage(
