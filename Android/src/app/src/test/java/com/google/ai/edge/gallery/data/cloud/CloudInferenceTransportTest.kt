@@ -2080,7 +2080,7 @@ data: [DONE]
         source.generate(base.copy(operation = CloudOperation.IMAGE_UNDERSTANDING))
       }.exceptionOrNull() as CloudProviderException
       assertEquals(0, attempts)
-      assertTrue(missing.message.orEmpty().contains("requires matching image input"))
+      assertTrue(missing.message.orEmpty().contains("requires between 1 and 10 image inputs"))
     } finally {
       client.close()
     }
