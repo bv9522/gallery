@@ -1409,6 +1409,42 @@ data: [DONE]
   }
 
   @Test
+  fun openRouterImagesApiDoesNotRetryBillableFailures() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"error":{"message":"Image provider temporarily unavailable."}}""",
+        HttpStatusCode.ServiceUnavailable,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val base = request(CloudProvider.OPENROUTER)
+      val metadata = requireNotNull(base.model.registryMetadata).copy(
+        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":[],"provider_endpoints":[{"provider_tag":"verified-provider","input_modalities":["text"],"output_modalities":["image"],"supported_parameters":[]}]}}""",
+      )
+      val failure = runCatching {
+        source.generate(
+          base.copy(
+            model = base.model.copy(registryMetadata = metadata),
+            stream = false,
+            operation = CloudOperation.IMAGE_GENERATION,
+            messages = listOf(CloudChatMessage(CloudMessageRole.USER, "A tiny red fox.")),
+          ),
+        )
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(1, attempts)
+      assertEquals(503, failure.normalizedError.httpStatus)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterImagesApiSendsLocalReferencesAsBase64DataUrls() = runBlocking {
     var capturedBody = ""
     var capturedUrl = ""

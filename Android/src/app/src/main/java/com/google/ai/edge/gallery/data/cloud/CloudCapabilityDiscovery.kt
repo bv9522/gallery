@@ -287,6 +287,7 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterSupportedAttachmentOperationsCompleteStreamingRoundTrip"),
   OPENROUTER_IMAGE_JSON("CloudInferenceTransportTest", "openRouterImageUnderstandingSerializesImageAndParsesText"),
   OPENROUTER_IMAGE_GENERATION_JSON("CloudInferenceTransportTest", "openRouterImagesApiGeneratesAndParsesBoundedInlineArtifacts"),
+  OPENROUTER_IMAGE_NO_REPLAY("CloudInferenceTransportTest", "openRouterImagesApiDoesNotRetryBillableFailures"),
   OPENROUTER_IMAGE_EDITING_JSON("CloudInferenceTransportTest", "openRouterImagesApiSendsLocalReferencesAsBase64DataUrls"),
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
   OPENROUTER_VIDEO_CHAT_REJECTION("CloudInferenceTransportTest", "openRouterVideoAnalysisIsRejectedUntilResponsesAdapterExists"),
@@ -509,8 +510,8 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_ERROR_EVENT,
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
-      CloudOperation.IMAGE_EDITING -> setOf(GalleryAdapterTestCase.OPENROUTER_IMAGE_EDITING_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.CANCELLATION_BOUNDARY, GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY, GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT)
-      CloudOperation.IMAGE_GENERATION -> setOf(GalleryAdapterTestCase.OPENROUTER_IMAGE_GENERATION_JSON, GalleryAdapterTestCase.CANCELLATION_BOUNDARY, GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY, GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT)
+      CloudOperation.IMAGE_EDITING -> setOf(GalleryAdapterTestCase.OPENROUTER_IMAGE_EDITING_JSON, GalleryAdapterTestCase.OPENROUTER_IMAGE_NO_REPLAY, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.CANCELLATION_BOUNDARY, GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY, GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT)
+      CloudOperation.IMAGE_GENERATION -> setOf(GalleryAdapterTestCase.OPENROUTER_IMAGE_GENERATION_JSON, GalleryAdapterTestCase.OPENROUTER_IMAGE_NO_REPLAY, GalleryAdapterTestCase.CANCELLATION_BOUNDARY, GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY, GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       else -> emptySet()
