@@ -175,6 +175,7 @@ class CloudInferenceTransportTest {
         source.generate(
           request(CloudProvider.GEMINI_DEVELOPER).copy(
             operation = CloudOperation.IMAGE_UNDERSTANDING,
+            stream = false,
             messages = listOf(CloudChatMessage(
               CloudMessageRole.USER,
               "Describe this image.",
@@ -1344,6 +1345,7 @@ data: [DONE]
           exactModelId = "gemini-3.1-flash-image",
         ),
         capabilities = base.model.capabilities.copy(
+          inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
           outputModalities = setOf(ModelModality.IMAGE),
         ),
       )),
