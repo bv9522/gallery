@@ -1099,3 +1099,20 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 - The workflow published the APKs, SHA-256 manifest, signing-certificate fingerprint, and sanitized diagnostics in prerelease `android-ci-1064-1`.
 - Non-blocking build warnings remain: AGP 9.0.1 warns that it was tested only through compile SDK 36.1 while this project uses SDK 37.0; Gradle also reports early resolution of `shizukuDebugRuntimeClasspath`. Track these as build-tooling/performance follow-ups, not validation failures.
 - Validation status: **G0–G5 and the current Gallery Adapter implementation have now passed the configured JVM/adapter-evidence/APK/Android 15 emulator pipeline at this revision.** The seven prerequisite-gated Shizuku/Termux live tests were not exercised in the emulator and still require a suitable device environment for end-to-end confirmation. This CI result does not constitute real-provider inference, paid inference, or a physical-device S21 installation test.
+
+
+## Workflow #1076 — Ask Image operation handoff and image-route contract corrections
+
+- Run: `52678467288`; branch: `fix/full-unit-suite-baseline`; tested revision: `34276423fb214424dd6faa43a7a72bb2e1fb8052`.
+- Fast static checks passed. Production and test Kotlin compilation passed. The complete JVM unit suite executed **909 tests, with 14 failures**. APK build/signing, adapter-evidence generation, and Android 15 instrumentation were skipped because the JVM suite failed.
+- Production defect fixed in `CloudAgentModelAdapter.generate`: the first user-turn operation/attachment handoff was promoted only after adapter eligibility was checked. The first Ask Image generation/edit turn was therefore checked as ordinary text conversation and rejected even when the exact image operation had a valid adapter. The handoff is now activated before operation-specific adapter validation.
+- Provider/adapter lifecycle metadata corrected for Gemini Interactions image generation/editing and OpenRouter Images API generation/editing. Their declared adapter lifecycle now matches the concrete synchronous, non-streaming, cancellation, and no-billable-replay transport behavior. This restores route consistency without relaxing evidence requirements.
+- Regression fixtures corrected to exercise intended request paths: remote MIME preflight uses a non-streaming request; oversized Gemini image-edit payload includes the required image-output modality; Gemini Live asserts the generic fail-closed adapter rejection; GenerateContent-only Gemini image rejection asserts the normalized exact-model diagnostic.
+- Corrections committed:
+  - `2534c32fb7c67e47f5cdcfcb179b851158ee6b4e` — align image adapter lifecycle contracts.
+  - `78f6ead6b9b3a5ad3dc4808db2c0ef0e32966a64` — activate pending media operation before adapter validation.
+  - `417bffbe41c1f4bf6031d8f86a5f6cfd93ff4bcd` — correct remote MIME and oversized-payload fixtures.
+  - `6e117913216b70b1e10c5d5789fc1efc13f8e505` — align Gemini Live rejection expectation.
+  - `da85eb96c898e02069d7b795c460842b8d55b5c7` — correct Gemini image-edit output modality in payload fixture.
+  - `9fe1101ab8f0f32dee483142afd13df9aa11df13` — assert normalized Gemini exact-model rejection diagnostic.
+- Validation boundary: these changes have **not** been exercised by another workflow. No test suite, APK, adapter-evidence, emulator, physical-device, or provider inference success is claimed. The next user-dispatched workflow must establish the result.
