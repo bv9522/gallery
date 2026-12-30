@@ -1481,8 +1481,10 @@ data: [DONE]
         client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
       val base = request(CloudProvider.OPENROUTER)
-      val imageMetadata = requireNotNull(base.model.registryMetadata).copy(
-        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":[],"provider_endpoints":[{"provider_tag":"verified-provider","input_modalities":["text"],"output_modalities":["image"],"supported_parameters":[]} ]}}""",
+      val imageModel = openRouterImageModel(
+        base.model,
+        inputModalities = setOf(ModelModality.TEXT),
+        supportedParameters = setOf("response_format"),
       )
       val result = source.generate(
         base.copy(
@@ -1531,13 +1533,15 @@ data: [DONE]
         client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
       )
       val base = request(CloudProvider.OPENROUTER)
-      val metadata = requireNotNull(base.model.registryMetadata).copy(
-        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":[],"provider_endpoints":[{"provider_tag":"verified-provider","input_modalities":["text"],"output_modalities":["image"],"supported_parameters":[]}]}}""",
+      val imageModel = openRouterImageModel(
+        base.model,
+        inputModalities = setOf(ModelModality.TEXT),
+        supportedParameters = setOf("response_format"),
       )
       val failure = runCatching {
         source.generate(
           base.copy(
-            model = base.model.copy(registryMetadata = metadata),
+            model = imageModel,
             stream = false,
             operation = CloudOperation.IMAGE_GENERATION,
             messages = listOf(CloudChatMessage(CloudMessageRole.USER, "A tiny red fox.")),
@@ -1573,8 +1577,11 @@ data: [DONE]
         "reference.png", "image/png",
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
       )
-      val metadata = requireNotNull(base.model.registryMetadata).copy(
-        providerApiCapabilitiesJson = """{"image_api":{"model_id":"vendor/test-model","endpoint_path":"/api/v1/images/models/vendor/test-model/endpoints","is_stale":false,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"],"provider_endpoints":[{"provider_tag":"provider-edit","input_image_role":"edit","min_reference_images":1,"max_reference_images":4,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"],"image_input_constraints":{}}]}}""",
+      val imageModel = openRouterImageModel(
+        base.model,
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        supportedParameters = setOf("input_references", "response_format"),
+        inputImageRole = "edit",
       )
       val result = source.generate(
         base.copy(
@@ -1625,8 +1632,12 @@ data: [DONE]
         imageWidth = 32,
         imageHeight = 32,
       )
-      val metadata = requireNotNull(base.model.registryMetadata).copy(
-        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":["input_references"],"provider_endpoints":[{"provider_tag":"provider-edit","input_image_role":"edit","min_reference_images":1,"max_reference_images":4,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"],"image_input_constraints":{"formats":["image/jpeg"],"max_content_size_bytes":4,"max_total_content_size_bytes":4,"min_side_length":64,"max_side_length":1024,"max_pixels":100000}}]}}""",
+      val imageModel = openRouterImageModel(
+        base.model,
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        supportedParameters = setOf("input_references", "response_format"),
+        inputImageRole = "edit",
+        imageInputConstraintsJson = """{"formats":["image/jpeg"],"max_content_size_bytes":4,"max_total_content_size_bytes":4,"min_side_length":64,"max_side_length":1024,"max_pixels":100000}""",
       )
       val failure = runCatching {
         source.generate(
@@ -2585,6 +2596,43 @@ data: [DONE]
     }
   }
 
+  private fun openRouterImageModel(
+    base: CloudModel,
+    inputModalities: Set<ModelModality>,
+    supportedParameters: Set<String>,
+    inputImageRole: String? = null,
+    imageInputConstraintsJson: String = "{}",
+  ): CloudModel {
+    val modelId = base.id
+    val now = System.currentTimeMillis()
+    val inputJson = inputModalities.joinToString(",") { "\"${it.name.lowercase()}\"" }
+    val parametersJson = supportedParameters.joinToString(",") { "\"$it\"" }
+    val endpoint = buildString {
+      append("""{"provider_tag":"verified-provider","input_modalities":[$inputJson],"output_modalities":["image"],"supported_parameters":[$parametersJson],"min_reference_images":1,"max_reference_images":4,"image_input_constraints":$imageInputConstraintsJson""")
+      if (inputImageRole != null) append(""","input_image_role":"$inputImageRole"""")
+      append("}")
+    }
+    val imageApi = """{"model_id":"$modelId","endpoint_path":"/api/v1/images/models/$modelId/endpoints","is_stale":false,"input_modalities":[$inputJson],"output_modalities":["image"],"supported_parameters":[$parametersJson],"provider_endpoints":[$endpoint]}"""
+    val originalMetadata = requireNotNull(base.registryMetadata)
+    val metadata = originalMetadata.copy(
+      exactModelId = modelId,
+      providerApiCapabilitiesJson = """{"image_api":$imageApi}""",
+      fieldEvidence = originalMetadata.fieldEvidence + mapOf(
+        "canonical_model_id" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://openrouter.ai/api/v1/images/models"), "Exact image catalog model identity.", now),
+        "image_api_input_modalities" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://openrouter.ai/api/v1/images/models"), "Dedicated Images API input modalities.", now),
+        "image_api_output_modalities" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://openrouter.ai/api/v1/images/models"), "Dedicated Images API output modalities.", now),
+        "image_api_provider_endpoints" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://openrouter.ai/api/v1/images/models/$modelId/endpoints"), "Exact provider endpoint and operation evidence.", now),
+        "image_api_supported_parameters" to CloudRegistryFieldEvidence("VERIFIED", "HIGH", listOf("https://openrouter.ai/api/v1/images/models"), "Dedicated Images API supported parameters.", now),
+      ),
+    )
+    return CloudOperationProjection.project(base.copy(
+      operationEvidenceModelIdentity = null,
+      capabilities = base.capabilities.copy(inputModalities = inputModalities, outputModalities = setOf(ModelModality.IMAGE)),
+      modelType = CloudModelType.IMAGE,
+      chatCompatibility = CloudChatCompatibility.SPECIALIZED,
+      registryMetadata = metadata,
+    ))
+  }
   private fun geminiSource(client: HttpClient, credentials: CloudCredentialStore) =
     GeminiDeveloperInferenceSource(client, credentials, AllowListedTestAccountEligibility())
 
