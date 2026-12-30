@@ -1068,6 +1068,108 @@ class CloudAgentModelAdapterTest {
     assertEquals(0, providerCalls)
   }
 
+  @Test
+  fun audioScribeDoesNotRetryAmbiguousNonStreamingFailure() = runBlocking {
+    val audioModel = freeToolModel().copy(
+      capabilities = freeToolModel().capabilities.copy(
+        inputModalities = setOf(
+          com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO,
+        ),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+        streaming = CapabilitySupport.UNSUPPORTED,
+      ),
+    )
+    var providerCalls = 0
+    val adapter = CloudAgentModelAdapter(
+      model = audioModel,
+      inferenceSource = FakeCloudInferenceSource {
+        providerCalls++
+        throw CloudProviderException(
+          provider = CloudProvider.OPENROUTER,
+          statusCode = 500,
+          message = "Ambiguous non-streaming failure.",
+        )
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    val ownedBytes = byteArrayOf(9, 8, 7)
+    adapter.setPendingAttachments(
+      listOf(
+        CloudChatAttachment(
+          displayName = "voice.wav",
+          mimeType = "audio/wav",
+          bytes = ownedBytes,
+          durationMillis = 1_000,
+        ),
+      ),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe this clip.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is CloudProviderException)
+    assertEquals(1, providerCalls)
+    assertArrayEquals(byteArrayOf(0, 0, 0), ownedBytes)
+  }
+
+  @Test
+  fun audioScribeCancellationErasesAdapterOwnedPayload() = runBlocking {
+    val audioModel = freeToolModel().copy(
+      capabilities = freeToolModel().capabilities.copy(
+        inputModalities = setOf(
+          com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO,
+        ),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+        streaming = CapabilitySupport.UNSUPPORTED,
+      ),
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = audioModel,
+      inferenceSource = object : CloudInferenceSource {
+        override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+          kotlinx.coroutines.awaitCancellation()
+        }
+
+        override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
+          kotlinx.coroutines.awaitCancellation()
+        }
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    val ownedBytes = byteArrayOf(4, 5, 6)
+    adapter.setPendingAttachments(
+      listOf(
+        CloudChatAttachment(
+          displayName = "private.wav",
+          mimeType = "audio/wav",
+          bytes = ownedBytes,
+          durationMillis = 1_000,
+        ),
+      ),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+
+    val request = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext).launch {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe.")))
+    }
+    kotlinx.coroutines.delay(10)
+    request.cancel()
+    request.join()
+
+    assertArrayEquals(byteArrayOf(0, 0, 0), ownedBytes)
+    assertTrue(adapter.conversationHistory().flatMap { it.attachments }.isEmpty())
+  }
+
   private fun freeToolModel() = CloudModel(
     provider = CloudProvider.OPENROUTER,
     id = "test-model:free",
