@@ -960,7 +960,11 @@ class NativeAgentRuntimeExecutor(
       attachments.forEachIndexed { index, attachment ->
         val (displayName, mimeType, bytes) = when (attachment) {
           is Attachment.ImageBitmap ->
-            Triple(attachment.displayName ?: "image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
+            Triple(
+              attachment.displayName ?: "image-${index + 1}.png",
+              "image/png",
+              attachment.bitmap.toPngBytes(),
+            )
           is Attachment.ImageUri -> {
             val uri = Uri.parse(attachment.uri)
             Triple(
@@ -973,10 +977,10 @@ class NativeAgentRuntimeExecutor(
             // The Cloud adapter owns and erases its handoff buffer. Copy here so cleanup never
             // mutates the composer/session attachment object that supplied the original PCM/WAV.
             Triple(
-            attachment.displayName ?: "audio-${index + 1}.wav",
-            attachment.mimeType ?: "audio/wav",
-            attachment.audioBytes.copyOf(),
-          )
+              attachment.displayName ?: "audio-${index + 1}.wav",
+              attachment.mimeType ?: "audio/wav",
+              attachment.audioBytes.copyOf(),
+            )
           is Attachment.AudioUri -> {
             val uri = Uri.parse(attachment.uri)
             Triple(
@@ -987,13 +991,16 @@ class NativeAgentRuntimeExecutor(
           }
           is Attachment.File -> {
             val uri = Uri.parse(attachment.path)
-            val name = attachment.displayName ?: uri.lastPathSegment ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
+            val name = attachment.displayName ?: uri.lastPathSegment
+              ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
             val bytes = if (uri.scheme == "content" || uri.scheme == "file") {
               readUri(context, attachment.path)
             } else {
               val file = File(attachment.path)
               require(file.isFile) { "Attached file is unavailable: ${attachment.path}" }
-              require(file.length() <= MAX_ATTACHMENT_BYTES) { "Attached file exceeds the 16 MiB limit." }
+              require(file.length() <= MAX_ATTACHMENT_BYTES) {
+                "Attached file exceeds the 16 MiB limit."
+              }
               file.readBytes()
             }
             Triple(name, attachment.mimeType, bytes)
@@ -1028,7 +1035,7 @@ class NativeAgentRuntimeExecutor(
           }
           throw failure
         }
-        }
+      }
       require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
         "Combined cloud attachments must not exceed 12 MiB per message."
       }
