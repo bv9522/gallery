@@ -236,6 +236,10 @@ internal fun isCloudNativeCommandsEnabled(
   isResettingSession: Boolean,
 ): Boolean = initialized && !inProgress && !isResettingSession
 
+/** Isolates transient composer/attachment state by both model and Gallery interface. */
+internal fun cloudChatTransientScopeKey(modelStorageKey: String, taskId: String): String =
+  "$modelStorageKey::$taskId"
+
 internal fun cloudChatEntryPointForTask(taskId: String): CloudGalleryInterface? = when (taskId) {
   BuiltInTaskId.LLM_CHAT -> CloudGalleryInterface.AI_CHAT
   BuiltInTaskId.LLM_AGENT_CHAT -> CloudGalleryInterface.AGENT_CHAT
@@ -475,8 +479,8 @@ fun CloudChatScreen(
     ?.takeIf(String::isNotBlank)
   val cloudAgentToolsSupported = cloudDiscovery.supportsFunctionCalling(selection.model)
   var cloudMaxOutputTokens by remember(selection) { mutableStateOf(cloudOutputTokenLimit) }
-  var cloudSettingsLoaded by remember(selection) { mutableStateOf(false) }
-  var cloudSettingsError by remember(selection) { mutableStateOf<String?>(null) }
+  var cloudSettingsLoaded by remember(transientScopeKey) { mutableStateOf(false) }
+  var cloudSettingsError by remember(transientScopeKey) { mutableStateOf<String?>(null) }
   LaunchedEffect(identity.storageKey, cloudOutputTokenLimit) {
     cloudSettingsLoaded = false
     cloudSettingsError = null
@@ -540,25 +544,28 @@ fun CloudChatScreen(
     if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) rememberChatAsrDictationViewModel(context) else null
   val asrDictationUiState = asrDictationViewModel?.uiState?.collectAsState()?.value
   val softwareKeyboardController = LocalSoftwareKeyboardController.current
-  val pendingCloudAttachments = remember(selection) { mutableStateListOf<CloudPendingAttachment>() }
+  val transientScopeKey = cloudChatTransientScopeKey(identity.storageKey, task.id)
+  val pendingCloudAttachments = remember(transientScopeKey) {
+    mutableStateListOf<CloudPendingAttachment>()
+  }
   var selectedCloudOperation by remember(selection, task.id) {
     mutableStateOf(
       requiredInterfaceOperation ?: CloudOperation.TEXT_CONVERSATION,
     )
   }
-  val transcriptedCloudSubmissions = remember(selection) {
+  val transcriptedCloudSubmissions = remember(transientScopeKey) {
     mutableSetOf<Pair<String, List<String>>>()
   }
   var cloudSubmissionInProgress by remember(selection) { mutableStateOf(false) }
   var cloudTurnUncertain by remember(selection) { mutableStateOf(false) }
-  val transcriptedAttachmentIds = remember(selection) { mutableSetOf<String>() }
+  val transcriptedAttachmentIds = remember(transientScopeKey) { mutableSetOf<String>() }
   var cloudAttachmentError by remember(selection) { mutableStateOf<String?>(null) }
   var cloudVoiceInputError by remember(selection) { mutableStateOf<String?>(null) }
   var cloudShowMetrics by remember(identity.storageKey) { mutableStateOf(false) }
-  var cloudShowAudioRecorder by remember { mutableStateOf(false) }
-  var cloudShowTextInputHistory by remember { mutableStateOf(false) }
-  var cloudShowCameraCapture by remember { mutableStateOf(false) }
-  var cloudDeniedPermission by remember { mutableStateOf<PermissionAccessKind?>(null) }
+  var cloudShowAudioRecorder by remember(transientScopeKey) { mutableStateOf(false) }
+  var cloudShowTextInputHistory by remember(transientScopeKey) { mutableStateOf(false) }
+  var cloudShowCameraCapture by remember(transientScopeKey) { mutableStateOf(false) }
+  var cloudDeniedPermission by remember(transientScopeKey) { mutableStateOf<PermissionAccessKind?>(null) }
   val cloudInputHistory = modelManagerViewModel?.uiState?.collectAsState()?.value?.textInputHistory.orEmpty()
 
   fun addCloudAttachment(uri: Uri) {
@@ -651,7 +658,7 @@ fun CloudChatScreen(
       if (mcpManagerViewModel != null) agentTools?.clearMcpManagerViewModel(mcpManagerViewModel)
     }
   }
-  DisposableEffect(viewModel, selection) {
+  DisposableEffect(viewModel, selection, task.id) {
     onDispose {
       ttsController?.stop()
       pendingCloudAttachments.clear()
