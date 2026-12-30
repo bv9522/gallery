@@ -1626,7 +1626,11 @@ class CloudCapabilityDiscoveryEngine(
           } else if (provider == CloudProvider.GEMINI_DEVELOPER &&
             operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION)
           ) {
-            "Single synchronous Gemini Interactions request with no background/previous_interaction_id and a 330-second Cloud socket timeout for the documented 300-second provider ceiling; no background polling or SSE; billable image requests are never automatically retried."
+            "Synchronous interaction create; no background or previous_interaction_id; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates"
+          } else if (provider == CloudProvider.OPENROUTER &&
+            operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION)
+          ) {
+            "Single synchronous response; no streaming; billable image requests are never automatically retried; coroutine cancellation propagates"
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
