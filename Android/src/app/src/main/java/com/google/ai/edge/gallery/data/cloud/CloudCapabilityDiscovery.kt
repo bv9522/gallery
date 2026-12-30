@@ -129,8 +129,8 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       httpMethod = "POST",
       requiredHeaderNames = setOf("authorization", "content-type", "http-referer", "x-title"),
       streamingHeaderNames = emptySet(),
-      requestFormatMarker = "OpenRouter Images API JSON",
-      responseFormatMarker = "base64 image artifacts",
+      requestFormatMarker = "Images API JSON",
+      responseFormatMarker = "b64_json",
       lifecycleMarkers = setOf("single response", "cancellation"),
     )
     CloudProviderApiFamily.UNKNOWN -> null
