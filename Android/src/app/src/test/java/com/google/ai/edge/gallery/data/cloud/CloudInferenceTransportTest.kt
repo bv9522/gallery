@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -1306,7 +1307,7 @@ data: [DONE]
       )
       val failure = runCatching { source.generate(geminiImageGenerationRequest()) }.exceptionOrNull()
       assertTrue(failure is CloudProviderException)
-      assertEquals(429, (failure as CloudProviderException).statusCode)
+      assertEquals(429, (failure as CloudProviderException).normalizedError.httpStatus)
     } finally {
       client.close()
     }
