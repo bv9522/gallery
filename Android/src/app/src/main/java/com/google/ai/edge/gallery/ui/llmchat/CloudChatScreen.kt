@@ -342,7 +342,7 @@ internal fun CloudAttachmentPreview(
     Box(contentAlignment = Alignment.TopEnd) {
       Image(
         bitmap = selected.imagePreview.asImageBitmap(),
-        contentDescription = stringResource(R.string.cd_image_thumbnail),
+        contentDescription = "Preview of ${selected.displayName}",
         modifier = Modifier.height(80.dp)
           .shadow(2.dp, shape = RoundedCornerShape(8.dp))
           .clip(RoundedCornerShape(8.dp))
@@ -357,7 +357,7 @@ internal fun CloudAttachmentPreview(
       ) {
         Icon(
           Icons.Rounded.Close,
-          contentDescription = stringResource(R.string.cd_delete_icon),
+          contentDescription = "Remove ${selected.displayName}",
           modifier = Modifier.padding(3.dp).size(16.dp),
         )
       }
