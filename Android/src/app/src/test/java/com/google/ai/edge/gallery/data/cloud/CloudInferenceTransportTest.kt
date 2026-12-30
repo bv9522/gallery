@@ -1176,7 +1176,7 @@ data: [DONE]
       assertEquals(CloudProviderErrorKind.INVALID_REQUEST,
         (failure as CloudProviderException).normalizedError.kind)
       assertTrue(failure.message.orEmpty().contains(
-        "not in the documented Interactions API image generation/editing model set",
+        "The exact Gemini model is not documented for Gallery's Interactions image adapter.",
       ))
       assertEquals(0, attempts)
     } finally {
@@ -1602,7 +1602,7 @@ data: [DONE]
       )
       assertTrue(capturedUrl.endsWith("/api/v1/images"))
       assertTrue(capturedBody.contains("\"input_references\""))
-      assertTrue(capturedBody.contains("\"provider\":{\"only\":[\"provider-edit\"]}"))
+      assertTrue(capturedBody.contains("\"provider\":{\"only\":[\"verified-provider\"]}"))
       assertTrue(capturedBody.contains("data:image/png;base64,iVBORw0KGgo="))
       assertTrue(capturedBody.contains("\"prompt\":\"Turn this into a watercolor painting.\""))
       result.images.forEach { it.clear() }
