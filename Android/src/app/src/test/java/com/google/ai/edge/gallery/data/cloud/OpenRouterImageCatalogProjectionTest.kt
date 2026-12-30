@@ -3,6 +3,7 @@ package com.google.ai.edge.gallery.data.cloud
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,7 +58,7 @@ class OpenRouterImageCatalogProjectionTest {
     assertTrue("image_api" in apiJson)
 
     val imageOnly = merged.single { it.id == "vendor/image-only" }
-    val generation = CloudCapabilityDiscoveryEngine.default.discover(
+    val generation = CloudCapabilityDiscoveryEngine().discover(
       imageOnly, CloudOperation.IMAGE_GENERATION,
     )
     assertEquals("Image-only models must use the dedicated Images API modality evidence.",
@@ -108,7 +109,7 @@ class OpenRouterImageCatalogProjectionTest {
     val imageApi = Json.parseToJsonElement(
       model.registryMetadata!!.providerApiCapabilitiesJson!!,
     ).jsonObject["image_api"]!!.jsonObject
-    assertTrue(imageApi["is_stale"]!!.boolean)
+    assertTrue(imageApi["is_stale"]!!.jsonPrimitive.boolean)
   }
 
   private fun snapshot(isStale: Boolean) = OpenRouterImageCatalogSnapshot(
