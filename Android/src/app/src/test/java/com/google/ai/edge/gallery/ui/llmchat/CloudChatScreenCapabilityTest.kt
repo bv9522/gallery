@@ -23,6 +23,17 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class CloudChatScreenCapabilityTest {
   @Test
+  fun cloudTransientComposerStateIsIsolatedAcrossInterfacesAndModels() {
+    val audioScope = cloudChatTransientScopeKey("openrouter:model-a", BuiltInTaskId.LLM_ASK_AUDIO)
+    val imageScope = cloudChatTransientScopeKey("openrouter:model-a", BuiltInTaskId.LLM_ASK_IMAGE)
+    val otherModelScope = cloudChatTransientScopeKey("openrouter:model-b", BuiltInTaskId.LLM_ASK_AUDIO)
+
+    assertTrue(audioScope != imageScope)
+    assertTrue(audioScope != otherModelScope)
+    assertEquals(audioScope, cloudChatTransientScopeKey("openrouter:model-a", BuiltInTaskId.LLM_ASK_AUDIO))
+  }
+
+  @Test
   fun everyCloudCapableTaskRoutesToItsMatchingInterfaceAndOperation() {
     assertEquals(CloudGalleryInterface.AI_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_CHAT))
     assertEquals(CloudGalleryInterface.AGENT_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_AGENT_CHAT))
