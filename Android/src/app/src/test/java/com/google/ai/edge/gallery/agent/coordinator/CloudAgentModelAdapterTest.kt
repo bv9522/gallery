@@ -1130,14 +1130,17 @@ class CloudAgentModelAdapterTest {
         streaming = CapabilitySupport.UNSUPPORTED,
       ),
     )
+    val providerEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
     val adapter = CloudAgentModelAdapter(
       model = audioModel,
       inferenceSource = object : CloudInferenceSource {
         override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+          providerEntered.complete(Unit)
           kotlinx.coroutines.awaitCancellation()
         }
 
         override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
+          providerEntered.complete(Unit)
           kotlinx.coroutines.awaitCancellation()
         }
       },
@@ -1162,7 +1165,7 @@ class CloudAgentModelAdapterTest {
     val request = kotlinx.coroutines.CoroutineScope(kotlin.coroutines.coroutineContext).launch {
       adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe.")))
     }
-    kotlinx.coroutines.delay(10)
+    providerEntered.await()
     request.cancel()
     request.join()
 
