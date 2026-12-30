@@ -305,6 +305,19 @@ internal fun cloudAttachmentMimeTypeIsSupported(
   com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(mimeType)
     ?.let(supportedModalities::contains) == true
 
+internal fun cloudAudioAttachmentValidationError(
+  existingAudioClipCount: Int,
+  durationMillis: Long?,
+): String? = when {
+  existingAudioClipCount >= 1 ->
+    "Audio Scribe accepts one audio clip per message. Remove the existing clip before adding another."
+  durationMillis == null || durationMillis <= 0L ->
+    "Gallery could not verify this audio clip's duration. Choose another file with readable duration metadata."
+  durationMillis > 30_000L ->
+    "Audio Scribe supports clips up to 30 seconds. Choose a shorter clip."
+  else -> null
+}
+
 internal enum class CloudAttachmentSubmissionState {
   SELECTED,
   PREPARING,
@@ -606,6 +619,15 @@ fun CloudChatScreen(
           } else {
             null
           }
+        if (modality == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO) {
+          val existingAudioClipCount = pendingCloudAttachments.count {
+            attachmentModalityForMimeType(it.mimeType) == ModelModality.AUDIO
+          }
+          cloudAudioAttachmentValidationError(existingAudioClipCount, audioDurationMillis)?.let {
+            cloudAttachmentError = it
+            return@launch
+          }
+        }
         val attachment = when (modality) {
           com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE ->
             Attachment.ImageUri(uri.toString(), displayName, mimeType)
@@ -852,7 +874,7 @@ fun CloudChatScreen(
           ).genByteArrayForWav(),
           displayName = selected.displayName,
           mimeType = selected.mimeType,
-          durationMillis = recordedAudioDurationMillis(clip),
+          durationMillis = durationMillis,
         )
       } ?: selected.attachment
     }
@@ -1573,6 +1595,15 @@ fun CloudChatScreen(
                 onAmplitudeChanged = {},
                 onSendAudioClip = { audioData ->
                   val clip = AudioClip(audioData = audioData, sampleRate = SAMPLE_RATE)
+                  val durationMillis = recordedAudioDurationMillis(clip)
+                  val existingAudioClipCount = pendingCloudAttachments.count {
+                    attachmentModalityForMimeType(it.mimeType) == ModelModality.AUDIO
+                  }
+                  cloudAudioAttachmentValidationError(existingAudioClipCount, durationMillis)?.let {
+                    cloudAttachmentError = it
+                    cloudShowAudioRecorder = false
+                    return@AudioRecorderPanel
+                  }
                   val message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
                     audioData = clip.audioData,
                     sampleRate = clip.sampleRate,
