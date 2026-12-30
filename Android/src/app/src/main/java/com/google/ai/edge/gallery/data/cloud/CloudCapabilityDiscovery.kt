@@ -6,6 +6,7 @@
  */
 package com.google.ai.edge.gallery.data.cloud
 
+import com.google.ai.edge.gallery.data.audio.AudioScribeOperation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -754,11 +755,7 @@ class CloudCapabilityDiscoveryEngine(
         CloudOperation.IMAGE_EDITING,
         CloudOperation.IMAGE_GENERATION,
       )
-      CloudGalleryInterface.AUDIO_SCRIBE -> listOf(
-        CloudOperation.AUDIO_TRANSCRIPTION,
-        CloudOperation.AUDIO_EDITING,
-        CloudOperation.AUDIO_GENERATION,
-      )
+      CloudGalleryInterface.AUDIO_SCRIBE -> AudioScribeOperation.entries.map { it.cloudOperation }
       // Keep Video Moment broad: any verified, Gallery-executable video operation
       // qualifies the model. The operation picker remains responsible for choosing among
       // analysis, editing, and generation routes the selected model can actually use.

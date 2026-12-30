@@ -157,6 +157,8 @@ import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.audio.AudioScribeOperation
+import com.google.ai.edge.gallery.data.audio.audioScribeOperations
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
 import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
@@ -1416,7 +1418,11 @@ fun CloudChatScreen(
           val modalities = pendingCloudAttachments.mapNotNull {
             attachmentModalityForMimeType(it.mimeType)
           }.toSet()
-          val interfaceOperations = cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT)
+          val interfaceOperations = if (cloudChatInterface == CloudGalleryInterface.AUDIO_SCRIBE) {
+            selection.model.audioScribeOperations().map { it.cloudOperation }
+          } else {
+            cloudOperationsForInterface(cloudChatInterface ?: CloudGalleryInterface.AI_CHAT)
+          }
           val operationChoices =
             if (cloudChatInterface == CloudGalleryInterface.ASK_IMAGE) {
               cloudAskImageOperationChoices(

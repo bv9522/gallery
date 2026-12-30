@@ -2978,7 +2978,7 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - This validates the resolver instrumentation fixture correction from Workflow #1083 on the tested revision. No additional source fix was necessary.
 - Validation boundary: hosted CI build, signing, and emulator checks passed. This does not establish installation or runtime behavior on the user's physical Galaxy S21.
 
-### Audio Scribe — Local/Cloud parity project (planned; Slice A in progress, 2026-12-30)
+### Audio Scribe — Local/Cloud parity project (Slices A–B complete; Slice C queued, 2026-12-30)
 
 **Project objective:** Bring Cloud Audio Scribe into functional and interaction parity with Local Audio Scribe, using Local as the reference implementation. Keep Audio Scribe distinct from Video Moment, Ask Image, and Agent Chat. Do not change Local behavior merely to simplify Cloud implementation; preserve working Cloud behavior and close demonstrated parity gaps.
 
@@ -3058,3 +3058,24 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - For the first implementation milestone, support only audio transcription/understanding end-to-end. Editing and generation remain hidden until both providers (or a particular provider/model) have verified Gallery routes, typed response contracts, playback/rendering, cleanup, and tests.
 
 **Slice A completion boundary:** Source audit, Local/Cloud flow mapping, current provider-operation matrix, confirmed parity gaps, and regression-test inventory are documented. The seven follow-up questions above are design/implementation decisions for subsequent slices, not reasons to block the audit. No production source behavior was changed and no Audio Scribe tests/builds were run.
+
+
+**Slice B — shared contract and exact operation eligibility (2026-12-30)**
+
+**Decisions adopted from the Slice A audit**
+- The shared Audio Scribe workflow accepts one attached clip up to 30 seconds. This is a workflow-level limit, not a claim that Local and Cloud use the same encoding. Provider-specific encoded-byte ceilings remain adapter policy; Cloud retains its existing 12 MiB attachment ceiling.
+- Local continues to normalize supported imports/recordings to its canonical mono PCM16/WAV runtime input. Cloud preserves supported source MIME formats and performs provider-specific serialization. Shared descriptors carry MIME, encoded byte count, and optional duration/sample-rate/channel metadata; they do not own Android URIs or raw media bytes.
+- Live microphone ASR dictation remains a separate composer speech-input feature. It is not conflated with an attached Audio Scribe clip and is not added to the provider-neutral clip request.
+- Cloud imported-audio replay after history restore remains intentionally unavailable unless a future explicit app-private cache/retention feature is designed. Raw audio bytes stay out of durable provider transcript history.
+- The first end-to-end milestone exposes transcription/understanding only. Editing and generation remain represented as distinct operation identities but cannot be offered until exact provider route, complete Gallery implementation, typed output handling/playback, lifecycle cleanup, and tests are present.
+
+**Source changes**
+- Added provider-neutral AudioScribeContract.kt with operation identities, attachment descriptors, turn request, typed transcript/audio-artifact results, and typed failure categories.
+- The request enforces one attached clip, requires one clip for transcription, and validates known duration against the shared 30-second maximum. MIME metadata is validated as audio, while encoding and byte-size ceilings remain runtime/provider-specific.
+- The contract carries stable ChatModelIdentity, session/turn IDs, explicit media-transmission consent, and paid/unknown-cost acknowledgement. It intentionally carries no raw bytes, URI grant, provider endpoint, or provider-specific payload.
+- Added a Cloud model projection helper that lists only operations for which the exact provider/model currently passes Gallery's complete adapter evidence gate. Both Cloud interface eligibility discovery and the Cloud chat operation selector now source the Audio Scribe operation set from the shared operation enum rather than maintaining separate hand-written lists. Catalog audio modality alone remains insufficient.
+- Added focused contract tests for operation identity mapping, clip count/duration/MIME validation, provider MIME independence, defensive audio-artifact ownership/clearing, and fail-closed Cloud model eligibility when only audio modality (without exact evidence and a tested adapter) is present.
+
+**Validation boundary and remaining work**
+- Source and test changes are committed as the Slice B contract/eligibility implementation. Final source review confirms the shared operation list is used by Cloud interface eligibility and the Cloud operation selector, while exact-model capability and complete adapter evidence remain the eligibility gate. No Gradle build, unit test, instrumentation test, workflow dispatch, device operation, or live provider request was run; the user will run the validation workflow at the agreed project boundary.
+- Local's existing PCM/WAV execution path is intentionally unchanged; Slice C will wire the shared metadata into provider adapters without changing Local normalization.
