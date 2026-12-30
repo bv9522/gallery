@@ -956,12 +956,13 @@ class CloudAgentModelAdapterTest {
       paidOrUnknownAcknowledged = false,
       cloudDataConsentGranted = true,
     )
+    val ownedBytes = byteArrayOf(1, 2, 3)
     adapter.setPendingAttachments(
       listOf(
         CloudChatAttachment(
           displayName = "voice.wav",
           mimeType = "audio/wav",
-          bytes = byteArrayOf(1, 2, 3),
+          bytes = ownedBytes,
           durationMillis = 30_000,
         ),
       ),
@@ -975,6 +976,7 @@ class CloudAgentModelAdapterTest {
 
     assertTrue(failure is CloudProviderException)
     assertEquals(1, providerCalls)
+    assertArrayEquals(byteArrayOf(0, 0, 0), ownedBytes)
   }
 
   @Test
