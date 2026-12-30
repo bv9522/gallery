@@ -112,6 +112,10 @@ class CloudCatalogResolverInstrumentedTest {
       CloudModelRegistrySeedSource { context.assets.open("cloud_model_registry_seed.bin") },
     )
     registry.initialize()
+    // The storage-retention assertion is about resolver history, not the 28 MB
+    // bundled seed. Keep the migrated registry compact before repeated DataStore
+    // rewrites so this test does not retain the full seed alongside each snapshot.
+    compactResolverFixture(dataStore)
     // Keep storage-retention coverage deterministic and offline. Live provider
     // retrieval is covered separately; this test verifies repeated identical snapshots.
     val openRouterResult = openRouterCatalog("Storage baseline OpenRouter")
@@ -119,9 +123,11 @@ class CloudCatalogResolverInstrumentedTest {
     val resolver = CloudCatalogResolverRepository(
       dataStore, registry, RepeatSource(geminiResult), RepeatSource(openRouterResult),
     )
-    var firstRefreshState: CloudModelRegistryData? = null
+    var firstRefreshStorage: String? = null
     val results = List(5) { index ->
-      resolver.runAll().also { if (index == 0) firstRefreshState = dataStore.data.first() }
+      resolver.runAll().also {
+        if (index == 0) firstRefreshStorage = storageBreakdown(dataStore.data.first())
+      }
     }
     val state = dataStore.data.first()
     assertEquals(5, state.resolverRunsCount)
@@ -129,7 +135,7 @@ class CloudCatalogResolverInstrumentedTest {
     assertEquals(openRouterResult.observations.size + 1, state.resolverObservationVersionsCount)
     assertEquals(5, results.map { it.runId }.toSet().size)
     assertTrue(state.resolverSnapshotsList.all { it.observationsJson.isEmpty() })
-    println("RESOLVER_STORAGE_FIXTURE models=${openRouterResult.observations.size},rawBytes=${openRouterResult.rawResponsePages.sumOf { it.toByteArray(Charsets.UTF_8).size }},after1=${firstRefreshState?.let(::storageBreakdown)},after5=${storageBreakdown(state)}")
+    println("RESOLVER_STORAGE_FIXTURE models=${openRouterResult.observations.size},rawBytes=${openRouterResult.rawResponsePages.sumOf { it.toByteArray(Charsets.UTF_8).size }},after1=$firstRefreshStorage,after5=${storageBreakdown(state)}")
     file.delete()
   }
 
