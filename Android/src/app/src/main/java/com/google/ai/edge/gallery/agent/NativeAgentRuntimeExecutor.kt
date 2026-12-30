@@ -386,6 +386,7 @@ class NativeAgentRuntimeExecutor(
       var requestSubmitted = false
       var toolExecutionStarted = false
       var executionStage = "conversation creation/prefill"
+      var attachmentAwareModel: CloudAttachmentAwareAgentModel? = null
       try {
         val currentConfig = checkNotNull(config) { "Agent Chat has not been initialized." }
         validateAskImageRequest(currentConfig, request)
@@ -452,6 +453,7 @@ class NativeAgentRuntimeExecutor(
         val routedGroup = if (agentTools != null) AgentCapabilityGroups.route(request.query) else null
         val activeModel = ensureAgentModel(currentConfig, routedGroup)
         if (activeModel is CloudAttachmentAwareAgentModel) {
+          attachmentAwareModel = activeModel
           val cloudAttachments = withContext(Dispatchers.IO) {
             buildCloudAttachments(currentContext, request.attachments)
           }
@@ -576,6 +578,9 @@ class NativeAgentRuntimeExecutor(
           ),
         )
       } finally {
+        // If execution failed before the adapter promoted its handoff (for example, during a
+        // capability-group switch), release the still-pending media buffers as well.
+        attachmentAwareModel?.setPendingAttachments(emptyList(), null, sessionId)
         activeJob.compareAndSet(job, null)
       }
     }
@@ -950,7 +955,9 @@ class NativeAgentRuntimeExecutor(
     context: Context,
     attachments: List<Attachment>,
   ): List<CloudChatAttachment> {
-    val result = attachments.mapIndexed { index, attachment ->
+    val result = mutableListOf<CloudChatAttachment>()
+    try {
+      attachments.forEachIndexed { index, attachment ->
       val (displayName, mimeType, bytes) = when (attachment) {
         is Attachment.ImageBitmap ->
           Triple(attachment.displayName ?: "image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
@@ -1002,7 +1009,7 @@ class NativeAgentRuntimeExecutor(
         } else {
           null
         }
-      CloudChatAttachment(
+      result += CloudChatAttachment(
         displayName = displayName,
         mimeType = mimeType,
         bytes = bytes,
@@ -1010,11 +1017,22 @@ class NativeAgentRuntimeExecutor(
         imageHeight = imageBounds?.second,
         durationMillis = audioDurationMillis,
       )
+      }
+      require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
+        "Combined cloud attachments must not exceed 12 MiB per message."
+      }
+      return result
+    } catch (failure: Throwable) {
+      result.forEach { attachment ->
+        if (com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(
+            attachment.mimeType,
+          ) == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
+        ) {
+          attachment.bytes.fill(0)
+        }
+      }
+      throw failure
     }
-    require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
-      "Combined cloud attachments must not exceed 12 MiB per message."
-    }
-    return result
   }
 
   private fun decodeCloudImageBounds(bytes: ByteArray, mimeType: String): Pair<Int, Int> {
