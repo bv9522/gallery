@@ -106,6 +106,7 @@ internal fun OpenRouterImageCatalogSnapshot.toImageCatalogCacheJson(): String = 
             add(buildJsonObject {
               put("providerName", endpoint.providerName)
               put("providerSlug", endpoint.providerSlug)
+              put("providerTag", endpoint.providerTag?.let { JsonPrimitive(it) } ?: JsonNull)
               put("inputModalities", buildJsonArray {
                 endpoint.inputModalities.sortedBy { it.ordinal }.forEach { add(JsonPrimitive(it.name)) }
               })
@@ -162,6 +163,7 @@ internal fun String.toOpenRouterImageCatalogSnapshot(): OpenRouterImageCatalogSn
       OpenRouterImageProviderEndpoint(
         providerName = endpoint.stringValue("providerName"),
         providerSlug = endpoint.stringValue("providerSlug"),
+        providerTag = endpoint.nullableString("providerTag"),
         inputModalities = endpoint.modalitySet("inputModalities"),
         outputModalities = endpoint.modalitySet("outputModalities"),
         supportedParameters = endpoint.stringSet("supportedParameters"),

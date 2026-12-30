@@ -65,6 +65,7 @@ object OpenRouterImageCatalogProjection {
         add(buildJsonObject {
           put("provider_name", endpoint.providerName)
           put("provider_slug", endpoint.providerSlug)
+          put("provider_tag", endpoint.providerTag?.let { JsonPrimitive(it) } ?: JsonNull)
           put("input_modalities", modalityArray(endpoint.inputModalities))
           put("output_modalities", modalityArray(endpoint.outputModalities))
           put("supported_parameters", stringArray(endpoint.supportedParameters))
@@ -209,6 +210,7 @@ object OpenRouterImageCatalogProjection {
       "canonical_model_id" to verified("Exact model ID " + model.id + " from OpenRouter's dedicated Images API catalog."),
       "image_api_input_modalities" to verified("Input modalities from the exact Images API model record."),
       "image_api_output_modalities" to verified("Output modalities from the exact Images API model record."),
+      "image_api_supported_parameters" to verified("Supported request parameters from the exact Images API model record."),
     )
   }
 

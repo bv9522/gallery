@@ -1091,9 +1091,245 @@ class OpenRouterInferenceSource @Inject constructor(
     ))
   }.normalizeCloudStreamTransportErrors(CloudProvider.OPENROUTER)
 
+  /**
+   * OpenRouter's dedicated Images API is a separate transport from Chat Completions. It accepts
+   * local references as base64 data URLs and returns bounded base64 image artifacts; Gallery never
+   * uploads source images to a public host or downloads provider-generated media from expiring URLs.
+   */
+  private suspend fun generateOpenRouterImage(
+    request: CloudInferenceRequest,
+    apiKey: String,
+  ): CloudInferenceResult {
+    require(request.tools.isEmpty()) {
+      "OpenRouter image operations do not dispatch Gallery agent tools."
+    }
+    val userMessage = request.messages.lastOrNull { it.role == CloudMessageRole.USER }
+      ?: throw IllegalArgumentException("OpenRouter image operation requires a user prompt.")
+    require(userMessage.remoteFileReferences.isEmpty()) {
+      "OpenRouter image operations require inline Gallery image attachments."
+    }
+    val attachments = userMessage.attachments
+    if (request.operation == CloudOperation.IMAGE_EDITING) {
+      require(attachments.isNotEmpty()) {
+        "OpenRouter image editing requires at least one source image."
+      }
+    } else {
+      require(attachments.isEmpty()) {
+        "Reference-image requests must use the image-editing operation."
+      }
+    }
+    val imageApi = runCatching {
+      Json.parseToJsonElement(
+        request.model.registryMetadata?.providerApiCapabilitiesJson.orEmpty(),
+      ) as? JsonObject
+    }.getOrNull()?.get("image_api") as? JsonObject
+      ?: throw IllegalArgumentException("OpenRouter Images API exact-model endpoint evidence is missing.")
+    val modelParameters = (imageApi["supported_parameters"] as? JsonArray)
+      ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+      ?.toSet().orEmpty()
+    val endpointRecords = (imageApi["provider_endpoints"] as? JsonArray).orEmpty()
+    val eligibleProviderTags = endpointRecords.mapNotNull { element ->
+      val endpoint = element as? JsonObject ?: return@mapNotNull null
+      val inputs = (endpoint["input_modalities"] as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+      val outputs = (endpoint["output_modalities"] as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+      val parameters = (endpoint["supported_parameters"] as? JsonArray).orEmpty()
+        .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
+      val maxReferenceImages = (endpoint["max_reference_images"] as? JsonPrimitive)
+        ?.content?.toIntOrNull() ?: 0
+      val supportsOperation = "image" in outputs && when (request.operation) {
+        CloudOperation.IMAGE_EDITING ->
+          "image" in inputs && "input_references" in parameters &&
+            attachments.size <= maxReferenceImages
+        CloudOperation.IMAGE_GENERATION -> "text" in inputs
+        else -> false
+      }
+      if (supportsOperation) {
+        (endpoint["provider_tag"] as? JsonPrimitive)?.contentOrNull
+          ?.takeIf(String::isNotBlank)
+      } else null
+    }.distinct()
+    require(eligibleProviderTags.isNotEmpty()) {
+      "OpenRouter has no provider endpoint with a routable provider_tag for this exact image operation."
+    }
+    if (request.operation == CloudOperation.IMAGE_EDITING) {
+      require("input_references" in modelParameters) {
+        "OpenRouter image editing requires exact catalog evidence for input_references."
+      }
+    }
+    require(userMessage.content.isNotBlank()) {
+      "OpenRouter image operations require a non-empty text prompt."
+    }
+    require(attachments.size <= MAX_CLOUD_IMAGE_INPUT_COUNT) {
+      "OpenRouter image editing supports at most $MAX_CLOUD_IMAGE_INPUT_COUNT Gallery image inputs."
+    }
+    require(attachments.all { attachmentModalityForMimeType(it.mimeType) == ModelModality.IMAGE }) {
+      "OpenRouter image editing accepts image attachments only."
+    }
+    require(attachments.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_REQUEST_ATTACHMENT_BYTES) {
+      "OpenRouter image input exceeds Gallery's aggregate inline attachment limit."
+    }
+    val historyText = request.messages.dropLast(1).mapNotNull { message ->
+      message.content.takeIf(String::isNotBlank)?.let { content ->
+        val role = when (message.role) {
+          CloudMessageRole.SYSTEM -> "System"
+          CloudMessageRole.USER -> "User"
+          CloudMessageRole.ASSISTANT -> "Assistant"
+          CloudMessageRole.TOOL -> "Tool result"
+        }
+        "$role: $content"
+      }
+    }.joinToString("\n\n")
+    val body = buildJsonObject {
+      put("model", request.model.id)
+      put("prompt", listOf(historyText, userMessage.content).filter(String::isNotBlank).joinToString("\n\n"))
+      put("response_format", "b64_json")
+      putJsonObject("provider") {
+        putJsonArray("only") {
+          eligibleProviderTags.forEach { add(JsonPrimitive(it)) }
+        }
+      }
+      if (attachments.isNotEmpty()) {
+        putJsonArray("input_references") {
+          attachments.forEach { attachment ->
+            val mime = normalizedCloudMimeType(attachment.mimeType)
+            val encoded = Base64.getEncoder().encodeToString(attachment.bytes)
+            add(buildJsonObject {
+              put("type", "image_url")
+              putJsonObject("image_url") {
+                put("url", "data:$mime;base64,$encoded")
+              }
+            })
+          }
+        }
+      }
+    }
+    requirePricingAcknowledgement(request)
+    val requestStartedAtNanos = System.nanoTime()
+    val response = httpClient.post(OPENROUTER_IMAGES_URL) {
+      header(HttpHeaders.Authorization, "Bearer $apiKey")
+      header("HTTP-Referer", "https://github.com/bv9522/gallery")
+      header("X-Title", "Google AI Edge Gallery")
+      contentType(ContentType.Application.Json)
+      setBody(body.toString())
+    }
+    val responseText = response.readCloudBodyBounded(
+      CloudProvider.OPENROUTER,
+      maxBytes = if (response.status.isSuccess()) {
+        MAX_CLOUD_IMAGE_RESPONSE_BODY_BYTES
+      } else {
+        MAX_CLOUD_RESPONSE_BODY_BYTES
+      },
+    )
+    val requestId = response.headers["X-Generation-Id"]
+      ?: response.headers["x-request-id"] ?: response.headers["request-id"]
+    val durationMillis = ((System.nanoTime() - requestStartedAtNanos) / 1_000_000L).coerceAtLeast(0L)
+    if (!response.status.isSuccess()) {
+      val providerMessage = openRouterProviderErrorMessage(responseText)
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER,
+        statusCode = response.status.value,
+        message = buildString {
+          append("OpenRouter Images API failed (HTTP ${response.status.value}).")
+          providerMessage?.let { append(" ").append(it) }
+        },
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
+        providerRequestId = requestId,
+        errorKindOverride = openRouterProviderErrorKind(
+          response.status.value,
+          providerMessage,
+          runCatching { Json.parseToJsonElement(responseText) as? JsonObject }
+            .getOrNull()?.let { (it["error"] as? JsonObject) ?: it }
+            ?.let(::openRouterProviderErrorType),
+        ),
+        rateLimit = parseOpenRouterRateLimitMetadata(response.headers, responseText),
+        requestDurationMillis = durationMillis,
+      )
+    }
+    val root = parseCloudProviderResponseObject(
+      CloudProvider.OPENROUTER, responseText, requestId, "OpenRouter Images API",
+    )
+    val imagesData = root["data"] as? JsonArray
+      ?: throw invalidCloudProviderResponse(
+        CloudProvider.OPENROUTER, "OpenRouter Images API response omitted its data array.", requestId,
+      )
+    if (imagesData.isEmpty() || imagesData.size > MAX_CLOUD_GENERATED_IMAGE_COUNT) {
+      throw invalidCloudProviderResponse(
+        CloudProvider.OPENROUTER, "OpenRouter Images API returned an invalid image count.", requestId,
+      )
+    }
+    val images = mutableListOf<CloudGeneratedImage>()
+    try {
+      imagesData.forEach { element ->
+        val item = element as? JsonObject ?: throw invalidCloudProviderResponse(
+          CloudProvider.OPENROUTER, "OpenRouter Images API returned a malformed image entry.", requestId,
+        )
+        val encoded = item.string("b64_json")?.takeIf(String::isNotBlank)
+          ?: throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter Images API did not return inline base64 image data.", requestId,
+          )
+        val maxEncodedChars = ((MAX_CLOUD_GENERATED_IMAGE_BYTES.toLong() + 2L) / 3L) * 4L
+        if (encoded.length.toLong() > maxEncodedChars) {
+          throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter image output exceeded Gallery's per-image limit.", requestId,
+          )
+        }
+        val decoded = try {
+          Base64.getDecoder().decode(encoded)
+        } catch (_: IllegalArgumentException) {
+          throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter returned malformed base64 image data.", requestId,
+          )
+        }
+        val image = try {
+          val mimeType = item.string("media_type") ?: item.string("mime_type")
+            ?: throw IllegalArgumentException("OpenRouter image output omitted its media type.")
+          CloudGeneratedImage.create(decoded, mimeType)
+        } catch (_: IllegalArgumentException) {
+          throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter returned an unsupported or malformed image artifact.", requestId,
+          )
+        } finally {
+          decoded.fill(0)
+        }
+        val nextTotal = images.sumOf { it.sizeBytes.toLong() } + image.sizeBytes
+        if (nextTotal > MAX_CLOUD_GENERATED_IMAGE_TOTAL_BYTES) {
+          image.clear()
+          throw invalidCloudProviderResponse(
+            CloudProvider.OPENROUTER, "OpenRouter image output exceeded Gallery's aggregate byte limit.", requestId,
+          )
+        }
+        images += image
+      }
+      val usage = root["usage"] as? JsonObject
+      return CloudInferenceResult(
+        text = "",
+        usage = CloudTokenUsage(
+          inputTokens = usage?.long("prompt_tokens"),
+          outputTokens = usage?.long("completion_tokens"),
+          totalTokens = usage?.long("total_tokens"),
+        ),
+        finishReason = CloudFinishReason.STOP,
+        providerRequestId = requestId ?: root.string("id"),
+        requestDurationMillis = durationMillis,
+        rateLimit = parseOpenRouterRateLimitMetadata(response.headers),
+        images = images,
+      )
+    } catch (failure: Throwable) {
+      images.forEach { it.clear() }
+      throw failure
+    }
+  }
+
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
-    require(!request.stream) { "Use the OpenRouter streaming adapter for a streaming request." }
+    require(!request.stream) { "Use the OpenRouter non-streaming adapter for a generation request." }
     val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
+    if (request.operation == CloudOperation.IMAGE_GENERATION ||
+      request.operation == CloudOperation.IMAGE_EDITING
+    ) {
+      return generateOpenRouterImage(request, apiKey)
+    }
     requirePricingAcknowledgement(request)
     val body = buildJsonObject {
       put("model", request.model.id)

@@ -1361,6 +1361,100 @@ data: [DONE]
   }
 
   @Test
+  fun openRouterImagesApiGeneratesAndParsesBoundedInlineArtifacts() = runBlocking {
+    var capturedUrl = ""
+    var capturedBody = ""
+    var authorization: String? = null
+    val client = HttpClient(MockEngine { request ->
+      capturedUrl = request.url.toString()
+      capturedBody = (request.body as TextContent).text
+      authorization = request.headers[HttpHeaders.Authorization]
+      respond(
+        """{"data":[{"b64_json":"iVBORw0KGgo=","media_type":"image/png"}],"usage":{"prompt_tokens":12,"completion_tokens":34,"total_tokens":46}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json"), "X-Generation-Id" to listOf("image-gen-1")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val base = request(CloudProvider.OPENROUTER)
+      val imageMetadata = requireNotNull(base.model.registryMetadata).copy(
+        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":[],"provider_endpoints":[{"provider_tag":"verified-provider","input_modalities":["text"],"output_modalities":["image"],"supported_parameters":[]} ]}}""",
+      )
+      val result = source.generate(
+        base.copy(
+          model = base.model.copy(registryMetadata = imageMetadata),
+          stream = false,
+          operation = CloudOperation.IMAGE_GENERATION,
+          messages = listOf(CloudChatMessage(CloudMessageRole.USER, "A tiny red fox.")),
+        ),
+      )
+      assertTrue(capturedUrl.endsWith("/api/v1/images"))
+      assertEquals("Bearer openrouter-test-key", authorization)
+      assertTrue(capturedBody.contains("\"model\":\"openrouter-test\""))
+      assertTrue(capturedBody.contains("\"response_format\":\"b64_json\""))
+      assertTrue(capturedBody.contains("\"provider\":{\"only\":[\"verified-provider\"]}"))
+      assertTrue(capturedBody.contains("\"prompt\":\"A tiny red fox.\""))
+      assertEquals("image-gen-1", result.providerRequestId)
+      assertEquals(12L, result.usage.inputTokens)
+      assertEquals(34L, result.usage.outputTokens)
+      assertEquals(1, result.images.size)
+      assertEquals("image/png", result.images.single().mimeType)
+      result.images.forEach { it.clear() }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterImagesApiSendsLocalReferencesAsBase64DataUrls() = runBlocking {
+    var capturedBody = ""
+    var capturedUrl = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedUrl = request.url.toString()
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"data":[{"b64_json":"iVBORw0KGgo=","media_type":"image/png"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val base = request(CloudProvider.OPENROUTER)
+      val image = CloudChatAttachment(
+        "reference.png", "image/png",
+        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+      )
+      val metadata = requireNotNull(base.model.registryMetadata).copy(
+        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":["input_references"],"provider_endpoints":[{"provider_tag":"provider-edit","max_reference_images":4,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"]}]}}""",
+      )
+      val result = source.generate(
+        base.copy(
+          model = base.model.copy(registryMetadata = metadata),
+          stream = false,
+          operation = CloudOperation.IMAGE_EDITING,
+          messages = listOf(CloudChatMessage(
+            CloudMessageRole.USER, "Turn this into a watercolor painting.", attachments = listOf(image),
+          )),
+        ),
+      )
+      assertTrue(capturedUrl.endsWith("/api/v1/images"))
+      assertTrue(capturedBody.contains("\"input_references\""))
+      assertTrue(capturedBody.contains("\"provider\":{\"only\":[\"provider-edit\"]}"))
+      assertTrue(capturedBody.contains("data:image/png;base64,iVBORw0KGgo="))
+      assertTrue(capturedBody.contains("\"prompt\":\"Turn this into a watercolor painting.\""))
+      result.images.forEach { it.clear() }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun openRouterAudioTranscriptionSerializesAudioAndParsesText() = runBlocking {
     var capturedBody = ""
     val client = HttpClient(MockEngine { request ->

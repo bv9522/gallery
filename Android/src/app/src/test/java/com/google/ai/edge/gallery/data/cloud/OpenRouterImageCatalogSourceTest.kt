@@ -49,6 +49,7 @@ class OpenRouterImageCatalogSourceTest {
       assertEquals(setOf(ModelModality.TEXT), generation.inputModalities)
       assertEquals(setOf(ModelModality.IMAGE), generation.outputModalities)
       assertEquals(listOf("provider-generate"), generation.providerEndpoints.map { it.providerSlug })
+      assertEquals("provider-generate", generation.providerEndpoints.single().providerTag)
       assertEquals(0, generation.maxReferenceImages)
 
       val editing = snapshot.models.single { it.id == "vendor/edit-model" }
@@ -102,7 +103,7 @@ class OpenRouterImageCatalogSourceTest {
             "input_modalities": [{"type":"text"}],
             "output_modalities": [{"type":"image"}]
           },
-          "supported_parameters": ["response_format"],
+          "supported_parameters": {"response_format":{"type":"enum","values":["b64_json","url"]}},
           "supports_streaming": false,
           "endpoints": "https://openrouter.ai/api/v1/images/models/vendor/generate-model/endpoints"
         },
@@ -117,7 +118,10 @@ class OpenRouterImageCatalogSourceTest {
             ],
             "output_modalities": [{"type":"image"}]
           },
-          "supported_parameters": ["input_references","response_format"],
+          "supported_parameters": {
+            "input_references":{"type":"range","min":1,"max":4},
+            "response_format":{"type":"enum","values":["b64_json","url"]}
+          },
           "supports_streaming": false,
           "endpoints": "https://openrouter.ai/api/v1/images/models/vendor/edit-model/endpoints"
         }
@@ -142,6 +146,7 @@ class OpenRouterImageCatalogSourceTest {
         "endpoints": [{
           "provider_name": "Example Provider",
           "provider_slug": "provider-${if (includeReferences) "edit" else "generate"}",
+          "provider_tag": "provider-${if (includeReferences) "edit" else "generate"}",
           "input_modalities": [{"type":"text"}$imageInput],
           "output_modalities": [{"type":"image"}],
           "supported_parameters": $parameters,

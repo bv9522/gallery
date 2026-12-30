@@ -69,6 +69,8 @@ data class OpenRouterImageModel(
 data class OpenRouterImageProviderEndpoint(
   val providerName: String,
   val providerSlug: String,
+  /** Provider routing tag; null means OpenRouter cannot pin this endpoint for Gallery. */
+  val providerTag: String? = null,
   val inputModalities: Set<ModelModality>,
   val outputModalities: Set<ModelModality>,
   val supportedParameters: Set<String>,
@@ -256,6 +258,7 @@ class OpenRouterImageCatalogSource @Inject constructor(
     return OpenRouterImageProviderEndpoint(
       providerName = name,
       providerSlug = slug,
+      providerTag = item.stringValue("provider_tag").takeIf(String::isNotBlank),
       inputModalities = parseModalities(item["input_modalities"]),
       outputModalities = parseModalities(item["output_modalities"]),
       supportedParameters = parseSupportedParameters(item["supported_parameters"]),

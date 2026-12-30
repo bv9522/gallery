@@ -685,6 +685,55 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun imageGenerationUsesNonStreamingGenerateEvenWhenModelSupportsStreaming() = runBlocking {
+    val png = byteArrayOf(
+      0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+      0x00, 0x00, 0x00, 0x00,
+    )
+    var generateCalls = 0
+    var streamCalls = 0
+    var requestStream: Boolean? = null
+    val source = object : CloudInferenceSource {
+      override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
+        generateCalls++
+        requestStream = request.stream
+        return CloudInferenceResult(
+          text = "",
+          images = listOf(CloudGeneratedImage.create(png, "image/png")),
+        )
+      }
+
+      override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> {
+        streamCalls++
+        return flow {
+          emit(CloudStreamEvent.Completed(CloudInferenceResult(text = "Wrong streaming path.")))
+        }
+      }
+    }
+    val base = geminiImageModel()
+    val adapter = CloudAgentModelAdapter(
+      model = base.copy(
+        capabilities = base.capabilities.copy(streaming = CapabilitySupport.SUPPORTED),
+      ),
+      inferenceSource = source,
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(emptyList(), CloudOperation.IMAGE_GENERATION)
+
+    val response = adapter.generate(
+      listOf(AgentMessage(AgentMessage.Role.USER, "Create an image.")),
+    ) as AgentModelResponse.FinalAnswer
+
+    assertEquals(1, generateCalls)
+    assertEquals(0, streamCalls)
+    assertEquals(false, requestStream)
+    assertEquals(1, response.images.size)
+    response.images.forEach { it.clear() }
+  }
+
+  @Test
   fun geminiImageGenerationDoesNotRetryAmbiguousProviderFailure() = runBlocking {
     var attempts = 0
     val adapter = CloudAgentModelAdapter(

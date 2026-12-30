@@ -250,7 +250,7 @@ class CloudAgentModelAdapter(
         requestSubmissionNotified = true
         requestSubmissionCallback?.invoke()
       }
-      if (model.capabilities.streaming == CapabilitySupport.SUPPORTED) {
+      if (inferenceRequest.stream) {
         inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
           require(completed == null) {
             "Cloud provider emitted an event after its terminal completion event."

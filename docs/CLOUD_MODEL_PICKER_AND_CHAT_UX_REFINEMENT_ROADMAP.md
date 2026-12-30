@@ -1101,3 +1101,36 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 **F2 status:** Source implementation and tests are in place. Eligibility remains gated by the adapter-validation evidence manifest until the full Ask Image validation workflow is run at the end. OpenRouter's separate Images API remains F3 work.
 
 - Cloud Ask Image now resolves the sole supported operation even when the selector is intentionally hidden: prompt-only turns select image generation, while turns with an image attachment select only understanding/editing operations. The send path independently resolves the available operation to avoid a first-frame state race.
+
+### Slice F3 — OpenRouter Images API (2026-12-29)
+
+**Implemented in source; validation deferred.**
+
+- Added a dedicated OpenRouter Images API transport at `POST /api/v1/images`; it is independent from Chat Completions and Embeddings. Image-only catalog entries can be discovered without pretending they are chat-completion models.
+- The catalog fetches each model's exact per-provider endpoint record. It preserves model-level and endpoint-level input/output modalities, supported request parameters, endpoint pricing, and provider routing tags. Endpoint failures remain per-model unresolved evidence; a model with no verified provider endpoint is not made executable.
+- The cache has its own key and schema lifecycle. Cached snapshots are marked stale and cannot enable image editing/generation until refreshed. Missing, stale, or unrecognized per-image pricing remains UNKNOWN rather than FREE.
+- Generation uses the model's exact ID and text prompt. Editing requires an image attachment and exact `input_references` support. Gallery sends local references as base64 data URLs; no public image hosting or third-party upload is introduced.
+- Provider routing is restricted to the exact `provider_tag` values of endpoints whose own modalities, supported parameters, and maximum reference-image count satisfy the selected operation. This prevents a model-level union of capabilities from routing an editing request to an endpoint that only supports generation or accepts fewer references.
+- Gallery requests inline `b64_json` responses rather than expiring signed URLs. It validates output MIME/signature and enforces the existing per-image, image-count, aggregate-byte, and decoded-pixel limits. Missing MIME, malformed base64, unsupported formats (including SVG), and oversized output fail closed.
+- Image operations are non-streaming and are never automatically retried because a lost response may represent an ambiguous billable operation. Existing credential, exact-model account-eligibility, explicit media-transmission consent, and paid/unknown-cost acknowledgement gates remain in place.
+- Capability discovery now treats OpenRouter Images API generation/editing as a distinct API family. It requires fresh exact-model image-catalog evidence, exact provider endpoint evidence, operation-specific modalities/parameters, a routable provider tag, and the complete Gallery adapter/test contract. Chat Completions evidence does not substitute for Images API evidence.
+- Added mocked transport, catalog parsing, cache round-trip, model-projection, exact-model capability, and non-streaming adapter tests. The catalog fixtures now use the provider's typed `supported_parameters` objects and per-endpoint `provider_tag` fields.
+- **Not claimed:** iterative editing history that replays assistant-generated images as provider-native context remains a separate follow-up; users can explicitly attach an image for a new edit turn. Local Gemma remains understanding-only.
+- Tests have been added but not run. No build, workflow, live OpenRouter request, paid inference, or device test was run.
+
+**F3 status:** Source implementation and tests are in place. Eligibility remains gated by the adapter-validation evidence manifest until the full Ask Image validation workflow is run at the end. Slice F4 is now source-complete as described below.
+
+### Slice F4 — Capability, Picker, and operation projection completion (2026-12-29)
+
+**Implemented in source; validation deferred.**
+
+- The OpenRouter Images API catalog is merged into the Ask Image Picker only. Image-only models absent from Chat Completions are retained as specialized image models; they are not inserted into ordinary chat or other Gallery interface catalogs.
+- Ask Image eligibility is evaluated independently for understanding, editing, and generation. A dedicated Images API model can be eligible for generation/editing without being incorrectly treated as a Chat Completions image-understanding model.
+- Editing eligibility requires fresh exact model evidence, text+image input, image output, the exact `input_references` parameter, at least one exact provider endpoint that supports the operation, a routable `provider_tag`, and a positive endpoint-specific reference-image limit. Generation requires text input, image output, and a routable provider endpoint.
+- The runtime rechecks the exact endpoint capability and reference count before dispatch, then pins the request to only provider tags whose endpoint contract supports the selected operation and attachment count.
+- Existing Picker UI lists only models with at least one verified operation. The expandable exclusion list shows exact model IDs, per-operation eligibility, and evidence reasons. Model Details continues to show interface operation eligibility, reasons, provider API evidence, and field-level provenance.
+- Cloud Ask Image operation selection continues to be driven by the active model's verified operations. Prompt-only turns resolve to generation; image-attached turns resolve only to understanding/editing. A selector is shown only when multiple operations are available. Local Gemma remains the untouched understanding-only reference implementation.
+- Added capability coverage proving that an image-only OpenRouter catalog model can enter Ask Image for generation while remaining ineligible for Chat Completions understanding, and that stale endpoint evidence disables both operations.
+- Tests have been added but not run. No full build, workflow, live provider request, paid inference, or device test was run.
+
+**F4 status:** Source implementation and tests are in place. The full Ask Image validation workflow remains deferred until Brian initiates the agreed final validation batch.

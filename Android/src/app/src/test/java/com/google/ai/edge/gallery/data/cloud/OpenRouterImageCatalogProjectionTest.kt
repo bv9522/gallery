@@ -93,6 +93,7 @@ class OpenRouterImageCatalogProjectionTest {
       OpenRouterImageProviderEndpoint(
         providerName = "Example Provider",
         providerSlug = "example-provider",
+        providerTag = "example-provider-tag",
         inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
         outputModalities = setOf(ModelModality.IMAGE),
         supportedParameters = setOf("input_references", "response_format"),

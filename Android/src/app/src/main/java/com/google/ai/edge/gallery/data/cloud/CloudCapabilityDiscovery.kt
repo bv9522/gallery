@@ -10,6 +10,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import java.util.Locale
 
 /** Evidence strength is retained; only VERIFIED claims can enable an interface operation. */
@@ -45,7 +49,7 @@ enum class CloudGalleryInterface {
 
 enum class CloudProviderApiFamily {
   GEMINI_CONTENT_GENERATION, GEMINI_EMBEDDINGS, GEMINI_INTERACTIONS,
-  OPENROUTER_CHAT_COMPLETIONS, OPENROUTER_EMBEDDINGS, UNKNOWN,
+  OPENROUTER_CHAT_COMPLETIONS, OPENROUTER_EMBEDDINGS, OPENROUTER_IMAGES, UNKNOWN,
 }
 
 data class ProviderOperationDefinition(
@@ -121,6 +125,14 @@ private fun executableTransportProfile(family: CloudProviderApiFamily): Executab
       responseFormatMarker = "Interaction resource",
       lifecycleMarkers = setOf("interaction", "cancel"),
     )
+    CloudProviderApiFamily.OPENROUTER_IMAGES -> ExecutableTransportProfile(
+      httpMethod = "POST",
+      requiredHeaderNames = setOf("authorization", "content-type", "http-referer", "x-title"),
+      streamingHeaderNames = emptySet(),
+      requestFormatMarker = "OpenRouter Images API JSON",
+      responseFormatMarker = "base64 image artifacts",
+      lifecycleMarkers = setOf("single response", "cancellation"),
+    )
     CloudProviderApiFamily.UNKNOWN -> null
   }
 
@@ -187,6 +199,8 @@ internal fun providerAdapterRouteConsistencyIssues(
         CloudProviderApiFamily.OPENROUTER_CHAT_COMPLETIONS
       "https://openrouter.ai/api/v1/embeddings" ->
         CloudProviderApiFamily.OPENROUTER_EMBEDDINGS
+      "https://openrouter.ai/api/v1/images" ->
+        CloudProviderApiFamily.OPENROUTER_IMAGES
       else -> null
     }
   }
@@ -272,6 +286,8 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_TEXT_JSON("CloudInferenceTransportTest", "openRouterTextOperationsCompleteJsonRoundTrip"),
   OPENROUTER_ATTACHMENT_STREAM("CloudInferenceTransportTest", "openRouterSupportedAttachmentOperationsCompleteStreamingRoundTrip"),
   OPENROUTER_IMAGE_JSON("CloudInferenceTransportTest", "openRouterImageUnderstandingSerializesImageAndParsesText"),
+  OPENROUTER_IMAGE_GENERATION_JSON("CloudInferenceTransportTest", "openRouterImagesApiGeneratesAndParsesBoundedInlineArtifacts"),
+  OPENROUTER_IMAGE_EDITING_JSON("CloudInferenceTransportTest", "openRouterImagesApiSendsLocalReferencesAsBase64DataUrls"),
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
   OPENROUTER_VIDEO_CHAT_REJECTION("CloudInferenceTransportTest", "openRouterVideoAnalysisIsRejectedUntilResponsesAdapterExists"),
   OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
@@ -493,6 +509,8 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.OPENROUTER_ERROR_EVENT,
       )
       CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.IMAGE_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
+      CloudOperation.IMAGE_EDITING -> setOf(GalleryAdapterTestCase.OPENROUTER_IMAGE_EDITING_JSON, GalleryAdapterTestCase.IMAGE_INPUT_COUNT_LIMIT, GalleryAdapterTestCase.IMAGE_REQUEST_PAYLOAD_LIMIT, GalleryAdapterTestCase.CANCELLATION_BOUNDARY, GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY, GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT)
+      CloudOperation.IMAGE_GENERATION -> setOf(GalleryAdapterTestCase.OPENROUTER_IMAGE_GENERATION_JSON, GalleryAdapterTestCase.CANCELLATION_BOUNDARY, GalleryAdapterTestCase.ROUTE_CONTRACT_CONSISTENCY, GalleryAdapterTestCase.ROUTE_CONTRACT_DRIFT)
       CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_MIME_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON, GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_ROLE_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_MIME_NORMALIZATION)
       else -> emptySet()
@@ -886,6 +904,9 @@ class CloudCapabilityDiscoveryEngine(
       )
     }
     if (model.provider == CloudProvider.OPENROUTER) {
+      if (definition.apiFamily == CloudProviderApiFamily.OPENROUTER_IMAGES) {
+        return openRouterImageOperationEvidence(model, operation, identity, modelEvidence, definition)
+      }
       val endpointEvidence = openRouterEndpointEvidence(model, operation, identity)
       if (endpointEvidence.status != CloudEvidenceStatus.VERIFIED) return endpointEvidence
       if (modelEvidence.status != CloudEvidenceStatus.VERIFIED) {
@@ -972,6 +993,98 @@ class CloudCapabilityDiscoveryEngine(
       identity,
       registryField?.sources.orEmpty(),
       "Registry account-access metadata is not evidence of this user's current entitlement; entitlement is checked by the provider at request time.",
+    )
+  }
+
+  private fun openRouterImageOperationEvidence(
+    model: CloudModel,
+    operation: CloudOperation,
+    identity: String?,
+    modelEvidence: CloudCapabilityEvidence,
+    definition: ProviderOperationDefinition,
+  ): CloudCapabilityEvidence {
+    val metadata = model.registryMetadata
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Dedicated OpenRouter Images API evidence is missing.")
+    val requiredKeys = if (operation == CloudOperation.IMAGE_EDITING) {
+      listOf("image_api_input_modalities", "image_api_output_modalities", "image_api_supported_parameters")
+    } else {
+      listOf("image_api_input_modalities", "image_api_output_modalities")
+    }
+    val requiredFields = requiredKeys.mapNotNull(metadata.fieldEvidence::get)
+    if (requiredFields.size != requiredKeys.size) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, listOf(definition.evidenceSource), "Exact Images API operation evidence is incomplete.")
+    }
+    if (requiredFields.any {
+      !fieldEvidenceIsFresh(metadata, it, ENDPOINT_FRESHNESS) ||
+        !it.status.equals("VERIFIED", true) || !it.confidence.equals("HIGH", true)
+    }) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "Dedicated Images API evidence is stale or not independently verified.")
+    }
+    val root = runCatching {
+      Json.parseToJsonElement(metadata.providerApiCapabilitiesJson).jsonObject
+    }.getOrNull() ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "Dedicated Images API capability JSON is malformed.")
+    val imageApi = root["image_api"] as? JsonObject
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "Exact Images API route details are missing.")
+    if (imageApi["is_stale"]?.jsonPrimitive?.booleanOrNull != false) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "Cached Images API endpoint evidence is stale.")
+    }
+    val endpointPath = imageApi["endpoint_path"]?.jsonPrimitive?.contentOrNull
+    if (endpointPath != "/api/v1/images/models/${model.id}/endpoints") {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "Images API endpoint evidence does not match the exact model ID.")
+    }
+    val endpoints = imageApi["provider_endpoints"] as? JsonArray
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "Exact Images API provider endpoints are missing.")
+    if (endpoints.isEmpty()) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, requiredFields.flatMap { it.sources }, "No exact Images API provider endpoint is available.")
+    }
+    val inputs = imageApi["input_modalities"]?.let(::parseStringArray).orEmpty()
+    val outputs = imageApi["output_modalities"]?.let(::parseStringArray).orEmpty()
+    val parameters = imageApi["supported_parameters"]?.let(::parseStringArray).orEmpty()
+    if ("image" !in outputs) {
+      return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, requiredFields.flatMap { it.sources }, "The exact Images API model does not advertise image output.")
+    }
+    val endpointSupports = endpoints.any { endpointElement ->
+      val endpoint = endpointElement as? JsonObject ?: return@any false
+      val endpointInputs = endpoint["input_modalities"]?.let(::parseStringArray).orEmpty()
+      val endpointOutputs = endpoint["output_modalities"]?.let(::parseStringArray).orEmpty()
+      val endpointParameters = endpoint["supported_parameters"]?.let(::parseStringArray).orEmpty()
+      val maxReferenceImages = endpoint["max_reference_images"]?.let {
+        (it as? JsonPrimitive)?.content?.toIntOrNull()
+      } ?: 0
+      val providerTag = endpoint["provider_tag"]?.let {
+        (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content
+      }
+      !providerTag.isNullOrBlank() && "image" in endpointOutputs && when (operation) {
+        CloudOperation.IMAGE_EDITING ->
+          "image" in endpointInputs && "input_references" in endpointParameters &&
+            maxReferenceImages > 0
+        CloudOperation.IMAGE_GENERATION -> "text" in endpointInputs
+        else -> false
+      }
+    }
+    if (!endpointSupports) {
+      return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, requiredFields.flatMap { it.sources }, "No exact provider endpoint supports the requested Images API operation.")
+    }
+    if (operation == CloudOperation.IMAGE_EDITING &&
+      ("image" !in inputs || "input_references" !in parameters)
+    ) {
+      return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, requiredFields.flatMap { it.sources }, "The exact Images API model does not advertise reference-image editing.")
+    }
+    if (operation == CloudOperation.IMAGE_GENERATION && "text" !in inputs) {
+      return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, requiredFields.flatMap { it.sources }, "The exact Images API model does not advertise text-prompt input.")
+    }
+    if (modelEvidence.status != CloudEvidenceStatus.VERIFIED) {
+      return evidence(modelEvidence.status, identity, requiredFields.flatMap { it.sources } + modelEvidence.sources, "Exact Images API route is listed, but exact model modality evidence is incomplete.")
+    }
+    return evidence(
+      CloudEvidenceStatus.VERIFIED,
+      identity,
+      requiredFields.flatMap { it.sources } + listOf(definition.evidenceSource),
+      if (operation == CloudOperation.IMAGE_EDITING) {
+        "Exact OpenRouter Images API model and provider endpoints advertise image input, image output, and input_references."
+      } else {
+        "Exact OpenRouter Images API model and provider endpoints advertise text input and image output."
+      },
     )
   }
 
@@ -1214,6 +1327,7 @@ class CloudCapabilityDiscoveryEngine(
     const val OPENROUTER_CHAT_DOC = "https://openrouter.ai/docs/api/api-reference/chat/create-a-chat-completion"
     const val OPENROUTER_MULTIMODAL_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/overview"
     const val OPENROUTER_PDF_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/pdfs"
+    const val OPENROUTER_IMAGE_GENERATION_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/image-generation"
     const val OPENROUTER_TOOL_CALLING_DOC = "https://openrouter.ai/docs/guides/features/tool-calling"
     const val GEMINI_CONTENT_DOC = "https://ai.google.dev/api/generate-content"
     const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/background-execution"
@@ -1362,10 +1476,22 @@ class CloudCapabilityDiscoveryEngine(
       ) }
       openRouter(CloudOperation.DOCUMENT_ANALYSIS, chat, OPENROUTER_PDF_DOC,
         "Chat Completions messages with documented `file` PDF content part")
-      openRouter(CloudOperation.IMAGE_EDITING, null, OPENROUTER_MULTIMODAL_DOC,
-        "No verified OpenRouter image-edit route is registered", "Unknown image-edit response contract")
-      openRouter(CloudOperation.IMAGE_GENERATION, null, OPENROUTER_MULTIMODAL_DOC,
-        "No verified OpenRouter image-generation route is registered", "Unknown image-generation response contract")
+      openRouter(
+        CloudOperation.IMAGE_EDITING, "https://openrouter.ai/api/v1/images",
+        OPENROUTER_IMAGE_GENERATION_DOC,
+        "Dedicated Images API JSON with exact model ID and base64 data-URL input_references",
+        "Images API data[].b64_json plus media_type; bounded MIME/signature validation",
+        "Single synchronous response; no streaming; billable image requests are never automatically retried; coroutine cancellation propagates",
+        CloudProviderApiFamily.OPENROUTER_IMAGES,
+      )
+      openRouter(
+        CloudOperation.IMAGE_GENERATION, "https://openrouter.ai/api/v1/images",
+        OPENROUTER_IMAGE_GENERATION_DOC,
+        "Dedicated Images API JSON with exact model ID and text prompt",
+        "Images API data[].b64_json plus media_type; bounded MIME/signature validation",
+        "Single synchronous response; no streaming; billable image requests are never automatically retried; coroutine cancellation propagates",
+        CloudProviderApiFamily.OPENROUTER_IMAGES,
+      )
       openRouter(CloudOperation.AUDIO_GENERATION, null, OPENROUTER_MULTIMODAL_DOC,
         "No verified Gallery-supported audio-generation route registered", "Unknown audio response contract")
       openRouter(CloudOperation.VIDEO_EDITING, null, OPENROUTER_MULTIMODAL_DOC,
@@ -1487,6 +1613,20 @@ class CloudCapabilityDiscoveryEngine(
       adapter(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING, image,
         "OpenRouter Chat Completions image_url content part", "OpenRouter image_url/data-URL serializer", "Chat Completions text/tool response parser",
         requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.IMAGE_UNDERSTANDING), listOf(OPENROUTER_CHAT_DOC, OPENROUTER_MULTIMODAL_DOC))
+      adapter(CloudProvider.OPENROUTER, CloudOperation.IMAGE_EDITING,
+        setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        "Dedicated Images API prompt plus base64 data-URL input_references from local Gallery attachments",
+        "POST /api/v1/images with exact model ID and input_references; no public hosting or signed URL dependency",
+        "Images API data[].b64_json/media_type parsed into bounded CloudGeneratedImage artifacts",
+        requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.IMAGE_EDITING),
+        listOf(OPENROUTER_IMAGE_GENERATION_DOC))
+      adapter(CloudProvider.OPENROUTER, CloudOperation.IMAGE_GENERATION,
+        setOf(ModelModality.TEXT),
+        "Dedicated Images API prompt with exact model ID",
+        "POST /api/v1/images with response_format=b64_json",
+        "Images API data[].b64_json/media_type parsed into bounded CloudGeneratedImage artifacts",
+        requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.IMAGE_GENERATION),
+        listOf(OPENROUTER_IMAGE_GENERATION_DOC))
       adapter(CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION, audio,
         "OpenRouter Chat Completions input_audio content part with MIME-derived format", "OpenRouter input_audio serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.AUDIO_TRANSCRIPTION), listOf(OPENROUTER_MULTIMODAL_DOC))

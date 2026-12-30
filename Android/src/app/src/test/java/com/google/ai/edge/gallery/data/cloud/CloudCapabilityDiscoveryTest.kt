@@ -6,6 +6,7 @@
  */
 package com.google.ai.edge.gallery.data.cloud
 
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -708,6 +709,113 @@ class CloudCapabilityDiscoveryTest {
 
     assertTrue("Gallery-managed image understanding does not require model-directed tools", eligibility.eligible)
     assertEquals(null, eligibility.functionCallingEvidence)
+  }
+
+  @Test
+  fun openRouterImagesApiRequiresExactFreshEndpointAndOperationEvidence() {
+    val editingModel = openRouterImageModel(
+      supportedParameters = setOf("input_references", "response_format"),
+      endpointInput = setOf("text", "image"),
+    )
+    assertTrue(engine.discover(editingModel, CloudOperation.IMAGE_GENERATION).eligible)
+    assertTrue(engine.discover(editingModel, CloudOperation.IMAGE_EDITING).eligible)
+
+    val generationOnly = openRouterImageModel(
+      supportedParameters = setOf("response_format"),
+      endpointInput = setOf("text"),
+    )
+    assertTrue(engine.discover(generationOnly, CloudOperation.IMAGE_GENERATION).eligible)
+    assertFalse(engine.discover(generationOnly, CloudOperation.IMAGE_EDITING).eligible)
+    val imageOnlyPicker = engine.discoverInterface(generationOnly, CloudGalleryInterface.ASK_IMAGE)
+    assertTrue("Image-only OpenRouter catalog models must enter Ask Image when generation is verified.", imageOnlyPicker.eligible)
+    assertTrue(imageOnlyPicker.operationResults.single {
+      it.operation == CloudOperation.IMAGE_GENERATION
+    }.eligible)
+    assertFalse("A dedicated Images API model is not implicitly a Chat Completions understanding model.",
+      imageOnlyPicker.operationResults.single {
+        it.operation == CloudOperation.IMAGE_UNDERSTANDING
+      }.eligible)
+
+    val stale = editingModel.copy(
+      registryMetadata = editingModel.registryMetadata!!.copy(
+        fieldEvidence = editingModel.registryMetadata!!.fieldEvidence.mapValues { (_, field) ->
+          field.copy(observedAtEpochMillis = now - 8L * 24L * 60L * 60L * 1000L)
+        },
+      ),
+    )
+    assertFalse(engine.discover(stale, CloudOperation.IMAGE_GENERATION).eligible)
+    assertFalse(engine.discover(stale, CloudOperation.IMAGE_EDITING).eligible)
+  }
+
+  private fun openRouterImageModel(
+    supportedParameters: Set<String>,
+    endpointInput: Set<String>,
+  ): CloudModel {
+    val id = "vendor/exact-image-model"
+    val source = "https://openrouter.ai/api/v1/images/models"
+    val endpointSource = "$source/$id/endpoints"
+    val fields = mapOf(
+      "canonical_model_id" to verifiedField(source),
+      "input_modalities" to verifiedField(source),
+      "output_modalities" to verifiedField(source),
+      "image_api_input_modalities" to verifiedField(source),
+      "image_api_output_modalities" to verifiedField(source),
+      "image_api_supported_parameters" to verifiedField(source),
+    )
+    val base = model(
+      modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+      metadata = metadata(fields).copy(
+        exactModelId = id,
+        stableRecordId = "openrouter-images:$id",
+        providerApiCapabilitiesJson = kotlinx.serialization.json.buildJsonObject {
+          put("image_api", kotlinx.serialization.json.buildJsonObject {
+            put("endpoint_path", "/api/v1/images/models/$id/endpoints")
+            put("is_stale", false)
+            put("input_modalities", kotlinx.serialization.json.buildJsonArray {
+              add(kotlinx.serialization.json.JsonPrimitive("text"))
+              add(kotlinx.serialization.json.JsonPrimitive("image"))
+            })
+            put("output_modalities", kotlinx.serialization.json.buildJsonArray {
+              add(kotlinx.serialization.json.JsonPrimitive("image"))
+            })
+            put("supported_parameters", kotlinx.serialization.json.buildJsonArray {
+              supportedParameters.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+            })
+            put("provider_endpoints", kotlinx.serialization.json.buildJsonArray {
+              add(kotlinx.serialization.json.buildJsonObject {
+                put("provider_tag", "verified-provider")
+                if ("input_references" in supportedParameters) put("max_reference_images", 4)
+                put("input_modalities", kotlinx.serialization.json.buildJsonArray {
+                  endpointInput.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                })
+                put("output_modalities", kotlinx.serialization.json.buildJsonArray {
+                  add(kotlinx.serialization.json.JsonPrimitive("image"))
+                })
+                put("supported_parameters", kotlinx.serialization.json.buildJsonArray {
+                  supportedParameters.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
+                })
+              })
+            })
+          })
+        }.toString(),
+        observedAtEpochMillis = now,
+        fieldEvidence = fields.mapValues { (_, value) ->
+          value.copy(sources = listOf(source, endpointSource), observedAtEpochMillis = now)
+        } + ("supported_parameters_and_endpoints" to verifiedField(source)),
+      ),
+    )
+    return base.copy(
+      id = id,
+      displayName = "Exact Images API model",
+      modelType = CloudModelType.IMAGE,
+      chatCompatibility = CloudChatCompatibility.SPECIALIZED,
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        outputModalities = setOf(ModelModality.IMAGE),
+      ),
+      capabilitySourceUrl = source,
+      registryMetadata = base.registryMetadata,
+    )
   }
 
   private fun model(
