@@ -464,6 +464,9 @@ class CloudAgentModelAdapterTest {
       capabilities = freeToolModel().capabilities.copy(functionCalling = CapabilitySupport.SUPPORTED),
       capabilitySourceUrl = "https://ai.google.dev/gemini-api/docs/models",
       supportedGenerationMethods = setOf("bidiGenerateContent"),
+      registryMetadata = requireNotNull(freeToolModel().registryMetadata).copy(
+        exactModelId = "gemini-3.8-live",
+      ),
       generationMethodsReported = true,
     )
     listOf(
@@ -826,11 +829,11 @@ class CloudAgentModelAdapterTest {
 
   private fun geminiImageModel(): CloudModel {
     val base = freeToolModel()
-    val modelId = "gemini-2.5-flash-image"
+    val modelId = "gemini-3.1-flash-image"
     return base.copy(
       provider = CloudProvider.GEMINI_DEVELOPER,
       id = modelId,
-      displayName = "Gemini 2.5 Flash Image",
+      displayName = "Gemini 3.1 Flash Image",
       capabilities = base.capabilities.copy(
         inputModalities = setOf(
           com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
