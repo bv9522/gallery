@@ -22,8 +22,9 @@ import java.util.ArrayDeque
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -79,8 +80,11 @@ class CloudCatalogResolverInstrumentedTest {
   }
 
   @After
-  fun cancelTestDataStoreScopes() {
-    testDataStoreScopes.forEach { it.cancel() }
+  fun cancelTestDataStoreScopes(): Unit = runBlocking {
+    // Wait for DataStore actors to finish before releasing test-local state.
+    testDataStoreScopes.forEach { scope ->
+      scope.coroutineContext[Job]?.cancelAndJoin()
+    }
     testDataStoreScopes.clear()
     // This class repeatedly parses the full registry seed. The Android 15
     // emulator's instrumentation process has a 192 MiB heap; release completed
