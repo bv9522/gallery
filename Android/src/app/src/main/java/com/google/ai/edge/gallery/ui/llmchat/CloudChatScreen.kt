@@ -1630,29 +1630,32 @@ fun CloudChatScreen(
                   val existingAudioClipCount = pendingCloudAttachments.count {
                     attachmentModalityForMimeType(it.mimeType) == ModelModality.AUDIO
                   }
-                  if (cloudChatInterface == CloudGalleryInterface.AUDIO_SCRIBE) {
-                    cloudAudioAttachmentValidationError(existingAudioClipCount, durationMillis)?.let {
-                    cloudAttachmentError = it
-                    cloudShowAudioRecorder = false
-                      return@AudioRecorderPanel
+                  val validationError =
+                    if (cloudChatInterface == CloudGalleryInterface.AUDIO_SCRIBE) {
+                      cloudAudioAttachmentValidationError(existingAudioClipCount, durationMillis)
+                    } else {
+                      null
                     }
-                  }
-                  val message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
-                    audioData = clip.audioData,
-                    sampleRate = clip.sampleRate,
-                    side = ChatSide.USER,
-                  )
-                  pendingCloudAttachments.add(
-                    CloudPendingAttachment(
-                      attachment = Attachment.AudioBytes(
-                        message.genByteArrayForWav(),
-                        durationMillis = recordedAudioDurationMillis(clip),
-                      ),
-                      displayName = "Recorded audio clip.wav",
-                      mimeType = "audio/wav",
-                      audioClip = clip,
+                  if (validationError != null) {
+                    cloudAttachmentError = validationError
+                  } else {
+                    val message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
+                      audioData = clip.audioData,
+                      sampleRate = clip.sampleRate,
+                      side = ChatSide.USER,
                     )
-                  )
+                    pendingCloudAttachments.add(
+                      CloudPendingAttachment(
+                        attachment = Attachment.AudioBytes(
+                          message.genByteArrayForWav(),
+                          durationMillis = durationMillis,
+                        ),
+                        displayName = "Recorded audio clip.wav",
+                        mimeType = "audio/wav",
+                        audioClip = clip,
+                      )
+                    )
+                  }
                   cloudShowAudioRecorder = false
                 },
                 onClose = { cloudShowAudioRecorder = false },
