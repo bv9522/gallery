@@ -963,7 +963,9 @@ class NativeAgentRuntimeExecutor(
           )
         }
         is Attachment.AudioBytes ->
-          Triple(attachment.displayName ?: "audio-${index + 1}.wav", attachment.mimeType ?: "audio/wav", attachment.audioBytes)
+          // The Cloud adapter owns and erases its handoff buffer. Copy here so cleanup never
+          // mutates the composer/session attachment object that supplied the original PCM/WAV.
+          Triple(attachment.displayName ?: "audio-${index + 1}.wav", attachment.mimeType ?: "audio/wav", attachment.audioBytes.copyOf())
         is Attachment.AudioUri -> {
           val uri = Uri.parse(attachment.uri)
           Triple(
