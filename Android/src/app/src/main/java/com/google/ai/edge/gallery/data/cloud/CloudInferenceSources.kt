@@ -1736,7 +1736,7 @@ private suspend fun preflightCloudRequest(
   }
   remoteFiles.forEach { file ->
     if (request.operation == CloudOperation.IMAGE_UNDERSTANDING &&
-      attachmentModalityForMimeType(file.mimeType) == ModelModality.IMAGE &&
+      normalizedCloudMimeType(file.mimeType).startsWith("image/") &&
       !supportsCloudImageMimeType(file.mimeType)
     ) {
       throw CloudProviderException(
