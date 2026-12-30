@@ -995,28 +995,38 @@ class NativeAgentRuntimeExecutor(
           Triple(name, attachment.mimeType, bytes)
         }
       }
-      require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
-        "Attached file must be non-empty and no larger than 16 MiB."
-      }
-      val audioDurationMillis = when (attachment) {
-        is Attachment.AudioBytes -> attachment.durationMillis
-        is Attachment.AudioUri -> attachment.durationMillis
-        else -> null
-      }
-      val imageBounds =
-        if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
-          decodeCloudImageBounds(bytes, mimeType)
-        } else {
-          null
+      try {
+        require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
+          "Attached file must be non-empty and no larger than 16 MiB."
         }
-      result += CloudChatAttachment(
-        displayName = displayName,
-        mimeType = mimeType,
-        bytes = bytes,
-        imageWidth = imageBounds?.first,
-        imageHeight = imageBounds?.second,
-        durationMillis = audioDurationMillis,
-      )
+        val audioDurationMillis = when (attachment) {
+          is Attachment.AudioBytes -> attachment.durationMillis
+          is Attachment.AudioUri -> attachment.durationMillis
+          else -> null
+        }
+        val imageBounds =
+          if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
+            decodeCloudImageBounds(bytes, mimeType)
+          } else {
+            null
+          }
+        result += CloudChatAttachment(
+          displayName = displayName,
+          mimeType = mimeType,
+          bytes = bytes,
+          imageWidth = imageBounds?.first,
+          imageHeight = imageBounds?.second,
+          durationMillis = audioDurationMillis,
+        )
+      } catch (failure: Throwable) {
+        if (com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(
+            mimeType,
+          ) == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
+        ) {
+          bytes.fill(0)
+        }
+        throw failure
+      }
       }
       require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
         "Combined cloud attachments must not exceed 12 MiB per message."
