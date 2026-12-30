@@ -1175,7 +1175,9 @@ data: [DONE]
       assertTrue(failure is CloudProviderException)
       assertEquals(CloudProviderErrorKind.INVALID_REQUEST,
         (failure as CloudProviderException).normalizedError.kind)
-      assertTrue(failure.message.orEmpty().contains("not in the documented Interactions API"))
+      assertTrue(failure.message.orEmpty().contains(
+        "does not establish support for image generation on this exact model",
+      ))
       assertEquals(0, attempts)
     } finally {
       client.close()
