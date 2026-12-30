@@ -1204,6 +1204,13 @@ open class LlmChatViewModelBase(
     viewModelScope.launch(Dispatchers.Default) {
       setInProgress(true)
       setPreparing(true)
+      // Snapshot the conversation boundary before adding this turn's loading/progress messages.
+      // A prior assistant response must never satisfy the current Ask Image turn's completion.
+      val askImageMessageCountAtStart = if (askImageRequest != null) {
+        uiState.value.messagesByModel[model.name]?.size ?: 0
+      } else {
+        0
+      }
 
       if (sessionStoppedByModel[model.name] == true) {
         sessionStoppedByModel[model.name] = false
@@ -1445,10 +1452,19 @@ open class LlmChatViewModelBase(
             }
             val normalizedAskImageResponse =
               askImageRequest?.let { AskImageConversationResponse.fromText(event.finalResponse) }
-            val hasVisibleAssistantResponse =
+            val hasVisibleAssistantResponse = if (askImageRequest != null) {
+              (uiState.value.messagesByModel[model.name] ?: emptyList())
+                .drop(askImageMessageCountAtStart)
+                .any { message ->
+                  message is ChatMessageText &&
+                    message.side == ChatSide.AGENT &&
+                    message.content.isNotBlank()
+                }
+            } else {
               getLastMessage(model = model)?.let {
                 it is ChatMessageText && it.side == ChatSide.AGENT && it.content.isNotBlank()
               } == true
+            }
             if (
               askImageRequest != null &&
                 normalizedAskImageResponse == null &&

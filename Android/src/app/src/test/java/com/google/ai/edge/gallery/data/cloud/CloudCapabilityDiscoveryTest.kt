@@ -612,7 +612,7 @@ class CloudCapabilityDiscoveryTest {
 
     val imageEditingCandidate = imageUnderstandingOnly.copy(
       provider = CloudProvider.GEMINI_DEVELOPER,
-      id = "gemini-2.5-flash-image",
+      id = "gemini-3.1-flash-image",
       capabilities = CloudModelCapabilities(
         inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
         outputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
@@ -621,13 +621,25 @@ class CloudCapabilityDiscoveryTest {
       generationMethodsReported = false,
       capabilitySourceUrl = CloudCapabilityDiscoveryEngine.GEMINI_IMAGE_MODEL_CAPABILITY_DOC,
       registryMetadata = imageUnderstandingOnly.registryMetadata!!.copy(
-        exactModelId = "gemini-2.5-flash-image",
+        exactModelId = "gemini-3.1-flash-image",
       ),
     )
     val editing = engine.discover(imageEditingCandidate, CloudOperation.IMAGE_EDITING)
     assertEquals(CloudEvidenceStatus.VERIFIED, editing.modelCapability.status)
     assertEquals(CloudEvidenceStatus.VERIFIED, editing.providerOperation.status)
     assertTrue("Documented exact Gemini image models with verified input/output modalities and a tested adapter enable editing", editing.eligible)
+    val generateContentOnlyImageModel = imageEditingCandidate.copy(
+      id = "gemini-2.5-flash-image",
+      registryMetadata = imageEditingCandidate.registryMetadata!!.copy(
+        exactModelId = "gemini-2.5-flash-image",
+      ),
+    )
+    val unsupportedInteractionsRoute = engine.discover(
+      generateContentOnlyImageModel, CloudOperation.IMAGE_EDITING,
+    )
+    assertEquals(CloudEvidenceStatus.UNSUPPORTED, unsupportedInteractionsRoute.providerOperation.status)
+    assertFalse("GenerateContent-only Gemini image models must not be sent to the Interactions adapter.",
+      unsupportedInteractionsRoute.eligible)
 
     val imageGenerationCandidate = imageEditingCandidate.copy(
       id = "gemini-3.1-flash-image",
@@ -761,6 +773,7 @@ class CloudCapabilityDiscoveryTest {
       "image_api_input_modalities" to verifiedField(source),
       "image_api_output_modalities" to verifiedField(source),
       "image_api_supported_parameters" to verifiedField(source),
+      "image_api_provider_endpoints" to verifiedField(endpointSource),
     )
     val base = model(
       modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
@@ -769,6 +782,7 @@ class CloudCapabilityDiscoveryTest {
         stableRecordId = "openrouter-images:$id",
         providerApiCapabilitiesJson = kotlinx.serialization.json.buildJsonObject {
           put("image_api", kotlinx.serialization.json.buildJsonObject {
+            put("model_id", id)
             put("endpoint_path", "/api/v1/images/models/$id/endpoints")
             put("is_stale", false)
             put("input_modalities", kotlinx.serialization.json.buildJsonArray {
@@ -784,7 +798,11 @@ class CloudCapabilityDiscoveryTest {
             put("provider_endpoints", kotlinx.serialization.json.buildJsonArray {
               add(kotlinx.serialization.json.buildJsonObject {
                 put("provider_tag", "verified-provider")
-                if ("input_references" in supportedParameters) put("max_reference_images", 4)
+                if ("input_references" in supportedParameters) {
+                  put("input_image_role", "edit")
+                  put("min_reference_images", 1)
+                  put("max_reference_images", 4)
+                }
                 put("input_modalities", kotlinx.serialization.json.buildJsonArray {
                   endpointInput.sorted().forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) }
                 })

@@ -186,10 +186,12 @@ class GeminiDeveloperInferenceSource @Inject constructor(
     }
     val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
     requirePricingAcknowledgement(request)
-    if (
-      request.operation == CloudOperation.IMAGE_EDITING ||
-        request.operation == CloudOperation.IMAGE_GENERATION
+    if (request.operation == CloudOperation.IMAGE_EDITING ||
+      request.operation == CloudOperation.IMAGE_GENERATION
     ) {
+      require(request.model.id in CloudCapabilityDiscoveryEngine.GEMINI_IMAGE_OUTPUT_MODEL_IDS) {
+        "The exact Gemini model is not documented for Gallery's Interactions image adapter."
+      }
       return generateGeminiImageInteraction(request, apiKey)
     }
     val body = buildJsonObject {
@@ -640,13 +642,20 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       putJsonObject("response_format") {
         put("type", "image")
       }
+      // Interactions are intentionally stateless: Gallery owns the conversation history and
+      // does not ask Google to retain this image request or its attachments.
+      put("store", false)
+    }
+    val requestBody = body.toString()
+    require(requestBody.toByteArray(Charsets.UTF_8).size.toLong() <= MAX_GEMINI_INTERACTIONS_REQUEST_BYTES) {
+      "Gemini Interactions request exceeds the documented 20 MiB inline request limit."
     }
     val requestStartedAtNanos = System.nanoTime()
     val response = httpClient.post(GEMINI_INTERACTIONS_ENDPOINT) {
       header("x-goog-api-key", apiKey)
       header("Api-Revision", GEMINI_INTERACTIONS_API_REVISION)
       contentType(ContentType.Application.Json)
-      setBody(body.toString())
+      setBody(requestBody)
     }
     val responseText = response.readCloudBodyBounded(
       CloudProvider.GEMINI_DEVELOPER,
@@ -1139,9 +1148,47 @@ class OpenRouterInferenceSource @Inject constructor(
         .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.toSet()
       val maxReferenceImages = (endpoint["max_reference_images"] as? JsonPrimitive)
         ?.content?.toIntOrNull() ?: 0
-      val supportsOperation = "image" in outputs && when (request.operation) {
+      val minReferenceImages = (endpoint["min_reference_images"] as? JsonPrimitive)
+        ?.content?.toIntOrNull() ?: 0
+      val inputImageRole = (endpoint["input_image_role"] as? JsonPrimitive)
+        ?.contentOrNull?.lowercase(Locale.ROOT)
+      val inputConstraints = endpoint["image_input_constraints"] as? JsonObject
+      val supportedImageFormats = (inputConstraints?.get("formats") as? JsonArray)
+        .orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        .map { it.lowercase(Locale.ROOT) }.toSet()
+      val maxImageContentBytes = (inputConstraints?.get("max_content_size_bytes") as? JsonPrimitive)
+        ?.content?.toLongOrNull()
+      val maxTotalImageContentBytes = (inputConstraints?.get("max_total_content_size_bytes") as? JsonPrimitive)
+        ?.content?.toLongOrNull()
+      val minImageSideLength = (inputConstraints?.get("min_side_length") as? JsonPrimitive)
+        ?.content?.toIntOrNull()
+      val maxImageSideLength = (inputConstraints?.get("max_side_length") as? JsonPrimitive)
+        ?.content?.toIntOrNull()
+      val maxImagePixels = (inputConstraints?.get("max_pixels") as? JsonPrimitive)
+        ?.content?.toLongOrNull()
+      val inputLimitsMatch = request.operation != CloudOperation.IMAGE_EDITING ||
+        attachments.all { attachment ->
+          val mime = normalizedCloudMimeType(attachment.mimeType)
+          val width = attachment.imageWidth
+          val height = attachment.imageHeight
+          val dimensionsRequired = minImageSideLength != null ||
+            maxImageSideLength != null || maxImagePixels != null
+          val dimensionsMatch = if (!dimensionsRequired) true else {
+            width != null && height != null && width > 0 && height > 0 &&
+              (minImageSideLength == null || minOf(width, height) >= minImageSideLength) &&
+              (maxImageSideLength == null || maxOf(width, height) <= maxImageSideLength) &&
+              (maxImagePixels == null || width.toLong() * height.toLong() <= maxImagePixels)
+          }
+          (supportedImageFormats.isEmpty() || mime in supportedImageFormats) &&
+            (maxImageContentBytes == null || attachment.bytes.size.toLong() <= maxImageContentBytes) &&
+            dimensionsMatch
+        } && (maxTotalImageContentBytes == null ||
+          attachments.sumOf { it.bytes.size.toLong() } <= maxTotalImageContentBytes)
+      val supportsOperation = "image" in outputs && inputLimitsMatch && when (request.operation) {
         CloudOperation.IMAGE_EDITING ->
           "image" in inputs && "input_references" in parameters &&
+            inputImageRole == "edit" &&
+            attachments.size >= minReferenceImages &&
             attachments.size <= maxReferenceImages
         CloudOperation.IMAGE_GENERATION -> "text" in inputs
         else -> false
@@ -2209,6 +2256,7 @@ internal fun geminiToolResponsePayload(content: String): JsonObject {
 
 private const val MAX_CLOUD_RESPONSE_BODY_BYTES = 16L * 1024L * 1024L
 private const val MAX_CLOUD_IMAGE_RESPONSE_BODY_BYTES = 36L * 1024L * 1024L
+private const val MAX_GEMINI_INTERACTIONS_REQUEST_BYTES = 20L * 1024L * 1024L
 private const val GEMINI_INTERACTIONS_API_REVISION = "2026-05-20"
 private const val GEMINI_INTERACTIONS_ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/interactions"

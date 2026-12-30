@@ -1122,6 +1122,83 @@ data: [DONE]
   }
 
   @Test
+  fun geminiGenerateContentOnlyImageModelIsRejectedBeforeInteractionsDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"id":"unexpected","status":"completed","output_image":{"mime_type":"image/png","data":"iVBORw0KGgo="}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val base = geminiImageEditingRequest()
+      val unsupportedId = "gemini-2.5-flash-image"
+      val unsupported = base.copy(
+        model = base.model.copy(
+          id = unsupportedId,
+          registryMetadata = base.model.registryMetadata!!.copy(exactModelId = unsupportedId),
+        ),
+      )
+      val failure = runCatching { source.generate(unsupported) }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure?.message.orEmpty().contains("not documented"))
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun geminiImageInteractionRejectsSerializedRequestOverTwentyMiBBeforeDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"id":"unexpected","status":"completed","output_image":{"mime_type":"image/png","data":"iVBORw0KGgo="}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = geminiSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
+      )
+      val firstImage = CloudChatAttachment(
+        "large-a.png", "image/png", ByteArray(8 * 1024 * 1024),
+      )
+      val secondImage = CloudChatAttachment(
+        "large-b.png", "image/png", ByteArray(8 * 1024 * 1024),
+      )
+      val base = attachmentRequest(
+        CloudProvider.GEMINI_DEVELOPER,
+        CloudOperation.IMAGE_EDITING,
+        firstImage,
+      )
+      val modelId = "gemini-3.1-flash-image"
+      val model = base.model.copy(
+        id = modelId,
+        registryMetadata = base.model.registryMetadata!!.copy(exactModelId = modelId),
+      )
+      val messages = base.messages.map { it.copy(attachments = listOf(firstImage, secondImage)) }
+      val failure = runCatching {
+        source.generate(base.copy(model = model, messages = messages))
+      }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure?.message.orEmpty().contains("20 MiB"))
+      assertEquals(0, attempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiRejectsMalformedGeneratedImageParts() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
@@ -1182,7 +1259,7 @@ data: [DONE]
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       source.generate(geminiImageGenerationRequest())
-      assertFalse(capturedBody.contains("\"store\""))
+      assertTrue(capturedBody.contains("\"store\":false"))
       assertFalse(capturedBody.contains("\"background\""))
       assertFalse(capturedBody.contains("\"previous_interaction_id\""))
     } finally {
@@ -1233,9 +1310,9 @@ data: [DONE]
     )
     return base.copy(
       model = base.model.copy(
-        id = "gemini-2.5-flash-image",
+        id = "gemini-3.1-flash-image",
         registryMetadata = base.model.registryMetadata!!.copy(
-          exactModelId = "gemini-2.5-flash-image",
+          exactModelId = "gemini-3.1-flash-image",
         ),
         capabilities = base.model.capabilities.copy(
           outputModalities = setOf(ModelModality.IMAGE),
@@ -1473,7 +1550,7 @@ data: [DONE]
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
       )
       val metadata = requireNotNull(base.model.registryMetadata).copy(
-        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":["input_references"],"provider_endpoints":[{"provider_tag":"provider-edit","max_reference_images":4,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"]}]}}""",
+        providerApiCapabilitiesJson = """{"image_api":{"model_id":"vendor/test-model","endpoint_path":"/api/v1/images/models/vendor/test-model/endpoints","is_stale":false,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"],"provider_endpoints":[{"provider_tag":"provider-edit","input_image_role":"edit","min_reference_images":1,"max_reference_images":4,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"],"image_input_constraints":{}}]}}""",
       )
       val result = source.generate(
         base.copy(
@@ -1497,6 +1574,57 @@ data: [DONE]
       assertTrue(capturedBody.contains("data:image/png;base64,iVBORw0KGgo="))
       assertTrue(capturedBody.contains("\"prompt\":\"Turn this into a watercolor painting.\""))
       result.images.forEach { it.clear() }
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterImageEditingRejectsEndpointSpecificInputLimitsBeforeDispatch() = runBlocking {
+    var attempts = 0
+    val client = HttpClient(MockEngine {
+      attempts++
+      respond(
+        """{"data":[{"b64_json":"iVBORw0KGgo=","media_type":"image/png"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val source = openRouterSource(
+        client, FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to "openrouter-test-key")),
+      )
+      val base = request(CloudProvider.OPENROUTER)
+      val image = CloudChatAttachment(
+        "reference.png", "image/png",
+        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+        imageWidth = 32,
+        imageHeight = 32,
+      )
+      val metadata = requireNotNull(base.model.registryMetadata).copy(
+        providerApiCapabilitiesJson = """{"image_api":{"supported_parameters":["input_references"],"provider_endpoints":[{"provider_tag":"provider-edit","input_image_role":"edit","min_reference_images":1,"max_reference_images":4,"input_modalities":["text","image"],"output_modalities":["image"],"supported_parameters":["input_references"],"image_input_constraints":{"formats":["image/jpeg"],"max_content_size_bytes":4,"max_total_content_size_bytes":4,"min_side_length":64,"max_side_length":1024,"max_pixels":100000}}]}}""",
+      )
+      val failure = runCatching {
+        source.generate(
+          base.copy(
+            model = base.model.copy(
+              registryMetadata = metadata,
+              capabilities = base.model.capabilities.copy(
+                inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+                outputModalities = setOf(ModelModality.IMAGE),
+              ),
+            ),
+            stream = false,
+            operation = CloudOperation.IMAGE_EDITING,
+            messages = listOf(CloudChatMessage(
+              CloudMessageRole.USER, "Edit this image.", attachments = listOf(image),
+            )),
+          ),
+        )
+      }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+      assertTrue(failure?.message.orEmpty().contains("no provider endpoint"))
+      assertEquals(0, attempts)
     } finally {
       client.close()
     }

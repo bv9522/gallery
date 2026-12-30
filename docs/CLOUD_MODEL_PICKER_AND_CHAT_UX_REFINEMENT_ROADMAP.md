@@ -1134,3 +1134,37 @@ Audio Scribe is the next separate project after Ask Image. It should receive its
 - Tests have been added but not run. No full build, workflow, live provider request, paid inference, or device test was run.
 
 **F4 status:** Source implementation and tests are in place. The full Ask Image validation workflow remains deferred until Brian initiates the agreed final validation batch.
+
+### Ask Image pre-validation audit corrections (2026-12-29)
+
+A comprehensive source review identified defects in the first F2–F4 implementation. The following corrections are now staged for the final pre-validation commit.
+
+**Gemini Interactions**
+- Connected non-streaming `generate()` to the Interactions image-generation/editing adapter. The streaming path now rejects these operations without retaining unreachable dispatch code.
+- Explicitly sets `store: false` on every image interaction so Gallery-owned conversation history remains stateless at the provider.
+- Enforces the documented 20 MiB serialized inline request ceiling after base64 serialization and before HTTP dispatch.
+- Restricts the Interactions image adapter to the exact documented image-model allowlist. `gemini-2.5-flash-image` is excluded from this route; it is not silently routed to Interactions.
+- Updated transport/capability tests for the corrected route, storage flag, size ceiling, and unsupported model rejection.
+
+**OpenRouter Images API evidence isolation**
+- Dedicated Images API model input/output modalities no longer merge into an existing Chat Completions model's ordinary `CloudModel.capabilities`. This prevents image-only endpoint support from becoming false Chat Completions understanding evidence.
+- Ask Image image-generation/editing model evidence now reads the dedicated `image_api` evidence fields and exact endpoint snapshot. It no longer requires the ordinary Chat Completions `input_modalities`/`output_modalities` evidence.
+- The projected image endpoint evidence includes its own provenance source and must be fresh, exact-model matched, and non-stale.
+- Added a projection-to-discovery regression test for an image-only model and assertions that its Images API modalities do not leak into Chat Completions.
+
+**OpenRouter editing semantics and endpoint input limits**
+- Parses and preserves endpoint `input_image_role`; editing eligibility requires the explicit `edit` role. A `reference` endpoint is not presented as an editing endpoint.
+- Parses endpoint-specific minimum and maximum reference-image counts.
+- Parses image input formats, per-image byte ceiling, aggregate byte ceiling, side-length bounds, and maximum pixel count.
+- Runtime provider routing now filters candidate provider tags against the exact endpoint role, reference count, MIME format, byte limits, and decoded image dimensions. If the required dimensions are unavailable, an endpoint with dimension constraints is not selected.
+- Added parser, projection, and transport regression coverage for roles, minimum references, and endpoint-specific input constraints.
+
+**Local Ask Image response correctness**
+- Terminal response validation now examines assistant text added after the current turn's message boundary. A prior assistant response can no longer make a blank current turn appear successful.
+
+**Explicitly retained limitations**
+- The OpenRouter Images adapter accepts only Gallery's supported raster output MIME types. Unsupported provider output formats (including SVG) are rejected rather than rendered unsafely; per-endpoint output-format negotiation remains follow-up work.
+- Per-image pricing is preserved in catalog notes and acknowledgement gating, but there is not yet a first-class per-image cost field in the shared pricing/metrics schema. Actual per-request image cost reporting remains follow-up work.
+- Generated image byte arrays are cleared when ownership ends in the adapter/runtime, but source attachment bytes remain owned by the conversation/UI because clearing them in the adapter would corrupt retained chat history.
+- A dedicated end-to-end Local Ask Image ViewModel lifecycle test remains absent; contract/state-machine/runtime tests cover the component boundaries.
+- These corrections add source and test coverage only. No tests, builds, GitHub Actions workflows, live provider calls, paid inference, or device operations were run. Final validation remains intentionally deferred until the user dispatches the agreed workflow.

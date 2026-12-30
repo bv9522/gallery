@@ -43,7 +43,11 @@ class OpenRouterImageCatalogProjectionTest {
 
     assertEquals(2, merged.size)
     val enriched = merged.single { it.id == "vendor/shared-model" }
-    assertTrue(ModelModality.IMAGE in enriched.capabilities.outputModalities)
+    assertTrue("Images API input must not be merged into Chat Completions capability evidence.",
+      ModelModality.IMAGE !in enriched.capabilities.inputModalities)
+    assertTrue("Images API output must not be merged into Chat Completions capability evidence.",
+      ModelModality.IMAGE !in enriched.capabilities.outputModalities)
+    assertTrue(ModelModality.TEXT in enriched.capabilities.outputModalities)
     assertEquals(PricingClass.PAID, enriched.pricing.classification)
     assertTrue(enriched.pricing.notes.orEmpty().contains("\$0.04 per image"))
     val apiJson = Json.parseToJsonElement(
@@ -53,10 +57,47 @@ class OpenRouterImageCatalogProjectionTest {
     assertTrue("image_api" in apiJson)
 
     val imageOnly = merged.single { it.id == "vendor/image-only" }
+    val generation = CloudCapabilityDiscoveryEngine.default.discover(
+      imageOnly, CloudOperation.IMAGE_GENERATION,
+    )
+    assertEquals("Image-only models must use the dedicated Images API modality evidence.",
+      CloudEvidenceStatus.VERIFIED, generation.modelCapability.status)
+    assertEquals(CloudEvidenceStatus.VERIFIED, generation.providerOperation.status)
+    val picker = CloudCapabilityDiscoveryEngine.default.discoverInterface(
+      imageOnly, CloudGalleryInterface.ASK_IMAGE,
+    )
+    assertEquals(
+      CloudEvidenceStatus.UNKNOWN,
+      picker.operationResults.single {
+        it.operation == CloudOperation.IMAGE_UNDERSTANDING
+      }.modelCapability.status,
+    )
+    val editing = CloudCapabilityDiscoveryEngine.default.discover(
+      imageOnly, CloudOperation.IMAGE_EDITING,
+    )
+    assertEquals(CloudEvidenceStatus.VERIFIED, editing.providerOperation.status)
     assertEquals(CloudModelType.IMAGE, imageOnly.modelType)
     assertEquals(CloudChatCompatibility.SPECIALIZED, imageOnly.chatCompatibility)
     assertEquals(PricingClass.PAID, imageOnly.pricing.classification)
     assertEquals("vendor/image-only", imageOnly.registryMetadata?.exactModelId)
+  }
+
+  @Test
+  fun referenceOnlyProviderEndpointCannotBeAdvertisedAsImageEditing() {
+    val base = imageModel("vendor/reference-only", "Reference Only")
+    val referenceOnly = snapshot(isStale = false).copy(
+      models = listOf(base.copy(
+        providerEndpoints = listOf(
+          base.providerEndpoints.single().copy(inputImageRole = "reference"),
+        ),
+      )),
+    )
+    val model = OpenRouterImageCatalogProjection.mergeModels(emptyList(), referenceOnly).single()
+    val editing = CloudCapabilityDiscoveryEngine.default.discover(
+      model, CloudOperation.IMAGE_EDITING,
+    )
+    assertEquals(CloudEvidenceStatus.UNSUPPORTED, editing.providerOperation.status)
+    assertTrue(editing.providerOperation.explanation.contains("endpoint"))
   }
 
   @Test
@@ -71,7 +112,7 @@ class OpenRouterImageCatalogProjectionTest {
   }
 
   private fun snapshot(isStale: Boolean) = OpenRouterImageCatalogSnapshot(
-    retrievedAtEpochMillis = 1234L,
+    retrievedAtEpochMillis = System.currentTimeMillis(),
     totalCount = 2,
     isStale = isStale,
     models = listOf(
@@ -100,6 +141,8 @@ class OpenRouterImageCatalogProjectionTest {
         maxReferenceImages = 4,
         supportsStreaming = false,
         prices = listOf(OpenRouterImagePrice("output_image", "image", 0.04)),
+        inputImageRole = "edit",
+        minReferenceImages = 1,
       ),
     ),
   )

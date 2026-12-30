@@ -66,6 +66,15 @@ data class OpenRouterImageModel(
   val endpointFetchError: String? = null,
 )
 
+data class OpenRouterImageInputConstraints(
+  val formats: Set<String> = emptySet(),
+  val maxContentSizeBytes: Long? = null,
+  val maxTotalContentSizeBytes: Long? = null,
+  val minSideLength: Int? = null,
+  val maxSideLength: Int? = null,
+  val maxPixels: Long? = null,
+)
+
 data class OpenRouterImageProviderEndpoint(
   val providerName: String,
   val providerSlug: String,
@@ -77,6 +86,10 @@ data class OpenRouterImageProviderEndpoint(
   val maxReferenceImages: Int,
   val supportsStreaming: Boolean,
   val prices: List<OpenRouterImagePrice>,
+  /** Endpoint contract: edit transforms supplied references; reference only guides generation. */
+  val inputImageRole: String? = null,
+  val minReferenceImages: Int = 0,
+  val imageInputConstraints: OpenRouterImageInputConstraints = OpenRouterImageInputConstraints(),
 )
 
 data class OpenRouterImagePrice(
@@ -265,8 +278,36 @@ class OpenRouterImageCatalogSource @Inject constructor(
       maxReferenceImages = parseMaxReferenceImages(item["input_modalities"]),
       supportsStreaming = item.booleanValue("supports_streaming") ?: false,
       prices = parsePrices(item["pricing"]),
+      inputImageRole = item.stringValue("input_image_role")
+        .lowercase(Locale.ROOT).takeIf(String::isNotBlank),
+      minReferenceImages = parseMinReferenceImages(item["input_modalities"]),
+      imageInputConstraints = parseImageInputConstraints(item["input_modalities"]),
     )
   }
+}
+
+private fun parseImageInputConstraints(element: JsonElement?): OpenRouterImageInputConstraints {
+  val array = element as? JsonArray ?: return OpenRouterImageInputConstraints()
+  val image = array.filterIsInstance<JsonObject>().firstOrNull {
+    it.stringValue("type").equals("image", ignoreCase = true)
+  } ?: return OpenRouterImageInputConstraints()
+  val supported = image["supported_inputs"] as? JsonObject ?: return OpenRouterImageInputConstraints()
+  fun longValue(key: String): Long? =
+    (supported[key] as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it > 0L }
+  val side = supported["side_length"] as? JsonObject
+  fun sideValue(key: String): Int? =
+    (side?.get(key) as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it > 0 }
+  val formats = (supported["formats"] as? JsonArray).orEmpty()
+    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.lowercase(Locale.ROOT) }
+    .toSet()
+  return OpenRouterImageInputConstraints(
+    formats = formats,
+    maxContentSizeBytes = longValue("max_content_size_bytes"),
+    maxTotalContentSizeBytes = longValue("max_total_content_size_bytes"),
+    minSideLength = sideValue("min"),
+    maxSideLength = sideValue("max"),
+    maxPixels = longValue("max_pixels"),
+  )
 }
 
 private fun normalizeEndpointPath(raw: String, modelId: String): String? {
@@ -318,15 +359,23 @@ private fun parseSupportedParameters(element: JsonElement?): Set<String> = when 
   else -> emptySet()
 }
 
-private fun parseMaxReferenceImages(element: JsonElement?): Int {
-  val array = element as? JsonArray ?: return 0
+private fun imageReferenceLimits(element: JsonElement?): Pair<Int, Int> {
+  val array = element as? JsonArray ?: return 0 to 0
   val image = array.filterIsInstance<JsonObject>().firstOrNull {
     it.stringValue("type").equals("image", ignoreCase = true)
-  } ?: return 0
-  val supportedInputs = image["supported_inputs"] as? JsonObject ?: return 0
-  val references = supportedInputs["references"] as? JsonObject ?: return 0
-  return references.intValue("max")?.coerceAtLeast(0) ?: 0
+  } ?: return 0 to 0
+  val supportedInputs = image["supported_inputs"] as? JsonObject ?: return 0 to 0
+  val references = supportedInputs["references"] as? JsonObject ?: return 0 to 0
+  val minimum = references.intValue("min")?.coerceAtLeast(0) ?: 0
+  val maximum = references.intValue("max")?.coerceAtLeast(0) ?: 0
+  return minimum to maximum
 }
+
+private fun parseMinReferenceImages(element: JsonElement?): Int =
+  imageReferenceLimits(element).first
+
+private fun parseMaxReferenceImages(element: JsonElement?): Int =
+  imageReferenceLimits(element).second
 
 private fun parsePrices(element: JsonElement?): List<OpenRouterImagePrice> {
   val entries = when (element) {

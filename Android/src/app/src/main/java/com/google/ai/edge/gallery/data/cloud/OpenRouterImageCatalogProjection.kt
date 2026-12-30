@@ -70,6 +70,20 @@ object OpenRouterImageCatalogProjection {
           put("output_modalities", modalityArray(endpoint.outputModalities))
           put("supported_parameters", stringArray(endpoint.supportedParameters))
           put("max_reference_images", endpoint.maxReferenceImages)
+          put("min_reference_images", endpoint.minReferenceImages)
+          put("input_image_role", endpoint.inputImageRole?.let { JsonPrimitive(it) } ?: JsonNull)
+          putJsonObject("image_input_constraints") {
+            put("formats", stringArray(endpoint.imageInputConstraints.formats))
+            endpoint.imageInputConstraints.maxContentSizeBytes?.let {
+              put("max_content_size_bytes", it)
+            }
+            endpoint.imageInputConstraints.maxTotalContentSizeBytes?.let {
+              put("max_total_content_size_bytes", it)
+            }
+            endpoint.imageInputConstraints.minSideLength?.let { put("min_side_length", it) }
+            endpoint.imageInputConstraints.maxSideLength?.let { put("max_side_length", it) }
+            endpoint.imageInputConstraints.maxPixels?.let { put("max_pixels", it) }
+          }
           put("supports_streaming", endpoint.supportsStreaming)
           put("pricing", buildJsonArray {
             endpoint.prices.forEach { price ->
@@ -120,10 +134,6 @@ object OpenRouterImageCatalogProjection {
       } else {
         base.pricingEvidenceSource
       },
-      capabilities = base.capabilities.copy(
-        inputModalities = base.capabilities.inputModalities + imageModel.inputModalities,
-        outputModalities = base.capabilities.outputModalities + imageModel.outputModalities,
-      ),
       availability = base.availability,
       availabilityObservedAtEpochMillis = base.availabilityObservedAtEpochMillis,
       availabilitySourceUrl = base.availabilitySourceUrl,
@@ -199,10 +209,11 @@ object OpenRouterImageCatalogProjection {
     snapshot: OpenRouterImageCatalogSnapshot,
   ): Map<String, CloudRegistryFieldEvidence> {
     val source = listOf(snapshot.sourceUrl)
-    fun verified(note: String) = CloudRegistryFieldEvidence(
+    val endpointSource = model.endpointPath?.let { "https://openrouter.ai$it" }
+    fun verified(note: String, sources: List<String> = source) = CloudRegistryFieldEvidence(
       status = "VERIFIED",
       confidence = "HIGH",
-      sources = source,
+      sources = sources,
       note = note,
       observedAtEpochMillis = snapshot.retrievedAtEpochMillis,
     )
@@ -211,6 +222,10 @@ object OpenRouterImageCatalogProjection {
       "image_api_input_modalities" to verified("Input modalities from the exact Images API model record."),
       "image_api_output_modalities" to verified("Output modalities from the exact Images API model record."),
       "image_api_supported_parameters" to verified("Supported request parameters from the exact Images API model record."),
+      "image_api_provider_endpoints" to verified(
+        "Per-provider endpoint routes, roles, modalities, and limits from the exact Images API model endpoint record.",
+        source + listOfNotNull(endpointSource),
+      ),
     )
   }
 

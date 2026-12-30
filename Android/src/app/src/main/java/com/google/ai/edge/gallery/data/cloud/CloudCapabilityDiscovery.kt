@@ -819,12 +819,80 @@ class CloudCapabilityDiscoveryEngine(
       .mapNotNull(CloudOperation::inputModality)
       .toSet()
 
+  private fun openRouterImageModelCapabilityEvidence(
+    model: CloudModel,
+    operation: CloudOperation,
+    identity: String,
+  ): CloudCapabilityEvidence {
+    val metadata = model.registryMetadata
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Dedicated OpenRouter Images API evidence is missing.")
+    if (metadata.exactModelId != model.id) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Dedicated Images API evidence does not match the exact model ID.")
+    }
+    val requiredKeys = listOf(
+      "canonical_model_id",
+      "image_api_input_modalities",
+      "image_api_output_modalities",
+      "image_api_provider_endpoints",
+    )
+    val fields = requiredKeys.mapNotNull(metadata.fieldEvidence::get)
+    if (fields.size != requiredKeys.size) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact Images API modality and endpoint evidence is incomplete.")
+    }
+    if (fields.any {
+      !fieldEvidenceIsFresh(metadata, it, ENDPOINT_FRESHNESS) ||
+        !it.status.equals("VERIFIED", true) || !it.confidence.equals("HIGH", true)
+    }) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
+        "Dedicated Images API modality or endpoint evidence is stale or not independently verified.")
+    }
+    val root = runCatching {
+      Json.parseToJsonElement(metadata.providerApiCapabilitiesJson).jsonObject
+    }.getOrNull() ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
+      "Dedicated Images API capability JSON is malformed.")
+    val imageApi = root["image_api"] as? JsonObject
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
+        "Dedicated Images API capability evidence is missing.")
+    if (imageApi["model_id"]?.jsonPrimitive?.contentOrNull != model.id ||
+      imageApi["is_stale"]?.jsonPrimitive?.booleanOrNull != false
+    ) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
+        "Dedicated Images API evidence is stale or belongs to a different exact model.")
+    }
+    val inputs = imageApi["input_modalities"]?.let(::parseStringArray).orEmpty()
+    val outputs = imageApi["output_modalities"]?.let(::parseStringArray).orEmpty()
+    if (inputs.isEmpty() || outputs.isEmpty()) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, fields.flatMap { it.sources },
+        "Dedicated Images API model-level modalities are incomplete.")
+    }
+    val (requiredInputs, requiredOutputs) = requiredModalities(operation)
+    val requiredInputNames = requiredInputs.map { it.name.lowercase(Locale.ROOT) }
+    val requiredOutputNames = requiredOutputs.map { it.name.lowercase(Locale.ROOT) }
+    val supported = requiredInputNames.all { it in inputs } &&
+      requiredOutputNames.all { it in outputs }
+    return evidence(
+      if (supported) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNSUPPORTED,
+      identity,
+      fields.flatMap { it.sources } + OPENROUTER_IMAGE_GENERATION_DOC,
+      if (supported) {
+        "Dedicated OpenRouter Images API model evidence establishes ${operation.label()} independently of Chat Completions."
+      } else {
+        "Dedicated OpenRouter Images API model modalities do not establish ${operation.label()}."
+      },
+    )
+  }
+
   private fun modelOperationEvidence(
     model: CloudModel,
     operation: CloudOperation,
     identity: String?,
   ): CloudCapabilityEvidence {
     if (identity == null) return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact model ID is missing.")
+    if (model.provider == CloudProvider.OPENROUTER &&
+      operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION)
+    ) {
+      return openRouterImageModelCapabilityEvidence(model, operation, identity)
+    }
     val inputs = model.capabilities.inputModalities
     val outputs = model.capabilities.outputModalities
     val requiredEvidenceFields = linkedSetOf("canonical_model_id", "input_modalities", "output_modalities")
@@ -1006,10 +1074,11 @@ class CloudCapabilityDiscoveryEngine(
   ): CloudCapabilityEvidence {
     val metadata = model.registryMetadata
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Dedicated OpenRouter Images API evidence is missing.")
-    val requiredKeys = if (operation == CloudOperation.IMAGE_EDITING) {
-      listOf("image_api_input_modalities", "image_api_output_modalities", "image_api_supported_parameters")
-    } else {
-      listOf("image_api_input_modalities", "image_api_output_modalities")
+    val requiredKeys = buildList {
+      add("image_api_input_modalities")
+      add("image_api_output_modalities")
+      add("image_api_provider_endpoints")
+      if (operation == CloudOperation.IMAGE_EDITING) add("image_api_supported_parameters")
     }
     val requiredFields = requiredKeys.mapNotNull(metadata.fieldEvidence::get)
     if (requiredFields.size != requiredKeys.size) {
@@ -1052,13 +1121,19 @@ class CloudCapabilityDiscoveryEngine(
       val maxReferenceImages = endpoint["max_reference_images"]?.let {
         (it as? JsonPrimitive)?.content?.toIntOrNull()
       } ?: 0
+      val minReferenceImages = endpoint["min_reference_images"]?.let {
+        (it as? JsonPrimitive)?.content?.toIntOrNull()
+      } ?: 0
+      val inputImageRole = endpoint["input_image_role"]?.jsonPrimitive?.contentOrNull
+        ?.lowercase(Locale.ROOT)
       val providerTag = endpoint["provider_tag"]?.let {
         (it as? JsonPrimitive)?.takeIf { primitive -> primitive.isString }?.content
       }
       !providerTag.isNullOrBlank() && "image" in endpointOutputs && when (operation) {
         CloudOperation.IMAGE_EDITING ->
           "image" in endpointInputs && "input_references" in endpointParameters &&
-            maxReferenceImages > 0
+            inputImageRole == "edit" && maxReferenceImages > 0 &&
+            minReferenceImages <= maxReferenceImages
         CloudOperation.IMAGE_GENERATION -> "text" in endpointInputs
         else -> false
       }
@@ -1082,7 +1157,7 @@ class CloudCapabilityDiscoveryEngine(
       identity,
       requiredFields.flatMap { it.sources } + listOf(definition.evidenceSource),
       if (operation == CloudOperation.IMAGE_EDITING) {
-        "Exact OpenRouter Images API model and provider endpoints advertise image input, image output, and input_references."
+        "Exact OpenRouter Images API model and provider endpoints advertise image input, image output, input_references, and the edit role."
       } else {
         "Exact OpenRouter Images API model and provider endpoints advertise text input and image output."
       },

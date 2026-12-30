@@ -57,6 +57,17 @@ class OpenRouterImageCatalogSourceTest {
       assertEquals(4, editing.maxReferenceImages)
       assertTrue("input_references" in editing.supportedParameters)
       assertEquals(4, editing.providerEndpoints.single().maxReferenceImages)
+      assertEquals(1, editing.providerEndpoints.single().minReferenceImages)
+      assertEquals("edit", editing.providerEndpoints.single().inputImageRole)
+      assertEquals(setOf("image/png"), editing.providerEndpoints.single().imageInputConstraints.formats)
+      assertEquals(10L * 1024L * 1024L,
+        editing.providerEndpoints.single().imageInputConstraints.maxContentSizeBytes)
+      assertEquals(20L * 1024L * 1024L,
+        editing.providerEndpoints.single().imageInputConstraints.maxTotalContentSizeBytes)
+      assertEquals(256, editing.providerEndpoints.single().imageInputConstraints.minSideLength)
+      assertEquals(4096, editing.providerEndpoints.single().imageInputConstraints.maxSideLength)
+      assertEquals(16L * 1024L * 1024L,
+        editing.providerEndpoints.single().imageInputConstraints.maxPixels)
       assertEquals(0.04, editing.providerEndpoints.single().prices.single().costUsd, 0.000001)
       assertTrue(!snapshot.isStale)
     } finally {
@@ -131,7 +142,7 @@ class OpenRouterImageCatalogSourceTest {
 
   private fun endpointBody(modelId: String, includeReferences: Boolean): String {
     val imageInput = if (includeReferences) {
-      """,{"type":"image","supported_inputs":{"references":{"max":4}}}"""
+      """,{"type":"image","supported_inputs":{"references":{"min":1,"max":4},"formats":["image/png"],"max_content_size_bytes":10485760,"max_total_content_size_bytes":20971520,"side_length":{"min":256,"max":4096},"max_pixels":16777216}}"""
     } else {
       ""
     }
@@ -147,6 +158,7 @@ class OpenRouterImageCatalogSourceTest {
           "provider_name": "Example Provider",
           "provider_slug": "provider-${if (includeReferences) "edit" else "generate"}",
           "provider_tag": "provider-${if (includeReferences) "edit" else "generate"}",
+          "input_image_role": ${if (includeReferences) "\"edit\"" else "null"},
           "input_modalities": [{"type":"text"}$imageInput],
           "output_modalities": [{"type":"image"}],
           "supported_parameters": $parameters,
