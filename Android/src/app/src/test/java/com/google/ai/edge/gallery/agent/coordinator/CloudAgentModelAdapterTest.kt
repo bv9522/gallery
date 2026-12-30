@@ -498,7 +498,7 @@ class CloudAgentModelAdapterTest {
     }.exceptionOrNull()
 
     assertTrue(failure is IllegalArgumentException)
-    assertTrue(failure?.message.orEmpty().contains("requires Gemini Live API transport"))
+    assertTrue(failure?.message.orEmpty().contains("has no complete Gallery adapter"))
     assertEquals(null, capturedRequest)
     assertTrue(adapter.visibleToolNames().isEmpty())
   }
