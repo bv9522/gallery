@@ -168,6 +168,20 @@ class CloudAgentModelAdapter(
     var responseImageArtifacts =
       emptyList<com.google.ai.edge.gallery.data.cloud.CloudGeneratedImage>()
     try {
+      // Promote the one-turn attachment/operation handoff before checking adapter eligibility.
+      // Otherwise the first media turn is incorrectly checked as ordinary text conversation.
+      val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
+      if (userTurnCount != budgetUserTurnCount) {
+        budgetUserTurnCount = userTurnCount
+        toolCallsInCurrentTurn = 0
+        turnMetrics = null
+        turnStartedAtNanos = System.nanoTime()
+        activeTurnAttachments = pendingAttachments
+        activeTurnOperation = pendingOperation
+        pendingAttachments = emptyList()
+        pendingOperation = null
+        requestSubmissionNotified = false
+      }
       val hasOperationAdapter =
         if (activeTurnOperation == CloudOperation.IMAGE_EDITING ||
           activeTurnOperation == CloudOperation.IMAGE_GENERATION
@@ -185,18 +199,6 @@ class CloudAgentModelAdapter(
       // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
       // AgentCoordinator retains its complete in-memory conversation across turns. Restored
       // history is supplied separately because the coordinator starts empty after session restore.
-      val userTurnCount = messages.count { it.role == AgentMessage.Role.USER }
-      if (userTurnCount != budgetUserTurnCount) {
-        budgetUserTurnCount = userTurnCount
-        toolCallsInCurrentTurn = 0
-        turnMetrics = null
-        turnStartedAtNanos = System.nanoTime()
-        activeTurnAttachments = pendingAttachments
-        activeTurnOperation = pendingOperation
-        pendingAttachments = emptyList()
-        pendingOperation = null
-        requestSubmissionNotified = false
-      }
       val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
       val cloudMessages = buildList {
         systemInstruction?.takeIf { it.isNotBlank() }?.let {
