@@ -90,10 +90,10 @@ class CloudOperationsTest {
     assertTrue(imageChat.supportsAnyCapability(setOf(CloudCapabilityGroup.ANALYSIS)))
     assertTrue(imageChat.supportsAnyCapability(setOf(CloudCapabilityGroup.GENERATION)))
     assertFalse(imageChat.supportsAnyCapability(setOf(CloudCapabilityGroup.EDITING)))
-    // Provider/model evidence alone is not enough when Gallery cannot render the operation.
-    assertEquals(CapabilitySupport.SUPPORTED,
+    // OpenRouter Chat Completions cannot establish a dedicated image-generation operation.
+    assertEquals(CapabilitySupport.UNKNOWN,
       imageGenerator.operationSupport.getValue(CloudOperation.IMAGE_GENERATION).modelEvidence)
-    assertEquals(CapabilitySupport.UNSUPPORTED,
+    assertEquals(CapabilitySupport.SUPPORTED,
       imageGenerator.operationSupport.getValue(CloudOperation.IMAGE_GENERATION).galleryAdapter)
     assertFalse(imageGenerator.supportsAnyCapability(setOf(CloudCapabilityGroup.GENERATION)))
     assertTrue(imageChat.supportsAnyCapability(setOf(CloudCapabilityGroup.ANALYSIS, CloudCapabilityGroup.GENERATION)))
