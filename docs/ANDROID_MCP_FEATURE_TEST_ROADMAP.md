@@ -3105,3 +3105,24 @@ The following is the reconciled, visible Native Commands catalog derived from th
 **Slice C completion boundary**
 - Source integration and source review are complete. No Gradle build, unit test, instrumentation test, workflow dispatch, physical-device operation, or live provider request was run; the user will run the agreed validation workflow after Audio Scribe implementation is complete.
 - Slice D will audit cancellation, session reset/switching, buffer erasure and retained references, URI permission lifecycle, temporary data cleanup, and the deliberate no-replay boundary. Slice E will complete UI parity; Slice F will add remaining end-to-end regression coverage and final audit.
+
+**Slice D — Cloud lifecycle and privacy (source implementation complete, 2026-12-30)**
+
+**Lifecycle and ownership changes**
+- Cloud audio handoff buffers are now treated as adapter-owned after handoff. The native runtime copies Attachment.AudioBytes before passing them to Cloud, so adapter cleanup never zeroes the composer/session's original attachment object.
+- CloudAgentModelAdapter zeroes audio payload arrays after a completed transcription, on provider/validation failure or coroutine cancellation, when a pending handoff is replaced, when a new user turn supersedes a prior tool-call round-trip, and when the adapter session closes.
+- Audio payloads are retained only as long as required for a provider/tool-call round-trip. Durable conversation history continues to remove media attachments and retain text/tool transcript only.
+- Runtime attachment construction now erases any already-created audio buffers if a later attachment fails validation or the combined attachment-size check fails.
+- Runtime execution clears an unconsumed pending attachment handoff in its finally path, covering failures between attachment preparation and adapter promotion (for example, a capability-group switch failure).
+- Audio URI imports no longer request persistable URI grants. They use the transient picker grant and are read into the bounded ephemeral handoff at send time; no durable URI grant is retained for Cloud Audio Scribe history replay. Existing non-audio attachment grant behavior is unchanged.
+- The no-automatic-replay policy remains in force for both streaming and non-streaming audio transcription. No retry was added for ambiguous or potentially billable outcomes.
+
+**Regression coverage added**
+- Added tests proving pending audio buffers are erased when replaced or when the adapter session closes.
+- Added a successful-transcription test proving the adapter-owned payload is erased after the final response and raw attachments do not remain in conversation history.
+- Extended the ambiguous-provider-failure test to verify payload erasure while retaining the single-dispatch/no-retry assertion.
+
+**Review boundary and remaining work**
+- Source review covered Cloud adapter attachment promotion, provider dispatch, tool-call continuation, final transcript creation, failure/cancellation cleanup, runtime attachment construction, and Cloud URI-picker grant behavior. Local recording, WAV normalization, Local runtime, and Local history behavior remain unchanged.
+- Slice D source work is complete; Slice E (UI parity) and Slice F (regression/final audit) remain.
+- No Gradle build, unit test, instrumentation test, workflow dispatch, physical-device operation, or live provider request was run. The user will run the agreed validation workflow after Audio Scribe implementation is complete.
