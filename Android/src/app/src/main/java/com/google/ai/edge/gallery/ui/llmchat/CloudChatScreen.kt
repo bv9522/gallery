@@ -905,7 +905,7 @@ fun CloudChatScreen(
           ).genByteArrayForWav(),
           displayName = selected.displayName,
           mimeType = selected.mimeType,
-          durationMillis = durationMillis,
+          durationMillis = recordedAudioDurationMillis(clip),
         )
       } ?: selected.attachment
     }
