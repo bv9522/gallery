@@ -191,6 +191,7 @@ import com.google.ai.edge.gallery.ui.common.PermissionAccessKind
 import com.google.ai.edge.gallery.ui.common.PermissionAccessTracker
 import com.google.ai.edge.gallery.ui.common.PermissionDeniedDialog
 import com.google.ai.edge.gallery.ui.common.chat.AudioRecorderPanel
+import com.google.ai.edge.gallery.ui.common.chat.AudioPlaybackPanel
 import com.google.ai.edge.gallery.ui.common.chat.TextInputHistorySheet
 import com.google.ai.edge.gallery.data.SAMPLE_RATE
 import com.google.ai.edge.gallery.data.cloud.CloudThinkingLevel
@@ -396,6 +397,33 @@ internal fun CloudAttachmentPreview(
           contentDescription = "Remove ${selected.displayName}",
           modifier = Modifier.padding(3.dp).size(16.dp),
         )
+      }
+    }
+  } else if (selected.audioClip != null) {
+    Row(
+      modifier = Modifier.clip(RoundedCornerShape(12.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 8.dp, vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Column(modifier = Modifier.widthIn(max = 140.dp)) {
+        Text(selected.displayName, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(
+          cloudAttachmentStatusLabel(selected.submissionState),
+          style = MaterialTheme.typography.labelSmall,
+          color = if (selected.submissionState == CloudAttachmentSubmissionState.FAILED) {
+            MaterialTheme.colorScheme.error
+          } else MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+        )
+      }
+      AudioPlaybackPanel(
+        audioData = selected.audioClip.audioData,
+        sampleRate = selected.audioClip.sampleRate,
+        isRecording = false,
+      )
+      IconButton(onClick = onRemove) {
+        Icon(Icons.Rounded.Close, contentDescription = "Remove ${selected.displayName}")
       }
     }
   } else {
