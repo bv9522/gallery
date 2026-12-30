@@ -82,6 +82,10 @@ class CloudCatalogResolverInstrumentedTest {
   fun cancelTestDataStoreScopes() {
     testDataStoreScopes.forEach { it.cancel() }
     testDataStoreScopes.clear()
+    // This class repeatedly parses the full registry seed. The Android 15
+    // emulator's instrumentation process has a 192 MiB heap; release completed
+    // test state before the next test allocates another protobuf registry.
+    System.gc()
   }
 
   private val noCredentials = object : CloudCredentialStore {
