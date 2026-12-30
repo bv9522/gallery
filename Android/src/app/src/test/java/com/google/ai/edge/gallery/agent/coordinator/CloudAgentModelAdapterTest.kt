@@ -50,8 +50,6 @@ import com.google.ai.edge.gallery.data.cloud.GalleryAdapterTestCase
 import com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence
 import org.junit.After
 import org.junit.Before
-import org.junit.After
-import org.junit.Before
 import org.junit.Test
 
 class CloudAgentModelAdapterTest {
