@@ -588,6 +588,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       require(attachments.isNotEmpty()) { "Gemini image editing requires at least one source image." }
     } else {
       require(attachments.isEmpty()) { "Reference-image operations must use the image-editing capability." }
+      require(userMessage.content.isNotBlank()) {
+        "Gemini image generation requires a non-empty text prompt."
+      }
     }
     require(attachments.size <= MAX_CLOUD_IMAGE_INPUT_COUNT) {
       "Gemini image editing supports at most $MAX_CLOUD_IMAGE_INPUT_COUNT Gallery image inputs."
