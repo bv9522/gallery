@@ -157,7 +157,6 @@ import com.google.ai.edge.gallery.ui.common.ConfigDialog
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
-import com.google.ai.edge.gallery.data.audio.AudioScribeOperation
 import com.google.ai.edge.gallery.data.audio.audioScribeOperations
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudOperationProjection
