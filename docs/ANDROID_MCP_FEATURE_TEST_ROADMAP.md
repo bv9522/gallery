@@ -2945,3 +2945,10 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Termux Flashlight On/Off are duplicates of Turn Flashlight On/Off.
 
 **Count reconciliation:** The original 37 numbered lines included Active downloads solely as a removal note. Removing that note from the menu leaves exactly 36 retained commands. This catalog is flat and alphabetized; do not introduce categories, submenus, or compound commands.
+
+### Workflow #1081 — Ask Image instrumentation assertion compile fix (2026-12-30)
+
+- Static checks and the complete Shizuku debug unit suite passed (909 tests). The APK build then failed while compiling Android instrumentation tests because `AskImageOperationSelectorInstrumentedTest.kt` imported `androidx.compose.ui.test.assertDoesNotExist`, which is not exposed by the Compose UI test API version in this project.
+- Replaced that unsupported extension assertion with the supported `onAllNodesWithText("Generate image").fetchSemanticsNodes().size` query and an explicit zero-count assertion. This preserves the test's intent: the unsupported Generate operation must not appear in the selector menu.
+- This is an instrumentation-test source compatibility correction; no production behavior changed.
+- Validation boundary: the #1081 workflow demonstrated the 909-test unit suite and adapter-evidence generation passing, but instrumentation compilation failed before the fix. No post-fix build, instrumentation execution, APK signing, or device validation has been performed. Await the next user-triggered workflow for verification.
