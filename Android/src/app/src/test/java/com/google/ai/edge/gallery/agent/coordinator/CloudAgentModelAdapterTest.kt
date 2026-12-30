@@ -42,6 +42,7 @@ import com.google.ai.edge.gallery.data.cloud.geminiFunctionCallingSupport
 import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -54,21 +55,6 @@ import org.junit.Before
 import org.junit.Test
 
 class CloudAgentModelAdapterTest {
-  @Before
-  fun installPassingValidationEvidence() {
-    com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence.installForTest(
-      com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence.validForTest(
-        "0123456789abcdef0123456789abcdef01234567",
-        com.google.ai.edge.gallery.data.cloud.GalleryAdapterTestCase.entries.map { it.name }.toSet(),
-      ),
-    )
-  }
-
-  @After
-  fun clearValidationEvidence() {
-    com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence.installForTest(null)
-  }
-
   @Before
   fun installPassingValidationEvidenceForTests() {
     GalleryAdapterValidationEvidence.installForTest(
