@@ -2969,3 +2969,49 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Updated the test to call the existing `compactResolverFixture(dataStore)` helper immediately after seed migration, matching the memory-bounded setup used by the neighboring repeated-refresh test. Replaced the retained full protobuf state with the already-formatted storage-breakdown string, preserving the diagnostic without holding a second registry graph live.
 - This is instrumentation-test fixture isolation only; no production registry behavior, serializer, or heap limit changed.
 - Validation boundary: the OOM and heap limit are confirmed by the workflow XML and emulator logcat. The fix is source-updated and committed, but no post-fix build, unit test, emulator instrumentation run, or device validation has been performed. Await the next user-triggered workflow before declaring the instrumentation suite green.
+
+
+### Workflow #1084 — complete CI and Android 15 instrumentation baseline restored (2026-12-30)
+
+- The user-triggered workflow passed both jobs. Static checks, adapter-evidence generation, production and instrumentation compilation, the complete 909-test Shizuku debug unit suite, debug/release APK builds, signing verification, and release/artifact publication all succeeded.
+- Android 15 emulator instrumentation completed with 75 passed, 7 environment-dependent skips, and zero failures/errors (82 JUnit test cases). The skipped tests are live Shizuku/Termux integration cases whose services/apps/permissions are not present in the hosted emulator.
+- This validates the resolver instrumentation fixture correction from Workflow #1083 on the tested revision. No additional source fix was necessary.
+- Validation boundary: hosted CI build, signing, and emulator checks passed. This does not establish installation or runtime behavior on the user's physical Galaxy S21.
+
+### Audio Scribe — Local/Cloud parity project (planned; Slice A in progress, 2026-12-30)
+
+**Project objective:** Bring Cloud Audio Scribe into functional and interaction parity with Local Audio Scribe, using Local as the reference implementation. Keep Audio Scribe distinct from Video Moment, Ask Image, and Agent Chat. Do not change Local behavior merely to simplify Cloud implementation; preserve working Cloud behavior and close demonstrated parity gaps.
+
+**Shared implementation principles**
+- Use the same Audio Scribe user workflow and shared chat/message conventions across Local and Cloud. Keep provider/model eligibility separate from interface identity: any model with at least one independently verified, Gallery-executable audio operation may qualify; the Picker and operation selector expose only the operations verified for that exact provider/model.
+- Distinguish audio-clip understanding/transcription from microphone dictation. Audio Scribe attaches a clip and sends it with a user prompt; chat ASR dictation transcribes live microphone speech into composer text. They are related but separate flows and must not be conflated.
+- Keep operation categories distinct: audio understanding/transcription, audio editing, and audio generation. Do not expose editing or generation merely because a model advertises audio input/output; require exact provider route, request/response contract, Gallery adapter, tests, and current evidence.
+- Preserve explicit media-transmission consent, account authorization, pricing visibility/acknowledgement, bounded attachment processing, cancellation, no automatic replay of uncertain or billable requests, and cleanup of temporary audio bytes/streams.
+- No workflow dispatch, builds, tests, device operations, or live provider requests are authorized by this roadmap entry. The user will run validation workflows.
+
+**Slices**
+- **Slice A — Local reference and parity audit.** Map the Local Audio Scribe screen, shared chat shell, audio recording/import/normalization, audio message/history serialization, model/runtime initialization, limits, cancellation and cleanup; map Cloud Audio Scribe UI, attachments, provider routes, Picker evidence, response handling, and tests. Produce a provider/operation matrix, parity-gap list, and shared contract. No production behavior changes until the audit is complete.
+- **Slice B — Shared audio contract and model eligibility.** Define provider-neutral audio request/attachment/result/failure/session contracts; verify exact model and provider operation evidence; align Picker filtering and per-operation selection with Local/Cloud policy; reject unsupported or stale evidence fail-closed.
+- **Slice C — Cloud audio adapters and transport.** Implement or complete provider-specific transcription/understanding, editing, and generation only where documented and Gallery-renderable. Preserve MIME/format/size limits, request serialization, typed results, endpoint-family separation, cancellation, and no automatic retries for billable operations.
+- **Slice D — Lifecycle and privacy.** Align Local/Cloud session identity, cancellation/stop/reset, model/provider switching, interrupted requests, attachment retention, temporary-buffer cleanup, recording permission/consent, and persistence boundaries.
+- **Slice E — UI parity.** Bring Cloud Audio Scribe into parity with the Local reference: empty state, recorder/import, attachment preview/removal, prompt composer, operation selector, transcript/result rendering, playback where supported, history, loading/error states, and accessibility. Avoid unnecessary Local UI changes.
+- **Slice F — Regression and final audit.** Add unit and instrumentation coverage for contracts, provider serialization/parsing, capability evidence, operation selector, media limits/MIME handling, attachment lifecycle, session switching/cancellation/recovery, persistence, and Local/Cloud parity. Review the complete diff, roadmap, privacy/cost behavior, and unresolved provider/device constraints before the user-run final workflow.
+
+**Initial Slice A source findings (confirmed from branch `fix/full-unit-suite-baseline`)**
+- Local Audio Scribe is `BuiltInTaskId.LLM_ASK_AUDIO`, rendered by `LlmAskAudioScreen` through the existing `ChatViewWrapper` with audio attachment input enabled. Its empty-state copy describes one audio clip up to 30 seconds and a user prompt.
+- Local chat submission collects `ChatMessageAudioClip` items, converts them to WAV bytes with `genByteArrayForWav()`, and passes them to the local runtime as `Attachment.AudioBytes`. Runtime/session initialization enables audio input for this task.
+- Local recording uses `AudioRecorderPanel` and Android `AudioRecord` PCM capture. Local file import is a WAV path using `convertWavToMonoWithMaxSeconds`; that helper assumes a 44-byte WAV header, normalizes 8-bit PCM to 16-bit, downmixes stereo, upsamples rates below 16 kHz, and trims to 30 seconds. These assumptions and file-size/malformed-header behavior require deeper review before they become shared-contract rules.
+- Local chat also has a separate live ASR dictation path through `ChatAsrDictationViewModel` and `AsrServiceProvider`. It is not the same operation as attaching an audio clip for Audio Scribe.
+- Cloud Audio Scribe already has a task-to-interface mapping (`LLM_ASK_AUDIO` → `AUDIO_SCRIBE`), a separate Cloud screen, audio URI/recording attachments, attachment previews/state, and operation gating. Cloud attachments are bounded by the shared 12 MiB per-file contract.
+- Cloud operation taxonomy already defines transcription, editing, and generation. The current tested provider adapters establish audio transcription for Gemini GenerateContent inline audio and OpenRouter Chat Completions `input_audio`; OpenRouter MIME mapping includes WAV, MP3, M4A, AAC, OGG, FLAC, and AIFF. The provider contract/evidence registry explicitly has no verified Gallery audio-editing route, no verified OpenRouter audio-generation route, and Gemini audio-generation playback/result handling is not implemented. These operations must remain unavailable unless and until implemented and tested.
+- Existing Cloud transport tests cover Gemini and OpenRouter audio transcription request serialization and text response parsing. The source tree currently shows no dedicated ASR service unit-test suite; Slice A will verify the full test inventory and identify missing coverage rather than assume it is absent based only on filename filtering.
+- The Local and Cloud screens share message renderers and concepts but have distinct screen/composer implementations. A line-by-line parity review remains required; do not claim visual/behavioral parity based solely on shared message components.
+
+**Slice A remaining audit tasks**
+1. Trace the complete local and Cloud Audio Scribe send, history restore, retry, session reset, and response paths, including exact audio byte conversion and provider URI loading.
+2. Verify recorder permission, cancellation/disposal, empty/oversized/corrupt file behavior, MIME sniffing, duration/sample-rate/channel assumptions, memory bounds, and cleanup of PCM/WAV/base64 buffers.
+3. Reconcile exact local model audio capability/runtime flags with Cloud operation eligibility and exact provider/model evidence; distinguish audio input, output, and executable Gallery support.
+4. Compare the Local and Cloud screen states, empty state, recording/import controls, previews/removal, operation selection, message timeline, persistence, and errors.
+5. Inventory all ASR/audio-related unit and instrumentation tests, identify concrete coverage gaps, and produce the provider/operation matrix plus shared-contract recommendation.
+
+**Current status:** Slice A is underway. The findings above are source inspection only; no production source changes, builds, tests, emulator runs, device checks, or live provider calls have been performed for Audio Scribe.
