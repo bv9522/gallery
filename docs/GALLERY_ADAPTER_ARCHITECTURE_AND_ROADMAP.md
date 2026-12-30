@@ -1137,3 +1137,12 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 - Gemini exact-model test failure: the transport's early exact-model guard correctly rejects `gemini-2.5-flash-image` with `The exact Gemini model is not documented for Gallery's Interactions image adapter.` The test was asserting the related but different capability-discovery diagnostic. Updated the assertion to match the transport's actual fail-closed diagnostic; dispatch remains blocked.
 - Both corrections are test-only. No production behavior or eligibility gate was relaxed.
 - Validation boundary: #1078 remains failed. These assertion changes have not yet been exercised by another workflow. No JVM pass, adapter-evidence generation, APK build/signing, Android 15 instrumentation, provider inference, or physical-device validation is claimed.
+
+
+## Workflow #1079 — Gemini image-edit capability preflight assertion
+
+- Run: `52824155281`; branch: `fix/full-unit-suite-baseline`; tested revision: `9baca15473dfeaa2dbb8e99a223fccc676965c88`.
+- Fast static checks passed. Production and test Kotlin compilation passed. The JVM suite completed **909 tests; 1 failed**. Adapter evidence, APK build/signing, and Android 15 instrumentation were skipped because the JVM suite failed.
+- The remaining failure was isolated to `geminiGenerateContentOnlyImageModelIsRejectedBeforeInteractionsDispatch`. Its fixture uses `geminiImageEditingRequest()`, and the transport calls `preflightCloudRequest` before its local Interactions exact-model guard. Capability preflight therefore rejects the unsupported exact model first, with the documented Interactions image generation/editing capability diagnostic. The test incorrectly expected the later transport-guard diagnostic, which is unreachable for this fixture.
+- Corrected only the assertion to expect the capability-preflight diagnostic. The production preflight order and fail-closed model eligibility remain unchanged; no request can reach the provider.
+- Validation boundary: #1079 remains failed. The assertion correction has not yet been exercised by another workflow. No JVM pass, adapter-evidence generation, APK build/signing, Android 15 instrumentation, provider inference, or physical-device validation is claimed.
