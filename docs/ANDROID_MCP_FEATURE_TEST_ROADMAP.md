@@ -3126,3 +3126,21 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Source review covered Cloud adapter attachment promotion, provider dispatch, tool-call continuation, final transcript creation, failure/cancellation cleanup, runtime attachment construction, and Cloud URI-picker grant behavior. Local recording, WAV normalization, Local runtime, and Local history behavior remain unchanged.
 - Slice D source work is complete; Slice E (UI parity) and Slice F (regression/final audit) remain.
 - No Gradle build, unit test, instrumentation test, workflow dispatch, physical-device operation, or live provider request was run. The user will run the agreed validation workflow after Audio Scribe implementation is complete.
+**Slice E — Audio Scribe UI parity (source implementation complete, 2026-12-30)**
+
+**Parity audit and changes**
+- Confirmed Local Audio Scribe is the reference for recorded clip composition, waveform playback, message timeline rendering, and the separation between attached audio clips and live ASR dictation. Audio Scribe's Local entry point exposes the clip recorder, not the Agent Chat live-dictation control; Cloud does not add an unrelated dictation control.
+- Cloud already uses the shared chat timeline and provider-neutral message body renderers. Recorded audio is represented in the user message timeline as ChatMessageAudioClip and therefore uses the same AudioPlaybackPanel waveform/playback renderer as Local.
+- Added the same waveform/playback preview to the Cloud composer for recorded audio clips. Imported audio remains a file-style attachment preview because Cloud accepts provider-supported encoded audio formats rather than normalizing all imported formats into Local PCM playback buffers.
+- Cloud Audio Scribe composer now enforces the shared one-clip-per-message and maximum-30-second contract before provider dispatch. Imported clips must have verifiable duration metadata; unknown or over-limit duration is explained before submission. This UI rule is scoped only to Audio Scribe and does not restrict generic Cloud chat audio attachments.
+- Cloud transient composer state is now keyed by both model identity and Gallery task/interface. Switching between Audio Scribe, Ask Image, Video Moment, or another Cloud chat interface cannot carry pending attachments, uncertain-turn state, or submission bookkeeping into the next interface. Interface disposal also releases the pending composer collection.
+- Existing verified-operation selection remains model/provider-evidence driven. The Audio Scribe operation selector exposes only exact operations from audioScribeOperations(); unsupported editing and generation remain unavailable. Imported/recorded clip submission still uses the transcription operation when that is the only verified media operation.
+- Camera, microphone permission prompts, attachment removal, error messaging, send/stop controls, and shared message timeline behavior remain in the Cloud shared chat shell. No Local production code was changed.
+
+**Regression coverage added**
+- Added pure state-scope coverage proving composer state keys differ across models and interfaces.
+- Added Audio Scribe composer validation tests for exactly one clip, verified duration, the 30-second boundary, and rejection above the limit.
+
+**Review boundary and remaining work**
+- Slice E source work is complete. Slice F (regression coverage and final implementation audit) remains.
+- No Gradle build, unit test, instrumentation test, workflow dispatch, physical-device operation, or live provider request was run. The user will run the agreed validation workflow after Audio Scribe implementation is complete.
