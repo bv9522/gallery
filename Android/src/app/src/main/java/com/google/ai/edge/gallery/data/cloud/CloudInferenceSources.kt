@@ -1976,7 +1976,7 @@ private const val GEMINI_INTERACTIONS_API_REVISION = "2026-05-20"
 private const val GEMINI_INTERACTIONS_ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/interactions"
 
-private suspend fun HttpResponse.readCloudBodyBounded(
+internal suspend fun HttpResponse.readCloudBodyBounded(
   provider: CloudProvider,
   maxBytes: Long = MAX_CLOUD_RESPONSE_BODY_BYTES,
 ): String {

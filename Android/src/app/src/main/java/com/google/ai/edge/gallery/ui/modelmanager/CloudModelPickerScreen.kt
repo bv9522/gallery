@@ -62,6 +62,7 @@ import com.google.ai.edge.gallery.data.cloud.ModelModality
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelPickerMode
 import com.google.ai.edge.gallery.data.cloud.CloudEmbeddingModelProjection
+import com.google.ai.edge.gallery.data.cloud.OpenRouterImageCatalogProjection
 import com.google.ai.edge.gallery.data.cloud.isEmbeddingProvider
 import com.google.ai.edge.gallery.data.cloud.isVideoMomentEligible
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
@@ -105,9 +106,23 @@ fun CloudModelPickerScreen(
   var showRebuildConfirmation by remember { mutableStateOf(false) }
 
   val snapshot = state.snapshots[provider]
+  val imageCatalogForPicker = state.openRouterImageCatalog.takeIf {
+    provider == CloudProvider.OPENROUTER &&
+      interfaceId == CloudGalleryInterface.ASK_IMAGE &&
+      provider in state.configuredProviders
+  }
+  val modelsForPicker = remember(
+    snapshot?.models, imageCatalogForPicker, provider, interfaceId,
+  ) {
+    if (provider == CloudProvider.OPENROUTER && interfaceId == CloudGalleryInterface.ASK_IMAGE) {
+      OpenRouterImageCatalogProjection.mergeModels(snapshot?.models.orEmpty(), imageCatalogForPicker)
+    } else {
+      snapshot?.models.orEmpty()
+    }
+  }
   val capabilityDiscovery = remember { CloudCapabilityDiscoveryEngine() }
-  val modelEligibility = remember(snapshot?.models, interfaceId, capabilityDiscovery) {
-    snapshot?.models.orEmpty().map { model ->
+  val modelEligibility = remember(modelsForPicker, interfaceId, capabilityDiscovery) {
+    modelsForPicker.map { model ->
       model to capabilityDiscovery.discoverInterface(model, interfaceId)
     }
   }
@@ -145,10 +160,19 @@ fun CloudModelPickerScreen(
     .map { it.model }
   val configured = provider in state.configuredProviders
   val loading = provider in state.loadingProviders
-  val activeCatalogLoading = if (
-    pickerMode.isEmbeddingProvider &&
-    provider == CloudProvider.OPENROUTER
-  ) state.loadingOpenRouterEmbeddingCatalog else loading
+  val activeCatalogLoading = when {
+    pickerMode.isEmbeddingProvider && provider == CloudProvider.OPENROUTER ->
+      state.loadingOpenRouterEmbeddingCatalog
+    interfaceId == CloudGalleryInterface.ASK_IMAGE && provider == CloudProvider.OPENROUTER ->
+      loading || state.loadingOpenRouterImageCatalog
+    else -> loading
+  }
+  val imageCatalogStale = imageCatalogForPicker?.isStale == true
+  val pickerCatalogStale = snapshot?.isStale == true || imageCatalogStale
+  val pickerCatalogTimestamp = listOfNotNull(
+    snapshot?.fetchedAtEpochMillis,
+    imageCatalogForPicker?.retrievedAtEpochMillis,
+  ).maxOrNull()
 
   Column(
     modifier = modifier.fillMaxSize().padding(20.dp),
@@ -204,12 +228,14 @@ fun CloudModelPickerScreen(
         onClick = {
           viewModel.saveApiKey(provider, apiKey.trim())
           apiKey = ""
-          if (pickerMode.isEmbeddingProvider &&
-            provider == CloudProvider.OPENROUTER
-          ) {
-            viewModel.refreshOpenRouterEmbeddingCatalog()
-          } else {
-            viewModel.refresh(provider)
+          when {
+            pickerMode.isEmbeddingProvider && provider == CloudProvider.OPENROUTER ->
+              viewModel.refreshOpenRouterEmbeddingCatalog()
+            interfaceId == CloudGalleryInterface.ASK_IMAGE && provider == CloudProvider.OPENROUTER -> {
+              viewModel.refresh(provider)
+              viewModel.refreshOpenRouterImageCatalog()
+            }
+            else -> viewModel.refresh(provider)
           }
           if (pickerMode == CloudModelPickerMode.INTERFACE_MODEL &&
             provider == CloudProvider.OPENROUTER
@@ -220,9 +246,15 @@ fun CloudModelPickerScreen(
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
           onClick = {
-            if (pickerMode.isEmbeddingProvider &&
-              provider == CloudProvider.OPENROUTER
-            ) viewModel.refreshOpenRouterEmbeddingCatalog() else viewModel.refresh(provider)
+            when {
+              pickerMode.isEmbeddingProvider && provider == CloudProvider.OPENROUTER ->
+                viewModel.refreshOpenRouterEmbeddingCatalog()
+              interfaceId == CloudGalleryInterface.ASK_IMAGE && provider == CloudProvider.OPENROUTER -> {
+                viewModel.refresh(provider)
+                viewModel.refreshOpenRouterImageCatalog()
+              }
+              else -> viewModel.refresh(provider)
+            }
           },
           enabled = !activeCatalogLoading && !state.rebuildingRegistry,
           modifier = Modifier.testTag("refresh_cloud_catalog"),
@@ -261,6 +293,11 @@ fun CloudModelPickerScreen(
     }
     state.errors[provider]?.let {
       Text("Catalog error: $it", color = MaterialTheme.colorScheme.error)
+    }
+    if (interfaceId == CloudGalleryInterface.ASK_IMAGE && provider == CloudProvider.OPENROUTER) {
+      state.openRouterImageCatalogError?.let {
+        Text("Images API catalog error: $it", color = MaterialTheme.colorScheme.error)
+      }
     }
     state.manifestActionError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     state.activeManifest?.let { manifest ->
@@ -346,14 +383,33 @@ fun CloudModelPickerScreen(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
     } else {
-      snapshot?.let {
-        if (it.isStale) {
+      if (snapshot != null || modelsForPicker.isNotEmpty()) {
+        if (pickerCatalogStale) {
+          val staleReason = listOfNotNull(
+            snapshot?.refreshError,
+            imageCatalogForPicker?.refreshError,
+            state.openRouterImageCatalogError.takeIf {
+              interfaceId == CloudGalleryInterface.ASK_IMAGE && provider == CloudProvider.OPENROUTER
+            },
+          ).firstOrNull().orEmpty()
           Text(
-            "Showing the last successful catalog. Refresh failed: ${it.refreshError.orEmpty()}",
+            if (staleReason.isBlank()) {
+              "Showing cached catalog evidence. Refresh before relying on Ask Image capabilities."
+            } else {
+              "Showing cached catalog evidence. Refresh failed: $staleReason"
+            },
             color = MaterialTheme.colorScheme.error,
           )
         }
-        Text("${compatibleModels.size} compatible models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
+        if (interfaceId == CloudGalleryInterface.ASK_IMAGE && provider == CloudProvider.OPENROUTER) {
+          Text(
+            "OpenRouter Ask Image uses its dedicated Images API catalog and per-provider endpoint records. Image pricing is per image, not token-based chat pricing.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        val refreshedAt = pickerCatalogTimestamp ?: 0L
+        Text("${compatibleModels.size} compatible models • ${modelsForPicker.size} catalog models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(refreshedAt))}")
         if (compatibleModels.isNotEmpty()) {
           CloudModelPickerModelList(
             models = compatibleModels,
@@ -372,7 +428,7 @@ fun CloudModelPickerScreen(
             AskImageExcludedModelSection(excludedImageModels)
           }
         }
-      } ?: if (loading) {
+      } else if (activeCatalogLoading) {
         CircularProgressIndicator()
       } else if (configured) {
         Text("No catalog loaded yet. Refresh to try again.")

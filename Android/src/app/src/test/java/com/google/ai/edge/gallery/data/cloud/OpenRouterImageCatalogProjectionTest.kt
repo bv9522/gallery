@@ -1,0 +1,105 @@
+package com.google.ai.edge.gallery.data.cloud
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.boolean
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OpenRouterImageCatalogProjectionTest {
+  @Test
+  fun mergesDedicatedImageEvidenceWithoutDiscardingChatEndpointEvidence() {
+    val existing = CloudModel(
+      provider = CloudProvider.OPENROUTER,
+      id = "vendor/shared-model",
+      displayName = "Shared Model",
+      providerCatalogObservedAtEpochMillis = 100L,
+      pricing = CloudModelPricing(classification = PricingClass.UNKNOWN),
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.TEXT),
+      ),
+      availability = CloudModelAvailability.AVAILABLE,
+      capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
+      modelType = CloudModelType.TEXT,
+      chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+      registryMetadata = CloudRegistryPickerMetadata(
+        stableRecordId = "registry:vendor/shared-model",
+        exactModelId = "vendor/shared-model",
+        confidence = "VERIFIED",
+        reviewStatus = "VERIFIED",
+        catalogListingState = "LISTED",
+        providerApiCapabilitiesJson = """{"api_methods":["chat.completions"],"endpoints":["/api/v1/chat/completions"]}""",
+        galleryAdapterSupport = "IMPLEMENTED",
+        accountAccess = "UNKNOWN",
+        observedAtEpochMillis = 100L,
+        fieldEvidence = emptyMap(),
+        unresolvedFields = emptySet(),
+      ),
+    )
+    val snapshot = snapshot(isStale = false)
+    val merged = OpenRouterImageCatalogProjection.mergeModels(listOf(existing), snapshot)
+
+    assertEquals(2, merged.size)
+    val enriched = merged.single { it.id == "vendor/shared-model" }
+    assertTrue(ModelModality.IMAGE in enriched.capabilities.outputModalities)
+    assertEquals(PricingClass.PAID, enriched.pricing.classification)
+    assertTrue(enriched.pricing.notes.orEmpty().contains("\$0.04 per image"))
+    val apiJson = Json.parseToJsonElement(
+      enriched.registryMetadata!!.providerApiCapabilitiesJson!!,
+    ).jsonObject
+    assertTrue(apiJson["api_methods"].toString().contains("chat.completions"))
+    assertTrue("image_api" in apiJson)
+
+    val imageOnly = merged.single { it.id == "vendor/image-only" }
+    assertEquals(CloudModelType.IMAGE, imageOnly.modelType)
+    assertEquals(CloudChatCompatibility.SPECIALIZED, imageOnly.chatCompatibility)
+    assertEquals(PricingClass.PAID, imageOnly.pricing.classification)
+    assertEquals("vendor/image-only", imageOnly.registryMetadata?.exactModelId)
+  }
+
+  @Test
+  fun staleImageCatalogCannotPresentOldPerImagePricingAsCurrent() {
+    val stale = snapshot(isStale = true)
+    val model = OpenRouterImageCatalogProjection.mergeModels(emptyList(), stale).single()
+    assertEquals(PricingClass.UNKNOWN, model.pricing.classification)
+    val imageApi = Json.parseToJsonElement(
+      model.registryMetadata!!.providerApiCapabilitiesJson!!,
+    ).jsonObject["image_api"]!!.jsonObject
+    assertTrue(imageApi["is_stale"]!!.boolean)
+  }
+
+  private fun snapshot(isStale: Boolean) = OpenRouterImageCatalogSnapshot(
+    retrievedAtEpochMillis = 1234L,
+    totalCount = 2,
+    isStale = isStale,
+    models = listOf(
+      imageModel("vendor/shared-model", "Shared Model"),
+      imageModel("vendor/image-only", "Image Only"),
+    ),
+  )
+
+  private fun imageModel(id: String, name: String) = OpenRouterImageModel(
+    id = id,
+    name = name,
+    description = "Image model",
+    inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+    outputModalities = setOf(ModelModality.IMAGE),
+    supportedParameters = setOf("input_references", "response_format"),
+    maxReferenceImages = 4,
+    endpointPath = "/api/v1/images/models/$id/endpoints",
+    providerEndpoints = listOf(
+      OpenRouterImageProviderEndpoint(
+        providerName = "Example Provider",
+        providerSlug = "example-provider",
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.IMAGE),
+        outputModalities = setOf(ModelModality.IMAGE),
+        supportedParameters = setOf("input_references", "response_format"),
+        maxReferenceImages = 4,
+        supportsStreaming = false,
+        prices = listOf(OpenRouterImagePrice("output_image", "image", 0.04)),
+      ),
+    ),
+  )
+}
