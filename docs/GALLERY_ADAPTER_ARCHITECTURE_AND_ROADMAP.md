@@ -1146,3 +1146,12 @@ Existing registered test methods were extended to cover pre-dispatch/rejected/am
 - The remaining failure was isolated to `geminiGenerateContentOnlyImageModelIsRejectedBeforeInteractionsDispatch`. Its fixture uses `geminiImageEditingRequest()`, and the transport calls `preflightCloudRequest` before its local Interactions exact-model guard. Capability preflight therefore rejects the unsupported exact model first, with the documented Interactions image generation/editing capability diagnostic. The test incorrectly expected the later transport-guard diagnostic, which is unreachable for this fixture.
 - Corrected only the assertion to expect the capability-preflight diagnostic. The production preflight order and fail-closed model eligibility remain unchanged; no request can reach the provider.
 - Validation boundary: #1079 remains failed. The assertion correction has not yet been exercised by another workflow. No JVM pass, adapter-evidence generation, APK build/signing, Android 15 instrumentation, provider inference, or physical-device validation is claimed.
+
+
+## Workflow #1080 — Gemini image rejection test diagnostic decoupling
+
+- Run: `52826682209`; branch: `fix/full-unit-suite-baseline`; tested revision: `9d5403634c9790f4789276febcf3e9858741fb74`.
+- Fast static checks passed. Production and test Kotlin compilation passed. The JVM suite completed **909 tests; 1 failed**. Adapter evidence, APK build/signing, and Android 15 instrumentation were skipped because the JVM suite failed.
+- The same Gemini exact-model rejection test failed at its diagnostic-string assertion. The previous correction guessed which fail-closed layer would reject first, but the test fixture's projected operation evidence can be rejected by the authoritative `CloudOperationResolver` before reaching the transport's model-ID guard. The test was therefore coupled to an internal rejection ordering and message that is not the behavior it is intended to protect.
+- Corrected the regression assertion to verify the stable contract: the unsupported image operation throws a `CloudProviderException` with `INVALID_REQUEST`, supplies a non-empty diagnostic, and makes **zero HTTP attempts**. No production behavior, capability policy, or rejection ordering was changed.
+- Validation boundary: #1080 remains failed. This test correction has not yet been exercised by another workflow. No JVM pass, adapter-evidence generation, APK build/signing, Android 15 instrumentation, provider inference, or physical-device validation is claimed.
