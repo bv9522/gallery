@@ -958,76 +958,77 @@ class NativeAgentRuntimeExecutor(
     val result = mutableListOf<CloudChatAttachment>()
     try {
       attachments.forEachIndexed { index, attachment ->
-      val (displayName, mimeType, bytes) = when (attachment) {
-        is Attachment.ImageBitmap ->
-          Triple(attachment.displayName ?: "image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
-        is Attachment.ImageUri -> {
-          val uri = Uri.parse(attachment.uri)
-          Triple(
-            attachment.displayName ?: uri.lastPathSegment ?: "image-${index + 1}",
-            attachment.mimeType ?: context.contentResolver.getType(uri) ?: "image/jpeg",
-            readUri(context, attachment.uri),
-          )
-        }
-        is Attachment.AudioBytes ->
-          // The Cloud adapter owns and erases its handoff buffer. Copy here so cleanup never
-          // mutates the composer/session attachment object that supplied the original PCM/WAV.
-          Triple(attachment.displayName ?: "audio-${index + 1}.wav", attachment.mimeType ?: "audio/wav", attachment.audioBytes.copyOf())
-        is Attachment.AudioUri -> {
-          val uri = Uri.parse(attachment.uri)
-          Triple(
-            attachment.displayName ?: uri.lastPathSegment ?: "audio-${index + 1}",
-            attachment.mimeType ?: context.contentResolver.getType(uri) ?: "audio/wav",
-            readUri(context, attachment.uri),
-          )
-        }
-        is Attachment.File -> {
-          val uri = Uri.parse(attachment.path)
-          val name = attachment.displayName ?: uri.lastPathSegment ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
-          val bytes = if (uri.scheme == "content" || uri.scheme == "file") {
-            readUri(context, attachment.path)
-          } else {
-            val file = File(attachment.path)
-            require(file.isFile) { "Attached file is unavailable: ${attachment.path}" }
-            require(file.length() <= MAX_ATTACHMENT_BYTES) { "Attached file exceeds the 16 MiB limit." }
-            file.readBytes()
+        val (displayName, mimeType, bytes) = when (attachment) {
+          is Attachment.ImageBitmap ->
+            Triple(attachment.displayName ?: "image-${index + 1}.png", "image/png", attachment.bitmap.toPngBytes())
+          is Attachment.ImageUri -> {
+            val uri = Uri.parse(attachment.uri)
+            Triple(
+              attachment.displayName ?: uri.lastPathSegment ?: "image-${index + 1}",
+              attachment.mimeType ?: context.contentResolver.getType(uri) ?: "image/jpeg",
+              readUri(context, attachment.uri),
+            )
           }
-          Triple(name, attachment.mimeType, bytes)
-        }
-      }
-      try {
-        require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
-          "Attached file must be non-empty and no larger than 16 MiB."
-        }
-        val audioDurationMillis = when (attachment) {
-          is Attachment.AudioBytes -> attachment.durationMillis
-          is Attachment.AudioUri -> attachment.durationMillis
-          else -> null
-        }
-        val imageBounds =
-          if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
-            decodeCloudImageBounds(bytes, mimeType)
-          } else {
-            null
+          is Attachment.AudioBytes ->
+            // The Cloud adapter owns and erases its handoff buffer. Copy here so cleanup never
+            // mutates the composer/session attachment object that supplied the original PCM/WAV.
+            Triple(
+            attachment.displayName ?: "audio-${index + 1}.wav",
+            attachment.mimeType ?: "audio/wav",
+            attachment.audioBytes.copyOf(),
+          )
+          is Attachment.AudioUri -> {
+            val uri = Uri.parse(attachment.uri)
+            Triple(
+              attachment.displayName ?: uri.lastPathSegment ?: "audio-${index + 1}",
+              attachment.mimeType ?: context.contentResolver.getType(uri) ?: "audio/wav",
+              readUri(context, attachment.uri),
+            )
           }
-        result += CloudChatAttachment(
-          displayName = displayName,
-          mimeType = mimeType,
-          bytes = bytes,
-          imageWidth = imageBounds?.first,
-          imageHeight = imageBounds?.second,
-          durationMillis = audioDurationMillis,
-        )
-      } catch (failure: Throwable) {
-        if (com.google.ai.edge.gallery.data.cloud.attachmentModalityForMimeType(
-            mimeType,
-          ) == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
-        ) {
-          bytes.fill(0)
+          is Attachment.File -> {
+            val uri = Uri.parse(attachment.path)
+            val name = attachment.displayName ?: uri.lastPathSegment ?: File(attachment.path).name.ifBlank { "attachment-${index + 1}" }
+            val bytes = if (uri.scheme == "content" || uri.scheme == "file") {
+              readUri(context, attachment.path)
+            } else {
+              val file = File(attachment.path)
+              require(file.isFile) { "Attached file is unavailable: ${attachment.path}" }
+              require(file.length() <= MAX_ATTACHMENT_BYTES) { "Attached file exceeds the 16 MiB limit." }
+              file.readBytes()
+            }
+            Triple(name, attachment.mimeType, bytes)
+          }
         }
-        throw failure
-      }
-      }
+        try {
+          require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
+            "Attached file must be non-empty and no larger than 16 MiB."
+          }
+          val audioDurationMillis = when (attachment) {
+            is Attachment.AudioBytes -> attachment.durationMillis
+            is Attachment.AudioUri -> attachment.durationMillis
+            else -> null
+          }
+          val imageBounds =
+            if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
+              decodeCloudImageBounds(bytes, mimeType)
+            } else {
+              null
+            }
+          result += CloudChatAttachment(
+            displayName = displayName,
+            mimeType = mimeType,
+            bytes = bytes,
+            imageWidth = imageBounds?.first,
+            imageHeight = imageBounds?.second,
+            durationMillis = audioDurationMillis,
+          )
+        } catch (failure: Throwable) {
+          if (attachment is Attachment.AudioBytes || attachment is Attachment.AudioUri) {
+            bytes.fill(0)
+          }
+          throw failure
+        }
+        }
       require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {
         "Combined cloud attachments must not exceed 12 MiB per message."
       }
