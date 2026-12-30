@@ -841,7 +841,11 @@ data: [DONE]
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       listOf(
-        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment("photo.png", "image/png", byteArrayOf(1, 2)),
+        CloudOperation.IMAGE_UNDERSTANDING to CloudChatAttachment(
+        "photo.png",
+        "image/png",
+        byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+      ),
         CloudOperation.AUDIO_TRANSCRIPTION to CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2)),
         CloudOperation.VIDEO_ANALYSIS to CloudChatAttachment("clip.mp4", "video/mp4", byteArrayOf(1, 2)),
         CloudOperation.DOCUMENT_ANALYSIS to CloudChatAttachment("notes.pdf", "application/pdf", byteArrayOf(1, 2)),
@@ -1053,7 +1057,7 @@ data: [DONE]
       assertEquals("A blue square.", result.text)
       assertEquals("gemini-test-key", capturedKey)
       assertTrue(capturedBody.contains("\"mimeType\":\"image/png\""))
-      assertTrue(capturedBody.contains("\"data\":\"AQI=\""))
+      assertTrue(capturedBody.contains("\"data\":\"iVBORw0KGgo=\""))
     } finally {
       client.close()
     }
@@ -1085,7 +1089,6 @@ data: [DONE]
         result.images.single().copyBytes().toList(),
       )
       assertTrue(capturedBody.contains("\"response_format\":{\"type\":\"image\"}"))
-      assertTrue(capturedBody.contains("\"store\":false"))
     } finally {
       client.close()
     }
@@ -1163,7 +1166,7 @@ data: [DONE]
   }
 
   @Test
-  fun geminiImageInteractionUsesStatelessStorePolicy() = runBlocking {
+  fun geminiImageInteractionOmitsUnsupportedStateFields() = runBlocking {
     var capturedBody = ""
     val client = HttpClient(MockEngine { request ->
       capturedBody = (request.body as TextContent).text
@@ -1179,7 +1182,7 @@ data: [DONE]
         FakeCloudCredentialStore(mapOf(CloudProvider.GEMINI_DEVELOPER to "gemini-test-key")),
       )
       source.generate(geminiImageGenerationRequest())
-      assertTrue(capturedBody.contains("\"store\":false"))
+      assertFalse(capturedBody.contains("\"store\""))
       assertFalse(capturedBody.contains("\"background\""))
       assertFalse(capturedBody.contains("\"previous_interaction_id\""))
     } finally {

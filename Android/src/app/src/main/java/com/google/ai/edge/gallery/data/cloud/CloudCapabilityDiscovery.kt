@@ -244,7 +244,7 @@ enum class GalleryAdapterTestCase(
   GEMINI_IMAGE_EDITING_JSON("CloudInferenceTransportTest", "geminiImageEditingSerializesReferenceImageAndParsesInlineImage"),
   GEMINI_IMAGE_OUTPUT_VALIDATION("CloudInferenceTransportTest", "geminiRejectsMalformedGeneratedImageParts"),
   GEMINI_IMAGE_INTERACTION_HEADERS("CloudInferenceTransportTest", "geminiImageInteractionUsesApiRevisionAndApiKeyHeaders"),
-  GEMINI_IMAGE_INTERACTION_STORE_POLICY("CloudInferenceTransportTest", "geminiImageInteractionUsesStatelessStorePolicy"),
+  GEMINI_IMAGE_INTERACTION_STATELESS_REQUEST("CloudInferenceTransportTest", "geminiImageInteractionOmitsUnsupportedStateFields"),
   GEMINI_IMAGE_INTERACTION_ERROR("CloudInferenceTransportTest", "geminiImageInteractionNormalizesProviderError"),
   IMAGE_INPUT_COUNT_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsMoreThanTenImagesBeforeEitherProviderDispatches"),
   IMAGE_REQUEST_PAYLOAD_LIMIT("CloudInferenceTransportTest", "imageUnderstandingRejectsAggregatePayloadOverLimitBeforeDispatch"),
@@ -468,7 +468,7 @@ private fun requiredGalleryAdapterTestCoverage(
         GalleryAdapterTestCase.GEMINI_IMAGE_EDITING_JSON,
         GalleryAdapterTestCase.GEMINI_IMAGE_OUTPUT_VALIDATION,
         GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_HEADERS,
-        GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_STORE_POLICY,
+        GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_STATELESS_REQUEST,
         GalleryAdapterTestCase.GEMINI_IMAGE_INTERACTION_ERROR,
         GalleryAdapterTestCase.GEMINI_AUTH_FAILURE,
         GalleryAdapterTestCase.GEMINI_TRANSIENT_FAILURE,
@@ -1265,10 +1265,10 @@ class CloudCapabilityDiscoveryEngine(
       gemini(
         CloudOperation.IMAGE_EDITING,
         method = "interactions",
-        request = "Gemini Interactions JSON; image and text content blocks; response_format type image; store=false",
+        request = "Gemini Interactions JSON; image and text content blocks; response_format type image; no background or previous_interaction_id",
         response = "Interaction resource with model_output image content blocks and output_image fallback",
         source = GEMINI_IMAGE_EDITING_DOC,
-        lifecycle = "Synchronous interaction create; store=false; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates",
+        lifecycle = "Synchronous interaction create; no background or previous_interaction_id; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates",
         endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions",
         streamingEndpoint = null,
         apiFamily = CloudProviderApiFamily.GEMINI_INTERACTIONS,
@@ -1278,10 +1278,10 @@ class CloudCapabilityDiscoveryEngine(
       gemini(
         CloudOperation.IMAGE_GENERATION,
         method = "interactions",
-        request = "Gemini Interactions JSON; text content block; response_format type image; store=false",
+        request = "Gemini Interactions JSON; text content block; response_format type image; no background or previous_interaction_id",
         response = "Interaction resource with model_output image content blocks and output_image fallback",
         source = GEMINI_IMAGE_GENERATION_DOC,
-        lifecycle = "Synchronous interaction create; store=false; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates",
+        lifecycle = "Synchronous interaction create; no background or previous_interaction_id; 330-second Cloud socket timeout for the documented 300-second provider ceiling; no retry of billable image operations; cancellation propagates",
         endpoint = "https://generativelanguage.googleapis.com/v1beta/interactions",
         streamingEndpoint = null,
         apiFamily = CloudProviderApiFamily.GEMINI_INTERACTIONS,
@@ -1425,7 +1425,7 @@ class CloudCapabilityDiscoveryEngine(
           } else if (provider == CloudProvider.GEMINI_DEVELOPER &&
             operation in setOf(CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION)
           ) {
-            "Single synchronous Gemini Interactions request with store=false and a 330-second Cloud socket timeout for the documented 300-second provider ceiling; no background polling or SSE; billable image requests are never automatically retried."
+            "Single synchronous Gemini Interactions request with no background/previous_interaction_id and a 330-second Cloud socket timeout for the documented 300-second provider ceiling; no background polling or SSE; billable image requests are never automatically retried."
           } else if (provider == CloudProvider.GEMINI_DEVELOPER) {
             "GenerateContent JSON and streamGenerateContent SSE; bounded idle timeout and coroutine cancellation."
           } else {
@@ -1472,14 +1472,14 @@ class CloudCapabilityDiscoveryEngine(
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.DOCUMENT_ANALYSIS), listOf(GEMINI_CONTENT_DOC, "https://ai.google.dev/gemini-api/docs/document-processing"))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_EDITING,
         setOf(ModelModality.TEXT, ModelModality.IMAGE),
-        "Gemini Interactions input image and text content blocks; response_format type image; store=false",
+        "Gemini Interactions input image and text content blocks; response_format type image; no background or previous_interaction_id",
         "Stateless POST /v1beta/interactions with inline base64 reference images and explicit Api-Revision",
         "Interaction model_output image blocks and output_image fallback; bounded base64/MIME/signature validation",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_EDITING),
         listOf(GEMINI_IMAGE_EDITING_DOC, GEMINI_IMAGE_MODEL_CAPABILITY_DOC))
       adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_GENERATION,
         setOf(ModelModality.TEXT),
-        "Gemini Interactions input text content block; response_format type image; store=false",
+        "Gemini Interactions input text content block; response_format type image; no background or previous_interaction_id",
         "Stateless POST /v1beta/interactions with text prompt and explicit Api-Revision",
         "Interaction model_output image blocks and output_image fallback; bounded base64/MIME/signature validation",
         requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.IMAGE_GENERATION),

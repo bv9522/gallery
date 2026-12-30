@@ -50,9 +50,26 @@ import com.google.ai.edge.gallery.data.cloud.GalleryAdapterTestCase
 import com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence
 import org.junit.After
 import org.junit.Before
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class CloudAgentModelAdapterTest {
+  @Before
+  fun installPassingValidationEvidence() {
+    com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence.installForTest(
+      com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence.validForTest(
+        "0123456789abcdef0123456789abcdef01234567",
+        com.google.ai.edge.gallery.data.cloud.GalleryAdapterTestCase.entries.map { it.name }.toSet(),
+      ),
+    )
+  }
+
+  @After
+  fun clearValidationEvidence() {
+    com.google.ai.edge.gallery.data.cloud.GalleryAdapterValidationEvidence.installForTest(null)
+  }
+
   @Before
   fun installPassingValidationEvidenceForTests() {
     GalleryAdapterValidationEvidence.installForTest(
@@ -683,8 +700,7 @@ class CloudAgentModelAdapterTest {
     adapter.setPendingAttachments(emptyList(), CloudOperation.IMAGE_GENERATION)
 
     val failure = runCatching {
-      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Generate an image."))
-      )
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Generate an image.")))
     }.exceptionOrNull()
 
     assertTrue(failure is CloudProviderException)

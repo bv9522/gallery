@@ -633,7 +633,6 @@ class GeminiDeveloperInferenceSource @Inject constructor(
           })
         }
       }
-      put("store", false)
       putJsonObject("response_format") {
         put("type", "image")
       }
