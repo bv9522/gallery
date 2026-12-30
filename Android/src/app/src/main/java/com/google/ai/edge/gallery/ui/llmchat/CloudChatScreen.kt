@@ -619,7 +619,10 @@ fun CloudChatScreen(
           } else {
             null
           }
-        if (modality == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO) {
+        if (
+          cloudChatInterface == CloudGalleryInterface.AUDIO_SCRIBE &&
+          modality == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO
+        ) {
           val existingAudioClipCount = pendingCloudAttachments.count {
             attachmentModalityForMimeType(it.mimeType) == ModelModality.AUDIO
           }
@@ -1599,10 +1602,12 @@ fun CloudChatScreen(
                   val existingAudioClipCount = pendingCloudAttachments.count {
                     attachmentModalityForMimeType(it.mimeType) == ModelModality.AUDIO
                   }
-                  cloudAudioAttachmentValidationError(existingAudioClipCount, durationMillis)?.let {
+                  if (cloudChatInterface == CloudGalleryInterface.AUDIO_SCRIBE) {
+                    cloudAudioAttachmentValidationError(existingAudioClipCount, durationMillis)?.let {
                     cloudAttachmentError = it
                     cloudShowAudioRecorder = false
-                    return@AudioRecorderPanel
+                      return@AudioRecorderPanel
+                    }
                   }
                   val message = com.google.ai.edge.gallery.ui.common.chat.ChatMessageAudioClip(
                     audioData = clip.audioData,
