@@ -978,6 +978,68 @@ class CloudAgentModelAdapterTest {
   }
 
   @Test
+  fun audioScribeErasesPendingAudioWhenHandoffIsReplacedOrSessionCloses() {
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "unused") },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    val replacedBytes = byteArrayOf(1, 2, 3)
+    val retainedBytes = byteArrayOf(4, 5, 6)
+
+    adapter.setPendingAttachments(
+      listOf(CloudChatAttachment("old.wav", "audio/wav", replacedBytes)),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+    adapter.setPendingAttachments(
+      listOf(CloudChatAttachment("new.wav", "audio/wav", retainedBytes)),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+
+    assertArrayEquals(byteArrayOf(0, 0, 0), replacedBytes)
+    adapter.close()
+    assertArrayEquals(byteArrayOf(0, 0, 0), retainedBytes)
+  }
+
+  @Test
+  fun audioScribeErasesOwnedPayloadAfterSuccessfulTranscription() = runBlocking {
+    val audioModel = freeToolModel().copy(
+      capabilities = freeToolModel().capabilities.copy(
+        inputModalities = setOf(
+          com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO,
+        ),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+      ),
+    )
+    val ownedBytes = byteArrayOf(7, 8, 9)
+    val adapter = CloudAgentModelAdapter(
+      model = audioModel,
+      inferenceSource = FakeCloudInferenceSource { CloudInferenceResult(text = "Transcript.") },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(
+      listOf(CloudChatAttachment("voice.wav", "audio/wav", ownedBytes, durationMillis = 1_000)),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+
+    val response = adapter.generate(
+      listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe this clip."))
+    )
+
+    assertTrue(response is AgentModelResponse.FinalAnswer)
+    assertArrayEquals(byteArrayOf(0, 0, 0), ownedBytes)
+    assertTrue(adapter.conversationHistory().none { it.attachments.isNotEmpty() })
+  }
+
+  @Test
   fun audioScribeRequiresSessionIdentityBeforeProviderDispatch() = runBlocking {
     var providerCalls = 0
     val adapter = CloudAgentModelAdapter(
