@@ -1171,8 +1171,10 @@ data: [DONE]
         )),
       )
       val failure = runCatching { source.generate(unsupported) }.exceptionOrNull()
-      assertTrue(failure is IllegalArgumentException)
-      assertTrue(failure?.message.orEmpty().contains("not documented"))
+      assertTrue(failure is CloudProviderException)
+      assertEquals(CloudProviderErrorKind.INVALID_REQUEST,
+        (failure as CloudProviderException).normalizedError.kind)
+      assertTrue(failure.message.orEmpty().contains("not in the documented Interactions API"))
       assertEquals(0, attempts)
     } finally {
       client.close()
