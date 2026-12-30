@@ -78,6 +78,9 @@ data class AudioScribeTurnRequest(
     }
     if (operation == AudioScribeOperation.TRANSCRIPTION) {
       require(attachments.size == 1) { "Audio transcription requires exactly one audio clip." }
+      require(attachments.single().durationMillis != null) {
+        "Audio clip duration could not be verified. Choose an audio file with readable duration metadata. No request was sent."
+      }
     }
   }
 }

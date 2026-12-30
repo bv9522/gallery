@@ -2978,7 +2978,7 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - This validates the resolver instrumentation fixture correction from Workflow #1083 on the tested revision. No additional source fix was necessary.
 - Validation boundary: hosted CI build, signing, and emulator checks passed. This does not establish installation or runtime behavior on the user's physical Galaxy S21.
 
-### Audio Scribe — Local/Cloud parity project (Slices A–B complete; Slice C queued, 2026-12-30)
+### Audio Scribe — Local/Cloud parity project (Slices A–C source work complete; Slice D queued, 2026-12-30)
 
 **Project objective:** Bring Cloud Audio Scribe into functional and interaction parity with Local Audio Scribe, using Local as the reference implementation. Keep Audio Scribe distinct from Video Moment, Ask Image, and Agent Chat. Do not change Local behavior merely to simplify Cloud implementation; preserve working Cloud behavior and close demonstrated parity gaps.
 
@@ -3071,7 +3071,7 @@ The following is the reconciled, visible Native Commands catalog derived from th
 
 **Source changes**
 - Added provider-neutral AudioScribeContract.kt with operation identities, attachment descriptors, turn request, typed transcript/audio-artifact results, and typed failure categories.
-- The request enforces one attached clip, requires one clip for transcription, and validates known duration against the shared 30-second maximum. MIME metadata is validated as audio, while encoding and byte-size ceilings remain runtime/provider-specific.
+- The request enforces one attached clip, requires one clip and verifiable duration for transcription, and validates it against the shared 30-second maximum. MIME metadata is validated as audio, while encoding and byte-size ceilings remain runtime/provider-specific.
 - The contract carries stable ChatModelIdentity, session/turn IDs, explicit media-transmission consent, and paid/unknown-cost acknowledgement. It intentionally carries no raw bytes, URI grant, provider endpoint, or provider-specific payload.
 - Added a Cloud model projection helper that lists only operations for which the exact provider/model currently passes Gallery's complete adapter evidence gate. Both Cloud interface eligibility discovery and the Cloud chat operation selector now source the Audio Scribe operation set from the shared operation enum rather than maintaining separate hand-written lists. Catalog audio modality alone remains insufficient.
 - Added focused contract tests for operation identity mapping, clip count/duration/MIME validation, provider MIME independence, defensive audio-artifact ownership/clearing, and fail-closed Cloud model eligibility when only audio modality (without exact evidence and a tested adapter) is present.
@@ -3079,3 +3079,29 @@ The following is the reconciled, visible Native Commands catalog derived from th
 **Validation boundary and remaining work**
 - Source and test changes are committed as the Slice B contract/eligibility implementation. Final source review confirms the shared operation list is used by Cloud interface eligibility and the Cloud operation selector, while exact-model capability and complete adapter evidence remain the eligibility gate. No Gradle build, unit test, instrumentation test, workflow dispatch, device operation, or live provider request was run; the user will run the validation workflow at the agreed project boundary.
 - Local's existing PCM/WAV execution path is intentionally unchanged; Slice C will wire the shared metadata into provider adapters without changing Local normalization.
+
+
+**Slice C — Cloud audio adapters and transport (source implementation complete, 2026-12-30)**
+
+**Provider transport baseline retained**
+- The existing Gemini transcription route remains GenerateContent inline audio (inlineData with normalized MIME and base64 bytes) and returns text.
+- The existing OpenRouter transcription route remains Chat Completions input_audio with explicit provider format mapping and returns text. Unsupported OpenRouter audio formats fail preflight before a provider request.
+- Existing CloudInferenceTransportTest coverage already exercises authenticated Gemini audio serialization/text parsing and OpenRouter input_audio serialization/format/text parsing. No alternate provider endpoint or unverified audio-generation route was added.
+- Audio editing and audio generation remain unavailable. The only Cloud Audio Scribe operation wired end-to-end in this slice is audio transcription.
+
+**Cloud adapter integration**
+- Extended the attachment handoff with optional audio duration metadata. Cloud recorded clips calculate duration from their mono PCM16 sample count and sample rate; imported content URIs use Android MediaMetadataRetriever where available.
+- NativeAgentRuntimeExecutor forwards the active runtime session identity and audio duration metadata with the bounded Cloud attachment. The Local inference path and Local WAV normalization behavior are unchanged.
+- CloudAgentModelAdapter now constructs the shared AudioScribeTurnRequest for audio transcription, including exact ChatModelSelection.Cloud identity, active session/turn IDs, prompt, attachment descriptor, explicit media consent, and cost acknowledgement. It then projects the shared operation into the existing CloudInferenceRequest and provider transports.
+- The adapter uses exact-model supportsGalleryOperation(AUDIO_TRANSCRIPTION) evidence rather than relying on generic GenerateContent eligibility. It rejects missing session identity, multiple clips, unsupported MIME, unknown duration, and known duration above 30 seconds before provider dispatch.
+- Cloud attachment duration metadata is optional at the generic attachment layer so Video Moment and other media workflows do not inherit Audio Scribe's 30-second cap. Audio Scribe's shared request contract applies that cap specifically to its own clip workflow.
+- Audio transcription bypasses bounded automatic retry in both streaming and non-streaming dispatch. A provider failure with uncertain billable execution is not automatically replayed.
+
+**Regression coverage added**
+- Added adapter tests for contract-to-CloudInferenceRequest projection, exact Audio Scribe operation evidence, missing session identity, multiple-clip rejection before provider dispatch, and no automatic retry after an ambiguous provider failure.
+- Added contract tests for duration metadata propagation, fail-closed handling when duration is unknown, and rejection of known clips over 30 seconds or duration metadata on non-audio attachments.
+- Existing Gemini and OpenRouter transport tests remain the provider serialization/parsing regression coverage. The full validation workflow has not been run.
+
+**Slice C completion boundary**
+- Source integration and source review are complete. No Gradle build, unit test, instrumentation test, workflow dispatch, physical-device operation, or live provider request was run; the user will run the agreed validation workflow after Audio Scribe implementation is complete.
+- Slice D will audit cancellation, session reset/switching, buffer erasure and retained references, URI permission lifecycle, temporary data cleanup, and the deliberate no-replay boundary. Slice E will complete UI parity; Slice F will add remaining end-to-end regression coverage and final audit.

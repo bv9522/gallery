@@ -16,6 +16,11 @@
 
 package com.google.ai.edge.gallery.agent.coordinator
 
+import com.google.ai.edge.gallery.data.audio.AudioScribeAttachmentDescriptor
+import com.google.ai.edge.gallery.data.audio.AudioScribeOperation
+import com.google.ai.edge.gallery.data.audio.AudioScribeTurnRequest
+import com.google.ai.edge.gallery.data.cloud.ChatModelSelection
+import com.google.ai.edge.gallery.data.cloud.identity
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
@@ -48,6 +53,7 @@ interface CloudAttachmentAwareAgentModel {
   fun setPendingAttachments(
     attachments: List<CloudChatAttachment>,
     operation: CloudOperation? = null,
+    sessionId: String? = null,
     onRequestSubmitted: suspend () -> Unit = {},
   )
 }
@@ -83,16 +89,20 @@ class CloudAgentModelAdapter(
   @Volatile private var activeTurnAttachments: List<CloudChatAttachment> = emptyList()
   @Volatile private var pendingOperation: CloudOperation? = null
   @Volatile private var activeTurnOperation: CloudOperation? = null
+  @Volatile private var pendingSessionId: String? = null
+  @Volatile private var activeTurnSessionId: String? = null
   @Volatile private var requestSubmissionCallback: (suspend () -> Unit)? = null
   @Volatile private var requestSubmissionNotified = false
 
   override fun setPendingAttachments(
     attachments: List<CloudChatAttachment>,
     operation: CloudOperation?,
+    sessionId: String?,
     onRequestSubmitted: suspend () -> Unit,
   ) {
     pendingAttachments = attachments.toList()
     pendingOperation = operation
+    pendingSessionId = sessionId
     requestSubmissionCallback = onRequestSubmitted
     requestSubmissionNotified = false
   }
@@ -151,6 +161,8 @@ class CloudAgentModelAdapter(
     activeTurnAttachments = emptyList()
     pendingOperation = null
     activeTurnOperation = null
+    pendingSessionId = null
+    activeTurnSessionId = null
     requestSubmissionCallback = null
     requestSubmissionNotified = false
     latestConversationHistory = emptyList()
@@ -178,12 +190,15 @@ class CloudAgentModelAdapter(
         turnStartedAtNanos = System.nanoTime()
         activeTurnAttachments = pendingAttachments
         activeTurnOperation = pendingOperation
+        activeTurnSessionId = pendingSessionId
         pendingAttachments = emptyList()
         pendingOperation = null
+        pendingSessionId = null
         requestSubmissionNotified = false
       }
       val hasOperationAdapter =
-        if (activeTurnOperation == CloudOperation.IMAGE_EDITING ||
+        if (activeTurnOperation == CloudOperation.AUDIO_TRANSCRIPTION ||
+          activeTurnOperation == CloudOperation.IMAGE_EDITING ||
           activeTurnOperation == CloudOperation.IMAGE_GENERATION
         ) {
           model.supportsGalleryOperation(checkNotNull(activeTurnOperation))
@@ -199,6 +214,35 @@ class CloudAgentModelAdapter(
       // receive no tool schemas and the coordinator exposes an empty dispatch allowlist.
       // AgentCoordinator retains its complete in-memory conversation across turns. Restored
       // history is supplied separately because the coordinator starts empty after session restore.
+      val audioScribeTurn = if (activeTurnOperation == CloudOperation.AUDIO_TRANSCRIPTION) {
+        require(activeTurnSessionId?.isNotBlank() == true) {
+          "Audio Scribe Cloud request is missing its active session identity. No request was sent."
+        }
+        require(activeTurnAttachments.size == 1) {
+          "Audio Scribe accepts exactly one audio clip per turn. No request was sent."
+        }
+        val attachment = activeTurnAttachments.single()
+        AudioScribeTurnRequest(
+          sessionId = checkNotNull(activeTurnSessionId),
+          turnId = "cloud-turn-$userTurnCount",
+          modelIdentity = ChatModelSelection.Cloud(model).identity,
+          prompt = messages.lastOrNull { it.role == AgentMessage.Role.USER }?.content.orEmpty(),
+          operation = AudioScribeOperation.TRANSCRIPTION,
+          attachments = listOf(
+            AudioScribeAttachmentDescriptor(
+              displayName = attachment.displayName,
+              mimeType = attachment.mimeType,
+              encodedByteCount = attachment.bytes.size.toLong(),
+              durationMillis = attachment.durationMillis,
+            ),
+          ),
+          mediaTransmissionConsentGranted = cloudDataConsentGranted,
+          paidOrUnknownCostAcknowledged =
+            paidOrUnknownAcknowledged || model.pricing.classification == PricingClass.FREE,
+        )
+      } else {
+        null
+      }
       val transcript = initialCloudMessages + toCloudMessages(messages, activeTurnAttachments)
       val cloudMessages = buildList {
         systemInstruction?.takeIf { it.isNotBlank() }?.let {
@@ -237,10 +281,10 @@ class CloudAgentModelAdapter(
         stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED &&
           activeTurnOperation != CloudOperation.IMAGE_EDITING &&
           activeTurnOperation != CloudOperation.IMAGE_GENERATION,
-        consentGranted = cloudDataConsentGranted,
-        paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
-          model.pricing.classification == PricingClass.FREE,
-        operation = activeTurnOperation ?: if (activeTurnAttachments.isEmpty()) {
+        consentGranted = audioScribeTurn?.mediaTransmissionConsentGranted ?: cloudDataConsentGranted,
+        paidOrUnknownAcknowledged = audioScribeTurn?.paidOrUnknownCostAcknowledged
+          ?: (paidOrUnknownAcknowledged || model.pricing.classification == PricingClass.FREE),
+        operation = audioScribeTurn?.operation?.cloudOperation ?: activeTurnOperation ?: if (activeTurnAttachments.isEmpty()) {
           CloudOperation.TEXT_CONVERSATION
         } else {
           throw IllegalArgumentException(
@@ -253,7 +297,15 @@ class CloudAgentModelAdapter(
         requestSubmissionCallback?.invoke()
       }
       if (inferenceRequest.stream) {
-        inferenceSource.streamWithBoundedRetry(inferenceRequest).collect { event ->
+        val eventFlow =
+          if (audioScribeTurn != null) {
+            // Audio transcription may be billable. Never replay it after an ambiguous provider
+            // failure, even when the stream has not emitted a visible token yet.
+            inferenceSource.stream(inferenceRequest)
+          } else {
+            inferenceSource.streamWithBoundedRetry(inferenceRequest)
+          }
+        eventFlow.collect { event ->
           require(completed == null) {
             "Cloud provider emitted an event after its terminal completion event."
           }
@@ -276,10 +328,11 @@ class CloudAgentModelAdapter(
         // or unknown. Use the normalized non-streaming adapter and deliver its complete text once.
         val result = if (
           activeTurnOperation == CloudOperation.IMAGE_EDITING ||
-          activeTurnOperation == CloudOperation.IMAGE_GENERATION
+          activeTurnOperation == CloudOperation.IMAGE_GENERATION ||
+          audioScribeTurn != null
         ) {
-          // Image generation/editing is billable and non-idempotent; never replay a request after
-          // an ambiguous transport failure, even when no response bytes reached the client.
+          // Image generation/editing and audio transcription may be billable and non-idempotent;
+          // never replay them after an ambiguous transport failure, even before response bytes arrive.
           inferenceSource.generate(inferenceRequest.copy(stream = false))
         } else {
           inferenceSource.generateWithBoundedRetry(inferenceRequest.copy(stream = false))
@@ -443,6 +496,7 @@ class CloudAgentModelAdapter(
         if (response.text.isNotEmpty()) completedTranscript + CloudChatMessage(CloudMessageRole.ASSISTANT, response.text)
         else completedTranscript
       activeTurnAttachments = emptyList()
+      activeTurnSessionId = null
       return AgentModelResponse.FinalAnswer(response.text, response.images)
     } catch (failure: Throwable) {
       responseImageArtifacts.forEach { it.clear() }
@@ -450,6 +504,8 @@ class CloudAgentModelAdapter(
       // another turn or session close. Successful tool-call returns keep the buffers alive.
       pendingAttachments = emptyList()
       activeTurnAttachments = emptyList()
+      pendingSessionId = null
+      activeTurnSessionId = null
       throw failure
     }
   }

@@ -461,7 +461,11 @@ class NativeAgentRuntimeExecutor(
               throw IllegalArgumentException("Unknown Cloud operation '$value'. No request was sent.")
             }
           }
-          activeModel.setPendingAttachments(cloudAttachments, requestedOperation) {
+          activeModel.setPendingAttachments(
+            cloudAttachments,
+            requestedOperation,
+            sessionId,
+          ) {
             if (!requestSubmitted) {
               requestSubmitted = true
               emit(AgentEvent.RequestSubmitted)
@@ -985,6 +989,11 @@ class NativeAgentRuntimeExecutor(
       require(bytes.isNotEmpty() && bytes.size <= MAX_ATTACHMENT_BYTES) {
         "Attached file must be non-empty and no larger than 16 MiB."
       }
+      val audioDurationMillis = when (attachment) {
+        is Attachment.AudioBytes -> attachment.durationMillis
+        is Attachment.AudioUri -> attachment.durationMillis
+        else -> null
+      }
       val imageBounds =
         if (mimeType.substringBefore(';').trim().startsWith("image/", ignoreCase = true)) {
           decodeCloudImageBounds(bytes, mimeType)
@@ -997,6 +1006,7 @@ class NativeAgentRuntimeExecutor(
         bytes = bytes,
         imageWidth = imageBounds?.first,
         imageHeight = imageBounds?.second,
+        durationMillis = audioDurationMillis,
       )
     }
     require(result.sumOf { it.bytes.size.toLong() } <= MAX_CLOUD_ATTACHMENT_BYTES.toLong()) {

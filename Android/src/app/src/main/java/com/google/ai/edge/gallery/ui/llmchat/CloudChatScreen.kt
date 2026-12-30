@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.ui.llmchat
 import android.Manifest
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
@@ -211,6 +212,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+
+private fun readCloudAudioDurationMillis(context: Context, uri: Uri): Long? {
+  val retriever = MediaMetadataRetriever()
+  return try {
+    retriever.setDataSource(context, uri)
+    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+      ?.takeIf { it > 0L }
+  } catch (_: Exception) {
+    null
+  } finally {
+    runCatching { retriever.release() }
+  }
+}
+
+private fun recordedAudioDurationMillis(clip: AudioClip): Long =
+  (clip.audioData.size.toLong() * 1_000L) /
+    (clip.sampleRate.toLong().coerceAtLeast(1L) * 2L)
 
 internal fun isCloudNativeCommandsEnabled(
   initialized: Boolean,
@@ -571,11 +589,17 @@ fun CloudChatScreen(
         val preview = if (modality == com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE) {
           withContext(Dispatchers.IO) { decodeSampledBitmapFromUri(context, uri, 512, 512) }
         } else null
+        val audioDurationMillis =
+          if (modality == com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO) {
+            withContext(Dispatchers.IO) { readCloudAudioDurationMillis(context, uri) }
+          } else {
+            null
+          }
         val attachment = when (modality) {
           com.google.ai.edge.gallery.data.cloud.ModelModality.IMAGE ->
             Attachment.ImageUri(uri.toString(), displayName, mimeType)
           com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO ->
-            Attachment.AudioUri(uri.toString(), displayName, mimeType)
+            Attachment.AudioUri(uri.toString(), displayName, mimeType, audioDurationMillis)
           else -> Attachment.File(uri.toString(), mimeType, displayName)
         }
         pendingCloudAttachments.add(CloudPendingAttachment(attachment, displayName, mimeType, preview))
@@ -817,6 +841,7 @@ fun CloudChatScreen(
           ).genByteArrayForWav(),
           displayName = selected.displayName,
           mimeType = selected.mimeType,
+          durationMillis = recordedAudioDurationMillis(clip),
         )
       } ?: selected.attachment
     }
@@ -1544,7 +1569,10 @@ fun CloudChatScreen(
                   )
                   pendingCloudAttachments.add(
                     CloudPendingAttachment(
-                      attachment = Attachment.AudioBytes(message.genByteArrayForWav()),
+                      attachment = Attachment.AudioBytes(
+                        message.genByteArrayForWav(),
+                        durationMillis = recordedAudioDurationMillis(clip),
+                      ),
                       displayName = "Recorded audio clip.wav",
                       mimeType = "audio/wav",
                       audioClip = clip,

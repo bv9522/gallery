@@ -35,6 +35,7 @@ sealed interface Attachment {
     val audioBytes: ByteArray,
     val displayName: String? = null,
     val mimeType: String? = null,
+    val durationMillis: Long? = null,
   ) : Attachment {
     override fun equals(other: Any?): Boolean {
       if (this === other) return true
@@ -44,13 +45,15 @@ sealed interface Attachment {
 
       return audioBytes.contentEquals(other.audioBytes) &&
         displayName == other.displayName &&
-        mimeType == other.mimeType
+        mimeType == other.mimeType &&
+        durationMillis == other.durationMillis
     }
 
     override fun hashCode(): Int {
       var result = audioBytes.contentHashCode()
       result = 31 * result + (displayName?.hashCode() ?: 0)
       result = 31 * result + (mimeType?.hashCode() ?: 0)
+      result = 31 * result + (durationMillis?.hashCode() ?: 0)
       return result
     }
   }
@@ -59,6 +62,7 @@ sealed interface Attachment {
     val uri: String,
     val displayName: String? = null,
     val mimeType: String? = null,
+    val durationMillis: Long? = null,
   ) : Attachment
 
   data class File(

@@ -1,6 +1,7 @@
 package com.google.ai.edge.gallery.data.audio
 
 import com.google.ai.edge.gallery.data.cloud.ChatModelIdentity
+import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCapabilities
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
@@ -37,7 +38,7 @@ class AudioScribeContractTest {
   }
 
   @Test
-  fun requestRejectsMultipleClipsAndTranscriptionWithoutAClip() {
+  fun requestRejectsMultipleClipsMissingClipAndUnknownDuration() {
     assertThrows(IllegalArgumentException::class.java) {
       AudioScribeTurnRequest("s", "t", identity, "", AudioScribeOperation.TRANSCRIPTION,
         listOf(clip, clip), true, true)
@@ -45,6 +46,10 @@ class AudioScribeContractTest {
     assertThrows(IllegalArgumentException::class.java) {
       AudioScribeTurnRequest("s", "t", identity, "", AudioScribeOperation.TRANSCRIPTION,
         emptyList(), true, true)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      AudioScribeTurnRequest("s", "t", identity, "", AudioScribeOperation.TRANSCRIPTION,
+        listOf(clip.copy(durationMillis = null)), true, true)
     }
   }
 
@@ -62,6 +67,33 @@ class AudioScribeContractTest {
     assertTrue(artifact.copyBytes().contentEquals(byteArrayOf(1, 2, 3)))
     artifact.clear()
     assertFalse(artifact.copyBytes().any { it != 0.toByte() })
+  }
+
+  @Test
+  fun cloudAttachmentPreservesDurationForAudioScribeValidation() {
+    val longAttachment = CloudChatAttachment(
+      displayName = "too-long.wav",
+      mimeType = "audio/wav",
+      bytes = byteArrayOf(1, 2, 3),
+      durationMillis = 30_001,
+    )
+    assertEquals(30_001L, longAttachment.durationMillis)
+    assertThrows(IllegalArgumentException::class.java) {
+      AudioScribeAttachmentDescriptor(
+        displayName = longAttachment.displayName,
+        mimeType = longAttachment.mimeType,
+        encodedByteCount = longAttachment.bytes.size.toLong(),
+        durationMillis = longAttachment.durationMillis,
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudChatAttachment(
+        displayName = "not-audio.png",
+        mimeType = "image/png",
+        bytes = byteArrayOf(1, 2, 3),
+        durationMillis = 1_000,
+      )
+    }
   }
 
   @Test

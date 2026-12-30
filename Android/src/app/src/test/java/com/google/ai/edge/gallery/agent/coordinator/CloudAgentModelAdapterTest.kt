@@ -36,6 +36,7 @@ import com.google.ai.edge.gallery.data.cloud.CloudRegistryPickerMetadata
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
+import com.google.ai.edge.gallery.data.cloud.supportsGalleryOperation
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryGenerateContentAdapter
 import com.google.ai.edge.gallery.data.cloud.geminiFunctionCallingSupport
 import com.google.gson.JsonObject
@@ -850,6 +851,157 @@ class CloudAgentModelAdapterTest {
         providerApiCapabilitiesJson = """{"api_methods":["/v1beta/interactions"]}""",
       ),
     )
+  }
+
+  @Test
+  fun audioScribeRejectsMultipleClipsBeforeProviderDispatch() = runBlocking {
+    var providerCalls = 0
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource {
+        providerCalls++
+        CloudInferenceResult(text = "unexpected")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    val clips = listOf(
+      CloudChatAttachment("one.wav", "audio/wav", byteArrayOf(1, 2)),
+      CloudChatAttachment("two.wav", "audio/wav", byteArrayOf(3, 4)),
+    )
+    adapter.setPendingAttachments(clips, CloudOperation.AUDIO_TRANSCRIPTION, "audio-session")
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("exactly one audio clip"))
+    assertEquals(0, providerCalls)
+  }
+
+  @Test
+  fun audioScribeContractProjectsIntoProviderNeutralCloudInferenceRequest() = runBlocking {
+    val base = freeToolModel()
+    val audioModel = base.copy(
+      capabilities = base.capabilities.copy(
+        inputModalities = setOf(
+          com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO,
+        ),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+      ),
+    )
+    var capturedRequest: CloudInferenceRequest? = null
+    val adapter = CloudAgentModelAdapter(
+      model = audioModel,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "Recognized words.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(
+      listOf(
+        CloudChatAttachment(
+          displayName = "voice.wav",
+          mimeType = "audio/wav",
+          bytes = byteArrayOf(1, 2, 3),
+          durationMillis = 30_000,
+        ),
+      ),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+
+    val response = adapter.generate(
+      listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe this clip."))
+    )
+
+    assertTrue(response is AgentModelResponse.FinalAnswer)
+    assertEquals(CloudOperation.AUDIO_TRANSCRIPTION, capturedRequest?.operation)
+    assertTrue(capturedRequest?.consentGranted == true)
+    assertEquals(30_000L, capturedRequest?.messages?.last()?.attachments?.single()?.durationMillis)
+    assertEquals("voice.wav", capturedRequest?.messages?.last()?.attachments?.single()?.displayName)
+  }
+
+  @Test
+  fun audioScribeUsesVerifiedTranscriptionRouteAndDoesNotRetryAmbiguousFailures() = runBlocking {
+    val audioModel = freeToolModel().copy(
+      capabilities = freeToolModel().capabilities.copy(
+        inputModalities = setOf(
+          com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT,
+          com.google.ai.edge.gallery.data.cloud.ModelModality.AUDIO,
+        ),
+        outputModalities = setOf(com.google.ai.edge.gallery.data.cloud.ModelModality.TEXT),
+        streaming = CapabilitySupport.SUPPORTED,
+      ),
+    )
+    assertTrue(audioModel.supportsGalleryOperation(CloudOperation.AUDIO_TRANSCRIPTION))
+    var providerCalls = 0
+    val adapter = CloudAgentModelAdapter(
+      model = audioModel,
+      inferenceSource = FakeCloudInferenceSource {
+        providerCalls++
+        throw CloudProviderException(
+          provider = CloudProvider.OPENROUTER,
+          statusCode = 500,
+          message = "Ambiguous provider failure.",
+        )
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(
+      listOf(
+        CloudChatAttachment(
+          displayName = "voice.wav",
+          mimeType = "audio/wav",
+          bytes = byteArrayOf(1, 2, 3),
+          durationMillis = 30_000,
+        ),
+      ),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+      "audio-session",
+    )
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe this clip.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is CloudProviderException)
+    assertEquals(1, providerCalls)
+  }
+
+  @Test
+  fun audioScribeRequiresSessionIdentityBeforeProviderDispatch() = runBlocking {
+    var providerCalls = 0
+    val adapter = CloudAgentModelAdapter(
+      model = freeToolModel(),
+      inferenceSource = FakeCloudInferenceSource {
+        providerCalls++
+        CloudInferenceResult(text = "unexpected")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+      cloudDataConsentGranted = true,
+    )
+    adapter.setPendingAttachments(
+      listOf(CloudChatAttachment("voice.wav", "audio/wav", byteArrayOf(1, 2))),
+      CloudOperation.AUDIO_TRANSCRIPTION,
+    )
+
+    val failure = runCatching {
+      adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Transcribe.")))
+    }.exceptionOrNull()
+
+    assertTrue(failure is IllegalArgumentException)
+    assertTrue(failure?.message.orEmpty().contains("missing its active session identity"))
+    assertEquals(0, providerCalls)
   }
 
   private fun freeToolModel() = CloudModel(

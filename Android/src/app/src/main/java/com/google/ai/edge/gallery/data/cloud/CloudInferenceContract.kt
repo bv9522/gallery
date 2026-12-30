@@ -61,6 +61,8 @@ data class CloudChatAttachment(
   /** Decoded bounds for image inputs; null for legacy/non-image test fixtures and other media. */
   val imageWidth: Int? = null,
   val imageHeight: Int? = null,
+  /** Known source duration for audio clips; null when the URI/container cannot be inspected safely. */
+  val durationMillis: Long? = null,
 ) {
   init {
     require(displayName.isNotBlank()) { "Attachment display name must not be blank." }
@@ -70,6 +72,12 @@ data class CloudChatAttachment(
     require(bytes.isNotEmpty()) { "Attachment content must not be empty." }
     require(bytes.size <= MAX_CLOUD_ATTACHMENT_BYTES) {
       "Cloud attachments must not exceed 12 MiB each."
+    }
+    require(durationMillis == null || attachmentModalityForMimeType(mimeType) == ModelModality.AUDIO) {
+      "Duration metadata can only be supplied for audio attachments."
+    }
+    require(durationMillis == null || durationMillis > 0L) {
+      "Known audio duration must be positive."
     }
     require((imageWidth == null) == (imageHeight == null)) {
       "Image width and height must be supplied together."
