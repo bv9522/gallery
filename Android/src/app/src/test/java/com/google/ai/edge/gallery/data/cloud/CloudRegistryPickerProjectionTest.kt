@@ -91,6 +91,10 @@ class CloudRegistryPickerProjectionTest {
     assertEquals(8_000L, projected.capabilities.contextWindowTokens)
     assertEquals(CapabilitySupport.SUPPORTED, projected.capabilities.functionCalling)
     assertEquals(CapabilitySupport.UNKNOWN, projected.capabilities.structuredOutput)
+    assertEquals(
+      emptySet<CloudModelCapabilityEvidenceField>(),
+      projected.providerCapabilityEvidenceFields,
+    )
     assertEquals("PRESENT", projected.registryMetadata?.catalogListingState)
     assertEquals("NOT_TESTED", projected.registryMetadata?.galleryAdapterSupport)
     assertEquals("NOT_TESTED_ACCOUNT_ACCESS", projected.registryMetadata?.accountAccess)
