@@ -326,12 +326,23 @@ fun VideoMomentFinderScreen(
           // that host. An overlay in this content Box remains visible in both Local and Cloud
           // initialization states and opens the standard interface-specific Cloud picker.
           if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
-            OutlinedButton(
-              onClick = { navigateToCloudModels.invoke() },
-              modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp)
-                .testTag("video_moment_cloud_models_button"),
+            Row(
+              modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text("Cloud models")
+              OutlinedButton(
+                onClick = { navigateToCloudModels.invoke() },
+                modifier = Modifier.testTag("video_moment_cloud_models_button"),
+              ) {
+                Text("Cloud models")
+              }
+              OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
+                Text(
+                  cloudSessionState.activeModelIdentity?.let { "Embeddings · ${it.substringAfter(':')}" }
+                    ?: "Embeddings · Gemma",
+                )
+              }
             }
           }
 
