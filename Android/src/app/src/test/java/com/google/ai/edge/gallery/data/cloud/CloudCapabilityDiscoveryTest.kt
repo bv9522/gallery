@@ -329,6 +329,12 @@ class CloudCapabilityDiscoveryTest {
       results.getValue(CloudGalleryInterface.AGENT_CHAT).functionCallingEvidence?.status,
     )
 
+    val withoutProviderProvenance = gemini.copy(providerCapabilityEvidenceFields = emptySet())
+    assertFalse(
+      "Registry's medium-confidence modality group must not be promoted when provider provenance is absent.",
+      engine.discoverInterface(withoutProviderProvenance, CloudGalleryInterface.AI_CHAT).eligible,
+    )
+
     val unknownId = "gemini-future-flash"
     val unknown = gemini.copy(
       id = unknownId,
@@ -362,6 +368,11 @@ class CloudCapabilityDiscoveryTest {
 
     assertTrue("The exact current OpenRouter tools parameter is provider capability evidence.", agent.eligible)
     assertEquals(CloudEvidenceStatus.VERIFIED, agent.functionCallingEvidence?.status)
+
+    val registryOnlyValue = live.copy(providerCapabilityEvidenceFields = emptySet())
+    val registryOnlyAgent = engine.discoverInterface(registryOnlyValue, CloudGalleryInterface.AGENT_CHAT)
+    assertFalse("A Registry-projected SUPPORTED value is not direct live-catalog evidence.", registryOnlyAgent.eligible)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, registryOnlyAgent.functionCallingEvidence?.status)
 
     val staleCatalog = live.copy(
       providerCatalogObservedAtEpochMillis = now - 8L * 24 * 60 * 60 * 1_000L,
