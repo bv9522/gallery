@@ -1018,7 +1018,10 @@ class CloudCapabilityDiscoveryEngine(
     val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
     val sources = buildList {
       addAll(capabilitySources(model, setOf("function_calling_support")))
-      if (model.provider == CloudProvider.OPENROUTER) add(OPENROUTER_TOOL_CALLING_DOC)
+      when (model.provider) {
+        CloudProvider.GEMINI_DEVELOPER -> add(GEMINI_FUNCTION_CALLING_DOC)
+        CloudProvider.OPENROUTER -> add(OPENROUTER_TOOL_CALLING_DOC)
+      }
     }.distinct()
     val strength = capabilityEvidenceStrength(model, setOf("function_calling_support"))
     val support = model.capabilities.functionCalling
@@ -1326,11 +1329,61 @@ class CloudCapabilityDiscoveryEngine(
     }
   }
 
+  /**
+   * Current provider catalog fields and maintained exact-ID Gemini profiles are first-class
+   * capability evidence. Do not require the Registry's separate enrichment field when the
+   * normalized model already carries the provider's exact capability and its provenance.
+   *
+   * Gemini models.list reports exact generation methods but omits modality/function-calling
+   * fields; those are supplied only by the maintained, exact-ID official-documentation profiles.
+   * OpenRouter reports modalities and supported_parameters in its live exact-model catalog.
+   */
+  private fun hasDirectProviderCapabilityEvidence(
+    model: CloudModel,
+    requiredFields: Set<String>,
+  ): Boolean {
+    if (model.id.isBlank()) return false
+    val modalityFields = setOf("canonical_model_id", "input_modalities", "output_modalities")
+    val functionCallingFields = setOf("function_calling_support")
+    return when (model.provider) {
+      CloudProvider.GEMINI_DEVELOPER -> {
+        val exactProfileSource = geminiCapabilitySourceUrl(model.id)
+        if (exactProfileSource == null || model.capabilitySourceUrl != exactProfileSource) {
+          false
+        } else when (requiredFields) {
+          modalityFields -> model.capabilities.inputModalities.isNotEmpty() &&
+            model.capabilities.outputModalities.isNotEmpty()
+          functionCallingFields -> model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
+          else -> false
+        }
+      }
+      CloudProvider.OPENROUTER -> {
+        val observedAt = model.providerCatalogObservedAtEpochMillis
+        val now = nowEpochMillis()
+        val currentCatalog = model.capabilitySourceUrl == OPENROUTER_MODEL_CATALOG &&
+          observedAt != null && observedAt > 0L &&
+          observedAt <= now + MAX_FUTURE_CLOCK_SKEW_MILLIS &&
+          now - observedAt <= ENDPOINT_FRESHNESS
+        if (!currentCatalog) {
+          false
+        } else when (requiredFields) {
+          modalityFields -> model.capabilities.inputModalities.isNotEmpty() &&
+            model.capabilities.outputModalities.isNotEmpty()
+          functionCallingFields -> model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
+          else -> false
+        }
+      }
+    }
+  }
+
   private fun capabilityEvidenceStrength(
     model: CloudModel,
     requiredFields: Set<String>,
   ): CloudEvidenceStatus {
     if (requiredFields.isEmpty()) return CloudEvidenceStatus.UNKNOWN
+    if (hasDirectProviderCapabilityEvidence(model, requiredFields)) {
+      return CloudEvidenceStatus.VERIFIED
+    }
     val metadata = model.registryMetadata ?: return CloudEvidenceStatus.UNKNOWN
     val fields = requiredFields.map { field -> resolveEvidenceField(metadata, field) }
     if (fields.any { it == null }) return CloudEvidenceStatus.UNKNOWN
@@ -1345,10 +1398,16 @@ class CloudCapabilityDiscoveryEngine(
     return if (independentlyVerified) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.INFERRED
   }
 
-  private fun capabilitySources(model: CloudModel, requiredFields: Set<String>): List<String> =
-    requiredFields.flatMap { field ->
-      model.registryMetadata?.let { metadata -> resolveEvidenceField(metadata, field)?.sources }.orEmpty()
-    }.distinct()
+  private fun capabilitySources(model: CloudModel, requiredFields: Set<String>): List<String> = buildList {
+    requiredFields.forEach { field ->
+      addAll(model.registryMetadata?.let { metadata ->
+        resolveEvidenceField(metadata, field)?.sources
+      }.orEmpty())
+    }
+    if (hasDirectProviderCapabilityEvidence(model, requiredFields)) {
+      model.capabilitySourceUrl?.let(::add)
+    }
+  }.distinct()
 
   private fun requiredModalities(operation: CloudOperation): Pair<Set<ModelModality>, Set<ModelModality>> = when (operation) {
     CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION ->
@@ -1402,6 +1461,7 @@ class CloudCapabilityDiscoveryEngine(
     const val OPENROUTER_PDF_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/pdfs"
     const val OPENROUTER_IMAGE_GENERATION_DOC = "https://openrouter.ai/docs/guides/overview/multimodal/image-generation"
     const val OPENROUTER_TOOL_CALLING_DOC = "https://openrouter.ai/docs/guides/features/tool-calling"
+    const val GEMINI_FUNCTION_CALLING_DOC = "https://ai.google.dev/gemini-api/docs/function-calling"
     const val GEMINI_CONTENT_DOC = "https://ai.google.dev/api/generate-content"
     const val GEMINI_INTERACTIONS_DOC = "https://ai.google.dev/gemini-api/docs/background-execution"
     const val GEMINI_OMNI_VIDEO_DOC = "https://github.com/google/skills/blob/main/skills/cloud/gemini-api/references/media_generation.md"
