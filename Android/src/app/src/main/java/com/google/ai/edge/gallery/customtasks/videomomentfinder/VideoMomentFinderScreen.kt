@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
@@ -218,12 +217,6 @@ fun VideoMomentFinderScreen(
               modifier = Modifier.padding(top = 20.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              OutlinedButton(
-                onClick = { navigateToCloudModels.invoke() },
-                modifier = Modifier.testTag("video_moment_cloud_models_button"),
-              ) {
-                Text("Cloud models")
-              }
               OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
                 Text("Cloud embeddings")
               }
@@ -326,23 +319,14 @@ fun VideoMomentFinderScreen(
           // that host. An overlay in this content Box remains visible in both Local and Cloud
           // initialization states and opens the standard interface-specific Cloud picker.
           if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
-            Row(
+            OutlinedButton(
+              onClick = { openCloudEmbeddingPicker() },
               modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
             ) {
-              OutlinedButton(
-                onClick = { navigateToCloudModels.invoke() },
-                modifier = Modifier.testTag("video_moment_cloud_models_button"),
-              ) {
-                Text("Cloud models")
-              }
-              OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
-                Text(
-                  cloudSessionState.activeModelIdentity?.let { "Embeddings · ${it.substringAfter(':')}" }
-                    ?: "Embeddings · Gemma",
-                )
-              }
+              Text(
+                cloudSessionState.activeModelIdentity?.let { "Embeddings · ${it.substringAfter(':')}" }
+                  ?: "Embeddings · Gemma",
+              )
             }
           }
 
