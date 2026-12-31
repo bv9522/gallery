@@ -1351,9 +1351,15 @@ class CloudCapabilityDiscoveryEngine(
         if (exactProfileSource == null || model.capabilitySourceUrl != exactProfileSource) {
           false
         } else when (requiredFields) {
-          modalityFields -> model.capabilities.inputModalities.isNotEmpty() &&
-            model.capabilities.outputModalities.isNotEmpty()
-          functionCallingFields -> model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
+          modalityFields ->
+            CloudModelCapabilityEvidenceField.INPUT_MODALITIES in model.providerCapabilityEvidenceFields &&
+              CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES in model.providerCapabilityEvidenceFields &&
+              model.capabilities.inputModalities == geminiInputModalities(model.id) &&
+              model.capabilities.outputModalities == geminiOutputModalities(model.id)
+          functionCallingFields ->
+            CloudModelCapabilityEvidenceField.FUNCTION_CALLING in model.providerCapabilityEvidenceFields &&
+              model.capabilities.functionCalling == geminiFunctionCallingSupport(model.id) &&
+              model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
           else -> false
         }
       }
@@ -1367,9 +1373,14 @@ class CloudCapabilityDiscoveryEngine(
         if (!currentCatalog) {
           false
         } else when (requiredFields) {
-          modalityFields -> model.capabilities.inputModalities.isNotEmpty() &&
-            model.capabilities.outputModalities.isNotEmpty()
-          functionCallingFields -> model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
+          modalityFields ->
+            CloudModelCapabilityEvidenceField.INPUT_MODALITIES in model.providerCapabilityEvidenceFields &&
+              CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES in model.providerCapabilityEvidenceFields &&
+              model.capabilities.inputModalities.isNotEmpty() &&
+              model.capabilities.outputModalities.isNotEmpty()
+          functionCallingFields ->
+            CloudModelCapabilityEvidenceField.FUNCTION_CALLING in model.providerCapabilityEvidenceFields &&
+              model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
           else -> false
         }
       }
