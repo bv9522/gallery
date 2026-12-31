@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
@@ -217,7 +218,10 @@ fun VideoMomentFinderScreen(
               modifier = Modifier.padding(top = 20.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              OutlinedButton(onClick = { navigateToCloudModels.invoke() }) {
+              OutlinedButton(
+                onClick = { navigateToCloudModels.invoke() },
+                modifier = Modifier.testTag("video_moment_cloud_models_button"),
+              ) {
                 Text("Cloud models")
               }
               OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
@@ -231,27 +235,7 @@ fun VideoMomentFinderScreen(
         Box(modifier = Modifier.fillMaxSize()) {
           Scaffold(
             modifier = Modifier.fillMaxSize(),
-            topBar = {
-              if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                  horizontalArrangement = Arrangement.End,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { navigateToCloudModels.invoke() }) {
-                      Text("Cloud models")
-                    }
-                    OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
-                      Text(
-                        cloudSessionState.activeModelIdentity?.let { "Embeddings · ${it.substringAfter(':')}" }
-                          ?: "Embeddings · Gemma",
-                      )
-                    }
-                  }
-                }
-              }
-            },
+            topBar = {},
             bottomBar = {
               // Bottom navigation bar to switch between two tabs.
               NavigationBar {
@@ -291,7 +275,7 @@ fun VideoMomentFinderScreen(
             Box(
               modifier =
                 Modifier.fillMaxSize()
-                  .padding(bottom = innerPadding.calculateBottomPadding())
+                  .padding(top = 56.dp, bottom = innerPadding.calculateBottomPadding())
                   .background(
                     brush =
                       Brush.verticalGradient(
@@ -334,6 +318,20 @@ fun VideoMomentFinderScreen(
                   }
                 }
               }
+            }
+          }
+
+          // Keep the provider-model entry point in the task content itself. CustomTaskScreen
+          // owns the host app bar, so a nested Scaffold topBar can be obscured or suppressed by
+          // that host. An overlay in this content Box remains visible in both Local and Cloud
+          // initialization states and opens the standard interface-specific Cloud picker.
+          if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
+            OutlinedButton(
+              onClick = { navigateToCloudModels.invoke() },
+              modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp)
+                .testTag("video_moment_cloud_models_button"),
+            ) {
+              Text("Cloud models")
             }
           }
 
