@@ -213,11 +213,16 @@ fun VideoMomentFinderScreen(
             modifier = Modifier.size(24.dp),
           )
           if (navigateToCloudModels != null) {
-            OutlinedButton(
-              onClick = { openCloudEmbeddingPicker() },
+            Row(
               modifier = Modifier.padding(top = 20.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text("Cloud embeddings")
+              OutlinedButton(onClick = { navigateToCloudModels.invoke() }) {
+                Text("Cloud models")
+              }
+              OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
+                Text("Cloud embeddings")
+              }
             }
           }
         }
@@ -231,12 +236,18 @@ fun VideoMomentFinderScreen(
                 Row(
                   modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                   horizontalArrangement = Arrangement.End,
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
-                    Text(
-                      cloudSessionState.activeModelIdentity?.let { "Cloud · ${it.substringAfter(':')}" }
-                        ?: "On-device · Gemma",
-                    )
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { navigateToCloudModels.invoke() }) {
+                      Text("Cloud models")
+                    }
+                    OutlinedButton(onClick = { openCloudEmbeddingPicker() }) {
+                      Text(
+                        cloudSessionState.activeModelIdentity?.let { "Embeddings · ${it.substringAfter(':')}" }
+                          ?: "Embeddings · Gemma",
+                      )
+                    }
                   }
                 }
               }
