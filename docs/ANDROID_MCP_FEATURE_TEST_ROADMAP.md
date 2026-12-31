@@ -3243,3 +3243,7 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Source commit: `ed5916b6c4d0f74cc0e2828459ab62f0fa5417f1` — `fix: expose cloud video moment model picker entry point`.
 - No Compose tests, Gradle tasks, workflow dispatch, device operation, or APK build were run. The next user-triggered workflow and S21 visual inspection must verify both buttons and their separate destinations.
 
+**Gemini cache-migration coverage completion (source-only, 2026-12-30):**
+- Extended the schema-3 migration test to cover both OpenRouter live catalog fields and the exact Gemini documentation profile. This verifies that an existing provider-only cache from the prior app version retains valid provenance after upgrade, without treating Registry-enriched legacy entries as provider facts.
+- Commit: `1a8c12f333c89c08c8489f95f8627d31d44a65c8` — `test: cover Gemini provider provenance cache migration`.
+
