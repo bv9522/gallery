@@ -130,6 +130,33 @@ class CloudRegistryPickerProjectionTest {
       .replace(Regex(",\"providerCapabilityEvidenceFields\":\\[[^\\]]*\\]"), "")
     val migrated = legacyProviderCache.toCloudCatalogSnapshot(CloudProvider.OPENROUTER).models.single()
     assertEquals(live.providerCapabilityEvidenceFields, migrated.providerCapabilityEvidenceFields)
+
+    val geminiId = "gemini-3.8-flash"
+    val gemini = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = geminiId,
+      displayName = "Gemini 3.8 Flash",
+      providerCatalogObservedAtEpochMillis = now,
+      capabilities = CloudModelCapabilities(
+        inputModalities = geminiInputModalities(geminiId),
+        outputModalities = geminiOutputModalities(geminiId),
+        functionCalling = geminiFunctionCallingSupport(geminiId),
+      ),
+      capabilitySourceUrl = checkNotNull(geminiCapabilitySourceUrl(geminiId)),
+      providerCapabilityEvidenceFields = setOf(
+        CloudModelCapabilityEvidenceField.INPUT_MODALITIES,
+        CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES,
+        CloudModelCapabilityEvidenceField.FUNCTION_CALLING,
+      ),
+    )
+    val legacyGeminiCache = CloudCatalogSnapshot(
+      CloudProvider.GEMINI_DEVELOPER, listOf(gemini), now,
+    ).toCacheJson()
+      .replace("\"cacheSchemaVersion\":4", "\"cacheSchemaVersion\":3")
+      .replace(Regex(",\"providerCapabilityEvidenceFields\":\\[[^\\]]*\\]"), "")
+    val migratedGemini = legacyGeminiCache
+      .toCloudCatalogSnapshot(CloudProvider.GEMINI_DEVELOPER).models.single()
+    assertEquals(gemini.providerCapabilityEvidenceFields, migratedGemini.providerCapabilityEvidenceFields)
   }
 
   @Test
