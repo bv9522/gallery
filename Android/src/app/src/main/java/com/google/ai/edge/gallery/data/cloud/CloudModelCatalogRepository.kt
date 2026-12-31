@@ -283,7 +283,7 @@ private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
 }
 
 internal fun CloudCatalogSnapshot.toCacheJson(): String = buildJsonObject {
-  put("cacheSchemaVersion", 3)
+  put("cacheSchemaVersion", 4)
   put("fetchedAtEpochMillis", fetchedAtEpochMillis)
   put("changeManifestId", changeManifestId?.let(::JsonPrimitive) ?: JsonNull)
   putJsonArray("models") {
@@ -328,6 +328,9 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String = buildJsonObject {
         }
         put("generationMethodsReported", model.generationMethodsReported)
         put("capabilitySourceUrl", model.capabilitySourceUrl?.let(::JsonPrimitive) ?: JsonNull)
+        putJsonArray("providerCapabilityEvidenceFields") {
+          model.providerCapabilityEvidenceFields.map { it.name }.sorted().forEach { add(JsonPrimitive(it)) }
+        }
         put("availabilitySourceUrl", model.availabilitySourceUrl?.let(::JsonPrimitive) ?: JsonNull)
         put("availabilityNotes", model.availabilityNotes?.let(::JsonPrimitive) ?: JsonNull)
         put("registryMetadata", model.registryMetadata?.toCacheJsonObject(model.id) ?: JsonNull)
@@ -370,6 +373,46 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           ?: root.long("fetchedAtEpochMillis")
       }
       val supportedMethods = item["supportedGenerationMethods"].stringSet()
+      val capabilitySourceUrl = item.nullableString("capabilitySourceUrl")
+      val providerCapabilityEvidenceFields = when {
+        cacheSchemaVersion >= 4 -> item["providerCapabilityEvidenceFields"].stringSet()
+          .mapNotNull { value -> runCatching { CloudModelCapabilityEvidenceField.valueOf(value) }.getOrNull() }
+          .toSet()
+        cacheSchemaVersion >= 2 -> buildSet {
+          // Schema 2/3 caches store the provider-only snapshot, before Registry projection.
+          // Reconstruct provenance conservatively from the exact normalized provider fields.
+          when (provider) {
+            CloudProvider.GEMINI_DEVELOPER -> if (capabilitySourceUrl == geminiCapabilitySourceUrl(id)) {
+              val inputs = modalities("inputModalities")
+              val outputs = modalities("outputModalities")
+              if (inputs.isNotEmpty() && inputs == geminiInputModalities(id)) {
+                add(CloudModelCapabilityEvidenceField.INPUT_MODALITIES)
+              }
+              if (outputs.isNotEmpty() && outputs == geminiOutputModalities(id)) {
+                add(CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES)
+              }
+              val support = capabilities.enumValue("functionCalling", CapabilitySupport.UNKNOWN)
+              if (support != CapabilitySupport.UNKNOWN && support == geminiFunctionCallingSupport(id)) {
+                add(CloudModelCapabilityEvidenceField.FUNCTION_CALLING)
+              }
+            }
+            CloudProvider.OPENROUTER -> if (
+              capabilitySourceUrl == CloudCapabilityDiscoveryEngine.OPENROUTER_MODEL_CATALOG
+            ) {
+              if (modalities("inputModalities").isNotEmpty()) {
+                add(CloudModelCapabilityEvidenceField.INPUT_MODALITIES)
+              }
+              if (modalities("outputModalities").isNotEmpty()) {
+                add(CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES)
+              }
+              if (capabilities.enumValue("functionCalling", CapabilitySupport.UNKNOWN) != CapabilitySupport.UNKNOWN) {
+                add(CloudModelCapabilityEvidenceField.FUNCTION_CALLING)
+              }
+            }
+          }
+        }
+        else -> emptySet()
+      }
       add(CloudModel(
         provider = provider,
         id = id,
@@ -407,7 +450,8 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
         supportedGenerationMethods = supportedMethods,
         generationMethodsReported = item.boolean("generationMethodsReported")
           ?: supportedMethods.isNotEmpty(),
-        capabilitySourceUrl = item.nullableString("capabilitySourceUrl"),
+        capabilitySourceUrl = capabilitySourceUrl,
+        providerCapabilityEvidenceFields = providerCapabilityEvidenceFields,
         availabilitySourceUrl = item.nullableString("availabilitySourceUrl"),
         availabilityNotes = item.nullableString("availabilityNotes"),
         family = item.nullableString("family"),
@@ -474,6 +518,16 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
             CloudProvider.OPENROUTER -> openRouterModelSeries(id, model.displayName)
           },
           modelType = if (provider == CloudProvider.GEMINI_DEVELOPER) geminiModelType(id) else CloudModelType.UNKNOWN,
+          providerCapabilityEvidenceFields = if (
+            provider == CloudProvider.GEMINI_DEVELOPER &&
+            model.capabilitySourceUrl == geminiCapabilitySourceUrl(id)
+          ) buildSet {
+            if (geminiInputModalities(id).isNotEmpty()) add(CloudModelCapabilityEvidenceField.INPUT_MODALITIES)
+            if (geminiOutputModalities(id).isNotEmpty()) add(CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES)
+            if (geminiFunctionCallingSupport(id) != CapabilitySupport.UNKNOWN) {
+              add(CloudModelCapabilityEvidenceField.FUNCTION_CALLING)
+            }
+          } else emptySet(),
           registryMetadata = null,
         )
       })
