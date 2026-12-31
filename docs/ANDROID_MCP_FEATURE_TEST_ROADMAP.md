@@ -3247,3 +3247,10 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Extended the schema-3 migration test to cover both OpenRouter live catalog fields and the exact Gemini documentation profile. This verifies that an existing provider-only cache from the prior app version retains valid provenance after upgrade, without treating Registry-enriched legacy entries as provider facts.
 - Commit: `1a8c12f333c89c08c8489f95f8627d31d44a65c8` — `test: cover Gemini provider provenance cache migration`.
 
+
+**Video Moment Cloud Models visibility follow-up (source-only, 2026-12-30):**
+- Brian's S21 visual inspection of workflow #1087 confirmed the Cloud models button was still absent, so the prior nested-Scaffold-topBar placement did not solve the user-visible issue.
+- The host renders custom tasks inside `CustomTaskScreen`, which owns the app bar. The previous button lived only in the nested Video Moment `Scaffold.topBar`; this placement was not a reliable visible surface under the host scaffold. The navigation callback itself is wired by `GalleryNavHost` for `VIDEO_MOMENT_FINDER` and routes to the shared Cloud picker, where the task ID resolves to `CloudGalleryInterface.VIDEO_MOMENT`.
+- Moved the initialized-state **Cloud models** action into a top-end overlay within the Video Moment task content, reserving content space beneath it. The control is now independent of the nested app-bar rendering and remains separate from the **Cloud embeddings** workflow. The loading-state action also receives the same Compose test tag: `video_moment_cloud_models_button`.
+- Source commit: `cf4f49f39c673e5643751ee3b9a25e85e5ebe471` — `fix: render Video Moment cloud picker entry in task content`.
+- Source review only. No tests, builds, workflow dispatch, APK installation, provider calls, or device operations were run. Brian must run the workflow and visually verify the button and its picker destination.
