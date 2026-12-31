@@ -288,6 +288,7 @@ fun GalleryNavHost(
                 BuiltInTaskId.LLM_AGENT_CHAT,
                 BuiltInTaskId.LLM_ASK_IMAGE,
                 BuiltInTaskId.LLM_ASK_AUDIO,
+                BuiltInTaskId.VIDEO_MOMENT_FINDER,
               )
             ) {
               Button(
@@ -324,6 +325,7 @@ fun GalleryNavHost(
                 BuiltInTaskId.LLM_AGENT_CHAT,
                 BuiltInTaskId.LLM_ASK_IMAGE,
                 BuiltInTaskId.LLM_ASK_AUDIO,
+                BuiltInTaskId.VIDEO_MOMENT_FINDER,
               )
             ) {
               Button(
