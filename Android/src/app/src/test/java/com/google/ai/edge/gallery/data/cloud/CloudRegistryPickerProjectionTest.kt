@@ -102,6 +102,37 @@ class CloudRegistryPickerProjectionTest {
 
 
   @Test
+  fun providerCapabilityEvidenceFieldsSurviveCacheRoundTripAndLegacyProviderCacheMigration() {
+    val live = CloudModel(
+      provider = CloudProvider.OPENROUTER,
+      id = "openai/cache-provenance-test",
+      displayName = "Cache provenance test",
+      providerCatalogObservedAtEpochMillis = now,
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.TEXT),
+        functionCalling = CapabilitySupport.SUPPORTED,
+      ),
+      capabilitySourceUrl = CloudCapabilityDiscoveryEngine.OPENROUTER_MODEL_CATALOG,
+      providerCapabilityEvidenceFields = setOf(
+        CloudModelCapabilityEvidenceField.INPUT_MODALITIES,
+        CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES,
+        CloudModelCapabilityEvidenceField.FUNCTION_CALLING,
+      ),
+    )
+    val snapshot = CloudCatalogSnapshot(CloudProvider.OPENROUTER, listOf(live), now)
+
+    val current = snapshot.toCacheJson().toCloudCatalogSnapshot(CloudProvider.OPENROUTER).models.single()
+    assertEquals(live.providerCapabilityEvidenceFields, current.providerCapabilityEvidenceFields)
+
+    val legacyProviderCache = snapshot.toCacheJson()
+      .replace("\"cacheSchemaVersion\":4", "\"cacheSchemaVersion\":3")
+      .replace(Regex(",\"providerCapabilityEvidenceFields\":\\[[^\\]]*\\]"), "")
+    val migrated = legacyProviderCache.toCloudCatalogSnapshot(CloudProvider.OPENROUTER).models.single()
+    assertEquals(live.providerCapabilityEvidenceFields, migrated.providerCapabilityEvidenceFields)
+  }
+
+  @Test
   fun exactHighConfidenceGeminiPriceEvidenceFillsUnknownWithoutConfusingFreeTierWithFreePrice() {
     val exactId = "gemini-2.5-flash-preview-tts"
     val curated = record(id = exactId, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{},"free_tier":"FREE_TIER_AVAILABLE","notes":"Input text / generated-audio output."}""")
