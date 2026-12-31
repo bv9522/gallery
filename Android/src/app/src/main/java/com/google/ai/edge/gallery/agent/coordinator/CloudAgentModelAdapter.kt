@@ -203,6 +203,17 @@ class CloudAgentModelAdapter(
         pendingSessionId = null
         requestSubmissionNotified = false
       }
+      // Validate Audio Scribe's request envelope before checking model eligibility. These
+      // checks are local and never dispatch media; they ensure malformed requests fail with
+      // actionable contract errors instead of being masked by an unrelated model capability error.
+      if (activeTurnOperation == CloudOperation.AUDIO_TRANSCRIPTION) {
+        require(activeTurnSessionId?.isNotBlank() == true) {
+          "Audio Scribe Cloud request is missing its active session identity. No request was sent."
+        }
+        require(activeTurnAttachments.size == 1) {
+          "Audio Scribe accepts exactly one audio clip per turn. No request was sent."
+        }
+      }
       val hasOperationAdapter =
         if (activeTurnOperation == CloudOperation.AUDIO_TRANSCRIPTION ||
           activeTurnOperation == CloudOperation.IMAGE_EDITING ||
@@ -222,12 +233,6 @@ class CloudAgentModelAdapter(
       // AgentCoordinator retains its complete in-memory conversation across turns. Restored
       // history is supplied separately because the coordinator starts empty after session restore.
       val audioScribeTurn = if (activeTurnOperation == CloudOperation.AUDIO_TRANSCRIPTION) {
-        require(activeTurnSessionId?.isNotBlank() == true) {
-          "Audio Scribe Cloud request is missing its active session identity. No request was sent."
-        }
-        require(activeTurnAttachments.size == 1) {
-          "Audio Scribe accepts exactly one audio clip per turn. No request was sent."
-        }
         val attachment = activeTurnAttachments.single()
         AudioScribeTurnRequest(
           sessionId = checkNotNull(activeTurnSessionId),
