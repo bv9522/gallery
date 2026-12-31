@@ -87,6 +87,13 @@ private fun normalizeGeminiPickerModel(id: String, item: JsonObject): CloudModel
         supportedGenerationMethods = methods,
         generationMethodsReported = generationMethodsReported,
         capabilitySourceUrl = geminiCapabilitySourceUrl(id),
+        providerCapabilityEvidenceFields = buildSet {
+          if (geminiInputModalities(id).isNotEmpty()) add(CloudModelCapabilityEvidenceField.INPUT_MODALITIES)
+          if (geminiOutputModalities(id).isNotEmpty()) add(CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES)
+          if (geminiFunctionCallingSupport(id) != CapabilitySupport.UNKNOWN) {
+            add(CloudModelCapabilityEvidenceField.FUNCTION_CALLING)
+          }
+        },
         availabilitySourceUrl = geminiAvailabilitySourceUrl(id, generationMethodsReported),
         family = geminiModelFamily(id),
         modelSeries = geminiModelSeries(id),
@@ -158,6 +165,11 @@ private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudM
         availabilityNotes = "Listed in OpenRouter's catalog; account access can still vary by provider and account.",
         availabilitySourceUrl = "https://openrouter.ai/models",
         capabilitySourceUrl = "https://openrouter.ai/api/v1/models",
+        providerCapabilityEvidenceFields = buildSet {
+          if (inputModalities.isNotEmpty()) add(CloudModelCapabilityEvidenceField.INPUT_MODALITIES)
+          if (outputModalities.isNotEmpty()) add(CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES)
+          if (reportedSupportedParameters != null) add(CloudModelCapabilityEvidenceField.FUNCTION_CALLING)
+        },
         modelSeries = openRouterModelSeries(id, item.string("name") ?: id),
         modelType = openRouterModelType(id, inputModalities, outputModalities),
         chatCompatibility = openRouterChatCompatibility(id, inputModalities, outputModalities),
