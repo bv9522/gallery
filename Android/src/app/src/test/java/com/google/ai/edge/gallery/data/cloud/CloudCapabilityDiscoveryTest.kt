@@ -275,6 +275,96 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun exactGeminiDocumentationProfilesEnableInterfacesWithoutPromotingMediumRegistryEvidence() {
+    val modelId = "gemini-3.8-flash"
+    val registry = model().registryMetadata!!.copy(
+      exactModelId = modelId,
+      fieldEvidence = mapOf(
+        "canonical_model_id" to verifiedField("https://aistudio.google.com/api-reference/models/list-models"),
+        "modalities_context_api_methods" to CloudRegistryFieldEvidence(
+          status = "GOOGLE_SNAPSHOT_FACTS_NOT_REFRESHED",
+          confidence = "MEDIUM",
+          sources = listOf(checkNotNull(geminiCapabilitySourceUrl(modelId))),
+          note = "Captured Gemini catalog facts have not been independently refreshed.",
+          observedAtEpochMillis = now,
+        ),
+      ),
+    )
+    val gemini = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = modelId,
+      displayName = "Gemini 3.8 Flash",
+      providerCatalogObservedAtEpochMillis = now,
+      capabilities = CloudModelCapabilities(
+        inputModalities = geminiInputModalities(modelId),
+        outputModalities = geminiOutputModalities(modelId),
+        functionCalling = geminiFunctionCallingSupport(modelId),
+        structuredOutput = geminiStructuredOutputSupport(modelId),
+      ),
+      availability = CloudModelAvailability.AVAILABLE,
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+      capabilitySourceUrl = checkNotNull(geminiCapabilitySourceUrl(modelId)),
+      availabilitySourceUrl = "https://ai.google.dev/api/models",
+      modelType = geminiModelType(modelId),
+      chatCompatibility = geminiChatCompatibility(modelId, setOf("generateContent")),
+      registryMetadata = registry,
+    )
+
+    val results = engine.discoverInterfaces(gemini)
+
+    CloudGalleryInterface.entries.forEach { interfaceId ->
+      assertTrue(
+        "$interfaceId should use the exact documented Gemini profile, not the Registry's medium-confidence snapshot group: ${results.getValue(interfaceId).reasons}",
+        results.getValue(interfaceId).eligible,
+      )
+    }
+    assertEquals(
+      CloudEvidenceStatus.VERIFIED,
+      results.getValue(CloudGalleryInterface.AGENT_CHAT).functionCallingEvidence?.status,
+    )
+
+    val unknownId = "gemini-future-flash"
+    val unknown = gemini.copy(
+      id = unknownId,
+      capabilities = CloudModelCapabilities(),
+      capabilitySourceUrl = null,
+      registryMetadata = registry.copy(exactModelId = unknownId),
+    )
+    assertFalse(engine.discoverInterface(unknown, CloudGalleryInterface.AI_CHAT).eligible)
+    assertFalse(engine.discoverInterface(unknown, CloudGalleryInterface.AGENT_CHAT).eligible)
+  }
+
+  @Test
+  fun openRouterLiveToolsParameterVerifiesAgentChatWithoutSyntheticRegistryField() {
+    val base = model(
+      modalities = setOf(ModelModality.TEXT),
+      functionCalling = CapabilitySupport.SUPPORTED,
+    )
+    val metadata = base.registryMetadata!!.copy(
+      fieldEvidence = base.registryMetadata!!.fieldEvidence - "function_calling_support",
+      providerApiCapabilitiesJson =
+        """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens","tools"]}""",
+    )
+    val live = base.copy(
+      providerCatalogObservedAtEpochMillis = now,
+      registryMetadata = metadata,
+    )
+
+    val agent = engine.discoverInterface(live, CloudGalleryInterface.AGENT_CHAT)
+
+    assertTrue("The exact current OpenRouter tools parameter is provider capability evidence.", agent.eligible)
+    assertEquals(CloudEvidenceStatus.VERIFIED, agent.functionCallingEvidence?.status)
+
+    val staleCatalog = live.copy(
+      providerCatalogObservedAtEpochMillis = now - 8L * 24 * 60 * 60 * 1_000L,
+    )
+    val staleAgent = engine.discoverInterface(staleCatalog, CloudGalleryInterface.AGENT_CHAT)
+    assertFalse("A stale live catalog cannot establish current function-calling support.", staleAgent.eligible)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, staleAgent.functionCallingEvidence?.status)
+  }
+
+  @Test
   fun agentChatFailsClosedWhenProviderFunctionCallingAdapterTestsAreIncomplete() {
     val contracts = GalleryAdapterRegistry.default.all().map { contract ->
       if (contract.provider == CloudProvider.OPENROUTER && contract.operation == CloudOperation.TEXT_CONVERSATION) {
