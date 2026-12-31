@@ -3229,3 +3229,10 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Commits: `8eae08799f9728e2da8c4b6cd5104f5a9f54ff48` (typed provenance field); `fe0596784f359b315364eb0effb4092b037003b5` (provider normalizer provenance); `7ca1db34d6e53d12ecf1df4ce0775eed8745d555` and `afcf4eaaeb2680f83c70a1b0224fb23a69afc722` (strict evidence consumption); `3871a35a9fcf10dddf9480f364c58704eff4c390` and `9523394e20ff26625354b21c787eaa44ff527eea` (regression/projection tests).
 - This supersedes the looser first implementation: do not accept a provider timestamp/source unless the corresponding capability field was explicitly populated by the provider normalizer or exact-ID profile. No tests/builds/workflows/provider calls/device actions have been run after these changes.
 
+**Catalog-cache provenance persistence (source-only, 2026-12-30):**
+- Bumped the provider catalog cache schema from 3 to 4 and serialized `providerCapabilityEvidenceFields` with each model.
+- Schema 4 restores the explicit typed field set. Existing schema 2/3 caches are migrated conservatively from their provider-only snapshot values and exact source URL; they predate Registry projection and therefore retain provider-origin facts. Legacy schema 1 entries that contain Registry projection are not promoted: ambiguous OpenRouter fields are cleared, while Gemini values are rebuilt from the exact maintained profiles before their provenance is restored.
+- Added cache round-trip and schema-3 migration coverage. Added negative discovery assertions proving that Registry-projected values without explicit provider provenance cannot unlock Gemini or Agent Chat.
+- Commits: `1bf3406d74c330d021b8bb38226bcfe980d9691a` (cache schema/persistence); `7627f8f51c72cc7cf2129f0541a7e0624585510c` (cache migration tests); `949c3938ee6ae3a653a9bd36f97bbb1adcbee8b0` (negative provenance tests).
+- Validation remains source-only. The cache schema migration, full JVM suite, adapter-evidence generation, APK builds/signing, emulator instrumentation, and S21 acceptance must be verified by Brian's next workflow/device cycle.
+
