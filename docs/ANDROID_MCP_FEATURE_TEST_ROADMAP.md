@@ -3187,3 +3187,36 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Root cause: CloudAgentModelAdapter checked the model's exact Gallery operation eligibility before validating the Audio Scribe request envelope. The two tests intentionally used a generic model fixture without verified audio-operation evidence, so the capability rejection masked the expected missing-session and multiple-clip contract errors.
 - Corrected validation order: Audio Scribe now checks for a nonblank active session ID and exactly one clip before the model eligibility gate. These are local pre-dispatch validations only; the exact AUDIO_TRANSCRIPTION evidence gate remains mandatory before provider inference.
 - Source change committed as `fix: validate Audio Scribe request before model eligibility`. No tests, builds, workflow reruns, provider calls, or device operations were initiated during debugging. The user will run the next validation workflow.
+
+### Workflow #1086 — complete Cloud validation baseline and S21 eligibility regression (2026-12-30)
+
+**Workflow #1086 validation:** Brian reported the workflow passed. The run completed static checks, the full Shizuku debug JVM unit suite, all 126/126 adapter-validation cases, debug/release/instrumentation APK compilation, debug/release signing verification, and the Android 15 emulator instrumentation suite. APK artifact/release publication succeeded. This does not establish physical Galaxy S21 visual acceptance; Brian performed that separately after downloading the debug artifact.
+
+**Physical-device visual findings reported by Brian:**
+- The Cloud Model entry point remains absent inside Video Moment.
+- Gemini presents no eligible models in any of the five Cloud interfaces.
+- Agent Chat presents no eligible Cloud models from either provider.
+- OpenRouter has eligible models in AI Chat, Ask Image, Audio Scribe, and Video Moment.
+
+**Source diagnosis — provider capability evidence was normalized but not consumed consistently:**
+- `CloudCapabilityDiscoveryEngine.modelOperationEvidence()` required Registry evidence for `canonical_model_id`, `input_modalities`, and `output_modalities` before it would trust normalized capability values.
+- Gemini `models.list` does not report modalities. Gallery already maintains exact-model, official-documentation-backed Gemini profiles in `CloudModelCatalogRepository.kt`, and the normalizer assigns those profiles plus an exact `capabilitySourceUrl`. The bundled Registry enrichment labels its captured Gemini modality group `GOOGLE_SNAPSHOT_FACTS_NOT_REFRESHED` with MEDIUM confidence. The discovery engine downgraded that Registry evidence to INFERRED and ignored the independently maintained exact-ID profile, excluding Gemini models even when the exact profile and current `generateContent` method established the Gallery operation.
+- OpenRouter's live catalog normalizer sets `functionCalling` from the exact model's `supported_parameters` field (`tools` means SUPPORTED; an explicitly present list without `tools` means UNSUPPORTED). However, `functionCallingEvidence()` separately required a Registry field literally named `function_calling_support`. The bundled enrichment commonly stores the relevant evidence under `supported_parameters_and_endpoints` / broader modality metadata instead. Thus a live exact-model `tools` declaration could be discarded and Agent Chat rejected despite a tested function-calling adapter.
+- Existing discovery tests used synthetic Registry metadata that explicitly included `function_calling_support` and high-confidence modality fields. They therefore tested the idealized evidence shape rather than the production provider-normalization/Registry shape.
+
+**Source correction committed:**
+- `6d299b1ffa65171d9272e5ab5ba3004c4bcaf86d` — `fix: trust exact provider capability evidence in cloud picker`.
+- The discovery engine now accepts Gemini capability values only when their source URL exactly matches the maintained exact-model documentation profile for that model ID; non-empty input/output profiles are required for modality evidence, and non-UNKNOWN function-calling profiles are required for tool evidence. Unknown/future IDs remain fail-closed.
+- For OpenRouter, normalized capability values are accepted as direct provider evidence only when the source is the exact `/api/v1/models` catalog and its provider-catalog observation timestamp is within the seven-day endpoint freshness window. The normalized modality sets and explicit function-calling state must be present. Stale catalogs still require the existing Registry evidence path.
+- Agent Chat continues to require both verified text conversation and a complete, tested provider-specific function-calling adapter. Native Commands remain independent of model function-calling eligibility.
+
+**Regression coverage added:**
+- `c4f9442f292812448c09e1b1d345519c8c761753` — `test: cover real provider capability evidence in cloud eligibility`.
+- Added a Gemini 3.8 Flash test using its exact maintained official-doc profile and the production-shaped MEDIUM Registry modality group. It asserts eligibility across all five interfaces, including Agent Chat, while an unknown future Gemini ID remains excluded.
+- Added an OpenRouter Agent Chat test with an exact current catalog observation, `tools` support, and no synthetic `function_calling_support` Registry field. It also verifies that an eight-day-old provider catalog cannot establish function-calling support.
+- No Gradle tests/builds, workflow dispatch, live provider requests, APK installation, or device operations were run after these source/test commits. The new regression tests and all downstream compilation/instrumentation remain pending Brian's next workflow run.
+
+**Video Moment Cloud Model entry point — partial trace:**
+- `GalleryNavGraph` supplies `navigateToCloudModels` to the Video Moment custom task and routes the picker task ID through `cloudChatEntryPointForTask`, which correctly maps `VIDEO_MOMENT_FINDER` to `CloudGalleryInterface.VIDEO_MOMENT`.
+- The missing on-screen control is therefore not explained by the navigation route or interface mapping. The Video Moment screen's consumption/rendering of the callback remains to be inspected and corrected separately; do not mark the button issue closed.
+
