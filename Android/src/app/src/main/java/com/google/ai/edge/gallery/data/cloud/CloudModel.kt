@@ -90,6 +90,13 @@ enum class CloudPricingEvidenceSource {
   REGISTRY,
 }
 
+/** Exact provider-source fields that populated normalized capabilities before Registry projection. */
+enum class CloudModelCapabilityEvidenceField {
+  INPUT_MODALITIES,
+  OUTPUT_MODALITIES,
+  FUNCTION_CALLING,
+}
+
 /** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
 data class CloudModelPricing(
   val classification: PricingClass,
@@ -171,6 +178,11 @@ data class CloudModel(
   val operationSupport: Map<CloudOperation, CloudOperationSupport> = emptyMap(),
   /** Identity that owns [operationSupport]; prevents copied evidence from joining to another ID. */
   val operationEvidenceModelIdentity: String? = null,
+  /**
+   * Capability fields directly established by this provider's live catalog or an exact-ID
+   * official-documentation profile. Registry fallback values are deliberately not added here.
+   */
+  val providerCapabilityEvidenceFields: Set<CloudModelCapabilityEvidenceField> = emptySet(),
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */
