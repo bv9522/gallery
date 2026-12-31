@@ -3180,3 +3180,10 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Fixed a Cloud composer compile defect found during the inspection: the recorded-audio send handoff referenced an out-of-scope durationMillis; it now derives duration from the selected AudioClip via recordedAudioDurationMillis(clip).
 - Fixed the new cancellation test's missing kotlinx.coroutines.launch import and removed duplicate JUnit setup/teardown methods from CloudAgentModelAdapterTest.
 - These are source changes only. No compilation, test execution, workflow dispatch, provider request, or device test was run. The workflow should now be run by the user for authoritative compilation and regression validation.
+
+
+**Workflow #1085 failure analysis (2026-12-30)**
+- Workflow #1085 completed static checks successfully, then failed in the full Shizuku debug JVM suite: 927 tests completed, with two Audio Scribe adapter tests failing. APK build, signing, and emulator instrumentation stages were skipped as downstream stages.
+- Root cause: CloudAgentModelAdapter checked the model's exact Gallery operation eligibility before validating the Audio Scribe request envelope. The two tests intentionally used a generic model fixture without verified audio-operation evidence, so the capability rejection masked the expected missing-session and multiple-clip contract errors.
+- Corrected validation order: Audio Scribe now checks for a nonblank active session ID and exactly one clip before the model eligibility gate. These are local pre-dispatch validations only; the exact AUDIO_TRANSCRIPTION evidence gate remains mandatory before provider inference.
+- Source change committed as `fix: validate Audio Scribe request before model eligibility`. No tests, builds, workflow reruns, provider calls, or device operations were initiated during debugging. The user will run the next validation workflow.
