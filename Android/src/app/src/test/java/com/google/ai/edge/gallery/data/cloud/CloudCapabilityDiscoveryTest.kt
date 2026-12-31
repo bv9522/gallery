@@ -305,6 +305,11 @@ class CloudCapabilityDiscoveryTest {
       supportedGenerationMethods = setOf("generateContent"),
       generationMethodsReported = true,
       capabilitySourceUrl = checkNotNull(geminiCapabilitySourceUrl(modelId)),
+      providerCapabilityEvidenceFields = setOf(
+        CloudModelCapabilityEvidenceField.INPUT_MODALITIES,
+        CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES,
+        CloudModelCapabilityEvidenceField.FUNCTION_CALLING,
+      ),
       availabilitySourceUrl = "https://ai.google.dev/api/models",
       modelType = geminiModelType(modelId),
       chatCompatibility = geminiChatCompatibility(modelId, setOf("generateContent")),
@@ -329,6 +334,7 @@ class CloudCapabilityDiscoveryTest {
       id = unknownId,
       capabilities = CloudModelCapabilities(),
       capabilitySourceUrl = null,
+      providerCapabilityEvidenceFields = emptySet(),
       registryMetadata = registry.copy(exactModelId = unknownId),
     )
     assertFalse(engine.discoverInterface(unknown, CloudGalleryInterface.AI_CHAT).eligible)
@@ -348,6 +354,7 @@ class CloudCapabilityDiscoveryTest {
     )
     val live = base.copy(
       providerCatalogObservedAtEpochMillis = now,
+      providerCapabilityEvidenceFields = setOf(CloudModelCapabilityEvidenceField.FUNCTION_CALLING),
       registryMetadata = metadata,
     )
 
