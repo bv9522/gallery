@@ -314,10 +314,9 @@ fun VideoMomentFinderScreen(
             }
           }
 
-          // Keep the provider-model entry point in the task content itself. CustomTaskScreen
-          // owns the host app bar, so a nested Scaffold topBar can be obscured or suppressed by
-          // that host. An overlay in this content Box remains visible in both Local and Cloud
-          // initialization states and opens the standard interface-specific Cloud picker.
+          // Keep the separate embedding-provider selector in task content. The standard
+          // Cloud model picker entry point is supplied by GalleryNavGraph on the shared model
+          // selection screen, matching the other chat interfaces.
           if (navigateToCloudModels != null && selectedProject == null && clipEditorArgs == null) {
             OutlinedButton(
               onClick = { openCloudEmbeddingPicker() },
