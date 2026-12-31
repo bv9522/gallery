@@ -1351,15 +1351,21 @@ class CloudCapabilityDiscoveryEngine(
         if (exactProfileSource == null || model.capabilitySourceUrl != exactProfileSource) {
           false
         } else when (requiredFields) {
-          modalityFields ->
+          modalityFields -> {
+            val profileInputs = geminiInputModalities(model.id)
+            val profileOutputs = geminiOutputModalities(model.id)
             CloudModelCapabilityEvidenceField.INPUT_MODALITIES in model.providerCapabilityEvidenceFields &&
               CloudModelCapabilityEvidenceField.OUTPUT_MODALITIES in model.providerCapabilityEvidenceFields &&
-              model.capabilities.inputModalities == geminiInputModalities(model.id) &&
-              model.capabilities.outputModalities == geminiOutputModalities(model.id)
-          functionCallingFields ->
+              profileInputs.isNotEmpty() && profileOutputs.isNotEmpty() &&
+              model.capabilities.inputModalities == profileInputs &&
+              model.capabilities.outputModalities == profileOutputs
+          }
+          functionCallingFields -> {
+            val profileSupport = geminiFunctionCallingSupport(model.id)
             CloudModelCapabilityEvidenceField.FUNCTION_CALLING in model.providerCapabilityEvidenceFields &&
-              model.capabilities.functionCalling == geminiFunctionCallingSupport(model.id) &&
-              model.capabilities.functionCalling != CapabilitySupport.UNKNOWN
+              profileSupport != CapabilitySupport.UNKNOWN &&
+              model.capabilities.functionCalling == profileSupport
+          }
           else -> false
         }
       }
