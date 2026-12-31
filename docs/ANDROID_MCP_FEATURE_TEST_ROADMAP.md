@@ -3236,3 +3236,10 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Commits: `1bf3406d74c330d021b8bb38226bcfe980d9691a` (cache schema/persistence); `7627f8f51c72cc7cf2129f0541a7e0624585510c` (cache migration tests); `949c3938ee6ae3a653a9bd36f97bbb1adcbee8b0` (negative provenance tests).
 - Validation remains source-only. The cache schema migration, full JVM suite, adapter-evidence generation, APK builds/signing, emulator instrumentation, and S21 acceptance must be verified by Brian's next workflow/device cycle.
 
+**Video Moment Cloud Models entry-point correction (source-only, 2026-12-30):**
+- Confirmed `VideoMomentFinderTask.MainScreen` forwards `CustomTaskData.navigateToCloudModels` into `VideoMomentFinderScreen`.
+- The screen previously treated the callback only as a non-null feature flag. Its visible control opened the in-screen `VIDEO_MOMENT_EMBEDDING_PROVIDER` picker and never invoked the host callback that navigates to the standard Video Moment Cloud model picker.
+- Added a distinct **Cloud models** button in both the initialization/loading state and the initialized Video Moment top bar. It invokes the host navigation callback and opens the normal Cloud picker with `CloudGalleryInterface.VIDEO_MOMENT`. The existing embedding-provider control remains independent and is now labelled **Embeddings · Gemma** or **Embeddings · <provider model>** to distinguish its purpose.
+- Source commit: `ed5916b6c4d0f74cc0e2828459ab62f0fa5417f1` — `fix: expose cloud video moment model picker entry point`.
+- No Compose tests, Gradle tasks, workflow dispatch, device operation, or APK build were run. The next user-triggered workflow and S21 visual inspection must verify both buttons and their separate destinations.
+
