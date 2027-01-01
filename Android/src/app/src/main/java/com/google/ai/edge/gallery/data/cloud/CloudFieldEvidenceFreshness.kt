@@ -85,9 +85,9 @@ internal fun CloudModelPricing.currentAt(
       nowEpochMillis,
       CloudEvidenceField.PRICING,
     )
+  // Free-tier evidence has its own timestamp; a newer/older numeric-price timestamp cannot
+  // silently refresh or validate this independent claim.
   val freeTierObservedAt = freeTierEvidence.observedAtEpochMillis
-    ?: observedAtEpochMillis
-    ?: fallbackObservedAtEpochMillis
   val freeTierIsFresh = freeTierEvidence.availability == CloudFreeTierAvailability.UNKNOWN ||
     cloudEvidenceObservationIsFresh(freeTierObservedAt, nowEpochMillis, CloudEvidenceField.PRICING)
   val currentClassification = if (pricingIsFresh) classification else PricingClass.UNKNOWN
