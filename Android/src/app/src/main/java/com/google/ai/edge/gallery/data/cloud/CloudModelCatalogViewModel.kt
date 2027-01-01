@@ -57,6 +57,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   private val credentialStore: CloudCredentialStore,
   private val openRouterUsageRepository: OpenRouterUsageRepository,
   private val accountEntitlementRepository: CloudAccountEntitlementRepository,
+  private val googleCloudGeminiBillingRepository: GoogleCloudGeminiBillingRepository,
   private val registry: CloudModelRegistryRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(
@@ -246,6 +247,52 @@ class CloudModelCatalogViewModel @Inject constructor(
         }
       }
     }
+  }
+
+  /** Uses the user's explicitly granted, read-only Google Cloud scope to verify the key-owning project. */
+  fun verifyGeminiCloudProject(oauthAccessToken: String) {
+    val provider = CloudProvider.GEMINI_DEVELOPER
+    val apiKey = credentialStore.getApiKey(provider)
+    if (apiKey.isNullOrBlank()) {
+      _uiState.update { it.copy(accountEntitlementErrors = it.accountEntitlementErrors +
+        (provider to "Add a Gemini API key before verifying its Google Cloud project.")) }
+      return
+    }
+    if (provider in _uiState.value.loadingAccountEntitlements) return
+    val requestedCredentialVersion = credentialVersions[provider] ?: 0L
+    viewModelScope.launch {
+      _uiState.update { it.copy(loadingAccountEntitlements = it.loadingAccountEntitlements + provider,
+        accountEntitlementErrors = it.accountEntitlementErrors - provider) }
+      try {
+        val evidence = googleCloudGeminiBillingRepository.verifyProject(apiKey, oauthAccessToken)
+        if (isCloudCatalogRefreshCurrent(requestedCredentialVersion, credentialVersions[provider] ?: 0L,
+            apiKey, credentialStore.getApiKey(provider))) {
+          _uiState.update { it.copy(accountEntitlements = it.accountEntitlements + (provider to evidence)) }
+          if (evidence.verificationStatus == CloudAccountVerificationStatus.UNKNOWN) {
+            _uiState.update { it.copy(accountEntitlementErrors = it.accountEntitlementErrors +
+              (provider to evidence.explanation)) }
+          }
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        if (isCloudCatalogRefreshCurrent(requestedCredentialVersion, credentialVersions[provider] ?: 0L,
+            apiKey, credentialStore.getApiKey(provider))) {
+          _uiState.update { it.copy(accountEntitlementErrors = it.accountEntitlementErrors +
+            (provider to (error.message ?: "Google Cloud project verification failed."))) }
+        }
+      } finally {
+        if (isCloudCatalogRefreshCurrent(requestedCredentialVersion, credentialVersions[provider] ?: 0L,
+            apiKey, credentialStore.getApiKey(provider))) {
+          _uiState.update { it.copy(loadingAccountEntitlements = it.loadingAccountEntitlements - provider) }
+        }
+      }
+    }
+  }
+
+  fun reportGoogleCloudAuthorizationError(message: String) {
+    _uiState.update { it.copy(accountEntitlementErrors = it.accountEntitlementErrors +
+      (CloudProvider.GEMINI_DEVELOPER to message.take(300))) }
   }
 
   fun refreshOpenRouterUsage() {

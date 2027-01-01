@@ -27,6 +27,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -71,6 +72,25 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
         return unknown(checkedAt, "Google did not return an API-key resource identity; the key may have been purged.", projectNumber)
       }
 
+      val apiTargets = ((lookupJson["restrictions"] as? JsonObject)?.get("apiTargets") as? JsonArray)
+        ?.mapNotNull { (it as? JsonObject)?.string("service") }
+        .orEmpty()
+      val keyAllowsGenerativeLanguage = apiTargets.isEmpty() ||
+        "generativelanguage.googleapis.com" in apiTargets
+      if (!keyAllowsGenerativeLanguage) {
+        return CloudAccountEntitlementSnapshot(
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+          paidTierAccess = CloudPaidTierAccess.DISABLED,
+          paidUsageReadiness = CloudPaidUsageReadiness.BLOCKED,
+          accountIdentity = projectNumber,
+          apiKeyAllowedForGenerativeLanguage = false,
+          evidenceSourceUrl = KEY_LOOKUP_DOCS_URL,
+          checkedAtEpochMillis = checkedAt,
+          explanation = "The Gemini API key belongs to project $projectNumber, but its API restrictions do not allow generativelanguage.googleapis.com. Paid Gemini API use with this key is blocked.",
+        )
+      }
+
       val billing = httpClient.get("$CLOUD_BILLING_BASE/projects/$projectNumber/billingInfo") {
         header(HttpHeaders.Authorization, "Bearer $oauthAccessToken")
       }
@@ -98,6 +118,7 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
           paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
           accountIdentity = projectNumber,
           projectBillingEnabled = billingEnabled,
+          apiKeyAllowedForGenerativeLanguage = true,
           accountLabel = projectId,
           evidenceSourceUrl = SERVICE_USAGE_DOCS_URL,
           checkedAtEpochMillis = checkedAt,
@@ -109,9 +130,9 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
       val serviceEnabled = serviceJson.string("state")?.equals("ENABLED", ignoreCase = true)
         ?: return unknown(checkedAt, "Service Usage did not report the Generative Language API state.", projectNumber)
 
-      val paidAccess = if (billingEnabled && serviceEnabled) CloudPaidTierAccess.ENABLED
+      val paidAccess = if (billingEnabled && serviceEnabled && keyAllowsGenerativeLanguage) CloudPaidTierAccess.ENABLED
         else CloudPaidTierAccess.DISABLED
-      val readiness = if (billingEnabled && serviceEnabled) CloudPaidUsageReadiness.READY
+      val readiness = if (billingEnabled && serviceEnabled && keyAllowsGenerativeLanguage) CloudPaidUsageReadiness.READY
         else CloudPaidUsageReadiness.BLOCKED
       CloudAccountEntitlementSnapshot(
         provider = CloudProvider.GEMINI_DEVELOPER,
@@ -121,6 +142,7 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
         accountIdentity = projectNumber,
         projectBillingEnabled = billingEnabled,
         generativeLanguageApiEnabled = serviceEnabled,
+        apiKeyAllowedForGenerativeLanguage = true,
         accountLabel = projectId,
         evidenceSourceUrl = CLOUD_BILLING_DOCS_URL,
         checkedAtEpochMillis = checkedAt,

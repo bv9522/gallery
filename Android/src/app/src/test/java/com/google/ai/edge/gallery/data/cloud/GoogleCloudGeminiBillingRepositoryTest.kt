@@ -37,12 +37,13 @@ class GoogleCloudGeminiBillingRepositoryTest {
   fun paidProjectIsResolvedFromApiKeyAndRequiresBillingAndGenerativeLanguageApi() = runBlocking {
     val paths = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
-      assertEquals("Bearer oauth-token", request.headers[HttpHeaders.Authorization])
+        assertEquals("Bearer oauth-token", request.headers[HttpHeaders.Authorization])
+      }
       paths += request.url.encodedPath
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> {
           assertEquals("AIza-test-key", request.url.parameters["keyString"])
-          json("""{"parent":"projects/123456789/locations/global","name":"projects/123456789/locations/global/keys/key-id"}""")
+          json("""{"parent":"projects/123456789/locations/global","name":"projects/123456789/locations/global/keys/key-id","restrictions":{"apiTargets":[{"service":"generativelanguage.googleapis.com"}]}}""")
         }
         request.url.encodedPath.endsWith("/billingInfo") -> {
           assertTrue(request.url.encodedPath.contains("/projects/123456789/"))
@@ -64,8 +65,26 @@ class GoogleCloudGeminiBillingRepositoryTest {
       assertEquals("gemini-project", result.accountLabel)
       assertEquals(true, result.projectBillingEnabled)
       assertEquals(true, result.generativeLanguageApiEnabled)
+      assertEquals(true, result.apiKeyAllowedForGenerativeLanguage)
       assertEquals(3, paths.size)
       assertTrue(result.explanation.contains("spending consent remain separate"))
+    } finally { client.close() }
+  }
+
+  @Test
+  fun apiKeyRestrictionThatExcludesGeminiBlocksPaidUsage() = runBlocking {
+    val client = HttpClient(MockEngine { request ->
+      when {
+        request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/41/locations/global","name":"projects/41/locations/global/keys/k","restrictions":{"apiTargets":[{"service":"storage.googleapis.com"}]}}""")
+        else -> error("Billing and Service Usage must not be queried for a Gemini-restricted key")
+      }
+    })
+    try {
+      val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
+      assertEquals(CloudAccountVerificationStatus.VERIFIED, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.DISABLED, result.paidTierAccess)
+      assertEquals(CloudPaidUsageReadiness.BLOCKED, result.paidUsageReadiness)
+      assertEquals(false, result.apiKeyAllowedForGenerativeLanguage)
     } finally { client.close() }
   }
 
@@ -120,6 +139,19 @@ class GoogleCloudGeminiBillingRepositoryTest {
       assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
       assertNull(result.accountIdentity)
       assertEquals(1, calls)
+    } finally { client.close() }
+  }
+
+  @Test
+  fun missingApiKeyResourceNameDoesNotClaimProjectOwnership() = runBlocking {
+    val client = HttpClient(MockEngine {
+      json("""{"parent":"projects/46/locations/global"}""")
+    })
+    try {
+      val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
+      assertEquals(CloudAccountVerificationStatus.UNKNOWN, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
+      assertEquals("46", result.accountIdentity)
     } finally { client.close() }
   }
 

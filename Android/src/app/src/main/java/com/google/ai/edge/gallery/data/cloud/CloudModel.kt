@@ -301,6 +301,8 @@ data class CloudAccountEntitlementSnapshot(
   val projectBillingEnabled: Boolean? = null,
   /** Generative Language API enablement returned by Service Usage API. */
   val generativeLanguageApiEnabled: Boolean? = null,
+  /** Whether the API key's own API-target restrictions permit the Generative Language API. */
+  val apiKeyAllowedForGenerativeLanguage: Boolean? = null,
   /** Provider display label for the credential; it is not treated as a stable account identifier. */
   val accountLabel: String? = null,
   val keySpendLimitUsd: Double? = null,

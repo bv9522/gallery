@@ -16,6 +16,10 @@
 
 package com.google.ai.edge.gallery.ui.modelmanager
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -73,6 +78,10 @@ import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.cloudEvidenceObservationIsFresh
 import com.google.ai.edge.gallery.data.cloud.cloudRegistryEvidenceFreshnessLabel
 import com.google.ai.edge.gallery.data.cloud.pricingEvidenceObservedAtEpochMillis
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
 
 /**
  * Provider-native cloud model picker shown before chat launch. Cached catalogs are shown on
@@ -88,6 +97,29 @@ fun CloudModelPickerScreen(
   pickerStateViewModel: CloudModelPickerUiStateViewModel = hiltViewModel(),
 ) {
   val state by viewModel.uiState.collectAsState()
+  val context = LocalContext.current
+  val googleAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
+  val cloudPlatformReadScope = remember { Scope(GOOGLE_CLOUD_READ_ONLY_SCOPE) }
+  var googleAuthorizationInProgress by remember { mutableStateOf(false) }
+  val googleCloudAuthorizationLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.StartIntentSenderForResult(),
+  ) { result ->
+    googleAuthorizationInProgress = false
+    if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+      try {
+        val authorization = googleAuthorizationClient.getAuthorizationResultFromIntent(result.data!!)
+        if (GOOGLE_CLOUD_READ_ONLY_SCOPE in authorization.grantedScopes) {
+          val accessToken = authorization.accessToken
+          if (!accessToken.isNullOrBlank()) viewModel.verifyGeminiCloudProject(accessToken)
+          else viewModel.reportGoogleCloudAuthorizationError("Google authorization returned no access token.")
+        } else {
+          viewModel.reportGoogleCloudAuthorizationError("Google Cloud read-only access was not granted.")
+        }
+      } catch (error: ApiException) {
+        viewModel.reportGoogleCloudAuthorizationError("Google Cloud authorization failed (code ${error.statusCode}).")
+      }
+    }
+  }
   var provider by remember { mutableStateOf(CloudProvider.GEMINI_DEVELOPER) }
   var apiKey by remember(provider) { mutableStateOf("") }
   var showRebuildConfirmation by remember { mutableStateOf(false) }
@@ -169,6 +201,51 @@ fun CloudModelPickerScreen(
     state.registryRebuildError?.let {
       Text("Registry rebuild failed: $it", color = MaterialTheme.colorScheme.error)
     }
+    if (provider == CloudProvider.GEMINI_DEVELOPER && configured) {
+      Button(
+        onClick = {
+          googleAuthorizationInProgress = true
+          val request = AuthorizationRequest.builder()
+            .setRequestedScopes(listOf(cloudPlatformReadScope))
+            .build()
+          googleAuthorizationClient.authorize(request)
+            .addOnSuccessListener { authorization ->
+              if (authorization.hasResolution()) {
+                val pendingIntent = authorization.pendingIntent
+                if (pendingIntent != null) {
+                  googleCloudAuthorizationLauncher.launch(
+                    IntentSenderRequest.Builder(pendingIntent.intentSender).build(),
+                  )
+                } else {
+                  googleAuthorizationInProgress = false
+                  viewModel.reportGoogleCloudAuthorizationError("Google did not provide a consent resolution.")
+                }
+              } else if (GOOGLE_CLOUD_READ_ONLY_SCOPE in authorization.grantedScopes) {
+                googleAuthorizationInProgress = false
+                val accessToken = authorization.accessToken
+                if (!accessToken.isNullOrBlank()) viewModel.verifyGeminiCloudProject(accessToken)
+                else viewModel.reportGoogleCloudAuthorizationError("Google authorization returned no access token.")
+              } else {
+                googleAuthorizationInProgress = false
+                viewModel.reportGoogleCloudAuthorizationError("Google Cloud read-only access was not granted.")
+              }
+            }
+            .addOnFailureListener { error ->
+              googleAuthorizationInProgress = false
+              viewModel.reportGoogleCloudAuthorizationError(
+                "Google Cloud authorization is unavailable: ${error.message ?: "request failed"}"
+              )
+            }
+        },
+        enabled = !googleAuthorizationInProgress && CloudProvider.GEMINI_DEVELOPER !in state.loadingAccountEntitlements && !state.rebuildingRegistry,
+        modifier = Modifier.testTag("verify_gemini_cloud_billing"),
+      ) { Text(if (googleAuthorizationInProgress) "Waiting for Google…" else "Verify Google Cloud billing") }
+      Text(
+        "Optional, read-only Google authorization. Gallery checks the project that owns this API key; it never enables billing or spends money.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
     if (provider in state.loadingAccountEntitlements) {
       Text("Checking provider account evidence…", style = MaterialTheme.typography.bodySmall)
     }
@@ -185,6 +262,9 @@ fun CloudModelPickerScreen(
           }
           if (evidence.generativeLanguageApiEnabled != null) {
             Text("Generative Language API: ${if (evidence.generativeLanguageApiEnabled) "Enabled" else "Disabled"}")
+          }
+          if (evidence.apiKeyAllowedForGenerativeLanguage != null) {
+            Text("API key restriction: ${if (evidence.apiKeyAllowedForGenerativeLanguage) "Allows Gemini" else "Blocks Gemini"}")
           }
           if (evidence.creditPurchaseHistory != CloudCreditPurchaseHistory.UNKNOWN) {
             Text("Credit purchase history: ${evidence.creditPurchaseHistory.name.lowercase().replace('_', ' ')}")
@@ -316,6 +396,8 @@ fun CloudModelPickerScreen(
     )
   }
 }
+
+private const val GOOGLE_CLOUD_READ_ONLY_SCOPE = "https://www.googleapis.com/auth/cloud-platform.read-only"
 
 private fun CloudAccountVerificationStatus.displayLabel(): String = when (this) {
   CloudAccountVerificationStatus.VERIFIED -> "Verified"
