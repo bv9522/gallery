@@ -237,3 +237,11 @@ The Picker account summary now has fields for project billing and Generative Lan
 **Security and billing boundary:** the requested OAuth scope is read-only. Gallery does not enable APIs, attach a billing account, modify budgets, or change project configuration. Project billing enabled plus Generative Language API enabled proves project-level paid-service configuration only; it does not prove model-specific tier/quota availability, spending limits, or user consent. P3 must still gate paid inference behind explicit Gallery spending consent.
 
 **Remaining P2 work:** add/verify an explicit in-app disconnect/revocation affordance if required by the final privacy review; verify the Shizuku OAuth client registration and IAM permissions against a real account. Tests have NOT been executed. No Google authorization prompt, live provider request, paid inference, local Gradle build, GitHub Actions workflow, APK build, or S21 operation has been performed.
+
+### P2 privacy review decision — Google OAuth revocation
+
+Account-wide Google consent revocation is intentionally deferred rather than exposing an unsafe or misleading disconnect control. Google Identity Services `AuthorizationClient.revokeAccess()` revokes all scopes previously granted to Gallery for the selected Google account, not just the Cloud read-only scope. The current authorization flow does not retain a stable Google account identity that can be safely targeted; the Cloud project number returned by API Keys Lookup is not the Google account identity.
+
+Gallery's **Remove key** action clears its local Gemini credential and entitlement evidence, but does not revoke Google consent. Gallery does not persist the OAuth access token; Google Play services manages its token cache. Clearing a cached token is not equivalent to revoking consent.
+
+See [CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md](CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md) for the required account-selection, confirmation, revocation, and stale-evidence safeguards before implementing a true disconnect action. This privacy decision is documented; P2 still requires the external Android OAuth client/IAM setup and runtime validation.
