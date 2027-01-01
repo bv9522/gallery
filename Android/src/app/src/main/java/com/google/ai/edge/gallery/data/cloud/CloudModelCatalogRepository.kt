@@ -271,7 +271,7 @@ private fun JSONObject.toRegistryPickerMetadata(): CloudRegistryPickerMetadata {
 }
 
 internal fun CloudCatalogSnapshot.toCacheJson(): String = buildJsonObject {
-  put("cacheSchemaVersion", 3)
+  put("cacheSchemaVersion", 4)
   put("fetchedAtEpochMillis", fetchedAtEpochMillis)
   put("changeManifestId", changeManifestId?.let(::JsonPrimitive) ?: JsonNull)
   putJsonArray("models") {
@@ -289,6 +289,19 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String = buildJsonObject {
           put("sourceUrl", model.pricing.sourceUrl?.let(::JsonPrimitive) ?: JsonNull)
           put("requiresFundedAccount", model.pricing.requiresFundedAccount?.let(::JsonPrimitive) ?: JsonNull)
           put("observedAtEpochMillis", model.pricing.observedAtEpochMillis?.let(::JsonPrimitive) ?: JsonNull)
+          put("freeTierEvidence", buildJsonObject {
+            put("availability", model.pricing.freeTierEvidence.availability.name)
+            put("qualification", model.pricing.freeTierEvidence.qualification?.let(::JsonPrimitive) ?: JsonNull)
+            put("sourceUrl", model.pricing.freeTierEvidence.sourceUrl?.let(::JsonPrimitive) ?: JsonNull)
+            put("observedAtEpochMillis", model.pricing.freeTierEvidence.observedAtEpochMillis?.let(::JsonPrimitive) ?: JsonNull)
+            put("confidence", model.pricing.freeTierEvidence.confidence?.let(::JsonPrimitive) ?: JsonNull)
+          })
+          put("pricingMode", model.pricing.pricingMode?.let(::JsonPrimitive) ?: JsonNull)
+          put("currencyCode", model.pricing.currencyCode?.let(::JsonPrimitive) ?: JsonNull)
+          put("otherRatesJson", model.pricing.otherRatesJson?.let(::JsonPrimitive) ?: JsonNull)
+          put("effectiveFrom", model.pricing.effectiveFrom?.let(::JsonPrimitive) ?: JsonNull)
+          put("effectiveUntil", model.pricing.effectiveUntil?.let(::JsonPrimitive) ?: JsonNull)
+          put("evidenceConfidence", model.pricing.evidenceConfidence?.let(::JsonPrimitive) ?: JsonNull)
         })
         put("pricingObservedAtEpochMillis", model.pricingEvidenceObservedAtEpochMillis()?.let(::JsonPrimitive) ?: JsonNull)
         put("pricingEvidenceSource", model.pricingEvidenceSource.name)
@@ -339,6 +352,7 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
     for (element in models) {
       val item = element as? JsonObject ?: continue
       val pricing = item["pricing"] as? JsonObject ?: JsonObject(emptyMap())
+      val freeTier = pricing["freeTierEvidence"] as? JsonObject ?: JsonObject(emptyMap())
       val capabilities = item["capabilities"] as? JsonObject ?: JsonObject(emptyMap())
       fun modalities(key: String): Set<ModelModality> =
         capabilities[key].stringSet().mapNotNull { value ->
@@ -374,6 +388,19 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           sourceUrl = pricing.nullableString("sourceUrl"),
           requiresFundedAccount = pricing.boolean("requiresFundedAccount"),
           observedAtEpochMillis = pricing.long("observedAtEpochMillis"),
+          freeTierEvidence = CloudFreeTierEvidence(
+            availability = freeTier.enumValue("availability", CloudFreeTierAvailability.UNKNOWN),
+            qualification = freeTier.nullableString("qualification"),
+            sourceUrl = freeTier.nullableString("sourceUrl"),
+            observedAtEpochMillis = freeTier.long("observedAtEpochMillis"),
+            confidence = freeTier.nullableString("confidence"),
+          ),
+          pricingMode = pricing.nullableString("pricingMode"),
+          currencyCode = pricing.nullableString("currencyCode") ?: "USD",
+          otherRatesJson = pricing.nullableString("otherRatesJson"),
+          effectiveFrom = pricing.nullableString("effectiveFrom"),
+          effectiveUntil = pricing.nullableString("effectiveUntil"),
+          evidenceConfidence = pricing.nullableString("evidenceConfidence"),
         ),
         pricingObservedAtEpochMillis = pricingObservedAt,
         pricingEvidenceSource = pricingEvidenceSource,
