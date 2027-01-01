@@ -45,7 +45,15 @@ internal fun CloudCatalogFetchResult.toPickerCatalog(): CloudCatalogSnapshot {
     }
     normalized.copy(
       providerCatalogObservedAtEpochMillis = retrievedAtEpochMillis,
-      pricing = normalized.pricing.copy(observedAtEpochMillis = retrievedAtEpochMillis),
+      pricing = normalized.pricing.copy(
+        observedAtEpochMillis = retrievedAtEpochMillis,
+        freeTierEvidence = normalized.pricing.freeTierEvidence.copy(
+          observedAtEpochMillis = normalized.pricing.freeTierEvidence.observedAtEpochMillis
+            ?: retrievedAtEpochMillis.takeIf {
+              normalized.pricing.freeTierEvidence.availability != CloudFreeTierAvailability.UNKNOWN
+            },
+        ),
+      ),
       pricingObservedAtEpochMillis = retrievedAtEpochMillis,
       pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
       availabilityObservedAtEpochMillis = retrievedAtEpochMillis,
@@ -131,6 +139,15 @@ private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudM
           },
           sourceUrl = "https://openrouter.ai/models",
           requiresFundedAccount = if (id.endsWith(":free")) false else null,
+          freeTierEvidence = if (id.endsWith(":free")) CloudFreeTierEvidence(
+            availability = CloudFreeTierAvailability.AVAILABLE,
+            qualification = "OpenRouter :free variant; account quota and paid add-on/fallback rules still apply.",
+            sourceUrl = "https://openrouter.ai/docs/guides/routing/model-variants/free",
+          ) else CloudFreeTierEvidence(),
+          pricingMode = "PER_TOKEN",
+          currencyCode = "USD",
+          otherRatesJson = pricingObject?.filterKeys { it !in setOf("prompt", "completion") }
+            ?.takeIf { it.isNotEmpty() }?.let(::JsonObject)?.toString(),
         ),
         capabilities = CloudModelCapabilities(
           inputModalities = inputModalities,
