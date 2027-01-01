@@ -97,6 +97,43 @@ class CloudFieldEvidenceFreshnessTest {
   }
 
   @Test
+  fun explicitOpenRouterFreeVariantGetsIndependentCatalogTimestamp() {
+    val rawModel = """
+      {
+        "id": "vendor/free-model:free",
+        "name": "Free Model",
+        "pricing": {"prompt": "0", "completion": "0"},
+        "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]}
+      }
+    """.trimIndent()
+    val fetched = CloudCatalogFetchResult(
+      provider = CloudProvider.OPENROUTER,
+      sourceUrl = "https://openrouter.ai/api/v1/models",
+      retrievedAtEpochMillis = now,
+      rawResponsePages = listOf("{}"),
+      observations = listOf(
+        CloudCatalogObservation(
+          provider = CloudProvider.OPENROUTER,
+          exactModelId = "vendor/free-model:free",
+          sourceUrl = "https://openrouter.ai/api/v1/models",
+          rawModelJson = rawModel,
+          fields = JsonObject(emptyMap()),
+        ),
+      ),
+      isComplete = true,
+    )
+
+    val model = fetched.toPickerCatalog().models.single()
+    assertEquals(PricingClass.FREE, model.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, model.pricing.freeTierEvidence.availability)
+    assertEquals(now, model.pricing.freeTierEvidence.observedAtEpochMillis)
+
+    val stale = model.currentAt(now + 31L * day)
+    assertEquals(PricingClass.UNKNOWN, stale.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, stale.pricing.freeTierEvidence.availability)
+  }
+
+  @Test
   fun missingFutureDatedAndInvalidCatalogEvidenceDoesNotEstablishCurrentClaims() {
     val base = CloudModel(
       provider = CloudProvider.OPENROUTER,
