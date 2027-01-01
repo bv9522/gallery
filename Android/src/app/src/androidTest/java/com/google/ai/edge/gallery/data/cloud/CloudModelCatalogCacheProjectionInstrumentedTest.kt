@@ -121,6 +121,28 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
   }
 
   @Test
+  fun olderCacheWithoutFreeTierFieldsDefaultsToUnknown() {
+    val legacy = JSONObject(rawSnapshot(model = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/cache-test",
+      displayName = "Provider model",
+      pricing = CloudModelPricing(
+        classification = PricingClass.PAID,
+        inputUsdPerMillionTokens = 0.5,
+      ),
+    )).toCacheJson())
+    legacy.put("cacheSchemaVersion", 3)
+    legacy.optJSONArray("models")?.optJSONObject(0)?.optJSONObject("pricing")?.remove("freeTierEvidence")
+
+    val reloaded = legacy.toString()
+      .toCloudCatalogSnapshot(CloudProvider.GEMINI_DEVELOPER)
+      .models.single().pricing
+
+    assertEquals(PricingClass.PAID, reloaded.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, reloaded.freeTierEvidence.availability)
+  }
+
+  @Test
   fun registryFillsMissingProviderFieldAndCorrectionAppearsAfterCachedReload() {
     val rawProviderSnapshot = rawSnapshot()
     val projectedFlash = CloudRegistryPickerProjection.project(
