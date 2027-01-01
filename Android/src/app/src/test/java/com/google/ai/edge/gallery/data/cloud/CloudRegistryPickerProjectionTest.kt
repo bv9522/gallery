@@ -100,7 +100,7 @@ class CloudRegistryPickerProjectionTest {
   @Test
   fun exactHighConfidenceGeminiPriceEvidenceFillsUnknownWithoutConfusingFreeTierWithFreePrice() {
     val exactId = "gemini-2.5-flash-preview-tts"
-    val curated = record(id = exactId, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{},"free_tier":"FREE_TIER_AVAILABLE","notes":"Input text / generated-audio output."}""")
+    val curated = record(id = exactId, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{"audio_per_second":0.0001},"free_tier":"FREE_TIER_AVAILABLE","free_tier_qualification":"A free tier is documented independently.","pricing_mode":"PER_TOKEN_AND_MEDIA","currency":"USD","effective_from":"2026-01-01","effective_until":"2026-12-31","notes":"Input text / generated-audio output."}""")
     val live = snapshot(models = listOf(CloudModel(CloudProvider.GEMINI_DEVELOPER, exactId, "Gemini 2.5 Flash Preview TTS")))
     val projected = CloudRegistryPickerProjection.project(live, listOf(curated)).models.single()
 
