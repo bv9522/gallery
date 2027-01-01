@@ -53,6 +53,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
+import com.google.ai.edge.gallery.data.cloud.CloudAccountVerificationStatus
+import com.google.ai.edge.gallery.data.cloud.CloudCreditPurchaseHistory
+import com.google.ai.edge.gallery.data.cloud.CloudPaidTierAccess
+import com.google.ai.edge.gallery.data.cloud.CloudPaidUsageReadiness
 import com.google.ai.edge.gallery.data.cloud.CloudEvidenceField
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
@@ -128,13 +132,13 @@ fun CloudModelPickerScreen(
           viewModel.saveApiKey(provider, apiKey.trim())
           apiKey = ""
           viewModel.refresh(provider)
-          if (provider == CloudProvider.OPENROUTER) viewModel.refreshOpenRouterUsage()
+          viewModel.refreshAccountEntitlement(provider)
         },
       ) { Text("Save key and load catalog") }
     } else {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-          onClick = { viewModel.refresh(provider) },
+          onClick = { viewModel.refresh(provider); viewModel.refreshAccountEntitlement(provider) },
           enabled = !loading && !state.rebuildingRegistry,
           modifier = Modifier.testTag("refresh_cloud_catalog"),
         ) {
@@ -164,6 +168,39 @@ fun CloudModelPickerScreen(
     }
     state.registryRebuildError?.let {
       Text("Registry rebuild failed: $it", color = MaterialTheme.colorScheme.error)
+    }
+    if (provider in state.loadingAccountEntitlements) {
+      Text("Checking provider account evidence…", style = MaterialTheme.typography.bodySmall)
+    }
+    state.accountEntitlements[provider]?.let { evidence ->
+      Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text("Account entitlement", style = MaterialTheme.typography.titleSmall)
+          Text("API-key verification: ${evidence.verificationStatus.displayLabel()}")
+          Text("Paid model access: ${evidence.paidTierAccess.displayLabel()}")
+          Text("Paid usage readiness: ${evidence.paidUsageReadiness.displayLabel()}")
+          if (evidence.accountLabel != null) Text("Key label: ${evidence.accountLabel}")
+          if (evidence.creditPurchaseHistory != CloudCreditPurchaseHistory.UNKNOWN) {
+            Text("Credit purchase history: ${evidence.creditPurchaseHistory.name.lowercase().replace('_', ' ')}")
+          }
+          if (evidence.keySpendRemainingUsd != null) {
+            Text("Remaining API-key spend limit: ${formatUsd(evidence.keySpendRemainingUsd)}")
+          }
+          if (evidence.effectiveBudgetRemainingUsd != null) {
+            Text("Remaining effective budget: ${formatUsd(evidence.effectiveBudgetRemainingUsd)}")
+          }
+          Text(evidence.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          Text(
+            if (evidence.isFreshAt(System.currentTimeMillis())) "Verified ${java.text.DateFormat.getTimeInstance().format(java.util.Date(evidence.checkedAtEpochMillis))}"
+            else "Account evidence is stale; it cannot authorize Paid usage.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
+    state.accountEntitlementErrors[provider]?.let {
+      Text("Account verification unavailable: $it", color = MaterialTheme.colorScheme.error)
     }
     state.errors[provider]?.let {
       Text("Catalog error: $it", color = MaterialTheme.colorScheme.error)
@@ -228,7 +265,7 @@ fun CloudModelPickerScreen(
             Text("Usage today: ${formatUsd(it)}", style = MaterialTheme.typography.bodySmall)
           }
           usage.remainingCreditUsd?.let {
-            Text("Remaining account credit/limit: ${formatUsd(it)}", style = MaterialTheme.typography.bodySmall)
+            Text("Remaining API-key spend limit: ${formatUsd(it)}", style = MaterialTheme.typography.bodySmall)
           }
           Text(
             "Updated ${java.text.DateFormat.getTimeInstance().format(java.util.Date(usage.fetchedAtEpochMillis))}",
@@ -272,6 +309,24 @@ fun CloudModelPickerScreen(
       },
     )
   }
+}
+
+private fun CloudAccountVerificationStatus.displayLabel(): String = when (this) {
+  CloudAccountVerificationStatus.VERIFIED -> "Verified"
+  CloudAccountVerificationStatus.REJECTED -> "Rejected"
+  CloudAccountVerificationStatus.UNKNOWN -> "Unknown"
+}
+
+private fun CloudPaidTierAccess.displayLabel(): String = when (this) {
+  CloudPaidTierAccess.ENABLED -> "Enabled"
+  CloudPaidTierAccess.DISABLED -> "Disabled"
+  CloudPaidTierAccess.UNKNOWN -> "Unknown"
+}
+
+private fun CloudPaidUsageReadiness.displayLabel(): String = when (this) {
+  CloudPaidUsageReadiness.READY -> "Ready"
+  CloudPaidUsageReadiness.BLOCKED -> "Blocked"
+  CloudPaidUsageReadiness.UNKNOWN -> "Unknown"
 }
 
 @Composable

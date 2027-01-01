@@ -39,6 +39,9 @@ data class CloudCatalogUiState(
   val openRouterUsage: OpenRouterUsageSnapshot? = null,
   val loadingOpenRouterUsage: Boolean = false,
   val openRouterUsageError: String? = null,
+  val accountEntitlements: Map<CloudProvider, CloudAccountEntitlementSnapshot> = emptyMap(),
+  val loadingAccountEntitlements: Set<CloudProvider> = emptySet(),
+  val accountEntitlementErrors: Map<CloudProvider, String> = emptyMap(),
   val recentManifests: List<CloudPickerChangeManifest> = emptyList(),
   val activeManifest: CloudPickerChangeManifest? = null,
   val savingManifestAction: Boolean = false,
@@ -53,6 +56,7 @@ class CloudModelCatalogViewModel @Inject constructor(
   private val catalogRepository: CloudModelCatalogRepository,
   private val credentialStore: CloudCredentialStore,
   private val openRouterUsageRepository: OpenRouterUsageRepository,
+  private val accountEntitlementRepository: CloudAccountEntitlementRepository,
   private val registry: CloudModelRegistryRepository,
 ) : ViewModel() {
   private val _uiState = MutableStateFlow(
@@ -97,6 +101,9 @@ class CloudModelCatalogViewModel @Inject constructor(
         loadingProviders = state.loadingProviders - provider,
         errors = state.errors - provider,
         loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
+        accountEntitlements = state.accountEntitlements - provider,
+        loadingAccountEntitlements = state.loadingAccountEntitlements - provider,
+        accountEntitlementErrors = state.accountEntitlementErrors - provider,
       )
     }
   }
@@ -116,6 +123,9 @@ class CloudModelCatalogViewModel @Inject constructor(
         openRouterUsage = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsage,
         openRouterUsageError = if (provider == CloudProvider.OPENROUTER) null else state.openRouterUsageError,
         loadingOpenRouterUsage = if (provider == CloudProvider.OPENROUTER) false else state.loadingOpenRouterUsage,
+        accountEntitlements = state.accountEntitlements - provider,
+        loadingAccountEntitlements = state.loadingAccountEntitlements - provider,
+        accountEntitlementErrors = state.accountEntitlementErrors - provider,
       )
     }
   }
@@ -203,12 +213,49 @@ class CloudModelCatalogViewModel @Inject constructor(
   }
 
 
+  /** Refreshes provider account evidence; it never makes inference calls or grants spending consent. */
+  fun refreshAccountEntitlement(provider: CloudProvider) {
+    if (provider == CloudProvider.OPENROUTER) {
+      refreshOpenRouterUsage()
+      return
+    }
+    if (provider in _uiState.value.loadingAccountEntitlements) return
+    val requestedCredentialVersion = credentialVersions[provider] ?: 0L
+    val requestedApiKey = credentialStore.getApiKey(provider)
+    viewModelScope.launch {
+      _uiState.update { it.copy(loadingAccountEntitlements = it.loadingAccountEntitlements + provider,
+        accountEntitlementErrors = it.accountEntitlementErrors - provider) }
+      try {
+        val evidence = accountEntitlementRepository.refreshGemini()
+        if (isCloudCatalogRefreshCurrent(requestedCredentialVersion, credentialVersions[provider] ?: 0L,
+            requestedApiKey, credentialStore.getApiKey(provider))) {
+          _uiState.update { it.copy(accountEntitlements = it.accountEntitlements + (provider to evidence)) }
+        }
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        if (isCloudCatalogRefreshCurrent(requestedCredentialVersion, credentialVersions[provider] ?: 0L,
+            requestedApiKey, credentialStore.getApiKey(provider))) {
+          _uiState.update { it.copy(accountEntitlementErrors = it.accountEntitlementErrors +
+            (provider to (error.message ?: "Account verification failed."))) }
+        }
+      } finally {
+        if (isCloudCatalogRefreshCurrent(requestedCredentialVersion, credentialVersions[provider] ?: 0L,
+            requestedApiKey, credentialStore.getApiKey(provider))) {
+          _uiState.update { it.copy(loadingAccountEntitlements = it.loadingAccountEntitlements - provider) }
+        }
+      }
+    }
+  }
+
   fun refreshOpenRouterUsage() {
     if (openRouterUsageJob?.isActive == true) return
     val requestedCredentialVersion = credentialVersions[CloudProvider.OPENROUTER] ?: 0L
     val requestedApiKey = credentialStore.getApiKey(CloudProvider.OPENROUTER)
     val job = viewModelScope.launch {
-      _uiState.update { it.copy(loadingOpenRouterUsage = true, openRouterUsageError = null) }
+      _uiState.update { it.copy(loadingOpenRouterUsage = true, openRouterUsageError = null,
+        loadingAccountEntitlements = it.loadingAccountEntitlements + CloudProvider.OPENROUTER,
+        accountEntitlementErrors = it.accountEntitlementErrors - CloudProvider.OPENROUTER) }
       try {
         val usage = openRouterUsageRepository.refresh()
         if (isCloudCatalogRefreshCurrent(
@@ -218,7 +265,9 @@ class CloudModelCatalogViewModel @Inject constructor(
             credentialStore.getApiKey(CloudProvider.OPENROUTER),
           )
         ) {
-          _uiState.update { it.copy(openRouterUsage = usage, openRouterUsageError = null) }
+          _uiState.update { state -> state.copy(openRouterUsage = usage, openRouterUsageError = null,
+            accountEntitlements = usage.accountEntitlement?.let { state.accountEntitlements + (CloudProvider.OPENROUTER to it) } ?: state.accountEntitlements,
+            accountEntitlementErrors = state.accountEntitlementErrors - CloudProvider.OPENROUTER) }
         }
       } catch (cancelled: CancellationException) {
         throw cancelled
@@ -230,7 +279,8 @@ class CloudModelCatalogViewModel @Inject constructor(
             credentialStore.getApiKey(CloudProvider.OPENROUTER),
           )
         ) {
-          _uiState.update { it.copy(openRouterUsageError = error.message ?: "Usage refresh failed.") }
+          _uiState.update { state -> state.copy(openRouterUsageError = error.message ?: "Usage refresh failed.",
+            accountEntitlementErrors = state.accountEntitlementErrors + (CloudProvider.OPENROUTER to (error.message ?: "Account verification failed."))) }
         }
       } finally {
         if (isCloudCatalogRefreshCurrent(
@@ -240,7 +290,8 @@ class CloudModelCatalogViewModel @Inject constructor(
             credentialStore.getApiKey(CloudProvider.OPENROUTER),
           )
         ) {
-          _uiState.update { it.copy(loadingOpenRouterUsage = false) }
+          _uiState.update { it.copy(loadingOpenRouterUsage = false,
+            loadingAccountEntitlements = it.loadingAccountEntitlements - CloudProvider.OPENROUTER) }
         }
       }
     }

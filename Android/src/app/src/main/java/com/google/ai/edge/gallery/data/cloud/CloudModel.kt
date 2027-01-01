@@ -273,10 +273,48 @@ data class OpenRouterFreeRequestQuota(
   val resetsAtUtc: String? = null,
 )
 
+/** Result of an account-level verification attempt; never inferred from catalog pricing. */
+enum class CloudAccountVerificationStatus { VERIFIED, REJECTED, UNKNOWN }
+
+enum class CloudPaidTierAccess { ENABLED, DISABLED, UNKNOWN }
+enum class CloudPaidUsageReadiness { READY, BLOCKED, UNKNOWN }
+enum class CloudCreditPurchaseHistory { HAS_PURCHASED_CREDITS, NO_PURCHASED_CREDITS, UNKNOWN }
+
+data class CloudSpendBudgetEvidence(
+  val scope: String,
+  val limitUsd: Double? = null,
+  val spendUsd: Double? = null,
+  val remainingUsd: Double? = null,
+  val resetInterval: String? = null,
+  val resetsAt: String? = null,
+)
+
+data class CloudAccountEntitlementSnapshot(
+  val provider: CloudProvider,
+  val verificationStatus: CloudAccountVerificationStatus,
+  val paidTierAccess: CloudPaidTierAccess = CloudPaidTierAccess.UNKNOWN,
+  val paidUsageReadiness: CloudPaidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+  val creditPurchaseHistory: CloudCreditPurchaseHistory = CloudCreditPurchaseHistory.UNKNOWN,
+  val accountLabel: String? = null,
+  val keySpendLimitUsd: Double? = null,
+  val keySpendRemainingUsd: Double? = null,
+  val effectiveBudgetRemainingUsd: Double? = null,
+  val effectiveBudgetScope: String? = null,
+  val applicableBudgets: List<CloudSpendBudgetEvidence> = emptyList(),
+  val evidenceSourceUrl: String,
+  val checkedAtEpochMillis: Long,
+  val explanation: String,
+) {
+  fun isFreshAt(nowEpochMillis: Long, maxAgeMillis: Long = 24L * 60L * 60L * 1000L): Boolean =
+    checkedAtEpochMillis <= nowEpochMillis && nowEpochMillis - checkedAtEpochMillis <= maxAgeMillis
+}
+
 /** Usage and quota metadata returned by OpenRouter's GET /api/v1/key endpoint. */
 data class OpenRouterUsageSnapshot(
   val freeModelQuota: OpenRouterFreeRequestQuota?,
   val usageUsdToday: Double? = null,
+  /** Remaining per-key spend cap, not account-wide credit balance. */
   val remainingCreditUsd: Double? = null,
+  val accountEntitlement: CloudAccountEntitlementSnapshot? = null,
   val fetchedAtEpochMillis: Long,
 )

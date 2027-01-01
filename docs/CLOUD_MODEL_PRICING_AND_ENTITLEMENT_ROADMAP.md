@@ -1,8 +1,8 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slice P1 code implementation complete, validation pending.
+**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 implementation in progress with Gemini OAuth billing verification still unresolved.
 **Repository:** `bv9522/gallery`
-**Implementation branch:** `feature/cloud-pricing-entitlement-p1`
+**Implementation branch:** `feature/cloud-pricing-entitlement-p2`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
 
 ## Owner-approved product policy
@@ -178,3 +178,24 @@ Implemented:
 
 
 **Final P1 code checkpoint before validation:** the shared freshness policy now independently expires free-tier evidence rather than allowing a token-price timestamp to refresh it. Provider pricing and Registry pricing both degrade to UNKNOWN after the 30-day window, while a separately fresh free-tier claim can remain AVAILABLE. The Registry resolver baseline now reuses OpenRouter's pricing normalization and retains modality/future rate dimensions. Added regression coverage for independently stale/undated free-tier evidence and an OpenRouter :free catalog observation timestamp. Implementation branch HEAD: d6f7112476616f559e60e451a728960fc8a60b7a. Tests remain unexecuted.
+
+
+## P2 implementation checkpoint — 2027-01-01
+
+**Status: FIRST IMPLEMENTATION PASS COMPLETE; PROVIDER VALIDATION AND GEMINI BILLING AUTHORIZATION REMAIN OPEN.**
+
+Implemented on `feature/cloud-pricing-entitlement-p2`:
+
+- Added a provider-neutral `CloudAccountEntitlementSnapshot` with separate API-key verification, paid-tier access, paid-usage readiness, credit-purchase history, key spend limit, effective budget, evidence source, timestamp, and a bounded 24-hour freshness check.
+- Gemini: added a read-only API-key authentication check against `models.list`. A successful response proves only that the key is accepted; paid-tier access and paid-usage readiness remain UNKNOWN. A failed/forbidden/malformed response also leaves entitlement UNKNOWN rather than guessing.
+- OpenRouter: expanded the authenticated `GET /api/v1/key` parser to preserve the free-model daily counter, historical credit-purchase indicator, key-scoped spend cap, effective budget, and individual applicable budget scopes/reset metadata.
+- OpenRouter `is_free_tier` is treated only as purchase-history/rate-limit-tier evidence. It does not prove current account balance or paid-model access. The `limit_remaining` value is a key-scoped spend cap, not account-wide credits. Paid-tier access therefore remains UNKNOWN; an explicitly exhausted key limit/effective budget blocks paid-use readiness.
+- Updated the Picker account summary to show verification and entitlement dimensions separately. Corrected the misleading UI label so `limit_remaining` is presented as the remaining API-key spend limit, not remaining account credit.
+- Account evidence is cleared when a provider key is replaced or removed. The refresh path is credential-version guarded and does not issue inference requests or change paid-usage consent.
+- Added tests for Gemini accepted-key versus unknown billing, Gemini verification failure, OpenRouter quota and budget parsing, historical purchases not proving paid access, exhausted budgets blocking paid readiness, and evidence freshness.
+
+**Gemini limitation / remaining P2 work:** Google's authoritative `projects.getBillingInfo` method requires Google Cloud OAuth scopes and project-level permission; a Gemini Developer API key does not supply those permissions. The current Gallery credential store holds only the API key and does not yet implement an OAuth consent/account-link flow or retain the Google Cloud project ID. Therefore this slice intentionally does not claim that Gemini paid billing is enabled. Implementing the authoritative billing check requires a separate, explicit Google Cloud OAuth authorization flow and a project identity source; until then Gemini paid entitlement remains UNKNOWN and must not upgrade any model to Paid.
+
+**OpenRouter limitation:** the standard `GET /api/v1/key` endpoint is key-scoped. It does not expose total account credit balance for ordinary inference keys; the account-level `/credits` endpoint requires a Management API key. The implementation does not request or store a Management key. Exact model access continues to be checked by the existing account-filtered model catalogue at runtime; neither catalog visibility nor historical credit purchases are promoted into a blanket paid-tier entitlement.
+
+**Validation status:** the new and modified tests have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. P2 is not closed until focused JVM tests, relevant UI/state tests, broader regression tests, and review pass; Gemini's OAuth billing-verification path remains a documented open requirement.
