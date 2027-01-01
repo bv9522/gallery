@@ -134,41 +134,39 @@ These findings are tracked separately from P1–P6 pricing implementation. They 
 
 ### P1 progress ledger — 2027-01-01
 
-**Status: IN PROGRESS — first implementation increment committed; validation pending.**
+**Status: CODE IMPLEMENTATION COMPLETE; validation and review pending.**
 
-Completed in the initial P1 increment:
+Implemented:
 
-- Added a structured CloudFreeTierAvailability dimension (AVAILABLE, NOT_AVAILABLE, UNKNOWN) and CloudFreeTierEvidence provenance object to the normalized CloudModelPricing contract. This remains independent from PricingClass and does not imply account entitlement.
-- Extended normalized pricing metadata to retain pricing mode, currency, auxiliary/non-token rate dimensions, source-declared effective dates, evidence confidence, funded-account qualification, and separate free-tier source/timestamp/qualification.
-- Changed Gemini Registry projection to preserve high-confidence, current free-tier evidence independently of live numeric pricing. Live provider rates remain authoritative; a live Paid classification no longer erases a documented free tier from exact-model Registry evidence.
-- Kept the existing 30-day pricing evidence freshness gate. Stale Registry pricing/free-tier evidence is not projected.
-- Made classification conservative: explicit classification is honored; positive published rates can establish Paid; zero or missing rates alone do not establish Free. Auxiliary rates only establish Paid when a positive numeric rate is present.
-- Added focused projection tests for paid rates plus a documented free tier, live-price precedence with Registry free-tier preservation, free-tier-only evidence, zero rates, auxiliary zero rates, retention of pricing details, and stale evidence.
+- Added the independent structured free-tier dimension: CloudFreeTierAvailability (AVAILABLE / NOT_AVAILABLE / UNKNOWN) plus CloudFreeTierEvidence containing qualification, source URL, timestamp, and confidence. PricingClass continues to represent published rate classification only; it is not account entitlement, effective tier, or spending consent.
+- Expanded CloudModelPricing to retain pricing mode, currency, auxiliary/non-token rates, source-declared effective dates, evidence confidence, funded-account qualification, and the complete source pricing object verbatim in sourceDetailsJson.
+- Updated Gemini Registry projection so exact, high-confidence, current free-tier evidence is retained independently of published numeric rates. Live provider rates remain authoritative, but a live Paid classification no longer erases Registry free-tier evidence; live free-tier evidence is also preserved when Registry pricing fills missing rates.
+- Preserved the existing 30-day pricing evidence freshness rule. Stale, unresolved, conflicting, future-dated, or otherwise unusable Registry evidence does not become Free.
+- Kept classification conservative: explicit source classifications are retained unless contradictory positive rates conflict with an explicit FREE classification, in which case the classification remains UNKNOWN pending review. Positive rates can establish Paid; zero/missing rates do not establish a free tier or a Free published-price class.
+- Updated OpenRouter normalization to retain all auxiliary rate dimensions and the full source pricing object. Explicit :free variants receive structured free-tier evidence; generic zero-priced entries remain separate and do not automatically gain documented free-tier availability or a funded-account determination. Mixed-unit OpenRouter pricing is labelled MULTI_UNIT rather than incorrectly described as per-token-only.
+- Bumped Cloud catalog cache schema to 4 and added round-trip persistence for all new fields. Older cache entries remain readable and default the new free-tier dimension to UNKNOWN.
+- Confirmed the Registry Proto already preserves pricing_json, field-level pricing evidence, source references, and timestamps. No redundant Proto field or destructive Registry seed migration was added.
 
-**Current implementation files:**
+**Implementation files:**
 
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModel.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjection.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogRepository.kt
-- Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/OpenRouterPricingClassificationTest.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjectionTest.kt
+- Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/OpenRouterPricingClassificationTest.kt
 - Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelRegistryMigrationInstrumentedTest.kt
 - Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogCacheProjectionInstrumentedTest.kt
 
-**Persistence/migration decision:** The existing Registry already persists the exact source pricing_json, field-level pricing evidence, source references, and observation timestamps. This first increment derives the new structured DTO fields from that retained evidence, so it does not add redundant Proto fields or require a destructive seed rewrite. An explicit Registry migration is not currently justified; integration coverage must still verify that the existing seed/DataStore path retains and projects the independent fields.
+**Tests added/extended:**
 
-**Validation status:** Tests were added/updated but have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. Do not mark P1 complete until the focused JVM tests, Registry migration/seed integration coverage, full relevant unit suite, and code review pass.
+- Gemini paid rates plus documented free tier; exact free-tier source, timestamp, confidence, and qualification.
+- Live paid rates plus Registry free-tier evidence, and live free-tier evidence plus Registry-supplied rates.
+- Free-tier-only evidence; paid-only evidence; unknown/zero-rate evidence; zero auxiliary rates; contradictory FREE classification plus positive rates.
+- Stale Registry pricing/free-tier evidence.
+- OpenRouter auxiliary modality rates, mixed units, explicit :free variants, and generic zero-priced entries.
+- Registry seed migration retention and end-to-end projection of a Gemini record with positive published rates plus documented free-tier evidence.
+- Cache schema 4 round-trip and legacy cache defaulting to UNKNOWN.
 
-**Next P1 work:** inspect the complete pricing source schema/seed evidence for Gemini and OpenRouter; verify all source-specific rate dimensions and free-tier qualification keys; audit every construction/serialization path for CloudModelPricing; then run focused tests and review results before closing P1. A seed-migration instrumentation assertion has now been added to prove the bundled Registry retains Gemini free-tier facts alongside rate fields.
+**Validation status:** Tests have been added but have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. P1 is not closed until the focused JVM tests, Registry migration/seed instrumentation tests, cache instrumentation tests, relevant full unit suite, and code review pass.
 
-
-**Latest implementation checkpoint:** projection merge now preserves a documented free-tier fact from either live catalog evidence or current Registry evidence regardless of which source supplies the numeric rate classification. The latest source commit is 7e09058bd0b7c67b8570d6dc31e71f747e5c0d92. The seed-retention instrumentation test was added in ac2592125285416adc71bd2f5e9635649b092cb0. Validation remains pending.
-
-
-**Additional P1 cache/provider increment:** catalog cache schema is now version 4 and serializes/deserializes the structured free-tier evidence and extended pricing details while treating old cache entries as UNKNOWN for the new dimension. OpenRouter normalization now retains auxiliary modality pricing fields and marks explicit :free variants with structured free-tier evidence; other zero-priced models are not automatically given a documented free-tier claim. Provider-catalog timestamps are applied to structured free-tier evidence. A cache round-trip instrumentation test was added. These additions are committed on the implementation branch; tests remain unexecuted.
-
-
-**OpenRouter P1 normalization checkpoint:** the provider catalog normalizer now retains non-prompt/completion pricing dimensions as raw auxiliary-rate JSON, records the per-token USD pricing mode, and emits separate structured free-tier evidence for an explicit :free variant. A generic zero-priced OpenRouter entry remains distinct: its published rate classification can be FREE while documented free-tier availability stays UNKNOWN and funded-account requirement stays undisclosed. Unit tests were added for these distinctions. Catalog cache schema 4 persists the new fields; old cache entries decode with UNKNOWN free-tier evidence. The latest relevant test commit is f9cba3b9549de595bf110a226067f8c05952afe3. No tests have been run.
-
-
-**Complete-source-evidence checkpoint:** the normalized pricing DTO now retains the complete provider/Registry pricing object verbatim in sourceDetailsJson, in addition to normalized common fields and auxiliary rates. This avoids losing unrecognized modality units, qualifications, or effective-date-range keys when the source schema evolves. Registry projection, OpenRouter normalization, and catalog cache schema 4 all carry this raw object; unit and cache round-trip tests assert preservation. Contradictory explicit FREE classification plus positive published rates remains UNKNOWN pending review. Latest test commits include bb59168995e6cc3e8d3b175c86a2b935b659b0bd, 6225253b42e0ee80a94b3c227cc59725b41d4be9, and b99242bf6f0f5d915c47257ff1db027bab492725. All validation remains pending.
+**Next step:** run the mapped focused tests and inspect exact results, resolve any failures, then complete the broader regression review. Workflow dispatch and S21 acceptance remain separate and require Brian's own approval.
