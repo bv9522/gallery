@@ -194,15 +194,32 @@ internal object CloudRegistryPickerProjection {
         if (capability("output_modalities")) record.outputModalities.toModelModalities() else emptySet()
       }
       val livePricingKnown = live.pricing.classification != PricingClass.UNKNOWN
-      val registryPricing = live.pricing.takeIf { livePricingKnown }
-        ?: record.evidenceBackedPricing()?.takeIf {
-          record.metadata.fieldEvidence["pricing"]?.isUsableCurrentEvidence(
-            record.observedAtEpochMillis,
-            nowEpochMillis,
-            CloudEvidenceField.PRICING,
-          ) == true
-        }
-      val projectedPricing = if (livePricingKnown) live.pricing else registryPricing ?: live.pricing
+      // Registry pricing evidence is evaluated independently of live rates so a live price does
+      // not erase a separately documented free tier for the same exact provider/model identity.
+      val registryPricing = record.evidenceBackedPricing()?.takeIf {
+        record.metadata.fieldEvidence["pricing"]?.isUsableCurrentEvidence(
+          record.observedAtEpochMillis,
+          nowEpochMillis,
+          CloudEvidenceField.PRICING,
+        ) == true
+      }
+      val projectedPricing = when {
+        !livePricingKnown -> registryPricing ?: live.pricing
+        registryPricing == null -> live.pricing
+        else -> live.pricing.copy(
+          freeTierEvidence = live.pricing.freeTierEvidence.takeIf {
+            it.availability != CloudFreeTierAvailability.UNKNOWN
+          } ?: registryPricing.freeTierEvidence,
+          pricingMode = live.pricing.pricingMode ?: registryPricing.pricingMode,
+          currencyCode = live.pricing.currencyCode ?: registryPricing.currencyCode,
+          otherRatesJson = live.pricing.otherRatesJson ?: registryPricing.otherRatesJson,
+          effectiveFrom = live.pricing.effectiveFrom ?: registryPricing.effectiveFrom,
+          effectiveUntil = live.pricing.effectiveUntil ?: registryPricing.effectiveUntil,
+          evidenceConfidence = live.pricing.evidenceConfidence ?: registryPricing.evidenceConfidence,
+          requiresFundedAccount = live.pricing.requiresFundedAccount
+            ?: registryPricing.requiresFundedAccount,
+        )
+      }
       val projectedPricingSource = when {
         livePricingKnown -> live.pricingEvidenceSource.takeUnless { it == CloudPricingEvidenceSource.NONE }
           ?: CloudPricingEvidenceSource.PROVIDER_CATALOG
@@ -372,29 +389,71 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
   val input = details.decimalOrNull("input_usd_per_1m_tokens")
   val output = details.decimalOrNull("output_usd_per_1m_tokens")
   val otherRates = details["other_rates"] as? JsonObject
-  val classification = (details["classification"] as? JsonPrimitive)?.content
-  if (classification.equals("UNKNOWN", ignoreCase = true) ||
-    (input == null && output == null && otherRates.isNullOrEmpty())) return null
-  val freeTier = (details["free_tier"] as? JsonPrimitive)?.content
+  val declaredClassification = details.stringOrNull("classification")
+  val freeTier = details.stringOrNull("free_tier")
+  val freeTierAvailability = when {
+    freeTier.equals("FREE_TIER_AVAILABLE", ignoreCase = true) ->
+      CloudFreeTierAvailability.AVAILABLE
+    freeTier.equals("PAID_TIER_ONLY", ignoreCase = true) ->
+      CloudFreeTierAvailability.NOT_AVAILABLE
+    else -> CloudFreeTierAvailability.UNKNOWN
+  }
+  val classification = when {
+    declaredClassification.equals("FREE", ignoreCase = true) -> PricingClass.FREE
+    declaredClassification.equals("PAID", ignoreCase = true) -> PricingClass.PAID
+    declaredClassification.equals("UNKNOWN", ignoreCase = true) -> PricingClass.UNKNOWN
+    listOfNotNull(input, output).any { it > 0.0 } || !otherRates.isNullOrEmpty() -> PricingClass.PAID
+    else -> PricingClass.UNKNOWN
+  }
+  // A record containing only a documented free-tier fact is still useful evidence. Conversely,
+  // zero/missing rates never manufacture a free-tier claim or a FREE published-price class.
+  if (classification == PricingClass.UNKNOWN &&
+    freeTierAvailability == CloudFreeTierAvailability.UNKNOWN &&
+    input == null && output == null && otherRates.isNullOrEmpty()) return null
+  val evidence = metadata.fieldEvidence.getValue("pricing")
+  val observedAt = evidence.observedAtEpochMillis ?: observedAtEpochMillis.takeIf { it > 0L }
+  val sourceUrl = evidence.sources.firstOrNull()
+  val freeTierQualification = details.stringOrNull("free_tier_qualification")
+    ?: details.stringOrNull("free_tier_notes")
   val notes = buildList {
-    (details["notes"] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)?.let(::add)
+    details.stringOrNull("notes")?.takeIf(String::isNotBlank)?.let(::add)
     if (!otherRates.isNullOrEmpty()) add("Additional published rate units: ${otherRates}")
-    if (freeTier.equals("FREE_TIER_AVAILABLE", ignoreCase = true)) {
-      add("A free tier is documented, but account/project eligibility is not established; paid rates also apply.")
-    } else if (freeTier.equals("PAID_TIER_ONLY", ignoreCase = true)) {
+    if (freeTierAvailability == CloudFreeTierAvailability.AVAILABLE) {
+      add("A free tier is documented; account/project eligibility must be verified separately.")
+    } else if (freeTierAvailability == CloudFreeTierAvailability.NOT_AVAILABLE) {
       add("The reviewed pricing evidence lists paid-tier pricing only.")
     }
+    freeTierQualification?.takeIf(String::isNotBlank)?.let(::add)
   }.joinToString(" ").ifBlank { null }
   return CloudModelPricing(
-    classification = PricingClass.PAID,
-    observedAtEpochMillis = metadata.fieldEvidence.getValue("pricing").observedAtEpochMillis
-      ?: observedAtEpochMillis.takeIf { it > 0L },
+    classification = classification,
+    observedAtEpochMillis = observedAt,
     inputUsdPerMillionTokens = input,
     outputUsdPerMillionTokens = output,
     notes = notes,
-    sourceUrl = metadata.fieldEvidence.getValue("pricing").sources.firstOrNull(),
+    sourceUrl = sourceUrl,
+    requiresFundedAccount = details.booleanOrNull("requires_funded_account"),
+    freeTierEvidence = CloudFreeTierEvidence(
+      availability = freeTierAvailability,
+      qualification = freeTierQualification,
+      sourceUrl = sourceUrl,
+      observedAtEpochMillis = observedAt,
+      confidence = evidence.confidence,
+    ),
+    pricingMode = details.stringOrNull("pricing_mode"),
+    currencyCode = details.stringOrNull("currency") ?: "USD",
+    otherRatesJson = otherRates?.toString(),
+    effectiveFrom = details.stringOrNull("effective_from"),
+    effectiveUntil = details.stringOrNull("effective_until"),
+    evidenceConfidence = evidence.confidence,
   )
 }
+
+private fun JsonObject.stringOrNull(name: String): String? =
+  (this[name] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+
+private fun JsonObject.booleanOrNull(name: String): Boolean? =
+  (this[name] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
 
 private fun JsonObject.decimalOrNull(name: String): Double? =
   (this[name] as? JsonPrimitive)?.content?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
