@@ -671,16 +671,29 @@ class CloudCatalogResolverRepository @Inject constructor(
       capabilities?.get("contextWindowTokens")?.takeUnless { it == JsonNull }?.let { put("context_length", it) }
       capabilities?.get("maxOutputTokens")?.takeUnless { it == JsonNull }?.let { put("max_completion_tokens", it) }
       val pricing = raw["pricing"]?.jsonObjectOrNull()
-      if (pricing != null) put("pricing", buildJsonObject {
-        pricing["inputUsdPerMillionTokens"]?.let { value ->
-          if (value == JsonNull) put("prompt", JsonNull)
-          else value.toString().toBigDecimalOrNull()?.let { put("prompt", JsonPrimitive(it.stripTrailingZeros())) }
+      if (pricing != null) {
+        val sourceDetails = (pricing["sourceDetailsJson"] as? JsonPrimitive)?.contentOrNull
+        val sourcePricing = sourceDetails?.let { rawJson ->
+          runCatching { Json.parseToJsonElement(rawJson) }.getOrNull()
         }
-        pricing["outputUsdPerMillionTokens"]?.let { value ->
-          if (value == JsonNull) put("completion", JsonNull)
-          else value.toString().toBigDecimalOrNull()?.let { put("completion", JsonPrimitive(it.stripTrailingZeros())) }
+        if (sourcePricing != null) {
+          // The complete raw OpenRouter pricing object includes modality-specific rates and is
+          // normalized with the same units as live catalog observations.
+          put("pricing", normalizeOpenRouterPricing(sourcePricing))
+        } else {
+          // Backward compatibility for Registry records written before sourceDetailsJson existed.
+          put("pricing", buildJsonObject {
+            pricing["inputUsdPerMillionTokens"]?.let { value ->
+              if (value == JsonNull) put("prompt", JsonNull)
+              else value.toString().toBigDecimalOrNull()?.let { put("prompt", JsonPrimitive(it.stripTrailingZeros())) }
+            }
+            pricing["outputUsdPerMillionTokens"]?.let { value ->
+              if (value == JsonNull) put("completion", JsonNull)
+              else value.toString().toBigDecimalOrNull()?.let { put("completion", JsonPrimitive(it.stripTrailingZeros())) }
+            }
+          })
         }
-      })
+      }
     }
   }
 
@@ -703,10 +716,8 @@ class CloudCatalogResolverRepository @Inject constructor(
       fields["context_length"]?.let { put("context_length", it) }
       fields["max_completion_tokens"]?.let { put("max_completion_tokens", it) }
       fields["pricing"]?.jsonObjectOrNull()?.let { pricing ->
-        put("pricing", buildJsonObject {
-          pricing["prompt"]?.let { put("prompt", normalizeSeedDecimal(it)) }
-          pricing["completion"]?.let { put("completion", normalizeSeedDecimal(it)) }
-        })
+        // Preserve every provider pricing dimension, not only prompt/completion token rates.
+        put("pricing", JsonObject(pricing.mapValues { (_, value) -> normalizeSeedDecimal(value) }))
       }
     }
   }
