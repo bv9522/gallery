@@ -103,7 +103,7 @@ private fun normalizeGeminiPickerModel(id: String, item: JsonObject): CloudModel
       )
 }
 
-private fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudModel {
+internal fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): CloudModel {
       val pricingObject = item["pricing"] as? JsonObject
       val promptPrice = pricingObject?.decimal("prompt")
       val completionPrice = pricingObject?.decimal("completion")
