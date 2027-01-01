@@ -675,7 +675,7 @@ class CloudCatalogResolverRepository @Inject constructor(
       if (pricing != null) {
         val sourceDetails = (pricing["sourceDetailsJson"] as? JsonPrimitive)?.contentOrNull
         val sourcePricing = sourceDetails?.let { rawJson ->
-          runCatching { Json.parseToJsonElement(rawJson) }.getOrNull()
+          runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
         }
         if (sourcePricing != null) {
           // The complete raw OpenRouter pricing object includes modality-specific rates and is
