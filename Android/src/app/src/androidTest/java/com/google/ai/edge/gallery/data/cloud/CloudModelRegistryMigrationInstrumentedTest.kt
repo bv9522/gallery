@@ -154,9 +154,12 @@ class CloudModelRegistryMigrationInstrumentedTest {
       val evidence = JSONArray(record.fieldEvidenceJson)
       val hasHighConfidenceEvidence = (0 until evidence.length()).any { index ->
         val field = evidence.optJSONObject(index) ?: return@any false
+        val status = field.optString("status")
         field.optString("field") == "pricing" &&
           field.optString("confidence").equals("HIGH", ignoreCase = true) &&
-          field.optLong("observedAtEpochMillis") > 0L
+          status.isNotBlank() &&
+          listOf("UNRESOLVED", "UNKNOWN", "NOT_REPORTED", "NOT_FOUND", "NOT_TESTED", "STALE", "SUPERSEDED", "CONFLICT")
+            .none { status.contains(it, ignoreCase = true) }
       }
       hasPublishedRate && hasHighConfidenceEvidence
     }
