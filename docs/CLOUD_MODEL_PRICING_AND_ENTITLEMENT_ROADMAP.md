@@ -150,6 +150,7 @@ Completed in the initial P1 increment:
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModel.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjection.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogRepository.kt
+- Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/OpenRouterPricingClassificationTest.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjectionTest.kt
 - Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelRegistryMigrationInstrumentedTest.kt
 - Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogCacheProjectionInstrumentedTest.kt
@@ -165,3 +166,6 @@ Completed in the initial P1 increment:
 
 
 **Additional P1 cache/provider increment:** catalog cache schema is now version 4 and serializes/deserializes the structured free-tier evidence and extended pricing details while treating old cache entries as UNKNOWN for the new dimension. OpenRouter normalization now retains auxiliary modality pricing fields and marks explicit :free variants with structured free-tier evidence; other zero-priced models are not automatically given a documented free-tier claim. Provider-catalog timestamps are applied to structured free-tier evidence. A cache round-trip instrumentation test was added. These additions are committed on the implementation branch; tests remain unexecuted.
+
+
+**OpenRouter P1 normalization checkpoint:** the provider catalog normalizer now retains non-prompt/completion pricing dimensions as raw auxiliary-rate JSON, records the per-token USD pricing mode, and emits separate structured free-tier evidence for an explicit :free variant. A generic zero-priced OpenRouter entry remains distinct: its published rate classification can be FREE while documented free-tier availability stays UNKNOWN and funded-account requirement stays undisclosed. Unit tests were added for these distinctions. Catalog cache schema 4 persists the new fields; old cache entries decode with UNKNOWN free-tier evidence. The latest relevant test commit is f9cba3b9549de595bf110a226067f8c05952afe3. No tests have been run.
