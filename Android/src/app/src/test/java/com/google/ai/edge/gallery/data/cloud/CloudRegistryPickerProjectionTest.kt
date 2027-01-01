@@ -117,6 +117,7 @@ class CloudRegistryPickerProjectionTest {
     assertEquals("2026-01-01", projected.pricing.effectiveFrom)
     assertEquals("2026-12-31", projected.pricing.effectiveUntil)
     assertEquals("HIGH", projected.pricing.evidenceConfidence)
+    assertEquals(curated.pricingJson, projected.pricing.sourceDetailsJson)
     assertEquals("https://ai.google.dev/gemini-api/docs/pricing", projected.pricing.sourceUrl)
     org.junit.Assert.assertTrue(projected.pricing.notes.orEmpty().contains("account/project eligibility"))
   }
