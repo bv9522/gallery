@@ -144,6 +144,47 @@ class CloudFieldEvidenceFreshnessTest {
   }
 
   @Test
+  fun documentedFreeTierEvidenceAgesIndependentlyFromPublishedRates() {
+    val staleFreeTier = CloudModelPricing(
+      classification = PricingClass.PAID,
+      inputUsdPerMillionTokens = 1.0,
+      observedAtEpochMillis = now,
+      freeTierEvidence = CloudFreeTierEvidence(
+        availability = CloudFreeTierAvailability.AVAILABLE,
+        sourceUrl = "https://example.test/free-tier",
+        observedAtEpochMillis = now - 31L * day,
+        confidence = "HIGH",
+      ),
+    ).currentAt(now)
+    assertEquals(PricingClass.PAID, staleFreeTier.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, staleFreeTier.freeTierEvidence.availability)
+    assertTrue(staleFreeTier.notes.orEmpty().contains("free-tier evidence is stale", ignoreCase = true))
+
+    val freshFreeTier = CloudModelPricing(
+      classification = PricingClass.PAID,
+      inputUsdPerMillionTokens = 1.0,
+      observedAtEpochMillis = now - 31L * day,
+      freeTierEvidence = CloudFreeTierEvidence(
+        availability = CloudFreeTierAvailability.AVAILABLE,
+        sourceUrl = "https://example.test/free-tier",
+        observedAtEpochMillis = now,
+        confidence = "HIGH",
+      ),
+    ).currentAt(now)
+    assertEquals(PricingClass.UNKNOWN, freshFreeTier.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, freshFreeTier.freeTierEvidence.availability)
+
+    val undatedFreeTier = CloudModelPricing(
+      classification = PricingClass.UNKNOWN,
+      freeTierEvidence = CloudFreeTierEvidence(
+        availability = CloudFreeTierAvailability.AVAILABLE,
+        sourceUrl = "https://example.test/free-tier",
+      ),
+    ).currentAt(now)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, undatedFreeTier.freeTierEvidence.availability)
+  }
+
+  @Test
   fun conflictingRegistryPricingAndLifecycleEvidenceDoesNotEstablishCurrentClaims() {
     val metadata = CloudRegistryPickerMetadata(
       stableRecordId = "conflict",
