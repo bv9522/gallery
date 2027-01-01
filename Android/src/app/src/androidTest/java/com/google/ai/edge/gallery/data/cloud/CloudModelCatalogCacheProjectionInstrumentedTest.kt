@@ -94,6 +94,7 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
       effectiveFrom = "2026-01-01",
       effectiveUntil = "2026-12-31",
       evidenceConfidence = "HIGH",
+      sourceDetailsJson = """{"source":"preserved-verbatim","effective_date_range":"2026-01-01/2026-12-31"}""",
     )
     val original = rawSnapshot(model = CloudModel(
       provider = CloudProvider.GEMINI_DEVELOPER,
@@ -118,6 +119,7 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
     assertEquals("2026-01-01", reloaded.effectiveFrom)
     assertEquals("2026-12-31", reloaded.effectiveUntil)
     assertEquals("HIGH", reloaded.evidenceConfidence)
+    assertEquals(pricing.sourceDetailsJson, reloaded.sourceDetailsJson)
   }
 
   @Test
