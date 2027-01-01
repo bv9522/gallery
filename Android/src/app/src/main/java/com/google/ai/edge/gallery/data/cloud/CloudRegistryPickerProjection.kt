@@ -465,6 +465,7 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
     effectiveFrom = details.stringOrNull("effective_from"),
     effectiveUntil = details.stringOrNull("effective_until"),
     evidenceConfidence = evidence.confidence,
+    sourceDetailsJson = pricingJson,
   )
 }
 
