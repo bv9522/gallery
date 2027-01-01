@@ -50,6 +50,7 @@ class OpenRouterPricingClassificationTest {
       model.pricing.otherRatesJson,
     )
     assertEquals(CloudFreeTierAvailability.UNKNOWN, model.pricing.freeTierEvidence.availability)
+    assertEquals(item["pricing"].toString(), model.pricing.sourceDetailsJson)
     assertNull(model.pricing.requiresFundedAccount)
   }
 
