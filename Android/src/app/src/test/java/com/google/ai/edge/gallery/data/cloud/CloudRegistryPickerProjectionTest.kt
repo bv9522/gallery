@@ -140,6 +140,28 @@ class CloudRegistryPickerProjectionTest {
     assertEquals(4.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
     assertEquals(CloudFreeTierAvailability.AVAILABLE, projected.pricing.freeTierEvidence.availability)
     assertEquals(now, projected.pricing.freeTierEvidence.observedAtEpochMillis)
+
+    val liveFreeTier = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = exactId,
+      displayName = "Live with tier evidence",
+      pricing = CloudModelPricing(
+        classification = PricingClass.UNKNOWN,
+        freeTierEvidence = CloudFreeTierEvidence(
+          availability = CloudFreeTierAvailability.AVAILABLE,
+          sourceUrl = "https://example.test/live-free-tier",
+          observedAtEpochMillis = now,
+        ),
+      ),
+    )
+    val registryRates = CloudRegistryPickerProjection.project(
+      snapshot(models = listOf(liveFreeTier)),
+      listOf(curated),
+      now,
+    ).models.single()
+    assertEquals(PricingClass.PAID, registryRates.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, registryRates.pricing.freeTierEvidence.availability)
+    assertEquals("https://example.test/live-free-tier", registryRates.pricing.freeTierEvidence.sourceUrl)
   }
 
   @Test
