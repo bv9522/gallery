@@ -1,6 +1,6 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slice P1 implementation in progress.
+**Status:** Owner-approved; Slice P1 code implementation complete, validation pending.
 **Repository:** `bv9522/gallery`
 **Implementation branch:** `feature/cloud-pricing-entitlement-p1`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
@@ -108,7 +108,7 @@ Official references:
 - https://openrouter.ai/docs/api_reference/limits
 - https://openrouter.ai/docs/guides/routing/model-variants/free
 
-**No source implementation, test execution, workflow dispatch, provider request, or device operation is included in this planning commit.**
+**Planning checkpoint:** the original planning commit made no source changes. Subsequent P1 implementation work is tracked in the progress ledger below.
 
 
 ## Owner visual-inspection findings — 2026-12-31
