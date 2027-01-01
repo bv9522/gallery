@@ -150,9 +150,13 @@ Completed in the initial P1 increment:
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModel.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjection.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjectionTest.kt
+- Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelRegistryMigrationInstrumentedTest.kt
 
 **Persistence/migration decision:** The existing Registry already persists the exact source pricing_json, field-level pricing evidence, source references, and observation timestamps. This first increment derives the new structured DTO fields from that retained evidence, so it does not add redundant Proto fields or require a destructive seed rewrite. An explicit Registry migration is not currently justified; integration coverage must still verify that the existing seed/DataStore path retains and projects the independent fields.
 
 **Validation status:** Tests were added/updated but have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. Do not mark P1 complete until the focused JVM tests, Registry migration/seed integration coverage, full relevant unit suite, and code review pass.
 
-**Next P1 work:** inspect the complete pricing source schema/seed evidence for Gemini and OpenRouter; verify all source-specific rate dimensions and free-tier qualification keys; extend Registry seed/DataStore integration tests; audit every construction/serialization path for CloudModelPricing; then run focused tests and review results before closing P1.
+**Next P1 work:** inspect the complete pricing source schema/seed evidence for Gemini and OpenRouter; verify all source-specific rate dimensions and free-tier qualification keys; audit every construction/serialization path for CloudModelPricing; then run focused tests and review results before closing P1. A seed-migration instrumentation assertion has now been added to prove the bundled Registry retains Gemini free-tier facts alongside rate fields.
+
+
+**Latest implementation checkpoint:** projection merge now preserves a documented free-tier fact from either live catalog evidence or current Registry evidence regardless of which source supplies the numeric rate classification. The latest source commit is 7e09058bd0b7c67b8570d6dc31e71f747e5c0d92. The seed-retention instrumentation test was added in ac2592125285416adc71bd2f5e9635649b092cb0. Validation remains pending.
