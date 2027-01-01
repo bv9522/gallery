@@ -111,7 +111,7 @@ class CloudRegistryPickerProjectionTest {
     assertEquals("HIGH", projected.pricing.freeTierEvidence.confidence)
     assertEquals(0.5, projected.pricing.inputUsdPerMillionTokens!!, 0.0)
     assertEquals(10.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
-    assertEquals("{\\"audio_per_second\\":0.0001}", projected.pricing.otherRatesJson)
+    assertEquals("{\"audio_per_second\":0.0001}", projected.pricing.otherRatesJson)
     assertEquals("PER_TOKEN_AND_MEDIA", projected.pricing.pricingMode)
     assertEquals("USD", projected.pricing.currencyCode)
     assertEquals("2026-01-01", projected.pricing.effectiveFrom)
