@@ -126,7 +126,7 @@ internal fun CloudModel.currentAt(
 ): CloudModel {
   val pricingEvidence = registryMetadata?.fieldEvidence?.get("pricing")
   val pricingConflict = pricingEvidence?.status?.contains("CONFLICT", ignoreCase = true) == true &&
-    pricingEvidenceSource == CloudPricingEvidenceSource.REGISTRY
+    pricingEvidenceSource != CloudPricingEvidenceSource.PROVIDER_CATALOG
   val activePricingObservedAt = pricingEvidenceObservedAtEpochMillis(catalogObservedAtEpochMillis)
   val pricing = if (pricingConflict) {
     CloudModelPricing(
