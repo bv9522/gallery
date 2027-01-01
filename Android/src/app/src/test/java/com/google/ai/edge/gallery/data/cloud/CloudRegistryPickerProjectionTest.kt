@@ -112,6 +112,11 @@ class CloudRegistryPickerProjectionTest {
     assertEquals(0.5, projected.pricing.inputUsdPerMillionTokens!!, 0.0)
     assertEquals(10.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
     assertEquals("{\\"audio_per_second\\":0.0001}", projected.pricing.otherRatesJson)
+    assertEquals("PER_TOKEN_AND_MEDIA", projected.pricing.pricingMode)
+    assertEquals("USD", projected.pricing.currencyCode)
+    assertEquals("2026-01-01", projected.pricing.effectiveFrom)
+    assertEquals("2026-12-31", projected.pricing.effectiveUntil)
+    assertEquals("HIGH", projected.pricing.evidenceConfidence)
     assertEquals("https://ai.google.dev/gemini-api/docs/pricing", projected.pricing.sourceUrl)
     org.junit.Assert.assertTrue(projected.pricing.notes.orEmpty().contains("account/project eligibility"))
   }
@@ -133,6 +138,27 @@ class CloudRegistryPickerProjectionTest {
     assertEquals(4.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
     assertEquals(CloudFreeTierAvailability.AVAILABLE, projected.pricing.freeTierEvidence.availability)
     assertEquals(now, projected.pricing.freeTierEvidence.observedAtEpochMillis)
+  }
+
+  @Test
+  fun freeTierEvidenceHonorsTheExistingThirtyDayPricingFreshnessWindow() {
+    val staleObservedAt = now - 31L * DAY
+    val staleMetadata = metadata().copy(
+      fieldEvidence = metadata().fieldEvidence + ("pricing" to
+        metadata().fieldEvidence.getValue("pricing").copy(observedAtEpochMillis = staleObservedAt)),
+    )
+    val staleRecord = record(
+      observedAt = staleObservedAt,
+      pricingJson = """{"input_usd_per_1m_tokens":0.5,"free_tier":"FREE_TIER_AVAILABLE"}""",
+    ).copy(metadata = staleMetadata)
+    val projected = CloudRegistryPickerProjection.project(
+      snapshot(fetchedAt = now),
+      listOf(staleRecord),
+      now,
+    ).models.single()
+
+    assertEquals(PricingClass.UNKNOWN, projected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, projected.pricing.freeTierEvidence.availability)
   }
 
   @Test
