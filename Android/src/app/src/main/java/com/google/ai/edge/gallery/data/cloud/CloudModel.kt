@@ -25,8 +25,9 @@ enum class CloudProvider {
 }
 
 /**
- * Pricing classification is informational. It must never be used as a model-selection or
- * transport-authorization gate: Paid and Unknown models remain selectable.
+ * Published-rate classification only. It is not documented free-tier availability, account
+ * entitlement, effective tier, or user spending consent. Selection/routing policy must combine
+ * these independent facts; this value alone never authorizes a paid request.
  */
 enum class PricingClass {
   FREE,
@@ -106,7 +107,7 @@ data class CloudFreeTierEvidence(
   val confidence: String? = null,
 )
 
-/** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
+/** Published pricing facts normalized from provider/Registry evidence; common token rates are USD per million tokens. */
 
 data class CloudModelPricing(
   val classification: PricingClass,
