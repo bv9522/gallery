@@ -175,3 +175,6 @@ Implemented:
 **Validation status:** Tests have been added but have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. P1 is not closed until the focused JVM tests, Registry migration/seed instrumentation tests, cache instrumentation tests, relevant full unit suite, and code review pass.
 
 **Next step:** run the mapped focused tests and inspect exact results, resolve any failures, then complete the broader regression review. Workflow dispatch and S21 acceptance remain separate and require Brian's own approval.
+
+
+**Final P1 code checkpoint before validation:** the shared freshness policy now independently expires free-tier evidence rather than allowing a token-price timestamp to refresh it. Provider pricing and Registry pricing both degrade to UNKNOWN after the 30-day window, while a separately fresh free-tier claim can remain AVAILABLE. The Registry resolver baseline now reuses OpenRouter's pricing normalization and retains modality/future rate dimensions. Added regression coverage for independently stale/undated free-tier evidence and an OpenRouter :free catalog observation timestamp. Implementation branch HEAD: d6f7112476616f559e60e451a728960fc8a60b7a. Tests remain unexecuted.
