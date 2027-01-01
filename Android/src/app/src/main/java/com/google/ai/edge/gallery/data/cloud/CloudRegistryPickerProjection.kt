@@ -157,7 +157,8 @@ internal object CloudRegistryPickerProjection {
       .groupBy { it.exactModelId }
       .filterValues { it.size == 1 }
       .mapValues { it.value.single() }
-    return snapshot.copy(models = snapshot.models.map { live ->
+    return snapshot.copy(models = snapshot.models.map { providerModel ->
+      val live = providerModel.withCurrentPricingEvidence(snapshot, nowEpochMillis)
       val record = exactRecords[live.id] ?: return@map CloudOperationProjection.project(live)
       if (record.metadata.exactModelId?.let { it != live.id } == true) {
         return@map CloudOperationProjection.project(live)
@@ -285,6 +286,62 @@ internal object CloudRegistryPickerProjection {
       CloudOperationProjection.project(enriched)
     })
   }
+}
+
+/**
+ * Pricing from a cached/provider snapshot is usable only while its own evidence timestamp is
+ * current. Preserve raw rates and provenance for inspection, but stale or undated classifications
+ * become UNKNOWN and stale free-tier claims become UNKNOWN rather than remaining Free.
+ */
+private fun CloudModel.withCurrentPricingEvidence(
+  snapshot: CloudCatalogSnapshot,
+  nowEpochMillis: Long,
+): CloudModel {
+  val pricingObservedAt = pricingObservedAtEpochMillis
+    ?: pricing.observedAtEpochMillis
+    ?: providerCatalogObservedAtEpochMillis
+    ?: snapshot.fetchedAtEpochMillis.takeIf { it > 0L }
+  val pricingIsFresh = cloudEvidenceObservationIsFresh(
+    pricingObservedAt,
+    nowEpochMillis,
+    CloudEvidenceField.PRICING,
+  )
+  val freeTier = pricing.freeTierEvidence
+  val freeTierObservedAt = freeTier.observedAtEpochMillis ?: pricingObservedAt
+  val freeTierIsFresh = cloudEvidenceObservationIsFresh(
+    freeTierObservedAt,
+    nowEpochMillis,
+    CloudEvidenceField.PRICING,
+  )
+  val currentFreeTier = if (
+    freeTier.availability != CloudFreeTierAvailability.UNKNOWN && !freeTierIsFresh
+  ) {
+    CloudFreeTierEvidence()
+  } else {
+    freeTier
+  }
+  val currentClassification = if (
+    pricing.classification != PricingClass.UNKNOWN && !pricingIsFresh
+  ) {
+    PricingClass.UNKNOWN
+  } else {
+    pricing.classification
+  }
+  if (currentClassification == pricing.classification && currentFreeTier == freeTier) return this
+  return copy(pricing = pricing.copy(
+    classification = currentClassification,
+    freeTierEvidence = currentFreeTier,
+    notes = if (currentClassification == PricingClass.UNKNOWN &&
+      pricing.classification != PricingClass.UNKNOWN
+    ) {
+      listOfNotNull(
+        pricing.notes,
+        "Published pricing evidence is stale or has no trustworthy observation timestamp.",
+      ).joinToString(" ")
+    } else {
+      pricing.notes
+    },
+  ))
 }
 
 /** Minimal pure input makes projection precedence testable without Proto DataStore or Hilt. */
