@@ -144,7 +144,11 @@ internal fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): Cloud
             qualification = "OpenRouter :free variant; account quota and paid add-on/fallback rules still apply.",
             sourceUrl = "https://openrouter.ai/docs/guides/routing/model-variants/free",
           ) else CloudFreeTierEvidence(),
-          pricingMode = "PER_TOKEN",
+          pricingMode = if (pricingObject?.keys?.any { it !in setOf("prompt", "completion") } == true) {
+            "MULTI_UNIT"
+          } else {
+            "PER_TOKEN"
+          },
           currencyCode = "USD",
           otherRatesJson = pricingObject?.filterKeys { it !in setOf("prompt", "completion") }
             ?.takeIf { it.isNotEmpty() }?.let(::JsonObject)?.toString(),
