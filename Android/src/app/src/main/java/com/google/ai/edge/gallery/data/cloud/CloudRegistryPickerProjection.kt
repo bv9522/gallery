@@ -459,7 +459,11 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
       observedAtEpochMillis = observedAt,
       confidence = evidence.confidence,
     ),
-    pricingMode = details.stringOrNull("pricing_mode"),
+    pricingMode = details.stringOrNull("pricing_mode") ?: when {
+      !otherRates.isNullOrEmpty() -> "MULTI_UNIT"
+      input != null || output != null -> "PER_TOKEN"
+      else -> null
+    },
     currencyCode = details.stringOrNull("currency") ?: "USD",
     otherRatesJson = otherRates?.toString(),
     effectiveFrom = details.stringOrNull("effective_from"),
