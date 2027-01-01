@@ -390,8 +390,10 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
 
 
 /**
- * Only exact, high-confidence first-party Gemini price evidence may fill missing live pricing.
- * Free-tier eligibility is preserved as a qualification; a published paid rate remains Paid.
+ * Only exact, high-confidence first-party Gemini pricing evidence may enrich the live model.
+ * Published rates and documented free-tier availability are projected independently. Positive
+ * paid rates remain Paid even when a separate free tier is documented; account entitlement and
+ * spending consent are resolved by later policy layers.
  */
 private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing? {
   if (provider != CloudProvider.GEMINI_DEVELOPER || !evidenceAllows("pricing")) return null
