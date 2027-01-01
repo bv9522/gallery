@@ -130,3 +130,29 @@ These findings are tracked separately from P1–P6 pricing implementation. They 
 - Initial source audit confirmed the Registry seed already preserves raw pricing_json, including free_tier, and field-level pricing evidence/freshness. The loss occurs in the normalized Picker projection: positive published rates produce PricingClass.PAID, while the separate free-tier fact is only appended to a human-readable note.
 - P1 will retain PricingClass as the published-rate classification and add an independent structured free-tier evidence dimension. Registry projection must preserve both dimensions even when live catalog pricing takes precedence for numeric rates.
 - No provider requests, credential changes, paid inference, workflow dispatch, APK build, or device operation are authorized by this slice.
+
+
+### P1 progress ledger — 2027-01-01
+
+**Status: IN PROGRESS — first implementation increment committed; validation pending.**
+
+Completed in the initial P1 increment:
+
+- Added a structured CloudFreeTierAvailability dimension (AVAILABLE, NOT_AVAILABLE, UNKNOWN) and CloudFreeTierEvidence provenance object to the normalized CloudModelPricing contract. This remains independent from PricingClass and does not imply account entitlement.
+- Extended normalized pricing metadata to retain pricing mode, currency, auxiliary/non-token rate dimensions, source-declared effective dates, evidence confidence, funded-account qualification, and separate free-tier source/timestamp/qualification.
+- Changed Gemini Registry projection to preserve high-confidence, current free-tier evidence independently of live numeric pricing. Live provider rates remain authoritative; a live Paid classification no longer erases a documented free tier from exact-model Registry evidence.
+- Kept the existing 30-day pricing evidence freshness gate. Stale Registry pricing/free-tier evidence is not projected.
+- Made classification conservative: explicit classification is honored; positive published rates can establish Paid; zero or missing rates alone do not establish Free. Auxiliary rates only establish Paid when a positive numeric rate is present.
+- Added focused projection tests for paid rates plus a documented free tier, live-price precedence with Registry free-tier preservation, free-tier-only evidence, zero rates, auxiliary zero rates, retention of pricing details, and stale evidence.
+
+**Current implementation files:**
+
+- Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModel.kt
+- Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjection.kt
+- Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjectionTest.kt
+
+**Persistence/migration decision:** The existing Registry already persists the exact source pricing_json, field-level pricing evidence, source references, and observation timestamps. This first increment derives the new structured DTO fields from that retained evidence, so it does not add redundant Proto fields or require a destructive seed rewrite. An explicit Registry migration is not currently justified; integration coverage must still verify that the existing seed/DataStore path retains and projects the independent fields.
+
+**Validation status:** Tests were added/updated but have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. Do not mark P1 complete until the focused JVM tests, Registry migration/seed integration coverage, full relevant unit suite, and code review pass.
+
+**Next P1 work:** inspect the complete pricing source schema/seed evidence for Gemini and OpenRouter; verify all source-specific rate dimensions and free-tier qualification keys; extend Registry seed/DataStore integration tests; audit every construction/serialization path for CloudModelPricing; then run focused tests and review results before closing P1.
