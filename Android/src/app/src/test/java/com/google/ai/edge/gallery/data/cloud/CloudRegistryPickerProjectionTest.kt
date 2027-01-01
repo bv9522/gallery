@@ -173,6 +173,13 @@ class CloudRegistryPickerProjectionTest {
     val zeroProjected = CloudRegistryPickerProjection.project(snapshot(), listOf(zeroRates)).models.single()
     assertEquals(PricingClass.UNKNOWN, zeroProjected.pricing.classification)
     assertEquals(CloudFreeTierAvailability.UNKNOWN, zeroProjected.pricing.freeTierEvidence.availability)
+
+    val conflicting = record(
+      pricingJson = """{"classification":"FREE","input_usd_per_1m_tokens":0.5,"free_tier":"FREE_TIER_AVAILABLE"}""",
+    )
+    val conflictingProjected = CloudRegistryPickerProjection.project(snapshot(), listOf(conflicting)).models.single()
+    assertEquals(PricingClass.UNKNOWN, conflictingProjected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, conflictingProjected.pricing.freeTierEvidence.availability)
   }
 
   @Test
