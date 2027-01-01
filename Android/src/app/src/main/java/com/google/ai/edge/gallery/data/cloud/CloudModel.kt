@@ -295,6 +295,9 @@ data class CloudAccountEntitlementSnapshot(
   val paidTierAccess: CloudPaidTierAccess = CloudPaidTierAccess.UNKNOWN,
   val paidUsageReadiness: CloudPaidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
   val creditPurchaseHistory: CloudCreditPurchaseHistory = CloudCreditPurchaseHistory.UNKNOWN,
+  /** Stable provider account/project identifier, null when the provider/API key cannot reveal it. */
+  val accountIdentity: String? = null,
+  /** Provider display label for the credential; it is not treated as a stable account identifier. */
   val accountLabel: String? = null,
   val keySpendLimitUsd: Double? = null,
   val keySpendRemainingUsd: Double? = null,
