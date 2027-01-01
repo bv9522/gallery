@@ -79,20 +79,44 @@ internal fun CloudModelPricing.currentAt(
   nowEpochMillis: Long,
   fallbackObservedAtEpochMillis: Long? = null,
 ): CloudModelPricing {
-  if (classification == PricingClass.UNKNOWN) return this
-  if (cloudEvidenceObservationIsFresh(
+  val pricingIsFresh = classification == PricingClass.UNKNOWN ||
+    cloudEvidenceObservationIsFresh(
       observedAtEpochMillis ?: fallbackObservedAtEpochMillis,
       nowEpochMillis,
       CloudEvidenceField.PRICING,
     )
-  ) return this
+  val freeTierObservedAt = freeTierEvidence.observedAtEpochMillis
+    ?: observedAtEpochMillis
+    ?: fallbackObservedAtEpochMillis
+  val freeTierIsFresh = freeTierEvidence.availability == CloudFreeTierAvailability.UNKNOWN ||
+    cloudEvidenceObservationIsFresh(freeTierObservedAt, nowEpochMillis, CloudEvidenceField.PRICING)
+  val currentClassification = if (pricingIsFresh) classification else PricingClass.UNKNOWN
+  val currentFreeTierEvidence = if (freeTierIsFresh) freeTierEvidence else CloudFreeTierEvidence()
+  val stalePublishedPricing = classification != PricingClass.UNKNOWN && !pricingIsFresh
+  val staleFreeTierEvidence = freeTierEvidence.availability != CloudFreeTierAvailability.UNKNOWN &&
+    !freeTierIsFresh
+  if (!stalePublishedPricing && !staleFreeTierEvidence) return this
+
+  val currentNotes = when {
+    stalePublishedPricing ->
+      "Current pricing has not been established; the available pricing observation is missing, stale, or invalid."
+    staleFreeTierEvidence -> listOfNotNull(
+      notes?.takeUnless {
+        it.contains("free tier is documented", ignoreCase = true) ||
+          it.contains("free-tier", ignoreCase = true)
+      },
+      "Documented free-tier evidence is stale or has no trustworthy observation timestamp.",
+    ).joinToString(" ")
+    else -> notes
+  }
   return copy(
-    classification = PricingClass.UNKNOWN,
-    inputUsdPerMillionTokens = null,
-    outputUsdPerMillionTokens = null,
-    notes = "Current pricing has not been established; the available pricing observation is missing, stale, or invalid.",
-    sourceUrl = null,
-    requiresFundedAccount = null,
+    classification = currentClassification,
+    inputUsdPerMillionTokens = if (stalePublishedPricing) null else inputUsdPerMillionTokens,
+    outputUsdPerMillionTokens = if (stalePublishedPricing) null else outputUsdPerMillionTokens,
+    notes = currentNotes,
+    sourceUrl = if (stalePublishedPricing) null else sourceUrl,
+    requiresFundedAccount = if (stalePublishedPricing) null else requiresFundedAccount,
+    freeTierEvidence = currentFreeTierEvidence,
   )
 }
 
@@ -101,12 +125,14 @@ internal fun CloudModel.currentAt(
   catalogObservedAtEpochMillis: Long? = null,
 ): CloudModel {
   val pricingEvidence = registryMetadata?.fieldEvidence?.get("pricing")
-  val pricingConflict = pricingEvidence?.status?.contains("CONFLICT", ignoreCase = true) == true
+  val pricingConflict = pricingEvidence?.status?.contains("CONFLICT", ignoreCase = true) == true &&
+    pricingEvidenceSource == CloudPricingEvidenceSource.REGISTRY
   val activePricingObservedAt = pricingEvidenceObservedAtEpochMillis(catalogObservedAtEpochMillis)
   val pricing = if (pricingConflict) {
     CloudModelPricing(
       PricingClass.UNKNOWN,
-      notes = "Conflicting pricing evidence was rejected; pricing is unknown.",
+      notes = "Conflicting Registry pricing evidence was rejected; published pricing and free-tier availability are unknown.",
+      sourceDetailsJson = pricing.sourceDetailsJson,
     )
   } else {
     pricing.currentAt(nowEpochMillis, activePricingObservedAt)
