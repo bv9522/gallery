@@ -175,12 +175,15 @@ class CloudFieldEvidenceFreshnessTest {
     assertEquals(CloudFreeTierAvailability.AVAILABLE, freshFreeTier.freeTierEvidence.availability)
 
     val undatedFreeTier = CloudModelPricing(
-      classification = PricingClass.UNKNOWN,
+      classification = PricingClass.PAID,
+      inputUsdPerMillionTokens = 1.0,
+      observedAtEpochMillis = now,
       freeTierEvidence = CloudFreeTierEvidence(
         availability = CloudFreeTierAvailability.AVAILABLE,
         sourceUrl = "https://example.test/free-tier",
       ),
     ).currentAt(now)
+    assertEquals(PricingClass.PAID, undatedFreeTier.classification)
     assertEquals(CloudFreeTierAvailability.UNKNOWN, undatedFreeTier.freeTierEvidence.availability)
   }
 
