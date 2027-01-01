@@ -297,6 +297,10 @@ data class CloudAccountEntitlementSnapshot(
   val creditPurchaseHistory: CloudCreditPurchaseHistory = CloudCreditPurchaseHistory.UNKNOWN,
   /** Stable provider account/project identifier, null when the provider/API key cannot reveal it. */
   val accountIdentity: String? = null,
+  /** Project billing status returned by Cloud Billing API; null means not verified. */
+  val projectBillingEnabled: Boolean? = null,
+  /** Generative Language API enablement returned by Service Usage API. */
+  val generativeLanguageApiEnabled: Boolean? = null,
   /** Provider display label for the credential; it is not treated as a stable account identifier. */
   val accountLabel: String? = null,
   val keySpendLimitUsd: Double? = null,

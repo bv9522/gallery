@@ -199,3 +199,23 @@ Implemented on `feature/cloud-pricing-entitlement-p2`:
 **OpenRouter limitation:** the standard `GET /api/v1/key` endpoint is key-scoped. It does not expose total account credit balance for ordinary inference keys; the account-level `/credits` endpoint requires a Management API key. The implementation does not request or store a Management key. Exact model access continues to be checked by the existing account-filtered model catalogue at runtime; neither catalog visibility nor historical credit purchases are promoted into a blanket paid-tier entitlement.
 
 **Validation status:** the new and modified tests have NOT been executed. No local Gradle build, GitHub Actions workflow, live provider request, credential change, paid inference, APK build, or S21 operation has been performed. P2 is not closed until focused JVM tests, relevant UI/state tests, broader regression tests, and review pass; Gemini's OAuth billing-verification path remains a documented open requirement.
+
+
+### P2 continuation — Gemini project ownership and billing verification
+
+**Implementation checkpoint: API verification path implemented; OAuth authorization and Picker integration remain open.**
+
+A read-only `GoogleCloudGeminiBillingRepository` now implements the authoritative verification sequence for the Gemini API key's actual owning project:
+
+1. Call API Keys API `keys.lookupKey` with the configured Gemini key and an OAuth bearer token. Use the returned `parent` project number; do not ask the user to guess or type a project ID.
+2. Call Cloud Billing API `projects.getBillingInfo` for that exact project and read `billingEnabled`.
+3. Call Service Usage API `services.get` for `generativelanguage.googleapis.com` on that same project and read `state`.
+4. Only when key ownership, active project billing, and Generative Language API enablement are all verified does the repository report project-level paid access as ENABLED / READY. A disabled billing account or disabled API is BLOCKED. Missing permissions, non-success responses, malformed responses, or missing fields remain UNKNOWN.
+
+The minimum OAuth scope is `https://www.googleapis.com/auth/cloud-platform.read-only`. The signed-in Google identity must have the relevant read permissions: `apikeys.keys.lookup`, `resourcemanager.projects.get`, and `serviceusage.services.get` on the key-owning project. The implementation makes read-only requests only; it never enables APIs, changes billing, or associates a billing account.
+
+The Picker account summary now has fields for project billing and Generative Language API enablement. Added repository tests cover the fully enabled project, billing disabled, API disabled, API-key lookup denied, billing permission denied, malformed/incomplete Service Usage evidence, and blank credentials.
+
+**Important boundary:** This establishes that the Gemini API key belongs to a project with an open billing account and the Generative Language API enabled. It does not establish model-specific quota/tier availability, pricing, spending limits, or user consent. Paid inference still requires the separate explicit spending-consent gate in P3.
+
+**Remaining P2 work:** The current code does not yet obtain or persist the Google OAuth token, present the consent flow, or invoke `GoogleCloudGeminiBillingRepository` from the Picker. OAuth client registration and Android redirect configuration are still required; until the consent flow is completed and the repository is wired, the existing Gemini account result remains UNKNOWN. The repository test suite has NOT been executed. No local build, workflow, live provider request, or device operation has been performed.

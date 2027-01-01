@@ -179,7 +179,13 @@ fun CloudModelPickerScreen(
           Text("API-key verification: ${evidence.verificationStatus.displayLabel()}")
           Text("Paid model access: ${evidence.paidTierAccess.displayLabel()}")
           Text("Paid usage readiness: ${evidence.paidUsageReadiness.displayLabel()}")
-          if (evidence.accountLabel != null) Text("Key label: ${evidence.accountLabel}")
+          if (evidence.accountLabel != null) Text("Project / account: ${evidence.accountLabel}")
+          if (evidence.projectBillingEnabled != null) {
+            Text("Google Cloud billing: ${if (evidence.projectBillingEnabled) "Enabled" else "Disabled"}")
+          }
+          if (evidence.generativeLanguageApiEnabled != null) {
+            Text("Generative Language API: ${if (evidence.generativeLanguageApiEnabled) "Enabled" else "Disabled"}")
+          }
           if (evidence.creditPurchaseHistory != CloudCreditPurchaseHistory.UNKNOWN) {
             Text("Credit purchase history: ${evidence.creditPurchaseHistory.name.lowercase().replace('_', ' ')}")
           }
