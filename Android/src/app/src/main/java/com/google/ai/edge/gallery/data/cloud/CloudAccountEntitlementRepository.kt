@@ -20,6 +20,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,6 +63,16 @@ class CloudAccountEntitlementRepository @Inject constructor(
             explanation = "The Gemini API key was accepted. This does not establish whether the associated Google Cloud project has paid Gemini API billing enabled. A separate Google Cloud OAuth billing check is required; paid access remains Unknown.",
           )
         }
+      } else if (response.status == HttpStatusCode.Unauthorized) {
+        CloudAccountEntitlementSnapshot(
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          verificationStatus = CloudAccountVerificationStatus.REJECTED,
+          paidTierAccess = CloudPaidTierAccess.UNKNOWN,
+          paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+          evidenceSourceUrl = "https://ai.google.dev/api/models",
+          checkedAtEpochMillis = now,
+          explanation = "Google rejected the Gemini API key. Paid-tier entitlement remains Unknown.",
+        )
       } else {
         unknown(now, "Gemini account verification could not be completed (HTTP ${response.status.value}); paid access remains Unknown.")
       }

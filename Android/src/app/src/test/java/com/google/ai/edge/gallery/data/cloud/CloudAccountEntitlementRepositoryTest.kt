@@ -62,6 +62,16 @@ class CloudAccountEntitlementRepositoryTest {
   }
 
   @Test
+  fun rejectedGeminiApiKeyIsDistinguishedFromUnknownBillingVerification() = runBlocking {
+    val client = HttpClient(MockEngine { respond("{}", HttpStatusCode.Unauthorized) })
+    try {
+      val result = CloudAccountEntitlementRepository(client, FakeCredentials()).refreshGemini()
+      assertEquals(CloudAccountVerificationStatus.REJECTED, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
+    } finally { client.close() }
+  }
+
+  @Test
   fun openRouterKeyMetadataSeparatesPurchaseHistoryQuotaAndSpendLimits() = runBlocking {
     val client = HttpClient(MockEngine { request ->
       assertEquals("Bearer test-key", request.headers[HttpHeaders.Authorization])

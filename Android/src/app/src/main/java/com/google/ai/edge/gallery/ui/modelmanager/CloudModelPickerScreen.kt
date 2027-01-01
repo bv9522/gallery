@@ -191,7 +191,7 @@ fun CloudModelPickerScreen(
           }
           Text(evidence.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           Text(
-            if (evidence.isFreshAt(System.currentTimeMillis())) "Verified ${java.text.DateFormat.getTimeInstance().format(java.util.Date(evidence.checkedAtEpochMillis))}"
+            if (evidence.isFreshAt(System.currentTimeMillis())) "Checked ${java.text.DateFormat.getTimeInstance().format(java.util.Date(evidence.checkedAtEpochMillis))} (fresh)"
             else "Account evidence is stale; it cannot authorize Paid usage.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
