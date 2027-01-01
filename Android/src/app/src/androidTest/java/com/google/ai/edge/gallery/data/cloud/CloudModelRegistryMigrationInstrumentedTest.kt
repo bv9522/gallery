@@ -33,6 +33,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.json.JSONObject
+import org.json.JSONArray
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -144,14 +145,46 @@ class CloudModelRegistryMigrationInstrumentedTest {
       }.getOrDefault(false)
     }
     assertTrue("Seed should retain explicit Gemini free-tier evidence", freeTierRecords.isNotEmpty())
-    assertTrue(
-      "Free-tier evidence must remain stored separately from published rate fields",
-      freeTierRecords.any { record ->
-        val pricing = JSONObject(record.pricingJson)
-        pricing.has("input_usd_per_1m_tokens") || pricing.has("output_usd_per_1m_tokens") ||
-          pricing.has("other_rates")
-      },
-    )
+    val projectedRecord = freeTierRecords.firstOrNull { record ->
+      val pricing = JSONObject(record.pricingJson)
+      val hasPublishedRate = listOf(
+        pricing.optDouble("input_usd_per_1m_tokens", 0.0),
+        pricing.optDouble("output_usd_per_1m_tokens", 0.0),
+      ).any { it > 0.0 } || pricing.optJSONObject("other_rates")?.length()?.let { it > 0 } == true
+      val evidence = JSONArray(record.fieldEvidenceJson)
+      val hasHighConfidenceEvidence = (0 until evidence.length()).any { index ->
+        val field = evidence.optJSONObject(index) ?: return@any false
+        field.optString("field") == "pricing" &&
+          field.optString("confidence").equals("HIGH", ignoreCase = true) &&
+          field.optLong("observedAtEpochMillis") > 0L
+      }
+      hasPublishedRate && hasHighConfidenceEvidence
+    }
+    assertTrue("At least one exact Gemini model should have high-confidence paid-rate and free-tier evidence", projectedRecord != null)
+
+    val storedState = fixture.dataStore.data.first()
+    val registryInput = cloudRegistryProjectionInputs(storedState).single {
+      it.provider == CloudProvider.GEMINI_DEVELOPER &&
+        it.exactModelId == projectedRecord!!.exactModelId
+    }
+    val pricingObservedAt = registryInput.metadata.fieldEvidence.getValue("pricing").observedAtEpochMillis
+      ?: registryInput.observedAtEpochMillis
+    val projected = CloudRegistryPickerProjection.project(
+      CloudCatalogSnapshot(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        models = listOf(CloudModel(
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          id = projectedRecord.exactModelId,
+          displayName = projectedRecord.displayName,
+        )),
+        fetchedAtEpochMillis = pricingObservedAt,
+      ),
+      listOf(registryInput),
+      nowEpochMillis = pricingObservedAt,
+    ).models.single()
+    assertEquals(PricingClass.PAID, projected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, projected.pricing.freeTierEvidence.availability)
+    assertEquals(pricingObservedAt, projected.pricing.freeTierEvidence.observedAtEpochMillis)
     fixture.dataStoreFile.delete()
   }
 
