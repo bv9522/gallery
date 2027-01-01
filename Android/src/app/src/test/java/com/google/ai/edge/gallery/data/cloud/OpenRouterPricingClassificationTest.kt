@@ -43,7 +43,7 @@ class OpenRouterPricingClassificationTest {
     val model = normalizeOpenRouterPickerModel("provider/test-model", item)
 
     assertEquals(PricingClass.PAID, model.pricing.classification)
-    assertEquals("PER_TOKEN", model.pricing.pricingMode)
+    assertEquals("MULTI_UNIT", model.pricing.pricingMode)
     assertEquals("USD", model.pricing.currencyCode)
     assertEquals(
       """{"audio":"0.000003","audio_output":"0.000004","image":"0.000005"}""",
