@@ -219,7 +219,7 @@ class CloudRegistryPickerProjectionTest {
     val stillUnknown = CloudRegistryPickerProjection.project(snapshot(), listOf(unknown)).models.single()
     assertEquals(PricingClass.UNKNOWN, stillUnknown.pricing.classification)
 
-    val livePriced = snapshot(models = listOf(CloudModel(
+    val livePriced = snapshot(fetchedAt = now, models = listOf(CloudModel(
       provider = CloudProvider.GEMINI_DEVELOPER,
       id = "models/exact-id",
       displayName = "Live priced",
