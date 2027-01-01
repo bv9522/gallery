@@ -320,6 +320,7 @@ internal fun CloudCatalogSnapshot.toCacheJson(): String = buildJsonObject {
           put("effectiveFrom", model.pricing.effectiveFrom?.let(::JsonPrimitive) ?: JsonNull)
           put("effectiveUntil", model.pricing.effectiveUntil?.let(::JsonPrimitive) ?: JsonNull)
           put("evidenceConfidence", model.pricing.evidenceConfidence?.let(::JsonPrimitive) ?: JsonNull)
+          put("sourceDetailsJson", model.pricing.sourceDetailsJson?.let(::JsonPrimitive) ?: JsonNull)
         })
         put("pricingObservedAtEpochMillis", model.pricingEvidenceObservedAtEpochMillis()?.let(::JsonPrimitive) ?: JsonNull)
         put("pricingEvidenceSource", model.pricingEvidenceSource.name)
@@ -419,6 +420,7 @@ internal fun String.toCloudCatalogSnapshot(provider: CloudProvider): CloudCatalo
           effectiveFrom = pricing.nullableString("effectiveFrom"),
           effectiveUntil = pricing.nullableString("effectiveUntil"),
           evidenceConfidence = pricing.nullableString("evidenceConfidence"),
+          sourceDetailsJson = pricing.nullableString("sourceDetailsJson"),
         ),
         pricingObservedAtEpochMillis = pricingObservedAt,
         pricingEvidenceSource = pricingEvidenceSource,
