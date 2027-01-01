@@ -161,11 +161,12 @@ class CloudModelRegistryMigrationInstrumentedTest {
       hasPublishedRate && hasHighConfidenceEvidence
     }
     assertTrue("At least one exact Gemini model should have high-confidence paid-rate and free-tier evidence", projectedRecord != null)
+    val selectedRecord = checkNotNull(projectedRecord)
 
     val storedState = fixture.dataStore.data.first()
     val registryInput = cloudRegistryProjectionInputs(storedState).single {
       it.provider == CloudProvider.GEMINI_DEVELOPER &&
-        it.exactModelId == projectedRecord!!.exactModelId
+        it.exactModelId == selectedRecord.exactModelId
     }
     val pricingObservedAt = registryInput.metadata.fieldEvidence.getValue("pricing").observedAtEpochMillis
       ?: registryInput.observedAtEpochMillis
@@ -174,8 +175,8 @@ class CloudModelRegistryMigrationInstrumentedTest {
         provider = CloudProvider.GEMINI_DEVELOPER,
         models = listOf(CloudModel(
           provider = CloudProvider.GEMINI_DEVELOPER,
-          id = projectedRecord.exactModelId,
-          displayName = projectedRecord.displayName,
+          id = selectedRecord.exactModelId,
+          displayName = selectedRecord.displayName,
         )),
         fetchedAtEpochMillis = pricingObservedAt,
       ),
