@@ -105,10 +105,48 @@ class CloudRegistryPickerProjectionTest {
     val projected = CloudRegistryPickerProjection.project(live, listOf(curated)).models.single()
 
     assertEquals(PricingClass.PAID, projected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, projected.pricing.freeTierEvidence.availability)
+    assertEquals("A free tier is documented independently.", projected.pricing.freeTierEvidence.qualification)
+    assertEquals(now, projected.pricing.freeTierEvidence.observedAtEpochMillis)
+    assertEquals("HIGH", projected.pricing.freeTierEvidence.confidence)
     assertEquals(0.5, projected.pricing.inputUsdPerMillionTokens!!, 0.0)
     assertEquals(10.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
+    assertEquals("{\\"audio_per_second\\":0.0001}", projected.pricing.otherRatesJson)
     assertEquals("https://ai.google.dev/gemini-api/docs/pricing", projected.pricing.sourceUrl)
-    org.junit.Assert.assertTrue(projected.pricing.notes.orEmpty().contains("account/project eligibility is not established"))
+    org.junit.Assert.assertTrue(projected.pricing.notes.orEmpty().contains("account/project eligibility"))
+  }
+
+  @Test
+  fun livePaidRatesDoNotEraseRegistryFreeTierEvidence() {
+    val exactId = "gemini-2.5-flash-preview-tts"
+    val curated = record(id = exactId, pricingJson = """{"input_usd_per_1m_tokens":0.5,"output_usd_per_1m_tokens":10,"other_rates":{},"free_tier":"FREE_TIER_AVAILABLE"}""")
+    val live = snapshot(models = listOf(CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = exactId,
+      displayName = "Live priced",
+      pricing = CloudModelPricing(PricingClass.PAID, inputUsdPerMillionTokens = 2.0, outputUsdPerMillionTokens = 4.0),
+    )))
+    val projected = CloudRegistryPickerProjection.project(live, listOf(curated)).models.single()
+
+    assertEquals(PricingClass.PAID, projected.pricing.classification)
+    assertEquals(2.0, projected.pricing.inputUsdPerMillionTokens!!, 0.0)
+    assertEquals(4.0, projected.pricing.outputUsdPerMillionTokens!!, 0.0)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, projected.pricing.freeTierEvidence.availability)
+    assertEquals(now, projected.pricing.freeTierEvidence.observedAtEpochMillis)
+  }
+
+  @Test
+  fun freeTierOnlyEvidenceAndZeroRatesNeverInventPublishedFreePricing() {
+    val freeTierOnly = record(pricingJson = """{"free_tier":"FREE_TIER_AVAILABLE","free_tier_qualification":"Eligible projects only"}""")
+    val freeTierProjected = CloudRegistryPickerProjection.project(snapshot(), listOf(freeTierOnly)).models.single()
+    assertEquals(PricingClass.UNKNOWN, freeTierProjected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, freeTierProjected.pricing.freeTierEvidence.availability)
+    assertEquals("Eligible projects only", freeTierProjected.pricing.freeTierEvidence.qualification)
+
+    val zeroRates = record(pricingJson = """{"input_usd_per_1m_tokens":0,"output_usd_per_1m_tokens":0,"other_rates":{}}""")
+    val zeroProjected = CloudRegistryPickerProjection.project(snapshot(), listOf(zeroRates)).models.single()
+    assertEquals(PricingClass.UNKNOWN, zeroProjected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, zeroProjected.pricing.freeTierEvidence.availability)
   }
 
   @Test
