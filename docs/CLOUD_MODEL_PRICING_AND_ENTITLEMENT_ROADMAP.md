@@ -141,7 +141,7 @@ Implemented:
 - Added the independent structured free-tier dimension: CloudFreeTierAvailability (AVAILABLE / NOT_AVAILABLE / UNKNOWN) plus CloudFreeTierEvidence containing qualification, source URL, timestamp, and confidence. PricingClass continues to represent published rate classification only; it is not account entitlement, effective tier, or spending consent.
 - Expanded CloudModelPricing to retain pricing mode, currency, auxiliary/non-token rates, source-declared effective dates, evidence confidence, funded-account qualification, and the complete source pricing object verbatim in sourceDetailsJson.
 - Updated Gemini Registry projection so exact, high-confidence, current free-tier evidence is retained independently of published numeric rates. Live provider rates remain authoritative, but a live Paid classification no longer erases Registry free-tier evidence; live free-tier evidence is also preserved when Registry pricing fills missing rates.
-- Preserved the existing 30-day pricing evidence freshness rule. Stale, unresolved, conflicting, future-dated, or otherwise unusable Registry evidence does not become Free.
+- Preserved the existing 30-day pricing evidence freshness rule for both provider-catalog and Registry evidence. Stale published-price classification becomes UNKNOWN; free-tier availability ages independently and becomes UNKNOWN when stale, missing a trustworthy timestamp, or conflicting. Raw source evidence remains retained for audit.
 - Kept classification conservative: explicit source classifications are retained unless contradictory positive rates conflict with an explicit FREE classification, in which case the classification remains UNKNOWN pending review. Positive rates can establish Paid; zero/missing rates do not establish a free tier or a Free published-price class.
 - Updated OpenRouter normalization to retain all auxiliary rate dimensions and the full source pricing object. Explicit :free variants receive structured free-tier evidence; generic zero-priced entries remain separate and do not automatically gain documented free-tier availability or a funded-account determination. Mixed-unit OpenRouter pricing is labelled MULTI_UNIT rather than incorrectly described as per-token-only. Registry resolver comparison now carries modality pricing dimensions through the seed baseline and retains unknown future rate keys rather than dropping them.
 - Bumped Cloud catalog cache schema to 4 and added round-trip persistence for all new fields. Older cache entries remain readable and default the new free-tier dimension to UNKNOWN.
@@ -152,9 +152,11 @@ Implemented:
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModel.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjection.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogRepository.kt
+- Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudFieldEvidenceFreshness.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudCatalogResolverRepository.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudCatalogResolverSources.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjectionTest.kt
+- Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudFieldEvidenceFreshnessTest.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/OpenRouterPricingClassificationTest.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudCatalogResolverSourcesTest.kt
 - Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelRegistryMigrationInstrumentedTest.kt
@@ -165,7 +167,7 @@ Implemented:
 - Gemini paid rates plus documented free tier; exact free-tier source, timestamp, confidence, and qualification.
 - Live paid rates plus Registry free-tier evidence, and live free-tier evidence plus Registry-supplied rates.
 - Free-tier-only evidence; paid-only evidence; unknown/zero-rate evidence; zero auxiliary rates; contradictory FREE classification plus positive rates.
-- Stale Registry pricing/free-tier evidence.
+- Stale Registry/provider pricing and free-tier evidence, including independent age boundaries.
 - OpenRouter auxiliary modality rates, mixed units, explicit :free variants, generic zero-priced entries, resolver modality-rate comparison, and unknown future pricing keys.
 - Registry seed migration retention and end-to-end projection of a Gemini record with positive published rates plus documented free-tier evidence.
 - Cache schema 4 round-trip and legacy cache defaulting to UNKNOWN.
