@@ -279,7 +279,7 @@ internal fun openRouterMeaningfulFields(model: JsonObject): JsonObject = buildJs
   model["url"]?.let { put("url", it) }
 }
 
-private fun normalizeOpenRouterPricing(value: JsonElement): JsonElement = if (value is JsonObject) {
+internal fun normalizeOpenRouterPricing(value: JsonElement): JsonElement = if (value is JsonObject) {
   JsonObject(value.mapValues { (key, raw) ->
     if (key in setOf("prompt", "completion", "input_cache_read", "input_cache_write", "input_cache_write_1h", "internal_reasoning", "audio", "audio_output", "input_audio_cache", "image") && raw is JsonPrimitive) {
       val number = raw.content.toBigDecimalOrNull()
