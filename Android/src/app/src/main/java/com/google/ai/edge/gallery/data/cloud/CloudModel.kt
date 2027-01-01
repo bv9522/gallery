@@ -131,6 +131,8 @@ data class CloudModelPricing(
   val effectiveUntil: String? = null,
   /** Confidence assigned to the exact pricing evidence by the Registry/research process. */
   val evidenceConfidence: String? = null,
+  /** Complete source pricing object, retained verbatim for fields not yet normalized by Gallery. */
+  val sourceDetailsJson: String? = null,
 )
 
 /** Capabilities used to decide whether a model can handle a particular chat operation. */
