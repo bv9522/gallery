@@ -202,6 +202,11 @@ fun CloudModelPickerScreen(
       Text("Registry rebuild failed: $it", color = MaterialTheme.colorScheme.error)
     }
     if (provider == CloudProvider.GEMINI_DEVELOPER && configured) {
+      Text(
+        "Removing the Gemini API key clears Gallery's local project evidence. It does not revoke Google OAuth consent; manage that separately in your Google Account.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
       Button(
         onClick = {
           googleAuthorizationInProgress = true
