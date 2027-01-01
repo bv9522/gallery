@@ -409,12 +409,16 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
       CloudFreeTierAvailability.NOT_AVAILABLE
     else -> CloudFreeTierAvailability.UNKNOWN
   }
+  val hasPositivePublishedRate = listOfNotNull(input, output).any { it > 0.0 } ||
+    otherRates?.values?.any { it.hasPositiveNumericValue() } == true
+  val declaredFreeConflictsWithPaidRate =
+    declaredClassification.equals("FREE", ignoreCase = true) && hasPositivePublishedRate
   val classification = when {
+    declaredFreeConflictsWithPaidRate -> PricingClass.UNKNOWN
     declaredClassification.equals("FREE", ignoreCase = true) -> PricingClass.FREE
     declaredClassification.equals("PAID", ignoreCase = true) -> PricingClass.PAID
     declaredClassification.equals("UNKNOWN", ignoreCase = true) -> PricingClass.UNKNOWN
-    listOfNotNull(input, output).any { it > 0.0 } ||
-      otherRates?.values?.any { it.hasPositiveNumericValue() } == true -> PricingClass.PAID
+    hasPositivePublishedRate -> PricingClass.PAID
     else -> PricingClass.UNKNOWN
   }
   // A record containing only a documented free-tier fact is still useful evidence. Conversely,
@@ -429,6 +433,9 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
     ?: details.stringOrNull("free_tier_notes")
   val notes = buildList {
     details.stringOrNull("notes")?.takeIf(String::isNotBlank)?.let(::add)
+    if (declaredFreeConflictsWithPaidRate) {
+      add("Conflicting evidence: the source labels pricing FREE while also declaring positive rates; classification remains UNKNOWN pending review.")
+    }
     if (!otherRates.isNullOrEmpty()) add("Additional published rate units: ${otherRates}")
     if (freeTierAvailability == CloudFreeTierAvailability.AVAILABLE) {
       add("A free tier is documented; account/project eligibility must be verified separately.")
