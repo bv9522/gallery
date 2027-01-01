@@ -402,7 +402,8 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
     declaredClassification.equals("FREE", ignoreCase = true) -> PricingClass.FREE
     declaredClassification.equals("PAID", ignoreCase = true) -> PricingClass.PAID
     declaredClassification.equals("UNKNOWN", ignoreCase = true) -> PricingClass.UNKNOWN
-    listOfNotNull(input, output).any { it > 0.0 } || !otherRates.isNullOrEmpty() -> PricingClass.PAID
+    listOfNotNull(input, output).any { it > 0.0 } ||
+      otherRates?.values?.any { it.hasPositiveNumericValue() } == true -> PricingClass.PAID
     else -> PricingClass.UNKNOWN
   }
   // A record containing only a documented free-tier fact is still useful evidence. Conversely,
@@ -447,6 +448,13 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
     effectiveUntil = details.stringOrNull("effective_until"),
     evidenceConfidence = evidence.confidence,
   )
+}
+
+private fun kotlinx.serialization.json.JsonElement.hasPositiveNumericValue(): Boolean = when (this) {
+  is JsonPrimitive -> content.toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true
+  is JsonObject -> values.any { it.hasPositiveNumericValue() }
+  is JsonArray -> any { it.hasPositiveNumericValue() }
+  else -> false
 }
 
 private fun JsonObject.stringOrNull(name: String): String? =
