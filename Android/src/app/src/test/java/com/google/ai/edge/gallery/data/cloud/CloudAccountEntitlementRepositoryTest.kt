@@ -98,6 +98,20 @@ class CloudAccountEntitlementRepositoryTest {
   }
 
   @Test
+  fun openRouterUnauthorizedKeyCannotProduceVerifiedEntitlement() = runBlocking {
+    val client = HttpClient(MockEngine { respond("{}", HttpStatusCode.Unauthorized) })
+    try {
+      var failedClosed = false
+      try {
+        OpenRouterUsageRepository(client, FakeCredentials()).refresh()
+      } catch (error: CloudProviderException) {
+        failedClosed = error.message?.contains("401") == true
+      }
+      assertTrue(failedClosed)
+    } finally { client.close() }
+  }
+
+  @Test
   fun historicalCreditPurchaseDoesNotProveCurrentPaidAccess() = runBlocking {
     val client = HttpClient(MockEngine {
       respond("""{"data":{"is_free_tier":false,"limit":5,"limit_remaining":2,"effective_budget":{"remaining_usd":2.0}}}""",
