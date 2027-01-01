@@ -37,8 +37,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
   fun paidProjectIsResolvedFromApiKeyAndRequiresBillingAndGenerativeLanguageApi() = runBlocking {
     val paths = mutableListOf<String>()
     val client = HttpClient(MockEngine { request ->
-        assertEquals("Bearer oauth-token", request.headers[HttpHeaders.Authorization])
-      }
+      assertEquals("Bearer oauth-token", request.headers[HttpHeaders.Authorization])
       paths += request.url.encodedPath
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> {

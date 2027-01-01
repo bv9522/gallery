@@ -218,7 +218,7 @@ The Picker account summary now has fields for project billing and Generative Lan
 
 **Important boundary:** This establishes that the Gemini API key belongs to a project with an open billing account and the Generative Language API enabled. It does not establish model-specific quota/tier availability, pricing, spending limits, or user consent. Paid inference still requires the separate explicit spending-consent gate in P3.
 
-**Remaining P2 work:** The current code does not yet obtain or persist the Google OAuth token, present the consent flow, or invoke `GoogleCloudGeminiBillingRepository` from the Picker. OAuth client registration and Android redirect configuration are still required; until the consent flow is completed and the repository is wired, the existing Gemini account result remains UNKNOWN. The repository test suite has NOT been executed. No local build, workflow, live provider request, or device operation has been performed.
+**Historical checkpoint superseded by the continuation below:** the OAuth consent flow and Picker invocation are now implemented using Google Identity Services; no OAuth token is persisted by Gallery. Google Cloud Console Android OAuth client registration and IAM permission setup remain prerequisites for a real account check. The repository test suite has NOT been executed. No local build, workflow, live provider request, or device operation has been performed.
 
 
 ### P2 continuation — explicit Google Cloud authorization and Picker wiring
