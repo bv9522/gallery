@@ -203,13 +203,13 @@ internal object CloudRegistryPickerProjection {
           CloudEvidenceField.PRICING,
         ) == true
       }
+      val liveFreeTierEvidence = live.pricing.freeTierEvidence.takeIf {
+        it.availability != CloudFreeTierAvailability.UNKNOWN
+      }
       val projectedPricing = when {
-        !livePricingKnown -> registryPricing ?: live.pricing
         registryPricing == null -> live.pricing
-        else -> live.pricing.copy(
-          freeTierEvidence = live.pricing.freeTierEvidence.takeIf {
-            it.availability != CloudFreeTierAvailability.UNKNOWN
-          } ?: registryPricing.freeTierEvidence,
+        livePricingKnown -> live.pricing.copy(
+          freeTierEvidence = liveFreeTierEvidence ?: registryPricing.freeTierEvidence,
           pricingMode = live.pricing.pricingMode ?: registryPricing.pricingMode,
           currencyCode = live.pricing.currencyCode ?: registryPricing.currencyCode,
           otherRatesJson = live.pricing.otherRatesJson ?: registryPricing.otherRatesJson,
@@ -218,6 +218,17 @@ internal object CloudRegistryPickerProjection {
           evidenceConfidence = live.pricing.evidenceConfidence ?: registryPricing.evidenceConfidence,
           requiresFundedAccount = live.pricing.requiresFundedAccount
             ?: registryPricing.requiresFundedAccount,
+        )
+        else -> registryPricing.copy(
+          freeTierEvidence = liveFreeTierEvidence ?: registryPricing.freeTierEvidence,
+          pricingMode = registryPricing.pricingMode ?: live.pricing.pricingMode,
+          currencyCode = registryPricing.currencyCode ?: live.pricing.currencyCode,
+          otherRatesJson = registryPricing.otherRatesJson ?: live.pricing.otherRatesJson,
+          effectiveFrom = registryPricing.effectiveFrom ?: live.pricing.effectiveFrom,
+          effectiveUntil = registryPricing.effectiveUntil ?: live.pricing.effectiveUntil,
+          evidenceConfidence = registryPricing.evidenceConfidence ?: live.pricing.evidenceConfidence,
+          requiresFundedAccount = registryPricing.requiresFundedAccount
+            ?: live.pricing.requiresFundedAccount,
         )
       }
       val projectedPricingSource = when {
