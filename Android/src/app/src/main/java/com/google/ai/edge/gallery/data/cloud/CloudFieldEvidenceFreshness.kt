@@ -131,7 +131,7 @@ internal fun CloudModel.currentAt(
   val pricing = if (pricingConflict) {
     CloudModelPricing(
       PricingClass.UNKNOWN,
-      notes = "Conflicting Registry pricing evidence was rejected; published pricing and free-tier availability are unknown.",
+      notes = "Conflicting pricing evidence from the Registry was rejected; published pricing and free-tier availability are unknown.",
       sourceDetailsJson = pricing.sourceDetailsJson,
     )
   } else {
