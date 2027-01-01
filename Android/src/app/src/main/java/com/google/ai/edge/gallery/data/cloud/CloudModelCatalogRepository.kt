@@ -148,6 +148,7 @@ internal fun normalizeOpenRouterPickerModel(id: String, item: JsonObject): Cloud
           currencyCode = "USD",
           otherRatesJson = pricingObject?.filterKeys { it !in setOf("prompt", "completion") }
             ?.takeIf { it.isNotEmpty() }?.let(::JsonObject)?.toString(),
+          sourceDetailsJson = pricingObject?.toString(),
         ),
         capabilities = CloudModelCapabilities(
           inputModalities = inputModalities,
