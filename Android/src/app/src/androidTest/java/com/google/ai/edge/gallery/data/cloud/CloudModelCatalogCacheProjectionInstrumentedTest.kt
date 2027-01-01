@@ -73,6 +73,54 @@ class CloudModelCatalogCacheProjectionInstrumentedTest {
     snapshot.toCacheJson().toCloudCatalogSnapshot(snapshot.provider)
 
   @Test
+  fun cacheRoundTripPreservesIndependentFreeTierAndPricingEvidence() {
+    val evidence = CloudFreeTierEvidence(
+      availability = CloudFreeTierAvailability.AVAILABLE,
+      qualification = "Eligible API projects only",
+      sourceUrl = "https://example.test/pricing",
+      observedAtEpochMillis = 1_800_000_000_000,
+      confidence = "HIGH",
+    )
+    val pricing = CloudModelPricing(
+      classification = PricingClass.PAID,
+      inputUsdPerMillionTokens = 0.5,
+      outputUsdPerMillionTokens = 1.0,
+      sourceUrl = "https://example.test/pricing",
+      observedAtEpochMillis = 1_800_000_000_000,
+      freeTierEvidence = evidence,
+      pricingMode = "PER_TOKEN_AND_MEDIA",
+      currencyCode = "USD",
+      otherRatesJson = """{"audio_per_second":0.0001}""",
+      effectiveFrom = "2026-01-01",
+      effectiveUntil = "2026-12-31",
+      evidenceConfidence = "HIGH",
+    )
+    val original = rawSnapshot(model = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/cache-test",
+      displayName = "Provider model",
+      pricing = pricing,
+    ))
+
+    val serialized = original.toCacheJson()
+    val reloaded = cacheReload(original).models.single().pricing
+
+    assertEquals(4, JSONObject(serialized).getInt("cacheSchemaVersion"))
+    assertEquals(PricingClass.PAID, reloaded.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, reloaded.freeTierEvidence.availability)
+    assertEquals("Eligible API projects only", reloaded.freeTierEvidence.qualification)
+    assertEquals(evidence.sourceUrl, reloaded.freeTierEvidence.sourceUrl)
+    assertEquals(evidence.observedAtEpochMillis, reloaded.freeTierEvidence.observedAtEpochMillis)
+    assertEquals(evidence.confidence, reloaded.freeTierEvidence.confidence)
+    assertEquals("PER_TOKEN_AND_MEDIA", reloaded.pricingMode)
+    assertEquals("USD", reloaded.currencyCode)
+    assertEquals("""{"audio_per_second":0.0001}""", reloaded.otherRatesJson)
+    assertEquals("2026-01-01", reloaded.effectiveFrom)
+    assertEquals("2026-12-31", reloaded.effectiveUntil)
+    assertEquals("HIGH", reloaded.evidenceConfidence)
+  }
+
+  @Test
   fun registryFillsMissingProviderFieldAndCorrectionAppearsAfterCachedReload() {
     val rawProviderSnapshot = rawSnapshot()
     val projectedFlash = CloudRegistryPickerProjection.project(
