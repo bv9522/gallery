@@ -80,7 +80,7 @@ class CloudCatalogResolverSourcesTest {
 
   @Test
   fun openRouterNormalizesComparableFieldsButRetainsVerbatimBody() = runBlocking {
-    val body = """{"data":[{"id":"org/model-exact","name":"Example","description":"Description","architecture":{"provider":"org","input_modalities":["text","image"],"output_modalities":["text"]},"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002"},"supported_parameters":["tools","response_format"]}],"total_count":1,"links":{"next":null}}"""
+    val body = """{"data":[{"id":"org/model-exact","name":"Example","description":"Description","architecture":{"provider":"org","input_modalities":["text","image"],"output_modalities":["text"]},"context_length":64000,"top_provider":{"max_completion_tokens":4096},"pricing":{"prompt":"0.000001","completion":"0.000002","audio":"0.000003","audio_output":"0.000004","image":"0.000005"},"supported_parameters":["tools","response_format"]}],"total_count":1,"links":{"next":null}}"""
     val client = HttpClient(MockEngine { request ->
       assertEquals("all", request.url.parameters["output_modalities"])
       assertEquals("1000", request.url.parameters["limit"])
@@ -99,10 +99,28 @@ class CloudCatalogResolverSourcesTest {
       val pricing = model.fields["pricing"] as JsonObject
       assertEquals("1", pricing["prompt"]?.toString())
       assertEquals("2", pricing["completion"]?.toString())
+      assertEquals("3", pricing["audio"]?.toString())
+      assertEquals("4", pricing["audio_output"]?.toString())
+      assertEquals("5", pricing["image"]?.toString())
       assertTrue(model.fields.containsKey("supported_parameters"))
     } finally {
       client.close()
     }
+  }
+
+  @Test
+  fun openRouterPricingNormalizationRetainsUnknownFutureRateKeys() {
+    val raw = kotlinx.serialization.json.Json.parseToJsonElement(
+      """{"prompt":"0.000001","completion":"0.000002","audio":"0.000003","future_unit":"0.000004"}"""
+    )
+    val normalized = normalizeOpenRouterPricing(raw) as JsonObject
+
+    assertEquals(setOf("prompt", "completion", "audio", "future_unit"), normalized.keys)
+    assertEquals("1", normalized["prompt"]?.toString())
+    assertEquals("2", normalized["completion"]?.toString())
+    assertEquals("3", normalized["audio"]?.toString())
+    // Unknown future dimensions remain intact rather than being discarded or assigned guessed units.
+    assertEquals("\"0.000004\"", normalized["future_unit"]?.toString())
   }
 
   @Test
