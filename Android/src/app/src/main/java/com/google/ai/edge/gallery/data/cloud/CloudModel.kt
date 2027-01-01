@@ -90,7 +90,24 @@ enum class CloudPricingEvidenceSource {
   REGISTRY,
 }
 
+/** Whether authoritative provider evidence documents a free usage tier for this exact model. */
+enum class CloudFreeTierAvailability {
+  AVAILABLE,
+  NOT_AVAILABLE,
+  UNKNOWN,
+}
+
+/** Independent evidence for free-tier availability; it is not account entitlement. */
+data class CloudFreeTierEvidence(
+  val availability: CloudFreeTierAvailability = CloudFreeTierAvailability.UNKNOWN,
+  val qualification: String? = null,
+  val sourceUrl: String? = null,
+  val observedAtEpochMillis: Long? = null,
+  val confidence: String? = null,
+)
+
 /** Pricing metadata normalized from the provider catalog. Prices are USD per million tokens. */
+
 data class CloudModelPricing(
   val classification: PricingClass,
   val inputUsdPerMillionTokens: Double? = null,
@@ -101,6 +118,19 @@ data class CloudModelPricing(
   val requiresFundedAccount: Boolean? = null,
   /** Observation time for this pricing evidence from its actual source, not another source. */
   val observedAtEpochMillis: Long? = null,
+  /** Documented free-tier availability is independent of the published paid-rate classification. */
+  val freeTierEvidence: CloudFreeTierEvidence = CloudFreeTierEvidence(),
+  /** Provider-native pricing mode, retained without assuming all providers use token billing. */
+  val pricingMode: String? = null,
+  /** Currency code for normalized numeric rates, when the source declares one. */
+  val currencyCode: String? = "USD",
+  /** Exact provider-specific rate dimensions/units not represented by input/output token rates. */
+  val otherRatesJson: String? = null,
+  /** Source-declared effective period; retained verbatim to avoid timezone/date reinterpretation. */
+  val effectiveFrom: String? = null,
+  val effectiveUntil: String? = null,
+  /** Confidence assigned to the exact pricing evidence by the Registry/research process. */
+  val evidenceConfidence: String? = null,
 )
 
 /** Capabilities used to decide whether a model can handle a particular chat operation. */
