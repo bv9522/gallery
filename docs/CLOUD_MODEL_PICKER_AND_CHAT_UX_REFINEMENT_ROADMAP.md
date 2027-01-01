@@ -530,3 +530,22 @@ References:
 
 
 **Roadmap amendment (2026-12-23):** Brian approved Chunk 9 for broad capability-based Cloud model exposure and operation routing across AI Chat, Agent Chat, Ask Image, Audio Scribe, and Video Moment. The Picker is shared and interface-agnostic, with general Analysis / Editing / Generation capability filters; models may appear in multiple interfaces. Native Commands are model-independent; function calling applies only to model-directed Agent tool invocation. The six excluded Gallery experiences listed in Chunk 9 remain out of scope. This approval authorizes staged implementation and repository changes under the normal review gates; it does not authorize workflow dispatch, live provider requests, credential setup, paid inference, or device operations.
+
+## Owner visual-inspection findings — 2026-12-31
+
+The following six findings are preserved from Brian's initial visual inspection. These are the user's actual observations; do not replace them with later assistant interpretations.
+
+1. **Video Moment Cloud Model button — PASS:** the button was visible. Record this as a successful visual check, not a defect.
+2. **Gemini pricing — ISSUE:** every Gemini model appeared as Paid or Unknown; none appeared as Free. Investigate the pricing/free-tier evidence and account policy. Do not solve this by marking every Gemini model Free.
+3. **Cloud image attachments in AI Chat and Audio Scribe — BLOCKER:** selecting an image with a Cloud model displayed “Select supported operation” but offered no selectable operation, blocking message submission. Correct the operation-choice flow so it offers valid implemented operations and allows a supported one to be selected; unsupported operations must remain blocked before dispatch.
+4. **Picker catalog restoration — ISSUE:** after selecting an automatically selected Gemini model, exiting the Picker returned to the Gemini catalog instead of preserving the catalog the user had been browsing. Preserve the current/originating catalog and Picker state through selection and exit.
+5. **OpenRouter in Video Moment — ISSUE:** no OpenRouter models appeared in Video Moment. Audit provider model eligibility, broad video-domain operation evidence, adapter support, and interface exposure rather than assuming this is only a Picker display issue.
+6. **Audio Scribe Local/Cloud UI parity — ISSUE:** the Cloud and Local Gemma Audio Scribe interfaces looked different. Compare the actual interface layouts and align the user experience while retaining provider-specific capability and transport differences.
+
+### Acceptance handling
+
+- Revalidate each finding against the current source before implementing; the original observation is historical evidence, not proof the defect still exists.
+- Preserve the successful Video Moment button visibility as a PASS baseline.
+- Track the pricing issue in parallel with docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_ROADMAP.md (P1–P6).
+- Audit the remaining interface findings across all five shared-Picker interfaces where relevant, but do not broaden the fix into unrelated UI redesign.
+- Do not dispatch workflows, make provider requests, configure credentials, incur paid usage, or perform S21 operations without the user's separate approval.
