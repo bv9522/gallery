@@ -1,6 +1,6 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 implementation in progress with Gemini OAuth billing verification still unresolved.
+**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 code path implemented, with Google Cloud OAuth client/IAM setup, privacy review, and validation still open.
 **Repository:** `bv9522/gallery`
 **Implementation branch:** `feature/cloud-pricing-entitlement-p2`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
@@ -33,7 +33,7 @@ Gallery's Cloud model picker has exactly two Pricing filter values: **Free** and
 ### Slice P2 — Provider account entitlement and runtime verification
 
 - Introduce a provider-neutral account-entitlement result with provider/account/project identity, verified tier, evidence source, check timestamp, freshness, and explicit unknown/error states.
-- Gemini: investigate and implement authoritative verification of whether the configured API key's Google Cloud project is enabled for paid Gemini API billing/access. Do not equate a consumer Gemini / Google AI subscription with Gemini Developer API paid access. Do not infer paid entitlement merely from successful authentication.
+- Gemini: resolve the configured API key to its owning Google Cloud project using API Keys API `keys.lookupKey`, then verify open Cloud Billing and Generative Language API enablement using read-only Google Cloud APIs and explicit user authorization. A consumer Gemini / Google AI subscription is not treated as Gemini Developer API paid access. Successful API-key authentication alone never proves billing entitlement.
 - OpenRouter: use its authenticated account/key metadata to determine account-level free-model limits and paid-use readiness where the API actually exposes those facts. Keep credit balance, purchased-credit/free-model quota tier, key/workspace budget limits, and paid-model availability distinct.
 - Re-check entitlement when credentials/account configuration changes and refresh it at a bounded cadence. A failed or stale check must not upgrade a model to Paid.
 - Do not make inference calls or incur charges as an entitlement probe.
