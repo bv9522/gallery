@@ -149,8 +149,10 @@ Completed in the initial P1 increment:
 
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModel.kt
 - Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjection.kt
+- Android/src/app/src/main/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogRepository.kt
 - Android/src/app/src/test/java/com/google/ai/edge/gallery/data/cloud/CloudRegistryPickerProjectionTest.kt
 - Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelRegistryMigrationInstrumentedTest.kt
+- Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/data/cloud/CloudModelCatalogCacheProjectionInstrumentedTest.kt
 
 **Persistence/migration decision:** The existing Registry already persists the exact source pricing_json, field-level pricing evidence, source references, and observation timestamps. This first increment derives the new structured DTO fields from that retained evidence, so it does not add redundant Proto fields or require a destructive seed rewrite. An explicit Registry migration is not currently justified; integration coverage must still verify that the existing seed/DataStore path retains and projects the independent fields.
 
@@ -160,3 +162,6 @@ Completed in the initial P1 increment:
 
 
 **Latest implementation checkpoint:** projection merge now preserves a documented free-tier fact from either live catalog evidence or current Registry evidence regardless of which source supplies the numeric rate classification. The latest source commit is 7e09058bd0b7c67b8570d6dc31e71f747e5c0d92. The seed-retention instrumentation test was added in ac2592125285416adc71bd2f5e9635649b092cb0. Validation remains pending.
+
+
+**Additional P1 cache/provider increment:** catalog cache schema is now version 4 and serializes/deserializes the structured free-tier evidence and extended pricing details while treating old cache entries as UNKNOWN for the new dimension. OpenRouter normalization now retains auxiliary modality pricing fields and marks explicit :free variants with structured free-tier evidence; other zero-priced models are not automatically given a documented free-tier claim. Provider-catalog timestamps are applied to structured free-tier evidence. A cache round-trip instrumentation test was added. These additions are committed on the implementation branch; tests remain unexecuted.
