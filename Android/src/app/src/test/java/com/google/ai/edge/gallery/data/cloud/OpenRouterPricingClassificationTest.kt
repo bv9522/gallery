@@ -17,7 +17,10 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 class OpenRouterPricingClassificationTest {
   @Test
@@ -30,6 +33,45 @@ class OpenRouterPricingClassificationTest {
     assertEquals(PricingClass.PAID, classifyOpenRouterPricing(0.0, 0.000001))
     assertEquals(PricingClass.PAID, classifyOpenRouterPricing(0.000001, 0.0))
     assertEquals(PricingClass.PAID, classifyOpenRouterPricing(0.000001, 0.000001))
+  }
+
+  @Test
+  fun normalizedOpenRouterPricingRetainsAuxiliaryRateDimensions() {
+    val item = Json.parseToJsonElement(
+      """{"name":"Test model","pricing":{"prompt":"0.000001","completion":"0.000002","audio":"0.000003","audio_output":"0.000004","image":"0.000005"}}"""
+    ) as JsonObject
+    val model = normalizeOpenRouterPickerModel("provider/test-model", item)
+
+    assertEquals(PricingClass.PAID, model.pricing.classification)
+    assertEquals("PER_TOKEN", model.pricing.pricingMode)
+    assertEquals("USD", model.pricing.currencyCode)
+    assertEquals(
+      """{"audio":"0.000003","audio_output":"0.000004","image":"0.000005"}""",
+      model.pricing.otherRatesJson,
+    )
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, model.pricing.freeTierEvidence.availability)
+    assertNull(model.pricing.requiresFundedAccount)
+  }
+
+  @Test
+  fun explicitFreeVariantHasSeparateFreeTierEvidenceButOtherZeroPriceDoesNot() {
+    val freeItem = Json.parseToJsonElement(
+      """{"name":"Free variant","pricing":{"prompt":"0","completion":"0"}}"""
+    ) as JsonObject
+    val freeVariant = normalizeOpenRouterPickerModel("provider/model:free", freeItem)
+
+    assertEquals(PricingClass.FREE, freeVariant.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.AVAILABLE, freeVariant.pricing.freeTierEvidence.availability)
+    assertEquals(false, freeVariant.pricing.requiresFundedAccount)
+
+    val zeroItem = Json.parseToJsonElement(
+      """{"name":"Zero price","pricing":{"prompt":"0","completion":"0"}}"""
+    ) as JsonObject
+    val zeroPrice = normalizeOpenRouterPickerModel("provider/zero-price", zeroItem)
+
+    assertEquals(PricingClass.FREE, zeroPrice.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, zeroPrice.pricing.freeTierEvidence.availability)
+    assertNull(zeroPrice.pricing.requiresFundedAccount)
   }
 
   @Test
