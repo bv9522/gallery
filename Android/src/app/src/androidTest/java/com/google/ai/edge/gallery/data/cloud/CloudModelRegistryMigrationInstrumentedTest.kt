@@ -130,6 +130,32 @@ class CloudModelRegistryMigrationInstrumentedTest {
   }
 
   @Test
+  fun seedMigrationRetainsFreeTierEvidenceAlongsidePublishedGeminiRates() = runBlocking<Unit> {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val fixture = newRegistry(context)
+    fixture.repository.initialize()
+
+    val geminiRecords = fixture.repository.overview().records.filter {
+      it.provider == CloudProvider.GEMINI_DEVELOPER
+    }
+    val freeTierRecords = geminiRecords.filter { record ->
+      runCatching {
+        JSONObject(record.pricingJson).optString("free_tier") == "FREE_TIER_AVAILABLE"
+      }.getOrDefault(false)
+    }
+    assertTrue("Seed should retain explicit Gemini free-tier evidence", freeTierRecords.isNotEmpty())
+    assertTrue(
+      "Free-tier evidence must remain stored separately from published rate fields",
+      freeTierRecords.any { record ->
+        val pricing = JSONObject(record.pricingJson)
+        pricing.has("input_usd_per_1m_tokens") || pricing.has("output_usd_per_1m_tokens") ||
+          pricing.has("other_rates")
+      },
+    )
+    fixture.dataStoreFile.delete()
+  }
+
+  @Test
   fun schemaOneRegistryUpgradesAtomicallyWithoutDroppingResolverFields() = runBlocking<Unit> {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val fixture = newRegistry(context)
