@@ -74,7 +74,6 @@ class CloudEmbeddingInferenceContractTest {
       ),
       semanticOperationId = "audio-embedding",
       outputDimensionality = 1024,
-      providerTaskType = "RETRIEVAL_DOCUMENT",
     )
 
     val body = CloudEmbeddingProviderProtocol.geminiRequest(request).toString()
@@ -82,7 +81,7 @@ class CloudEmbeddingInferenceContractTest {
     assertTrue(body.contains("\"inlineData\""))
     assertTrue(body.contains("\"mimeType\":\"audio/mpeg\""))
     assertTrue(body.contains("\"outputDimensionality\":1024"))
-    assertTrue(body.contains("\"taskType\":\"RETRIEVAL_DOCUMENT\""))
+    assertTrue(!body.contains("\"taskType\""))
     assertTrue(!body.contains("\"contents\""))
   }
 
