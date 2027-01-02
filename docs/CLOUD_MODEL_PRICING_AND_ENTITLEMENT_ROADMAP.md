@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3A through CAP-3G source slices are committed; CAP-3G remains in progress and unaccepted. Its source now includes dedicated Gemini/OpenRouter embedding transports, the separate paginated OpenRouter embedding catalog, typed vector parsing, offline HTTP/catalog test seams, Gemini multimodal constraints and exact-model evidence, Retry-After handling, Free-pricing safeguards, and an Android HEIC/MP4 media-preparation helper. The helper is not wired into production indexing/request flow. Runtime acceptance remains pending. Picker integration, Cloud Video Moment indexing/retrieval, and CAP-4 through CAP-6 remain follow-on work.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3A through CAP-3G source slices are committed; CAP-3G remains in progress and unaccepted. Its source now includes dedicated Gemini/OpenRouter embedding transports, the separate paginated OpenRouter embedding catalog, typed vector parsing, offline HTTP/catalog test seams, Gemini multimodal constraints and exact-model evidence, Retry-After handling, Free-pricing safeguards, and an Android HEIC/MP4/PDF/audio media-preparation helper. The helper is not wired into production indexing/request flow. Runtime acceptance remains pending. Picker integration, Cloud Video Moment indexing/retrieval, and CAP-4 through CAP-6 remain follow-on work.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -345,14 +345,14 @@ P7's existing source changes are committed, not build- or device-accepted. The c
 - The dedicated catalog remains separate from the standard chat catalog. The projection contract is in place, but wiring it into user-visible model selection is intentionally deferred to CAP-4 so embedding-only models cannot accidentally enter chat Picker candidates.
 
 
-### CAP-3G — Android HEIC and MP4 media preparation (source committed; workflow integration pending)
+### CAP-3G — Android multimodal media preparation (source committed; workflow integration pending)
 
 - Added `CloudEmbeddingMediaPreparer` as an Android-side preparation boundary for Gemini Embedding 2:
   - JPEG and PNG inputs are passed through unchanged.
   - HEIC/HEIF still images are decoded with Android `ImageDecoder` and re-encoded as JPEG in memory. The original content URI/file is never modified. Animated HEIF sequences are outside this still-image contract.
   - MP4 files are inspected with `MediaExtractor` for the actual video-track MIME/codec and duration metadata (with a track-duration fallback), then the original MP4 bytes are packaged without re-encoding.
   - Android codec MIME values map only to Gemini's documented set: AVC→H264, HEVC→H265, AV1→AV1, VP9→VP9. Other codecs fail closed.
-  - All byte reads are bounded by a caller-supplied inline-size ceiling; the preparer does not guess a universal provider payload limit.
+  - All byte reads are bounded by a caller-supplied inline-size ceiling; HEIC JPEG transcoding is also bounded while encoding. The preparer does not guess a universal provider payload limit.
 - Added pure video-codec and audio-container normalization regression test source. PDF/audio preparation uses Android PdfRenderer and MediaMetadataRetriever respectively; those Android framework paths still require device/instrumented validation during the authorized validation phase.
 - Important boundary: this helper is not yet wired to a production embedding request or Video Moment indexing call site. The dedicated embedding contract remains fail-closed, and this work does not claim that HEIC/MP4 embeddings can already be invoked end-to-end from the app.
 - Architecture alignment: the existing `SemanticRetrievalService` is explicitly backed by `OnDeviceEmbedder` and is the Local embedding/vector-store path. Cloud embedding transport must not be smuggled into or silently replace that Local engine. Cloud Video Moment parity needs a deliberate provider-neutral retrieval/index contract and a separate Cloud embedding provider integration, preserving the Local implementation.
