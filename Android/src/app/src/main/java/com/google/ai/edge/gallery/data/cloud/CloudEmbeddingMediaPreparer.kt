@@ -19,11 +19,11 @@ package com.google.ai.edge.gallery.data.cloud
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.pdf.PdfRenderer
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.graphics.pdf.PdfRenderer
 import androidx.annotation.WorkerThread
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -131,7 +131,9 @@ class CloudEmbeddingMediaPreparer(private val context: Context) {
         }
     } finally {
       extractor.release()
-    } ?: throw IllegalArgumentException("Gallery could not find a readable video track in this MP4.")
+    } ?: throw IllegalArgumentException(
+      "Gallery could not find a readable video track in this MP4."
+    )
 
     val codec = normalizeGeminiEmbeddingVideoCodec(trackMetadata.first)
       ?: throw IllegalArgumentException(
@@ -272,7 +274,9 @@ internal fun normalizeGeminiEmbeddingAudioMime(sourceMime: String?, extension: S
 /** Prevents a transcoded image from growing beyond the caller's inline payload budget. */
 private class BoundedByteArrayOutputStream(private val maxBytes: Int) : ByteArrayOutputStream() {
   override fun write(value: Int) {
-    if (size() >= maxBytes) throw IOException("The converted image exceeds the configured inline media size limit.")
+    if (size() >= maxBytes) {
+      throw IOException("The converted image exceeds the configured inline media size limit.")
+    }
     super.write(value)
   }
 
