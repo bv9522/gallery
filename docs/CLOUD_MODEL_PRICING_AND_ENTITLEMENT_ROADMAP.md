@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3 adapter route coverage is underway: CAP-3A route-aware registration is committed and CAP-3B typed inference-result contracts are committed. Provider-native serializers/parsers and exact-route runtime dispatch remain outstanding; CAP-4 through CAP-6 remain planned.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3 adapter route coverage is underway: CAP-3A route-aware registration and semantic-ID request plumbing are committed; CAP-3B typed inference-result contracts are committed. Operation-specific serializers/parsers and fully enum-independent route definitions remain outstanding; CAP-4 through CAP-6 remain planned.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -204,7 +204,17 @@ CAP-0 is complete as a static source audit. The audit report records the files i
 - Added [`docs/CLOUD_PROVIDER_ROUTE_COVERAGE.md`](CLOUD_PROVIDER_ROUTE_COVERAGE.md), a source-level Gemini/OpenRouter route matrix that distinguishes adapter-present, route-declared-only, and no-route gaps.
 - Added `text-embedding` to catalogue v2 and centralized the legacy `EMBEDDINGS` mapping on that stable semantic ID; this does not yet claim an executable embedding adapter.
 - `CloudCapabilityDiscoveryEngine.discover` now accepts an optional exact route ID and evaluates provider evidence and adapter contracts against that same route. OpenRouter endpoint evidence is checked against the selected route path rather than assuming Chat Completions for every route.
-- Remaining CAP-3A review: migrate all executable inference-source dispatch call sites to explicit semantic IDs/route selection wherever variants exist; remove temporary legacy-enum coupling from route definitions; verify no remaining pair-keyed registries or accidental route guessing. The current inference request still carries a legacy `CloudOperation`; a semantic operation ID must become first-class before non-legacy catalogue operations can be dispatched.
+- Inference requests now carry `semanticOperationId` and optional exact `routeId`, defaulting to the legacy enum's catalogue mapping for source compatibility. All four Gemini/OpenRouter streaming and non-streaming endpoint lookups now use the semantic ID and exact route ID when supplied.
+- Preflight explicitly rejects a semantic ID that does not match the legacy operation's current serializer/parser contract. This prevents a request from selecting a new route while accidentally serializing a different legacy operation's payload. It is a deliberate fail-closed bridge, not yet support for executing arbitrary catalogue operations.
+- Remaining CAP-3A work: replace enum-bound provider route and adapter contract definitions with enum-independent semantic contracts; migrate capability discovery, preflight, and payload serialization/parsing to those contracts; ensure exact route identity is used throughout, not only endpoint lookup.
+
+### CAP-3C — Semantic request and route dispatch plumbing (source-level bridge committed)
+
+- Added `semanticOperationId` and optional `routeId` to `CloudInferenceRequest`. Existing callers remain compatible because the semantic ID defaults to `operation.catalogueOperationId()`; exact route selection remains optional only for single-route operations.
+- Updated Gemini and OpenRouter streaming and non-streaming inference sources to resolve endpoints by semantic operation ID and pass the request's exact route ID.
+- Added a fail-closed preflight guard: until a semantic operation has a matching operation-specific serializer/parser and capability-resolution path, a semantic ID that differs from the legacy enum mapping is rejected before credentials/account checks or network dispatch. This avoids the dangerous condition where Gallery selects one operation's endpoint but serializes another operation's payload.
+- The inference source still uses legacy enum branches for request serialization, response parsing, modality checks, and capability resolution. Therefore this is routing plumbing, not complete generic semantic-operation execution.
+- No provider route or adapter has been newly declared executable by this slice. No UI controls changed. No build, test, workflow, APK, device, live provider, or paid inference validation was run.
 
 ### CAP-3B — Typed inference result artifacts (source-level contract committed)
 
