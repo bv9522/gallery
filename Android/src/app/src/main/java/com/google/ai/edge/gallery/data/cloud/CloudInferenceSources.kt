@@ -25,6 +25,9 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readUTF8Line
 import java.io.IOException
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -47,6 +50,22 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/**
+ * Parses both Retry-After forms defined for HTTP: delta-seconds and an HTTP-date.
+ * Past dates become zero; malformed values remain absent so callers use bounded backoff.
+ */
+internal fun parseCloudRetryAfterSeconds(
+  headerValue: String?,
+  nowEpochSeconds: Long = Instant.now().epochSecond,
+): Long? {
+  val value = headerValue?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+  value.toLongOrNull()?.let { return it.coerceAtLeast(0L) }
+  return runCatching {
+    (ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toEpochSecond() - nowEpochSeconds)
+      .coerceAtLeast(0L)
+  }.getOrNull()
+}
 
 internal fun openRouterProviderErrorMessage(body: String): String? {
   val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
@@ -134,7 +153,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
         message = geminiInferenceHttpError(response.status.value, providerBody),
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
@@ -300,7 +319,7 @@ class GeminiDeveloperInferenceSource @Inject constructor(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
         message = geminiInferenceHttpError(response.status.value, responseText),
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
       )
     }
@@ -501,7 +520,7 @@ class OpenRouterInferenceSource @Inject constructor(
           append("OpenRouter streaming failed (HTTP ${response.status.value}).")
           providerMessage?.let { append(" ").append(it) }
         },
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
@@ -528,7 +547,7 @@ class OpenRouterInferenceSource @Inject constructor(
           provider = CloudProvider.OPENROUTER,
           statusCode = status,
           message = providerMessage ?: "OpenRouter returned a streaming error event.",
-          retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+          retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
           providerRequestId = requestId,
           errorKindOverride = status?.let { openRouterProviderErrorKind(it, providerMessage) },
         )
@@ -778,7 +797,7 @@ class OpenRouterInferenceSource @Inject constructor(
           append("OpenRouter inference failed (HTTP ${response.status.value}).")
           providerMessage?.let { append(" ").append(it) }
         },
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
         providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
         errorKindOverride = openRouterProviderErrorKind(response.status.value, providerMessage),
       )
