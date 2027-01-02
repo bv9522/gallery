@@ -357,13 +357,21 @@ fun CloudModelPickerScreen(
           color = MaterialTheme.colorScheme.error,
         )
       }
-      val eligibleModels = it.models.map { model ->
-        model.copy(
-          selectedAccountEntitlement = state.accountEntitlements[provider],
-          paidUsageEnabled = provider in state.paidUsageEnabledProviders,
-          selectedCredentialFingerprint = state.credentialFingerprints[provider],
-        )
-      }.filter(modelEligibility)
+      val eligibleModels = remember(
+        it.models,
+        state.accountEntitlements[provider],
+        state.paidUsageEnabledProviders,
+        state.credentialFingerprints[provider],
+        modelEligibility,
+      ) {
+        it.models.map { model ->
+          model.copy(
+            selectedAccountEntitlement = state.accountEntitlements[provider],
+            paidUsageEnabled = provider in state.paidUsageEnabledProviders,
+            selectedCredentialFingerprint = state.credentialFingerprints[provider],
+          )
+        }.filter(modelEligibility)
+      }
       Text("${eligibleModels.size} eligible models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
       if (eligibleModels.isEmpty()) {
         Text(
