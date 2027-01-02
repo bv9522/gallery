@@ -1077,6 +1077,133 @@ data: [DONE]
     }
   }
 
+
+  @Test
+  fun openRouterFreeRouterUsesCanonicalChatRouteAndZeroCostSafeguards() = runBlocking {
+    var inferenceAttempts = 0
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      inferenceAttempts++
+      assertEquals("/api/v1/chat/completions", request.url.encodedPath)
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"choices":[{"message":{"content":"Free router response."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    val apiKey = "openrouter-test-key"
+    try {
+      val base = request(CloudProvider.OPENROUTER).copy(stream = false)
+      val entitlement = CloudAccountEntitlementSnapshot(
+        provider = CloudProvider.OPENROUTER,
+        verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+        freeModelRequestsRemainingToday = 7,
+        freeModelDailyRequestLimit = 50,
+        freeModelQuotaObservedAtEpochMillis = System.currentTimeMillis(),
+        evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+        checkedAtEpochMillis = System.currentTimeMillis(),
+        explanation = "fresh quota",
+      )
+      val router = base.model.copy(
+        id = "openrouter/free",
+        displayName = "OpenRouter Free Models Router",
+        registryMetadata = null,
+        operationEvidenceModelIdentity = null,
+        operationSupport = emptyMap(),
+        modelType = CloudModelType.TEXT,
+        pricing = CloudModelPricing(
+          classification = PricingClass.UNKNOWN,
+          freeTierEvidence = CloudFreeTierEvidence(
+            availability = CloudFreeTierAvailability.AVAILABLE,
+            observedAtEpochMillis = System.currentTimeMillis(),
+          ),
+        ),
+        selectedAccountEntitlement = entitlement,
+        paidUsageEnabled = false,
+        selectedEffectiveTier = CloudEffectiveTier.FREE,
+        selectedCredentialFingerprint = cloudCredentialFingerprint(apiKey),
+      )
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to apiKey)),
+      )
+      val result = source.generate(base.copy(model = router))
+      assertEquals("Free router response.", result.text)
+      assertTrue(capturedBody.contains("\\"model\\":\\"openrouter/free\\""))
+      assertTrue(capturedBody.contains("\\"allow_fallbacks\\":false"))
+      assertTrue(capturedBody.contains("\\"max_price\\""))
+      assertTrue(capturedBody.contains("\\"prompt\\":0.0"))
+      assertTrue(capturedBody.contains("\\"completion\\":0.0"))
+      assertTrue(capturedBody.contains("\\"request\\":0.0"))
+      assertTrue(capturedBody.contains("\\"image\\":0.0"))
+      assertTrue(capturedBody.contains("\\"id\\":\\"web\\",\\"enabled\\":false"))
+      assertTrue(capturedBody.contains("\\"id\\":\\"alignment\\",\\"enabled\\":false"))
+      assertEquals(1, inferenceAttempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun exhaustedOpenRouterFreeRouterQuotaBlocksBeforeInferenceRequest() = runBlocking {
+    var inferenceAttempts = 0
+    val client = HttpClient(MockEngine {
+      inferenceAttempts++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    val apiKey = "openrouter-test-key"
+    try {
+      val base = request(CloudProvider.OPENROUTER).copy(stream = false)
+      val now = System.currentTimeMillis()
+      val router = base.model.copy(
+        id = "openrouter/free",
+        registryMetadata = null,
+        operationEvidenceModelIdentity = null,
+        operationSupport = emptyMap(),
+        selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
+          provider = CloudProvider.OPENROUTER,
+          verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+          freeModelRequestsRemainingToday = 0,
+          freeModelDailyRequestLimit = 50,
+          freeModelQuotaObservedAtEpochMillis = now,
+          evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+          checkedAtEpochMillis = now,
+          explanation = "quota exhausted",
+        ),
+        paidUsageEnabled = false,
+        selectedEffectiveTier = CloudEffectiveTier.FREE,
+        selectedCredentialFingerprint = cloudCredentialFingerprint(apiKey),
+      )
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to apiKey)),
+      )
+      val failure = runCatching { source.generate(base.copy(model = router)) }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(0, inferenceAttempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterFreeRouterRuntimeEligibilityDoesNotQueryStaticModelCatalog() = runBlocking {
+    var requests = 0
+    val client = HttpClient(MockEngine {
+      requests++
+      respond("{}", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType to listOf("application/json")))
+    })
+    try {
+      val result = ProviderCloudRuntimeAccountEligibilityChecker(client)
+        .check(CloudProvider.OPENROUTER, "openrouter/free", "test-key")
+      assertEquals(CapabilitySupport.SUPPORTED, result)
+      assertEquals(0, requests)
+    } finally {
+      client.close()
+    }
+  }
+
   private fun geminiSource(client: HttpClient, credentials: CloudCredentialStore) =
     GeminiDeveloperInferenceSource(client, credentials, AllowListedTestAccountEligibility())
 
