@@ -143,6 +143,79 @@ private suspend fun preflightCloudEmbeddingRequest(
   )
 }
 
+/**
+ * HTTP-only Gemini transport seam. Production callers reach this only after semantic, route,
+ * credential, account, consent, and tier preflight; tests can validate the wire contract offline.
+ */
+internal suspend fun executeGeminiEmbeddingTransport(
+  httpClient: HttpClient,
+  endpoint: String,
+  apiKey: String,
+  request: CloudEmbeddingRequest,
+): CloudEmbeddingResult {
+  val response = httpClient.post(endpoint) {
+    contentType(ContentType.Application.Json)
+    setBody(CloudEmbeddingProviderProtocol.geminiRequest(request).toString())
+    header("x-goog-api-key", apiKey)
+    header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+  }
+  if (!response.status.isSuccess()) {
+    response.bodyAsText()
+    throw CloudProviderException(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      statusCode = response.status.value,
+      message = "Gemini embedding request failed (HTTP ${response.status.value}).",
+      retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+      providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+    )
+  }
+  return CloudEmbeddingProviderProtocol.parseGeminiResponse(
+    body = response.bodyAsText(),
+    requestedModelId = request.model.id,
+  ).copy(providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"])
+}
+
+/**
+ * HTTP-only OpenRouter transport seam. Provider fallback policy is passed explicitly by the
+ * already-completed preflight decision; it is never inferred by the transport itself.
+ */
+internal suspend fun executeOpenRouterEmbeddingTransport(
+  httpClient: HttpClient,
+  endpoint: String,
+  apiKey: String,
+  request: CloudEmbeddingRequest,
+  disableProviderFallbacks: Boolean,
+): CloudEmbeddingResult {
+  val body = CloudEmbeddingProviderProtocol.openRouterRequest(request)
+  val guardedBody = if (disableProviderFallbacks) {
+    kotlinx.serialization.json.buildJsonObject {
+      body.forEach { (key, value) -> put(key, value) }
+      putJsonObject("provider") { put("allow_fallbacks", false) }
+    }
+  } else body
+  val response = httpClient.post(endpoint) {
+    contentType(ContentType.Application.Json)
+    setBody(guardedBody.toString())
+    header(HttpHeaders.Authorization, "Bearer $apiKey")
+    header("HTTP-Referer", "https://github.com/bv9522/gallery")
+    header("X-Title", "Google AI Edge Gallery")
+    header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+  }
+  if (!response.status.isSuccess()) {
+    throw CloudProviderException(
+      provider = CloudProvider.OPENROUTER,
+      statusCode = response.status.value,
+      message = "OpenRouter embedding request failed (HTTP ${response.status.value}).",
+      retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+      providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+    )
+  }
+  return CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
+    body = response.bodyAsText(),
+    requestedModelId = request.model.id,
+  ).copy(providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"])
+}
+
 /** Native Gemini embedContent transport. It never enters the chat GenerateContent path. */
 @Singleton
 class GeminiDeveloperEmbeddingInferenceSource @Inject constructor(
@@ -154,25 +227,11 @@ class GeminiDeveloperEmbeddingInferenceSource @Inject constructor(
     val preflight = preflightCloudEmbeddingRequest(
       request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker,
     )
-    val response = httpClient.post(preflight.endpoint) {
-      contentType(ContentType.Application.Json)
-      setBody(CloudEmbeddingProviderProtocol.geminiRequest(request).toString())
-      header("x-goog-api-key", preflight.apiKey)
-      header(HttpHeaders.Accept, ContentType.Application.Json.toString())
-    }
-    if (!response.status.isSuccess()) {
-      response.bodyAsText()
-      throw CloudProviderException(
-        provider = CloudProvider.GEMINI_DEVELOPER,
-        statusCode = response.status.value,
-        message = "Gemini embedding request failed (HTTP ${response.status.value}).",
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
-      )
-    }
-    return CloudEmbeddingProviderProtocol.parseGeminiResponse(
-      body = response.bodyAsText(),
-      requestedModelId = request.model.id,
+    return executeGeminiEmbeddingTransport(
+      httpClient = httpClient,
+      endpoint = preflight.endpoint,
+      apiKey = preflight.apiKey,
+      request = request,
     )
   }
 }
@@ -188,35 +247,12 @@ class OpenRouterEmbeddingInferenceSource @Inject constructor(
     val preflight = preflightCloudEmbeddingRequest(
       request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker,
     )
-    val body = CloudEmbeddingProviderProtocol.openRouterRequest(request)
-    val guardedBody = if (preflight.tier == CloudEffectiveTier.FREE) {
-      // The embeddings API documents provider.allow_fallbacks but not chat's max_price object.
-      // Free dispatch is therefore limited to the exact selected model and verified zero pricing.
-      kotlinx.serialization.json.buildJsonObject {
-        body.forEach { (key, value) -> put(key, value) }
-        putJsonObject("provider") { put("allow_fallbacks", false) }
-      }
-    } else body
-    val response = httpClient.post(preflight.endpoint) {
-      contentType(ContentType.Application.Json)
-      setBody(guardedBody.toString())
-      header(HttpHeaders.Authorization, "Bearer ${preflight.apiKey}")
-      header("HTTP-Referer", "https://github.com/bv9522/gallery")
-      header("X-Title", "Google AI Edge Gallery")
-      header(HttpHeaders.Accept, ContentType.Application.Json.toString())
-    }
-    if (!response.status.isSuccess()) {
-      throw CloudProviderException(
-        provider = CloudProvider.OPENROUTER,
-        statusCode = response.status.value,
-        message = "OpenRouter embedding request failed (HTTP ${response.status.value}).",
-        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
-        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
-      )
-    }
-    return CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
-      body = response.bodyAsText(),
-      requestedModelId = request.model.id,
+    return executeOpenRouterEmbeddingTransport(
+      httpClient = httpClient,
+      endpoint = preflight.endpoint,
+      apiKey = preflight.apiKey,
+      request = request,
+      disableProviderFallbacks = preflight.tier == CloudEffectiveTier.FREE,
     )
   }
 }
