@@ -44,6 +44,26 @@ enum class CloudOperation(
   EMBEDDINGS(emptySet(), ModelModality.EMBEDDING),
 }
 
+/** All Gallery operations that can make a media-focused interface useful. */
+internal fun CloudGalleryInterface.mediaOperations(): Set<CloudOperation> = when (this) {
+  CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> emptySet()
+  CloudGalleryInterface.ASK_IMAGE -> setOf(
+    CloudOperation.IMAGE_UNDERSTANDING,
+    CloudOperation.IMAGE_EDITING,
+    CloudOperation.IMAGE_GENERATION,
+  )
+  CloudGalleryInterface.AUDIO_SCRIBE -> setOf(
+    CloudOperation.AUDIO_TRANSCRIPTION,
+    CloudOperation.AUDIO_EDITING,
+    CloudOperation.AUDIO_GENERATION,
+  )
+  CloudGalleryInterface.VIDEO_MOMENT -> setOf(
+    CloudOperation.VIDEO_ANALYSIS,
+    CloudOperation.VIDEO_EDITING,
+    CloudOperation.VIDEO_GENERATION,
+  )
+}
+
 /** Provider, exact-model, Gallery adapter, and account evidence remain independently inspectable. */
 data class CloudOperationSupport(
   val providerAdvertises: CapabilitySupport = CapabilitySupport.UNKNOWN,
