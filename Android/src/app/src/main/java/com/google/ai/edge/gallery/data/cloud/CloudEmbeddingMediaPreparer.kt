@@ -80,7 +80,7 @@ class CloudEmbeddingMediaPreparer(private val context: Context) {
           decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
         try {
-          val output = ByteArrayOutputStream()
+          val output = BoundedByteArrayOutputStream(maxInlineBytes)
           val compressed = bitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)
           if (!compressed) throw IOException("Android could not encode the HEIC image as JPEG.")
           val bytes = output.toByteArray()
@@ -233,12 +233,12 @@ class CloudEmbeddingMediaPreparer(private val context: Context) {
     input.use { stream ->
       val output = ByteArrayOutputStream(minOf(maxBytes, 64 * 1024))
       val buffer = ByteArray(32 * 1024)
-      var total = 0
+      var total = 0L
       while (true) {
         val count = stream.read(buffer)
         if (count < 0) break
-        total += count
-        require(total <= maxBytes) {
+        total += count.toLong()
+        require(total <= maxBytes.toLong()) {
           "The selected media exceeds the configured inline media size limit."
         }
         output.write(buffer, 0, count)
@@ -266,5 +266,20 @@ internal fun normalizeGeminiEmbeddingAudioMime(sourceMime: String?, extension: S
     sourceMime.equals("audio/wav", true) || sourceMime.equals("audio/x-wav", true) ||
       extension.equals("wav", true) -> "audio/wav"
     else -> null
+  }
+}
+
+/** Prevents a transcoded image from growing beyond the caller's inline payload budget. */
+private class BoundedByteArrayOutputStream(private val maxBytes: Int) : ByteArrayOutputStream() {
+  override fun write(value: Int) {
+    if (size() >= maxBytes) throw IOException("The converted image exceeds the configured inline media size limit.")
+    super.write(value)
+  }
+
+  override fun write(buffer: ByteArray, offset: Int, length: Int) {
+    if (length < 0 || size().toLong() + length.toLong() > maxBytes.toLong()) {
+      throw IOException("The converted image exceeds the configured inline media size limit.")
+    }
+    super.write(buffer, offset, length)
   }
 }
