@@ -68,8 +68,15 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
         ?.takeIf { it.matches(Regex("[0-9]+")) }
         ?: return unknown(checkedAt, "Google did not return a valid owning project number for this API key.")
       val apiKeyResource = lookupJson.string("name")
-      if (apiKeyResource.isNullOrBlank()) {
-        return unknown(checkedAt, "Google did not return an API-key resource identity; the key may have been purged.", projectNumber)
+      val expectedKeyResource = Regex(
+        "^projects/${Regex.escape(projectNumber)}/locations/[^/]+/keys/[^/]+$"
+      )
+      if (apiKeyResource.isNullOrBlank() || !expectedKeyResource.matches(apiKeyResource)) {
+        return unknown(
+          checkedAt,
+          "Google did not return a valid API-key resource identity under the resolved owning project.",
+          projectNumber,
+        )
       }
 
       val restrictions = lookupJson["restrictions"] as? JsonObject
