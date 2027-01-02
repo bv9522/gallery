@@ -180,6 +180,30 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun explicitOpenRouterFreeVariantNeverUpgradesToPaid() {
+    val freeVariant = model(
+      provider = CloudProvider.OPENROUTER,
+      freeTier = CloudFreeTierAvailability.AVAILABLE,
+    )
+    val entitlement = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      paidTierAccess = CloudPaidTierAccess.UNKNOWN,
+      paidUsageReadiness = CloudPaidUsageReadiness.READY,
+      keySpendRemainingUsd = 10.0,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "test evidence",
+    )
+    val decision = resolveCloudEffectiveTier(
+      freeVariant, entitlement, CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, decision.tier)
+    assertEquals(freeVariant.id, decision.routeModelId)
+  }
+
+  @Test
   fun routeModelIdIsNeverRewrittenByTierResolution() {
     val selected = model(provider = CloudProvider.OPENROUTER)
     val decision = resolveCloudEffectiveTier(
