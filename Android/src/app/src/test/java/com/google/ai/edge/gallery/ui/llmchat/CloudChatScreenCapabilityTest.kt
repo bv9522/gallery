@@ -74,6 +74,52 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
+  fun promptOperationChoicesExposeSupportedMediaGenerationAlongsideText() {
+    val choices = cloudPromptOperationChoices(
+      CloudGalleryInterface.ASK_IMAGE,
+      setOf(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.TEXT_CONVERSATION,
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION,
+      ),
+    )
+
+    assertEquals(
+      listOf(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.TEXT_CONVERSATION,
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION,
+      ),
+      choices,
+    )
+    assertEquals(
+      com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION,
+      resolveCloudAttachmentOperation(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION,
+        choices,
+      ),
+    )
+  }
+
+  @Test
+  fun soleMediaGenerationOperationIsSelectedForPromptWithoutTextChat() {
+    val choices = cloudPromptOperationChoices(
+      CloudGalleryInterface.ASK_IMAGE,
+      setOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION),
+    )
+
+    assertEquals(
+      listOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION),
+      choices,
+    )
+    assertEquals(
+      com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_GENERATION,
+      resolveCloudAttachmentOperation(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.TEXT_CONVERSATION,
+        choices,
+      ),
+    )
+  }
+
+  @Test
   fun unsupportedAttachmentMediaHasNoSelectableOperation() {
     assertTrue(
       cloudAttachmentOperationChoices(setOf(ModelModality.IMAGE), emptySet()).isEmpty()
