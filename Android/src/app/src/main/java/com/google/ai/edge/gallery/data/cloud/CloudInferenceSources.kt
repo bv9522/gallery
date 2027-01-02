@@ -116,7 +116,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     val endpoint = cloudOperationEndpoint(
-      CloudProvider.GEMINI_DEVELOPER, request.operation, request.model.id, streaming = true,
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      semanticOperationId = request.semanticOperationId,
+      modelId = request.model.id,
+      streaming = true,
+      routeId = request.routeId,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.GEMINI_DEVELOPER)
     val response = httpClient.post(endpoint) {
       contentType(ContentType.Application.Json)
@@ -279,7 +283,11 @@ class GeminiDeveloperInferenceSource @Inject constructor(
       }
     }
     val endpoint = cloudOperationEndpoint(
-      CloudProvider.GEMINI_DEVELOPER, request.operation, request.model.id, streaming = false,
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      semanticOperationId = request.semanticOperationId,
+      modelId = request.model.id,
+      streaming = false,
+      routeId = request.routeId,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.GEMINI_DEVELOPER)
     val response = httpClient.post(endpoint) {
       header("x-goog-api-key", apiKey)
@@ -470,7 +478,11 @@ class OpenRouterInferenceSource @Inject constructor(
       }
     }
     val endpoint = cloudOperationEndpoint(
-      CloudProvider.OPENROUTER, request.operation, request.model.id, streaming = true,
+      provider = CloudProvider.OPENROUTER,
+      semanticOperationId = request.semanticOperationId,
+      modelId = request.model.id,
+      streaming = true,
+      routeId = request.routeId,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.OPENROUTER)
     val response = httpClient.post(endpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
@@ -743,7 +755,11 @@ class OpenRouterInferenceSource @Inject constructor(
       }
     }
     val endpoint = cloudOperationEndpoint(
-      CloudProvider.OPENROUTER, request.operation, request.model.id, streaming = false,
+      provider = CloudProvider.OPENROUTER,
+      semanticOperationId = request.semanticOperationId,
+      modelId = request.model.id,
+      streaming = false,
+      routeId = request.routeId,
     ) ?: throw unsupportedCloudOperation(request, CloudProvider.OPENROUTER)
     val response = httpClient.post(endpoint) {
       header(HttpHeaders.Authorization, "Bearer $apiKey")
