@@ -254,7 +254,12 @@ fun CloudEmbeddingModel.toCloudModel(): CloudModel {
     accountAccess = "UNKNOWN",
     observedAtEpochMillis = observedAt,
     fieldEvidence = fields,
-    unresolvedFields = emptySet(),
+    unresolvedFields = setOf(
+      "free_tier_availability",
+      "requires_funded_account",
+      "account_access",
+      "gallery_adapter_acceptance",
+    ),
   )
   return CloudModel(
     provider = CloudProvider.OPENROUTER,
