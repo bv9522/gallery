@@ -635,7 +635,6 @@ class OpenRouterInferenceSource @Inject constructor(
         add(openRouterDisabledPlugin("armor"))
         add(openRouterDisabledPlugin("pareto-router"))
         add(openRouterDisabledPlugin("context-compression"))
-        add(openRouterDisabledPlugin("fusion"))
         if (request.messages.any { message ->
             message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
           }
