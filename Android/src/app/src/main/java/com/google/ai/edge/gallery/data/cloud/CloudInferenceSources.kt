@@ -863,6 +863,15 @@ private suspend fun preflightCloudRequest(
   credentials: CloudCredentialStore,
   accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ): CloudPreflightResult {
+  // Route selection is semantic-ID based, but the current Gemini/OpenRouter serializers and
+  // capability resolver still consume the legacy operation enum. Never let a caller select a
+  // different semantic route while accidentally serializing the legacy operation's payload.
+  if (request.semanticOperationId != request.operation.catalogueOperationId()) {
+    throw cloudOperationRejection(
+      adapterProvider,
+      "The requested semantic operation has no matching operation-specific inference serializer/parser yet. No request was sent.",
+    )
+  }
   val apiKey = credentials.getApiKey(adapterProvider)
   val credentialCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
