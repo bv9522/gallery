@@ -161,6 +161,83 @@ class CloudEmbeddingInferenceTransportTest {
   }
 
   @Test
+  fun geminiImageEmbeddingCompletesAuthenticatedHttpRoundTrip() {
+    assertGeminiMediaEmbeddingTransport(
+      "image-embedding",
+      CloudEmbeddingInputPart.InlineMedia("image/png", byteArrayOf(1, 2)),
+      "image/png",
+    )
+  }
+
+  @Test
+  fun geminiAudioEmbeddingCompletesAuthenticatedHttpRoundTrip() {
+    assertGeminiMediaEmbeddingTransport(
+      "audio-embedding",
+      CloudEmbeddingInputPart.InlineMedia("audio/mpeg", byteArrayOf(1, 2), durationMillis = 12_000L),
+      "audio/mpeg",
+    )
+  }
+
+  @Test
+  fun geminiVideoEmbeddingCompletesAuthenticatedHttpRoundTrip() {
+    assertGeminiMediaEmbeddingTransport(
+      "video-embedding",
+      CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1, 2), durationMillis = 60_000L),
+      "video/mp4",
+    )
+  }
+
+  @Test
+  fun geminiDocumentEmbeddingCompletesAuthenticatedHttpRoundTrip() {
+    assertGeminiMediaEmbeddingTransport(
+      "document-embedding",
+      CloudEmbeddingInputPart.InlineMedia("application/pdf", byteArrayOf(1, 2), pageCount = 2),
+      "application/pdf",
+    )
+  }
+
+  private fun assertGeminiMediaEmbeddingTransport(
+    operationId: String,
+    media: CloudEmbeddingInputPart.InlineMedia,
+    expectedMimeType: String,
+  ) = runBlocking {
+    var capturedKey: String? = null
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedKey = request.headers["x-goog-api-key"]
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"embedding":{"values":[0.125,0.25]}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val request = CloudEmbeddingRequest(
+        model = CloudModel(
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          id = "gemini-embedding-2",
+          displayName = "Gemini Embedding 2",
+        ),
+        parts = listOf(media),
+        semanticOperationId = operationId,
+      )
+      val result = executeGeminiEmbeddingTransport(
+        client,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "gemini-offline-test-key",
+        request,
+      )
+      assertEquals("gemini-offline-test-key", capturedKey)
+      assertTrue(capturedBody.contains("\\\"inlineData\\\""))
+      assertTrue(capturedBody.contains("\\\"mimeType\\\":\\\"$expectedMimeType\\\""))
+      assertEquals(listOf(0.125, 0.25), result.embeddings.single().values)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() = runBlocking {
     val adapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.GEMINI_DEVELOPER,
