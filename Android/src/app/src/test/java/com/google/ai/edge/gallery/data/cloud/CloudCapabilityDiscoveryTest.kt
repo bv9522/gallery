@@ -49,15 +49,15 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
-  fun mediaChatInterfacesRequireBothTextConversationAndTheirMediaOperation() {
+  fun mediaInterfaceEligibilityAcceptsAnyVerifiedMediaOperationWithoutTextChat() {
     val audioOnly = model(modalities = setOf(ModelModality.AUDIO))
     val result = engine.discoverInterface(audioOnly, CloudGalleryInterface.AUDIO_SCRIBE)
 
-    assertFalse(result.eligible)
-    assertTrue(result.reasons.any { it.contains("TEXT") || it.contains("text") })
+    assertTrue(result.eligible)
     assertTrue(
       result.operationResults.any { it.operation == CloudOperation.AUDIO_TRANSCRIPTION && it.eligible }
     )
+    assertFalse(result.operationResults.any { it.operation == CloudOperation.TEXT_CONVERSATION })
   }
 
   @Test
