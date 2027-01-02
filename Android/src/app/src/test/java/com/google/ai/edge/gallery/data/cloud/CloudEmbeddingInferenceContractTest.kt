@@ -86,6 +86,34 @@ class CloudEmbeddingInferenceContractTest {
   }
 
   @Test
+  fun geminiEmbedding001AcceptsTaskTypeAndTitleOptions() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER).copy(id = "gemini-embedding-001"),
+      parts = listOf(CloudEmbeddingInputPart.Text("A document")),
+      providerTaskType = "RETRIEVAL_DOCUMENT",
+      providerTitle = "Reference",
+    )
+
+    val body = CloudEmbeddingProviderProtocol.geminiRequest(request).toString()
+
+    assertTrue(body.contains("\"taskType\":\"RETRIEVAL_DOCUMENT\""))
+    assertTrue(body.contains("\"title\":\"Reference\""))
+  }
+
+  @Test
+  fun geminiEmbedding2RejectsEmbedding001OnlyTaskOptions() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.Text("A document")),
+      providerTaskType = "RETRIEVAL_DOCUMENT",
+    )
+
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(request)
+    }
+  }
+
+  @Test
   fun openRouterParserReturnsValidatedVectorArtifactsAndUsage() {
     val result = CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
       body = """{"model":"provider/embed","data":[{"index":0,"embedding":[0.1,0.2,0.3]}],"usage":{"prompt_tokens":12,"total_tokens":12}}""",
