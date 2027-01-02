@@ -89,19 +89,19 @@ The shared Cloud Picker is interface-agnostic. The originating Gallery task supp
 |---|---|
 | AI Chat | Text conversation |
 | Agent Chat | Text conversation plus exact-model function/tool-calling evidence and a complete tested tool adapter |
-| Ask Image | Text conversation plus image understanding |
-| Audio Scribe | Text conversation plus audio understanding/transcription |
-| Video Moment | Text conversation plus video understanding/analysis |
+| Ask Image | At least one verified image operation: understanding, editing, or generation |
+| Audio Scribe | At least one verified audio operation: transcription, editing, or generation |
+| Video Moment | At least one verified video operation: analysis, editing, or generation |
 
-For each required operation, provider support, exact-model capability evidence, and a complete tested Gallery adapter must all be verified. Media interfaces require text conversation as well as the media operation because their shared composer accepts ordinary text prompts and media attachments.
+For each qualifying media operation, provider support, exact-model capability evidence, and a complete tested Gallery adapter must all be verified. Media-interface eligibility is an OR across the relevant operation set, not a hard-coded analysis-only requirement. A model need not also advertise text-only conversation if its supported media operation can consume the prompt or attachment directly.
 
-For media attachments, the Cloud composer derives operation choices from the selected exact model's verified Gallery operations:
+For prompt-only turns, the Cloud composer offers text conversation when supported and any verified media-generation operation through the existing Operation selector. For media attachments, it derives operation choices from the selected exact model's verified Gallery operations:
 - If exactly one operation supports the attached modality, Gallery selects it automatically.
 - If multiple operations are supported, the user must explicitly choose one.
-- If no operation is verified, the UI does not offer a selectable operation and dispatch is rejected.
+- If no operation is verified, the UI does not offer an unsupported selectable operation and dispatch is rejected.
 - Mixed attachment modalities are rejected unless a future adapter contract explicitly verifies a combined operation.
 
-Video Moment's current Cloud route exposes video analysis through the Cloud chat screen. This does not imply that the Local Video Moment vector index or `SemanticRetrievalService` has been migrated to Cloud embeddings. Cloud embedding discovery, provider embedding adapters, indexing, and retrieval parity remain a separate architecture/workstream.
+Video Moment's current Cloud route exposes verified video operations through the Cloud chat screen. This does not imply that the Local Video Moment vector index or `SemanticRetrievalService` has been migrated to Cloud embeddings. Cloud embedding discovery, provider embedding adapters, indexing, and retrieval parity remain a separate architecture/workstream.
 
 Audio Scribe Local and Cloud share the same task-specific empty state and Gallery composer primitives. Local Audio Scribe exposes the existing image and audio attachment actions; Cloud Audio Scribe exposes the modalities supported by the selected exact model.
 
