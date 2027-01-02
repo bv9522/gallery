@@ -42,6 +42,7 @@ import com.google.ai.edge.gallery.ui.llmchat.CloudChatScreen
 import com.google.ai.edge.gallery.ui.llmchat.cloudChatEntryPointForTask
 import com.google.ai.edge.gallery.ui.llmchat.CloudStandardChatViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
+import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudCapabilityDiscoveryEngine
 import com.google.ai.edge.gallery.data.cloud.CloudModelCatalogViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatModelResolution
@@ -341,10 +342,13 @@ fun GalleryNavHost(
       val taskId = entry.arguments?.getString("taskId").orEmpty()
       val cloudInterface = cloudChatEntryPointForTask(taskId)
       val capabilityDiscovery = remember { CloudCapabilityDiscoveryEngine() }
-      CloudModelPickerScreen(
-        modelEligibility = { model ->
+      val modelEligibility: (CloudModel) -> Boolean = remember(cloudInterface, capabilityDiscovery) {
+        { model ->
           cloudInterface?.let { capabilityDiscovery.discoverInterface(model, it).eligible } == true
-        },
+        }
+      }
+      CloudModelPickerScreen(
+        modelEligibility = modelEligibility,
         onBack = { navController.navigateUp() },
         onModelSelected = { model, acknowledged ->
           val provider = model.provider.name
