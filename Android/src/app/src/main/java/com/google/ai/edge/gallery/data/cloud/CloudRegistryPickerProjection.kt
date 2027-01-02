@@ -8,6 +8,8 @@ package com.google.ai.edge.gallery.data.cloud
 
 import com.google.ai.edge.gallery.proto.CloudModelRegistryData
 import com.google.ai.edge.gallery.proto.CloudResolverChangeManifest
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -37,7 +39,7 @@ data class CloudRegistryFieldEvidence(
   val confidence: String,
   val sources: List<String>,
   val note: String,
-  /** Field observation time when available; otherwise the containing Registry record time is used. */
+  /** Field observation time when available; otherwise the source research_as_of date is used. */
   val observedAtEpochMillis: Long? = null,
 )
 
@@ -178,7 +180,7 @@ internal object CloudRegistryPickerProjection {
         policy: CloudEvidenceField,
       ): Boolean {
         if (!record.evidenceAllows(evidenceKey)) return false
-        val observedAt = evidence.observedAtEpochMillis ?: record.observedAtEpochMillis.takeIf { it > 0L }
+        val observedAt = evidence.observedAtEpochMillis ?: record.metadata.observedAtEpochMillis.takeIf { it > 0L }
         return cloudEvidenceObservationIsFresh(observedAt, nowEpochMillis, policy)
       }
       fun allows(field: String, group: String, groupAllowed: Boolean): Boolean {
@@ -203,7 +205,7 @@ internal object CloudRegistryPickerProjection {
       // not erase a separately documented free tier for the same exact provider/model identity.
       val registryPricing = record.evidenceBackedPricing()?.takeIf {
         record.metadata.fieldEvidence["pricing"]?.isUsableCurrentEvidence(
-          record.observedAtEpochMillis,
+          record.metadata.observedAtEpochMillis.takeIf { it > 0L },
           nowEpochMillis,
           CloudEvidenceField.PRICING,
         ) == true
@@ -341,6 +343,7 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
           if (sources.isNotEmpty()) "HIGH" else "UNKNOWN",
           sources,
           event.reason,
+          event.changedAtEpochMillis.takeIf { it > 0L },
         )
       }
     val references = record.researchEvidenceUrlsJson
@@ -353,7 +356,9 @@ internal fun cloudRegistryProjectionInputs(state: CloudModelRegistryData): List<
       providerApiCapabilitiesJson = record.apiSurfacesJson,
       galleryAdapterSupport = record.galleryAdapterCompatibility,
       accountAccess = record.apiAccessState,
-      observedAtEpochMillis = observedAt,
+      observedAtEpochMillis = registryResearchAsOfEpochMillis(
+        runCatching { (Json.parseToJsonElement(record.enrichmentFieldsJson) as? JsonObject)?.stringOrNull("research_as_of") }.getOrNull(),
+      ) ?: 0L,
       fieldEvidence = fieldEvidence,
       unresolvedFields = unresolved + runCatching {
         (Json.parseToJsonElement(references) as JsonArray).mapNotNull { (it as? JsonPrimitive)?.content }
@@ -434,7 +439,7 @@ private fun CloudRegistryRecordInput.evidenceBackedPricing(): CloudModelPricing?
     freeTierAvailability == CloudFreeTierAvailability.UNKNOWN &&
     input == null && output == null && otherRates.isNullOrEmpty()) return null
   val evidence = metadata.fieldEvidence.getValue("pricing")
-  val observedAt = evidence.observedAtEpochMillis ?: observedAtEpochMillis.takeIf { it > 0L }
+  val observedAt = evidence.observedAtEpochMillis ?: metadata.observedAtEpochMillis.takeIf { it > 0L }
   val sourceUrl = evidence.sources.firstOrNull()
   val freeTierQualification = details.stringOrNull("free_tier_qualification")
     ?: details.stringOrNull("free_tier_notes")
@@ -486,6 +491,13 @@ private fun kotlinx.serialization.json.JsonElement.hasPositiveNumericValue(): Bo
   is JsonArray -> any { it.hasPositiveNumericValue() }
   else -> false
 }
+
+internal fun registryResearchAsOfEpochMillis(researchAsOf: String?): Long? =
+  researchAsOf?.let { value ->
+    runCatching {
+      LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    }.getOrNull()
+  }
 
 private fun JsonObject.stringOrNull(name: String): String? =
   (this[name] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
