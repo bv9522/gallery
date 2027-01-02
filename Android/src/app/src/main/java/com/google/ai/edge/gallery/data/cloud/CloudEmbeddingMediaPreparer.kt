@@ -23,7 +23,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.annotation.WorkerThread
 import java.io.ByteArrayOutputStream
 import java.io.IOException
