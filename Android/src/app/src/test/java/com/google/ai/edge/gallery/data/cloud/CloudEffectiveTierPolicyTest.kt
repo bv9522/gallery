@@ -111,6 +111,21 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun zeroPricedGeminiCatalogEntryCannotBypassEnabledProjectBilling() {
+    val zeroPriced = model(
+      classification = PricingClass.FREE,
+      freeTier = CloudFreeTierAvailability.UNKNOWN,
+      fundedAccount = false,
+    )
+    val decision = resolveCloudEffectiveTier(
+      zeroPriced, geminiEntitlement(billing = true), CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
+    assertFalse(decision.mayDispatch)
+  }
+
+  @Test
   fun paidOnlyModelIsBlockedWithoutVerifiedAccessOrConsent() {
     val paidOnly = model(freeTier = CloudFreeTierAvailability.NOT_AVAILABLE)
     val noAccess = resolveCloudEffectiveTier(
