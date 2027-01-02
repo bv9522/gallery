@@ -252,7 +252,10 @@ class CloudCapabilityDiscoveryEngine(
 ) {
   fun discover(model: CloudModel, operation: CloudOperation): CloudOperationDiscovery {
     val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
-    if (model.provider == CloudProvider.OPENROUTER && model.id.equals("openrouter/free", ignoreCase = true)) {
+    if (model.provider == CloudProvider.OPENROUTER &&
+      model.id.equals("openrouter/free", ignoreCase = true) &&
+      (model.operationEvidenceModelIdentity == null || model.operationEvidenceModelIdentity == identity)
+    ) {
       val textChatOperation = operation in setOf(
         CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
       )
