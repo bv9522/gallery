@@ -194,12 +194,13 @@ CAP-0 is complete as a static source audit. The audit report records the files i
 
 ### CAP-3A — Route-specific registry migration (in progress)
 
-- `ProviderOperationDefinition` and `GalleryAdapterContract` now carry stable concrete `routeId` values. Defaults preserve the existing single-route registrations without changing their semantic operation IDs.
-- `ProviderOperationRegistry` and `GalleryAdapterRegistry` are keyed by provider + legacy operation + route ID, so a second endpoint can coexist without replacing the first.
-- Both registries expose route enumeration and exact route lookup. Existing two-argument lookups remain as compatibility helpers; new dispatch paths must pass an exact route ID when a model/provider has more than one candidate.
-- `cloudOperationEndpoint` accepts an optional exact route ID and resolves the matching route-specific adapter and provider definition. Existing default-route calls remain source-compatible.
+- `ProviderOperationDefinition` and `GalleryAdapterContract` now carry stable semantic catalogue operation IDs and concrete `routeId` values. The legacy `CloudOperation` enum maps to catalogue IDs through one compatibility mapping; future granular operations can be addressed directly by string ID.
+- `ProviderOperationRegistry` and `GalleryAdapterRegistry` are keyed by provider + semantic operation ID + route ID, so a second endpoint can coexist without replacing the first.
+- Both registries expose route enumeration and exact route lookup by semantic operation ID. Existing `CloudOperation` lookups remain compatibility helpers; ambiguous two-argument lookups return `null` rather than guessing. New dispatch paths must pass an exact route ID when a model/provider has more than one candidate.
+- `cloudOperationEndpoint` now has both a legacy-enum wrapper and a semantic-operation-ID overload. Both resolve the matching route-specific adapter and provider definition; existing default-route calls remain source-compatible.
 - CAP-2 bridge route identity now follows the registered adapter/provider route ID instead of synthesizing an endpoint string, preserving route-to-adapter joins.
-- Added `CloudProviderRouteRegistryTest.kt` for multiple provider routes and adapter variants under one semantic operation.
+- Added `CloudProviderRouteRegistryTest.kt` for multiple provider routes, route-specific adapters, ambiguous-route rejection, and semantic catalogue-ID endpoint resolution independent of legacy enum lookup.
+- Added `text-embedding` to catalogue v1 and centralized the legacy `EMBEDDINGS` mapping on that stable semantic ID; this does not yet claim an executable embedding adapter.
 - Remaining CAP-3A review: migrate discovery and all executable dispatch call sites to explicit route selection wherever variants exist; verify no remaining pair-keyed registries or accidental first-route selection.
 
 ## 6. Provider and owner-side limitations
