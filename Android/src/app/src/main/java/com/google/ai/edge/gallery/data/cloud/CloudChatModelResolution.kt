@@ -38,6 +38,13 @@ fun resolveCloudChatModel(
     return CloudChatModelResolution.Failed("The requested cloud chat could not be opened.")
   }
 
+  // The Picker stores the enriched model before navigation. The route arguments intentionally
+  // contain only provider and exact ID, so prefer this retained object to avoid dropping its
+  // effective tier, credential fingerprint, paid-consent snapshot, and account evidence.
+  val selected = state.selectedChatModel
+    ?.takeIf { it.provider == provider && it.id == modelId }
+  if (selected != null) return CloudChatModelResolution.Ready(selected)
+
   val model = state.snapshots[provider]?.models?.firstOrNull { it.id == modelId }
   if (model != null) return CloudChatModelResolution.Ready(model)
 
