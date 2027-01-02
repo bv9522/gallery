@@ -83,8 +83,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
   private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
-    requirePricingAcknowledgement(request)
+    val preflight = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
+    val apiKey = preflight.apiKey
+    requirePricingAcknowledgement(request, preflight.tierDecision.tier)
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
@@ -242,8 +243,9 @@ class GeminiDeveloperInferenceSource @Inject constructor(
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(!request.stream) { "Use the Gemini streaming adapter for a streaming request." }
-    val apiKey = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
-    requirePricingAcknowledgement(request)
+    val preflight = preflightCloudRequest(request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker)
+    val apiKey = preflight.apiKey
+    requirePricingAcknowledgement(request, preflight.tierDecision.tier)
     val body = buildJsonObject {
       put("contents", geminiContents(request.messages, request.model.id))
       request.messages.firstOrNull { it.role == CloudMessageRole.SYSTEM }?.let { system ->
@@ -341,8 +343,9 @@ class OpenRouterInferenceSource @Inject constructor(
   private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
 ) : CloudInferenceSource {
   override fun stream(request: CloudInferenceRequest): Flow<CloudStreamEvent> = flow {
-    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
-    requirePricingAcknowledgement(request)
+    val preflight = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
+    val apiKey = preflight.apiKey
+    requirePricingAcknowledgement(request, preflight.tierDecision.tier)
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", true)
@@ -566,8 +569,9 @@ class OpenRouterInferenceSource @Inject constructor(
 
   override suspend fun generate(request: CloudInferenceRequest): CloudInferenceResult {
     require(!request.stream) { "Use the OpenRouter streaming adapter for a streaming request." }
-    val apiKey = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
-    requirePricingAcknowledgement(request)
+    val preflight = preflightCloudRequest(request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker)
+    val apiKey = preflight.apiKey
+    requirePricingAcknowledgement(request, preflight.tierDecision.tier)
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", false)
@@ -754,12 +758,17 @@ private fun cloudOperationRejection(
   },
 )
 
+private data class CloudPreflightResult(
+  val apiKey: String,
+  val tierDecision: CloudEffectiveTierDecision,
+)
+
 private suspend fun preflightCloudRequest(
   request: CloudInferenceRequest,
   adapterProvider: CloudProvider,
   credentials: CloudCredentialStore,
   accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
-): String {
+): CloudPreflightResult {
   val apiKey = credentials.getApiKey(adapterProvider)
   val credentialCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
@@ -773,7 +782,9 @@ private suspend fun preflightCloudRequest(
     operation = request.operation,
     adapterProvider = adapterProvider,
     access = preAccountAccess,
-    paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
+    // The first pass validates only technical/credential gates. Tier and cost are resolved after
+    // the exact-model runtime account check below.
+    paidOrUnknownAcknowledged = true,
   )
   if (preAccountDecision is CloudOperationResolution.Rejected) {
     throw cloudOperationRejection(adapterProvider, preAccountDecision.explanation)
@@ -785,6 +796,15 @@ private suspend fun preflightCloudRequest(
   }
   val credentialStillCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
+  val tierDecision = resolveCloudEffectiveTier(
+    model = request.model,
+    entitlement = request.accountEntitlement,
+    exactModelAccountAccess = accountEligibility,
+    paidUsageEnabled = request.paidUsageEnabled,
+  )
+  if (!tierDecision.mayDispatch) {
+    throw cloudOperationRejection(adapterProvider, tierDecision.explanation)
+  }
   val decision = CloudOperationResolver.resolve(
     model = request.model,
     operation = request.operation,
@@ -794,6 +814,8 @@ private suspend fun preflightCloudRequest(
       accountEligibility = accountEligibility,
     ),
     paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
+    effectiveTier = tierDecision.tier,
+    paidUsageEnabled = request.paidUsageEnabled,
   )
   if (decision is CloudOperationResolution.Rejected) {
     throw cloudOperationRejection(adapterProvider, decision.explanation)
@@ -812,11 +834,14 @@ private suspend fun preflightCloudRequest(
       errorKindOverride = CloudProviderErrorKind.INVALID_REQUEST,
     )
   }
-  return apiKey ?: throw CloudProviderException(
+  return CloudPreflightResult(
+    apiKey = apiKey ?: throw CloudProviderException(
     provider = adapterProvider,
     statusCode = null,
     message = "Configure a valid ${adapterProvider.name} credential before sending this request.",
     errorKindOverride = CloudProviderErrorKind.AUTHENTICATION,
+  ),
+    tierDecision = tierDecision,
   )
 }
 
@@ -832,11 +857,14 @@ private fun unsupportedCloudOperation(
 
 internal fun requirePricingAcknowledgement(
   request: CloudInferenceRequest,
+  effectiveTier: CloudEffectiveTier? = null,
   nowEpochMillis: Long = System.currentTimeMillis(),
 ) {
+  if (effectiveTier == CloudEffectiveTier.FREE) return
   val currentPricing = request.model.currentAt(nowEpochMillis).pricing
-  if (currentPricing.classification != PricingClass.FREE &&
-    !request.paidOrUnknownAcknowledged
+  if (effectiveTier == CloudEffectiveTier.UNKNOWN ||
+    (effectiveTier == null && currentPricing.classification != PricingClass.FREE) &&
+      !request.paidOrUnknownAcknowledged
   ) {
     throw IllegalStateException(
       "First-use cost acknowledgement is required for ${currentPricing.classification} models."
