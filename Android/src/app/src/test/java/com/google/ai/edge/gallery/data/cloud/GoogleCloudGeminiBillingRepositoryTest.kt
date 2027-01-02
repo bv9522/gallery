@@ -174,6 +174,27 @@ class GoogleCloudGeminiBillingRepositoryTest {
   }
 
   @Test
+  fun keyMetadataPermissionFailureDoesNotAssumeAnUnrestrictedKey() = runBlocking {
+    val paths = mutableListOf<String>()
+    val client = HttpClient(MockEngine { request ->
+      paths += request.url.encodedPath
+      when {
+        request.url.encodedPath.endsWith("/keys:lookupKey") ->
+          json("""{"parent":"projects/51/locations/global","name":"projects/51/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("{}", HttpStatusCode.Forbidden)
+        else -> error("Billing and Service Usage must not be queried without API-key restriction evidence")
+      }
+    })
+    try {
+      val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
+      assertEquals(CloudAccountVerificationStatus.UNKNOWN, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
+      assertNull(result.apiKeyAllowedForGenerativeLanguage)
+      assertEquals(2, paths.size)
+    } finally { client.close() }
+  }
+
+  @Test
   fun billingPermissionFailureRetainsKeyOwnedProjectButDoesNotClaimPaidAccess() = runBlocking {
     val client = HttpClient(MockEngine { request ->
       when {
