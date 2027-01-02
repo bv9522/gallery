@@ -122,6 +122,9 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
   GEMINI_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
   OPENROUTER_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
+  EMBEDDING_TRANSIENT_RETRY("CloudEmbeddingInferenceRetryTest", "transientServerFailureRetriesBeforeReturningVector"),
+  EMBEDDING_AUTH_FAILURE("CloudEmbeddingInferenceRetryTest", "authenticationFailureIsNotRetried"),
+  EMBEDDING_CANCELLATION("CloudEmbeddingInferenceRetryTest", "cancellationIsNeverRetried"),
   GEMINI_AUTH_FAILURE("CloudInferenceTransportTest", "geminiHttpAuthenticationFailureIsNormalizedWithoutRetrying"),
   GEMINI_TRANSIENT_FAILURE("CloudInferenceTransportTest", "gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody"),
   GEMINI_TOOL_CALLS("CloudInferenceTransportTest", "geminiStreamingReturnsStructuredFunctionCallsWithoutExecutingThem"),
@@ -188,7 +191,12 @@ private fun requiredGalleryAdapterTestCoverage(
       else -> emptySet()
     }
   }
-  return if (operationCoverage.isEmpty()) emptySet() else lifecycle + operationCoverage
+  val embeddingLifecycle = if (semanticOperationId == "text-embedding") setOf(
+    GalleryAdapterTestCase.EMBEDDING_TRANSIENT_RETRY,
+    GalleryAdapterTestCase.EMBEDDING_AUTH_FAILURE,
+    GalleryAdapterTestCase.EMBEDDING_CANCELLATION,
+  ) else emptySet()
+  return if (operationCoverage.isEmpty()) emptySet() else lifecycle + operationCoverage + embeddingLifecycle
 }
 
 data class GalleryAdapterContract(
