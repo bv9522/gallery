@@ -56,11 +56,13 @@ The same Cloud Picker UI is reused. Its caller supplies the interface-eligible m
 |---|---|
 | AI Chat | Text conversation |
 | Agent Chat | Text conversation + exact-model function/tool calling + tested tool adapter |
-| Ask Image | Text conversation + image understanding |
-| Audio Scribe | Text conversation + audio understanding/transcription |
-| Video Moment | Text conversation + video understanding/analysis |
+| Ask Image | At least one verified image operation: understanding, editing, or generation |
+| Audio Scribe | At least one verified audio operation: transcription, editing, or generation |
+| Video Moment | At least one verified video operation: analysis, editing, or generation |
 
-Media interfaces require both text conversation and their media operation because the shared composer permits ordinary text prompts as well as attachments. Each required operation must have fresh exact-model evidence, provider support, and a complete tested Gallery adapter.
+Media-interface eligibility is broad: any relevant operation qualifies only when exact-model capability evidence, provider route support, and a complete tested Gallery adapter all pass. A model is not excluded merely because it lacks one particular analysis operation.
+
+The shared composer routes prompt-only requests through text conversation when supported and exposes supported media-generation operations through the existing Operation selector. When media is attached, choices are restricted to verified operations that accept that input modality. If a model supports only attachment-based analysis/editing, Gallery requires the relevant attachment before dispatch; it does not silently substitute text conversation.
 
 ## 4. P7 — Cross-interface integration
 
@@ -68,19 +70,19 @@ Media interfaces require both text conversation and their media operation becaus
 
 - The Cloud composer derives operation choices only from verified, complete, tested operations for the selected exact model.
 - When exactly one operation supports the attached modality, Gallery selects it automatically. This prevents a valid image attachment from remaining stuck on the unrelated default text operation.
-- When multiple operations are supported, the user must explicitly choose one; Gallery never guesses.
+- When multiple attachment operations are supported and no valid operation is already selected, the user must choose one; Gallery never guesses. Prompt-only text and media-generation choices are exposed through the same existing selector.
 - When no verified operation exists, the operation control remains disabled and dispatch is blocked with an explanatory message.
-- Local Audio Scribe now exposes the existing image-attachment menu actions as well as its audio actions. Cloud Audio Scribe exposes image attachment only for models with verified image-understanding support.
+- Local Audio Scribe now exposes the existing image-attachment menu actions as well as its audio actions. Cloud Audio Scribe exposes image attachments only for models with a verified image-input operation.
 - Regression coverage was added for single-operation auto-selection, explicit choice when multiple operations exist, and unsupported media.
 
 ### B. OpenRouter models in Video Moment — source implementation committed
 
-- Video Moment now maps to the `VIDEO_MOMENT` Cloud interface and requires text conversation plus verified video analysis.
+- Video Moment now maps to the `VIDEO_MOMENT` Cloud interface and accepts any verified, adapter-backed video operation (analysis, editing, or generation).
 - The shared Picker receives a Video Moment eligibility predicate, so it displays only models with exact-model video capability and a complete tested adapter. OpenRouter models are no longer rejected by a blanket interface guard.
-- The existing Cloud video-analysis route now opens with the Video Moment task identity and can use the verified video attachment operation.
-- Regression coverage was added for an exact-evidence OpenRouter video model and for rejecting media-only models that cannot support the text composer.
+- The existing Cloud video route now opens with the Video Moment task identity and can use verified video operations supported by the selected model.
+- Regression coverage was added for an exact-evidence OpenRouter video model and for accepting a media-capable interface even when a model does not also advertise text-only chat.
 
-**Scope clarification:** this exposes the Cloud video-analysis path through the existing Cloud chat route. It does not replace the Local Video Moment `SemanticRetrievalService`, nor does it complete Cloud embedding/indexing/retrieval parity. The broader shared embedding/index contract and Cloud indexing pipeline remain a separate follow-up; native video analysis is an additional Cloud capability, not a claim that the local retrieval pipeline has been migrated.
+**Scope clarification:** this exposes the Cloud video-operation path through the existing Cloud chat route. It does not replace the Local Video Moment `SemanticRetrievalService`, nor does it complete Cloud embedding/indexing/retrieval parity. The broader shared embedding/index contract and Cloud indexing pipeline remain a separate follow-up; native video analysis is an additional Cloud capability, not a claim that the local retrieval pipeline has been migrated.
 
 ### C. Audio Scribe Local/Cloud parity — source implementation committed; visual acceptance pending
 
