@@ -290,7 +290,7 @@ Implemented so far:
 
 **Added/extended tests (committed, NOT executed):**
 
-- 16 focused `CloudEffectiveTierPolicyTest` cases covering default-Free behavior, paid upgrade with verified evidence and consent, Gemini billing state, stale/unknown evidence, paid-only blocking, OpenRouter exact-model access and budget exhaustion, explicit free-only variants, zero-price/funded-account ambiguity, dynamic router/online/nitro exclusion, locked-tier revalidation, credential replacement, request metadata propagation, and canonical route preservation.
+- 17 focused `CloudEffectiveTierPolicyTest` cases covering default-Free behavior, paid upgrade with verified evidence and consent, Gemini billing state, stale/unknown evidence, paid-only blocking, OpenRouter exact-model access and budget exhaustion, `:free` and `openrouter/free` routes, zero-price/funded-account ambiguity, dynamic router/online/nitro exclusion, locked-tier revalidation, credential replacement, request metadata propagation, and canonical route preservation.
 - Added a `CloudOperationsTest` case proving Free dispatch, Paid consent, first-use acknowledgement, and Unknown-tier rejection are independent gates.
 - Added a `CloudChatModelResolutionTest` case proving navigation restores the enriched tier-bound model instead of the bare catalog entry.
 - Added two transport tests proving a revoked persisted consent blocks inference before provider dispatch and an enabled, matching consent permits the verified Paid route.
