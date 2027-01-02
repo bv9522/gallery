@@ -99,8 +99,12 @@ data class CloudInferenceRequest(
   /** Only emitted for models with an explicit provider-documented supported level. */
   val thinkingLevel: CloudThinkingLevel? = null,
   val stream: Boolean = false,
-  /** Explicitly scoped user confirmation for this provider/model pair. */
+  /** Explicit one-time cost acknowledgement; distinct from the persistent paid-usage setting. */
   val paidOrUnknownAcknowledged: Boolean = false,
+  /** Current verified account/project evidence supplied by the shared model-selection flow. */
+  val accountEntitlement: CloudAccountEntitlementSnapshot? = null,
+  /** Explicit user-controlled paid-usage consent; defaults off and is never inferred from a key. */
+  val paidUsageEnabled: Boolean = false,
   /** Explicit normalized operation; attachment presence never silently changes the requested route. */
   val operation: CloudOperation = CloudOperation.TEXT_CONVERSATION,
 )
