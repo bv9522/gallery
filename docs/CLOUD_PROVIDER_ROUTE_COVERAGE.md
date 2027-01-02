@@ -13,6 +13,8 @@ Status labels:
 - **Route declared only:** provider route metadata exists, but Gallery does not yet have a complete
   matching request serializer, response parser, artifact delivery, and lifecycle.
 - **No route:** the current provider operation registry has no executable route template.
+- **Transport implemented, acceptance pending:** a dedicated provider serializer/parser and HTTP transport exist, but required tests have not been executed/accepted; dispatch remains fail-closed.
+- **Partial semantic adapter:** a route and protocol foundation exist, but input transport or complete operation coverage is still missing; dispatch remains fail-closed.
 
 No live provider request or build/test validation was performed for this inventory.
 
@@ -29,7 +31,8 @@ No live provider request or build/test validation was performed for this invento
 | Image generation | generateContent declaration (Imagen may require predict) | Route declared only | Model-specific route selection and image artifact handling. |
 | Audio generation | generateContent declaration | Route declared only | Inline audio output parsing and audio artifact delivery. |
 | Video generation | predict / long-running operation | Route declared only | Async operation polling, cancellation, generated media retrieval, and artifact delivery. |
-| Text embeddings | embedContent | Route declared only | Dedicated request serializer, vector parser, typed embedding result, and tests. |
+| Text embeddings | embedContent | Transport implemented, acceptance pending | Dedicated request/result path and vector parser exist; exact-model Registry evidence and accepted transport tests still gate dispatch. |
+| Image/audio/video/document embeddings | embedContent (Gemini Embedding 2) | Partial semantic adapters | Separate operation IDs/routes exist; exact-model operation evidence, model-specific input limits, and accepted tests are required. |
 
 ## OpenRouter
 
@@ -40,7 +43,8 @@ No live provider request or build/test validation was performed for this invento
 | Audio transcription / understanding | /api/v1/chat/completions | Adapter present | Audio content part + text/tool response; task-level model support must be verified. |
 | Video understanding | /api/v1/chat/completions | Adapter present | Video content part + text/tool response; task-level model support must be verified. |
 | Document/PDF understanding | /api/v1/chat/completions | Adapter present | PDF file content part + text/tool response. |
-| Text embeddings | /api/v1/embeddings | Route declared only | Dedicated request serializer, vector parser, typed embedding result, and tests. |
+| Text embeddings | /api/v1/embeddings | Transport implemented, acceptance pending | Dedicated request/result path and vector parser exist; exact-model Registry evidence and accepted transport tests still gate dispatch. |
+| Image embeddings | /api/v1/embeddings | Partial semantic adapter | HTTPS image URL content is represented; Gallery inline-media upload/transport is not implemented, and exact-model operation evidence/tests are required. |
 | Image editing / generation | No route registered | No route | Verify provider's current image-generation/editing API surface and exact-model coverage. |
 | Audio editing / generation | No route registered | No route | Verify provider's current audio API surface and exact-model coverage. |
 | Video editing / generation | No route registered | No route | Verify provider's current video API surface, async lifecycle, and exact-model coverage. |
@@ -56,8 +60,9 @@ No live provider request or build/test validation was performed for this invento
    specific payload contracts and parsers.
 3. The legacy CloudOperation enum is a coarse compatibility facade. Provider and adapter registries
    key on stable catalogue operation IDs plus route IDs. Route definitions now support semantic-only
-   registration; the legacy enum is optional compatibility metadata. Executable inference-source calls
-   still need generic operation-specific serialization/parsing and explicit route-ID propagation.
+   registration; the legacy enum is optional compatibility metadata. The dedicated embedding path
+   now uses semantic IDs and exact route IDs, while the general chat inference sources still need
+   generic operation-specific serialization/parsing and complete route-ID propagation.
 4. Registry/provider metadata is evidence, not an adapter. A provider may expose an endpoint even
    when Gallery has not implemented it. Conversely, a provider's general endpoint can host multiple
    semantic operations with different model-specific constraints.
@@ -71,7 +76,9 @@ No live provider request or build/test validation was performed for this invento
 1. Integrate semantic-ID-first discovery into the capability resolver/projections and inference-source preflight; route definitions and discovery now accept semantic IDs without enum placeholders.
 2. Migrate request/response parsers and media transport onto the typed artifact result contracts.
 3. Implement embeddings as the first dedicated non-chat route family (Gemini embedContent,
-   OpenRouter /embeddings) where exact model and provider evidence permits.
+   OpenRouter /embeddings) where exact model and provider evidence permits. Dedicated transport,
+   typed parsing, route declarations, and a separate OpenRouter embedding catalog source are now
+   present; test acceptance, Picker integration, and Video Moment indexing/retrieval remain.
 4. Implement provider-native image/audio/video generation/editing routes only after their request,
    response, lifecycle, and output contracts are verified.
 5. Add operation-specific tests; do not count broad attachment tests as coverage for every semantic
