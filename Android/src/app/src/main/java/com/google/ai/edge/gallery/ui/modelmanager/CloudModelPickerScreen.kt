@@ -686,10 +686,11 @@ internal fun CloudModelPickerModelList(
             exactModelAccountAccess = CapabilitySupport.UNKNOWN,
             paidUsageEnabled = model.paidUsageEnabled,
           )
+          val tierLockedModel = model.copy(selectedEffectiveTier = tier.tier)
           if (tier.tier == CloudEffectiveTier.FREE && tier.mayDispatch) {
-            onModelSelected(model, false)
+            onModelSelected(tierLockedModel, false)
           } else {
-            pendingModel = model
+            pendingModel = tierLockedModel
           }
         }.padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
