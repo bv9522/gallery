@@ -1,6 +1,6 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slices P1–P4 implementation and static review complete pending validation; P2 also awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
+**Status:** P1–P4 implementation and static review complete pending validation; P4 shared OpenRouter paid-entitlement guard received a post-review hardening fix. Slice P5 is in progress; validation remains deferred. P2 also awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
 **Implementation branch:** `feature/cloud-pricing-entitlement-p4`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
@@ -329,3 +329,57 @@ Implemented on `feature/cloud-pricing-entitlement-p4`, branched directly from th
 - Tests, compile, build, workflow, APK, and device validation have NOT been run. No live provider request or paid inference was performed. Validation remains deferred to the agreed consolidated end-of-slice validation phase.
 
 **Button-change audit:** no button changes were made in P4. The explicit owner-verification rule remains in force for all future slices.
+
+
+## P4 post-review entitlement hardening — 2027-01-01
+
+A follow-up audit found that the shared OpenRouter Paid predicate treated an authenticated key and non-blocked readiness as sufficient even when the explicit paid-tier and readiness states were UNKNOWN. The shared policy now requires all of the following before it can resolve an OpenRouter Paid tier:
+
+- Fresh entitlement snapshot for the same provider and currently selected credential.
+- `verificationStatus == VERIFIED`.
+- `paidTierAccess == ENABLED`.
+- `paidUsageReadiness == READY`.
+- No exhausted key spend limit or effective budget.
+- Explicit provider-scoped paid-usage consent.
+- Exact-model account eligibility remains independently required at dispatch; Picker presentation does not waive it.
+
+Regression coverage now includes UNKNOWN/REJECTED verification, UNKNOWN/DISABLED paid-tier access, UNKNOWN/BLOCKED readiness, a valid provider-level Paid selection, and dispatch rejection when exact-model eligibility is not established. Existing paid transport fixtures were aligned with the stricter evidence contract.
+
+**Important provider limitation:** OpenRouter's ordinary `GET /api/v1/key` response does not establish paid-model entitlement. Gallery therefore leaves `paidTierAccess` UNKNOWN from that endpoint; authentication, purchased-credit history, key limits, and catalog presence are not promoted into paid access. Paid-only OpenRouter models remain blocked until Gallery has positive evidence from a suitable account/model eligibility path. This is intentionally fail-closed.
+
+**Validation:** all changes are committed but no tests, build, workflow, APK, device, live provider request, or paid inference were run.
+
+## P5 implementation checkpoint — 2027-01-01
+
+**Status: PARTIAL IMPLEMENTATION; dynamic router Picker exposure and final adapter audit remain open.**
+
+Implemented:
+
+- Reused the existing authenticated `GET /api/v1/key` quota response and made its values part of the runtime account-entitlement snapshot: remaining daily free-model requests, reported daily ceiling, and observation timestamp.
+- Validated quota counters before treating them as authoritative. Negative values, a zero/invalid daily ceiling, or a remaining count greater than the ceiling are rejected as unknown rather than displayed as trusted account quota.
+- Preserved the distinction between the provider-reported daily ceiling and the documented 20-requests/minute platform limit. The latter is explicitly identified in code as a documented platform limit, not a per-account API response field.
+- The Picker already displays the reported used/remaining/daily ceiling and 20 RPM information; no new button or control was added.
+- Connected known exhausted daily quota to the shared effective-tier decision. When a fresh authenticated OpenRouter snapshot reports zero remaining free-model requests, both static `:free` routes and the explicit `openrouter/free` router are blocked before dispatch. Unknown quota remains unknown and is not fabricated as exhausted.
+- Added regression coverage for quota evidence propagation, malformed quota rejection, and blocking static/dynamic Free routes when the authenticated daily counter is exhausted.
+- Reconfirmed existing Free request serialization disables provider fallbacks, imposes zero ceilings for prompt/completion/request/image pricing, disables known paid plugins, and selects the documented free PDF parser when a PDF is attached. The account-level OpenRouter `Prevent overrides` setting remains an external limitation Gallery cannot inspect.
+
+Official OpenRouter documentation was checked during this slice:
+- Free variants use the `:free` suffix; `openrouter/free` is a dynamic router that selects a free model compatible with request features.
+- The documented free-variant rate is 20 requests/minute and a daily ceiling reported by `free_model_daily_requests`; the documented daily ceiling is 50 below the purchased-credit threshold and 1,000 after the qualifying all-time credit purchases. The API-reported `limit` remains authoritative for the current key.
+- Other $0 model entries can still require a funded account and do not automatically consume the free-variant daily quota.
+- Paid add-ons and paid fallbacks can make an otherwise free route billable.
+
+References:
+- https://openrouter.ai/docs/guides/routing/model-variants/free
+- https://openrouter.ai/docs/guides/routing/routers/free-router
+- https://openrouter.ai/docs/api_reference/limits
+- https://openrouter.ai/collections/free-models/
+
+**Still required before P5 can be called complete:**
+
+1. Expose `openrouter/free` as a distinct selectable Picker route without pretending it is a normal static catalog model.
+2. Verify the exact-model runtime eligibility path for the dynamic router. The ordinary account-filtered `/models/user` catalog check cannot be assumed to list a dynamic router ID; it must be explicitly handled only for this documented route and only through the tested Gallery chat-completions adapter.
+3. Add focused offline tests proving the dynamic route is serialized to the correct endpoint/model ID, supports only the Gallery operations the router adapter actually implements, cannot use paid fallbacks/add-ons, and remains blocked when quota is exhausted.
+4. Audit all modality/add-on pricing dimensions and account-level override behavior before asserting a universal zero-cost guarantee.
+
+No button or control changes were made. The explicit owner-verification rule remains in force. Tests, compile, build, GitHub Actions, APK, device, live provider requests, and paid inference remain unrun and deferred to the agreed consolidated validation phase.
