@@ -21,7 +21,6 @@ import com.google.ai.edge.gallery.data.cloud.CloudCapabilityGroup
 import com.google.ai.edge.gallery.data.cloud.CloudEffectiveTier
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
-import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.currentAt
 import com.google.ai.edge.gallery.data.cloud.resolveCloudEffectiveTier
 import com.google.ai.edge.gallery.data.cloud.supportsAnyCapability
@@ -60,6 +59,7 @@ internal fun currentCloudPickerModels(
  * Pricing filters describe the effective route the Picker can currently authorize, not merely
  * the published price label. Free and Paid are the only user-facing pricing choices.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPickerFilterCategory, List<CloudPickerFilter>> =
   linkedMapOf(
     CloudPickerFilterCategory.AVAILABILITY to CloudModelAvailability.entries.map { availability ->
