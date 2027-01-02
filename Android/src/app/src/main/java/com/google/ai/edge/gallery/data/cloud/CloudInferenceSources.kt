@@ -351,7 +351,19 @@ class OpenRouterInferenceSource @Inject constructor(
       put("stream", true)
       // Provider failover is a separately billable routing path; Gallery has no separate
       // fallback-consent control, so it is disabled for every request.
-      putJsonObject("provider") { put("allow_fallbacks", false) }
+      putJsonObject("provider") {
+        put("allow_fallbacks", false)
+        if (preflight.tierDecision.tier == CloudEffectiveTier.FREE) {
+          // Enforce a hard zero-price ceiling across token, per-request, and image charges.
+          // If no endpoint meets it, OpenRouter must fail rather than select a paid route.
+          putJsonObject("max_price") {
+            put("prompt", 0.0)
+            put("completion", 0.0)
+            put("request", 0.0)
+            put("image", 0.0)
+          }
+        }
+      }
       putJsonObject("stream_options") { put("include_usage", true) }
       request.temperature?.let { put("temperature", it) }
       request.maxOutputTokens?.let { put("max_tokens", it) }
@@ -580,7 +592,19 @@ class OpenRouterInferenceSource @Inject constructor(
       put("stream", false)
       // Provider failover is a separately billable routing path; Gallery has no separate
       // fallback-consent control, so it is disabled for every request.
-      putJsonObject("provider") { put("allow_fallbacks", false) }
+      putJsonObject("provider") {
+        put("allow_fallbacks", false)
+        if (preflight.tierDecision.tier == CloudEffectiveTier.FREE) {
+          // Enforce a hard zero-price ceiling across token, per-request, and image charges.
+          // If no endpoint meets it, OpenRouter must fail rather than select a paid route.
+          putJsonObject("max_price") {
+            put("prompt", 0.0)
+            put("completion", 0.0)
+            put("request", 0.0)
+            put("image", 0.0)
+          }
+        }
+      }
       request.temperature?.let { put("temperature", it) }
       request.maxOutputTokens?.let { put("max_tokens", it) }
       putJsonArray("messages") {
