@@ -64,6 +64,8 @@ sealed interface CloudEmbeddingInputPart {
     val durationMillis: Long? = null,
     /** Required by Gemini's documented page limit for PDF inputs. */
     val pageCount: Int? = null,
+    /** Required for Gemini video inputs; codec name as reported by the media container. */
+    val videoCodec: String? = null,
   ) : CloudEmbeddingInputPart {
     init {
       require(mimeType.isNotBlank()) { "Embedding media MIME type must not be blank." }
@@ -76,6 +78,7 @@ sealed interface CloudEmbeddingInputPart {
       ) { "Embedding media must be an image, audio, video, or PDF input." }
       require(durationMillis == null || durationMillis > 0L) { "Embedding media duration must be positive when supplied." }
       require(pageCount == null || pageCount > 0) { "Embedding PDF page count must be positive when supplied." }
+      require(videoCodec == null || videoCodec.isNotBlank()) { "Embedding video codec must not be blank when supplied." }
     }
   }
 }
@@ -271,6 +274,9 @@ internal object CloudEmbeddingProviderProtocol {
         require(mediaParts.isNotEmpty() && mediaParts.all {
           it.mimeType.equals("video/mp4", true) || it.mimeType.equals("video/quicktime", true)
         }) { "Gemini Embedding 2 video input supports MP4/MOV media only." }
+        require(mediaParts.all { it.videoCodec?.uppercase() in setOf("H264", "H.264", "AVC", "H265", "H.265", "HEVC", "AV1", "VP9") }) {
+          "Gemini Embedding 2 video inputs require verified H264, H265, AV1, or VP9 codec metadata."
+        }
         require(mediaParts.all { it.durationMillis != null && it.durationMillis <= 120_000L }) {
           "Gemini Embedding 2 video inputs require duration metadata and must not exceed 120 seconds."
         }
