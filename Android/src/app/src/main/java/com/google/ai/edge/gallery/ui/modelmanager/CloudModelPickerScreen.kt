@@ -349,6 +349,7 @@ fun CloudModelPickerScreen(
           model.copy(
             selectedAccountEntitlement = state.accountEntitlements[provider],
             paidUsageEnabled = provider in state.paidUsageEnabledProviders,
+            selectedCredentialFingerprint = state.credentialFingerprints[provider],
           )
         },
         onModelSelected = onModelSelected,
