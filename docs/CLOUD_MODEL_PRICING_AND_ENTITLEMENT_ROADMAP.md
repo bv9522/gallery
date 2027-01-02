@@ -1,6 +1,6 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 code path implemented, with Google Cloud OAuth client/IAM setup, privacy review, and validation still open.
+**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 code implementation complete pending owner-side Google Cloud OAuth/IAM setup and validation. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
 **Implementation branch:** `feature/cloud-pricing-entitlement-p2`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
@@ -249,3 +249,20 @@ Account-wide Google consent revocation is intentionally deferred rather than exp
 Gallery's **Remove key** action clears its local Gemini credential and entitlement evidence, but does not revoke Google consent. Gallery does not persist the OAuth access token; Google Play services manages its token cache. Clearing a cached token is not equivalent to revoking consent.
 
 See [CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md](CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md) for the required account-selection, confirmation, revocation, and stale-evidence safeguards before implementing a true disconnect action. This privacy decision is documented; P2 still requires the external Android OAuth client/IAM setup and runtime validation.
+### P2 static review completion checkpoint — 2027-01-01
+
+**Status: CODE IMPLEMENTATION COMPLETE; automated validation and owner-side Google Cloud setup remain outstanding.**
+
+- Added a pure, tested policy guard so a fresh OAuth-derived Gemini project-billing observation is not overwritten by the weaker API-key-only refresh. Fresh enabled and disabled billing observations are both preserved; stale, future-dated, missing-billing, and non-Gemini evidence do not block refresh.
+- Added credential-version/key-identity regression coverage proving asynchronous verification results are rejected after credential replacement or removal.
+- Hardened Gemini API Keys Lookup parsing: API-key resource identity must match the resolved owning project; malformed API-target restrictions and empty restriction lists remain UNKNOWN rather than implicitly allowing Gemini; only explicit ENABLED/DISABLED Service Usage states are accepted. Unknown states remain UNKNOWN.
+- Added regression cases for mismatched API-key project identity, malformed API-target restrictions, unrecognized Service Usage state, evidence freshness, and stale asynchronous responses.
+- Reviewed the OpenRouter /api/v1/key mapping: is_free_tier remains purchase-history/rate-limit-tier evidence only; limit_remaining is presented as key-scoped spend limit, not account-wide credits; the free-model quota is separate; paid access is not inferred from historical purchases or catalog visibility.
+- Confirmed the OAuth access token is used in memory only, the requested scope is read-only, and credential replacement/removal clears local entitlement evidence. No token, project billing change, or paid inference is performed by Gallery.
+- Added the explicit button-change approval policy above. No additional buttons were added or removed during this continuation. The only new P2 button remains Verify Google Cloud billing, introduced in the earlier OAuth integration checkpoint. A Google OAuth disconnect/revocation button remains deferred and requires separate explicit approval.
+
+**P2 added/extended unit-test coverage (not executed):** 12 Google billing repository tests, 8 provider account-entitlement/usage tests, and 9 Gemini billing evidence/credential-version policy tests. These tests are committed but have not been compiled or run.
+
+**Owner-side setup still required:** register the Android OAuth client for the Shizuku application ID and the installed APK's SHA-1 signing fingerprint; configure the consent screen/test-user status; grant the three documented read permissions to the authorizing Google identity; ensure the relevant Google APIs are available. Gallery cannot verify these prerequisites without the owner's Google Cloud account and installed app.
+
+**Validation still pending:** focused JVM tests, full relevant unit suite, Android compile/build, GitHub Actions workflow, and eventual S21 authorization/UI acceptance. No build, test, workflow, live provider call, OAuth prompt, or device operation was performed during this continuation. Slice P2's source implementation is complete; validation is not claimed.
