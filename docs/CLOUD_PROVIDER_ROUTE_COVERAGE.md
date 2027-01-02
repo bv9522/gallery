@@ -32,7 +32,7 @@ No live provider request or build/test validation was performed for this invento
 | Audio generation | generateContent declaration | Route declared only | Inline audio output parsing and audio artifact delivery. |
 | Video generation | predict / long-running operation | Route declared only | Async operation polling, cancellation, generated media retrieval, and artifact delivery. |
 | Text embeddings | embedContent | Transport implemented, acceptance pending | Dedicated request/result path, authenticated HTTP round-trip test source, vector parser, request-ID capture, and sanitized Retry-After handling exist; tests remain unexecuted and exact-model Registry evidence still gates dispatch. |
-| Image/audio/video/document embeddings | embedContent (Gemini Embedding 2) | Partial semantic adapters | Separate operation IDs/routes exist. Serializer enforces documented MIME/count/duration/page/dimension limits, and image/audio/video/PDF MockEngine transport tests are now registered; they remain unexecuted. Exact-model Registry evidence, media metadata integration, and test acceptance are still required. |
+| Image/audio/video/document embeddings | embedContent (Gemini Embedding 2) | Partial semantic adapters | Separate operation IDs/routes exist. Serializer enforces documented MIME/count/duration/page/video-codec/dimension limits, and image/audio/video/PDF MockEngine transport tests are registered but unexecuted. Fresh exact-model evidence now joins Gemini models.list's reported embedContent method for the exact gemini-embedding-2 ID with official multimodal Embeddings 2 documentation. Adapter acceptance and media-metadata integration remain outstanding. |
 
 ## OpenRouter
 
