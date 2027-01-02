@@ -42,6 +42,7 @@ data class CloudCatalogUiState(
   val accountEntitlements: Map<CloudProvider, CloudAccountEntitlementSnapshot> = emptyMap(),
   val loadingAccountEntitlements: Set<CloudProvider> = emptySet(),
   val accountEntitlementErrors: Map<CloudProvider, String> = emptyMap(),
+  val paidUsageEnabledProviders: Set<CloudProvider> = emptySet(),
   val recentManifests: List<CloudPickerChangeManifest> = emptyList(),
   val activeManifest: CloudPickerChangeManifest? = null,
   val savingManifestAction: Boolean = false,
@@ -76,6 +77,9 @@ class CloudModelCatalogViewModel @Inject constructor(
     CloudCatalogUiState(
       configuredProviders = CloudProvider.entries.filterTo(mutableSetOf()) {
         credentialStore.getApiKey(it) != null
+      },
+      paidUsageEnabledProviders = CloudProvider.entries.filterTo(mutableSetOf()) {
+        credentialStore.getApiKey(it) != null && credentialStore.isPaidUsageEnabled(it)
       }
     )
   )
@@ -108,8 +112,12 @@ class CloudModelCatalogViewModel @Inject constructor(
     refreshJobs.remove(provider)?.cancel()
     if (provider == CloudProvider.OPENROUTER) openRouterUsageJob?.cancel()
     credentialStore.setApiKey(provider, apiKey)
+    // A replacement credential may belong to a different account/project. Never carry the
+    // previous account's paid-spending consent to the new credential.
+    credentialStore.setPaidUsageEnabled(provider, false)
     _uiState.update { state ->
       state.copy(
+        paidUsageEnabledProviders = state.paidUsageEnabledProviders - provider,
         configuredProviders = state.configuredProviders + provider,
         loadingProviders = state.loadingProviders - provider,
         errors = state.errors - provider,
@@ -129,6 +137,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     viewModelScope.launch { catalogRepository.clearCached(provider) }
     _uiState.update { state ->
       state.copy(
+        paidUsageEnabledProviders = state.paidUsageEnabledProviders - provider,
         configuredProviders = state.configuredProviders - provider,
         loadingProviders = state.loadingProviders - provider,
         snapshots = state.snapshots - provider,
@@ -139,6 +148,21 @@ class CloudModelCatalogViewModel @Inject constructor(
         accountEntitlements = state.accountEntitlements - provider,
         loadingAccountEntitlements = state.loadingAccountEntitlements - provider,
         accountEntitlementErrors = state.accountEntitlementErrors - provider,
+      )
+    }
+  }
+
+  /** Persists explicit provider-scoped paid-usage consent. It never changes entitlement evidence. */
+  fun setPaidUsageEnabled(provider: CloudProvider, enabled: Boolean) {
+    if (provider !in _uiState.value.configuredProviders) return
+    credentialStore.setPaidUsageEnabled(provider, enabled)
+    _uiState.update { state ->
+      state.copy(
+        paidUsageEnabledProviders = if (enabled) {
+          state.paidUsageEnabledProviders + provider
+        } else {
+          state.paidUsageEnabledProviders - provider
+        },
       )
     }
   }
