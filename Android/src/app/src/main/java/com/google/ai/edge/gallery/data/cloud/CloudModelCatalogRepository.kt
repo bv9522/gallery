@@ -37,7 +37,7 @@ import javax.inject.Singleton
 /** Derive the Picker DTOs from the same exact identities and raw objects used by the resolver. */
 internal fun CloudCatalogFetchResult.toPickerCatalog(): CloudCatalogSnapshot {
   require(isComplete)
-  return CloudCatalogSnapshot(provider, observations.map { observation ->
+  val catalogModels = observations.map { observation ->
     val item = Json.parseToJsonElement(observation.rawModelJson) as JsonObject
     val normalized = when (provider) {
       CloudProvider.GEMINI_DEVELOPER -> normalizeGeminiPickerModel(observation.exactModelId, item)
@@ -58,8 +58,49 @@ internal fun CloudCatalogFetchResult.toPickerCatalog(): CloudCatalogSnapshot {
       pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
       availabilityObservedAtEpochMillis = retrievedAtEpochMillis,
     )
-  }, retrievedAtEpochMillis)
+  }
+  val withFreeRouter = if (
+    provider == CloudProvider.OPENROUTER && catalogModels.none { it.id.equals("openrouter/free", ignoreCase = true) }
+  ) {
+    catalogModels + openRouterFreeRouterPickerModel(retrievedAtEpochMillis)
+  } else catalogModels
+  return CloudCatalogSnapshot(provider, withFreeRouter, retrievedAtEpochMillis)
 }
+
+/** Dynamic provider router; it is not a static catalog model and has text-chat-only Gallery eligibility. */
+private fun openRouterFreeRouterPickerModel(observedAtEpochMillis: Long) = CloudModel(
+  provider = CloudProvider.OPENROUTER,
+  id = "openrouter/free",
+  displayName = "OpenRouter Free Models Router",
+  description = "Dynamically selects an available free model compatible with a text-chat request. The responding model can vary between requests.",
+  pricing = CloudModelPricing(
+    classification = PricingClass.UNKNOWN,
+    notes = "Dynamic Free Models Router. Gallery enforces the Free route and current reported free-model quota.",
+    sourceUrl = "https://openrouter.ai/docs/guides/routing/routers/free-router",
+    freeTierEvidence = CloudFreeTierEvidence(
+      availability = CloudFreeTierAvailability.AVAILABLE,
+      qualification = "OpenRouter Free Models Router selects only free model variants; paid fallbacks and add-ons are disabled by Gallery.",
+      sourceUrl = "https://openrouter.ai/docs/guides/routing/routers/free-router",
+      observedAtEpochMillis = observedAtEpochMillis,
+      confidence = "HIGH",
+    ),
+  ),
+  pricingObservedAtEpochMillis = observedAtEpochMillis,
+  pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+  capabilities = CloudModelCapabilities(
+    inputModalities = setOf(ModelModality.TEXT),
+    outputModalities = setOf(ModelModality.TEXT),
+    streaming = CapabilitySupport.SUPPORTED,
+    functionCalling = CapabilitySupport.UNKNOWN,
+    structuredOutput = CapabilitySupport.UNKNOWN,
+  ),
+  availability = CloudModelAvailability.AVAILABLE,
+  availabilityObservedAtEpochMillis = observedAtEpochMillis,
+  capabilitySourceUrl = "https://openrouter.ai/docs/guides/routing/routers/free-router",
+  availabilitySourceUrl = "https://openrouter.ai/docs/guides/routing/routers/free-router",
+  modelType = CloudModelType.TEXT,
+  chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+)
 
 private fun normalizeGeminiPickerModel(id: String, item: JsonObject): CloudModel {
       val methodsElement = item["supportedGenerationMethods"]
