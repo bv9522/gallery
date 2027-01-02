@@ -169,10 +169,18 @@ internal suspend fun executeGeminiEmbeddingTransport(
       providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
     )
   }
-  return CloudEmbeddingProviderProtocol.parseGeminiResponse(
+  val result = CloudEmbeddingProviderProtocol.parseGeminiResponse(
     body = response.bodyAsText(),
     requestedModelId = request.model.id,
-  ).copy(providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"])
+  )
+  val expectedVectorCount = if (
+    request.model.id.substringAfterLast('/') == "gemini-embedding-001" &&
+      request.parts.all { it is CloudEmbeddingInputPart.Text }
+  ) request.parts.size else 1
+  require(result.embeddings.size == expectedVectorCount) {
+    "Gemini returned ${result.embeddings.size} vectors for an input requiring $expectedVectorCount."
+  }
+  return result.copy(providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"])
 }
 
 /**
@@ -210,10 +218,15 @@ internal suspend fun executeOpenRouterEmbeddingTransport(
       providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
     )
   }
-  return CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
+  val result = CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
     body = response.bodyAsText(),
     requestedModelId = request.model.id,
-  ).copy(providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"])
+  )
+  val expectedVectorCount = if (request.parts.all { it is CloudEmbeddingInputPart.Text }) request.parts.size else 1
+  require(result.embeddings.size == expectedVectorCount) {
+    "OpenRouter returned ${result.embeddings.size} vectors for an input requiring $expectedVectorCount."
+  }
+  return result.copy(providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"])
 }
 
 /** Native Gemini embedContent transport. It never enters the chat GenerateContent path. */
