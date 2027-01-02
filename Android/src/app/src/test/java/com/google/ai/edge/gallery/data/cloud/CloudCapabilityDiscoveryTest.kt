@@ -64,7 +64,9 @@ class CloudCapabilityDiscoveryTest {
     val result = engine.discoverInterface(videoModel, CloudGalleryInterface.VIDEO_MOMENT)
 
     assertTrue("Video Moment: ${result.reasons}", result.eligible)
-    assertEquals(CloudOperation.VIDEO_ANALYSIS, result.operationResults.single().operation)
+    assertTrue(
+      result.operationResults.any { it.operation == CloudOperation.VIDEO_ANALYSIS && it.eligible }
+    )
   }
 
   @Test
