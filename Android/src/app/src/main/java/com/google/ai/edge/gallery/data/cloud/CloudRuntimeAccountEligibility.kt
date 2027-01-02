@@ -89,6 +89,9 @@ class ProviderCloudRuntimeAccountEligibilityChecker @Inject constructor(
   }
 
   private suspend fun checkOpenRouter(exactModelId: String, apiKey: String): CapabilitySupport {
+    // This is a documented dynamic router, not a static model row in /models/user. The actual
+    // inference request still authenticates with this key and is constrained by Free quota policy.
+    if (exactModelId.equals("openrouter/free", ignoreCase = true)) return CapabilitySupport.SUPPORTED
     val url = "https://openrouter.ai/api/v1/models/user"
     val seenIds = mutableSetOf<String>()
     var offset = 0
