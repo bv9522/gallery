@@ -28,6 +28,10 @@ interface CloudCredentialStore {
   fun getApiKey(provider: CloudProvider): String?
   fun setApiKey(provider: CloudProvider, apiKey: String)
   fun clearApiKey(provider: CloudProvider)
+
+  /** Explicit provider-scoped spending consent; implementations default to disabled. */
+  fun isPaidUsageEnabled(provider: CloudProvider): Boolean = false
+  fun setPaidUsageEnabled(provider: CloudProvider, enabled: Boolean) = Unit
 }
 
 @Singleton
@@ -47,6 +51,11 @@ class EncryptedCloudCredentialStore @Inject constructor(
     )
   }
 
+  private fun paidUsagePreferenceKey(provider: CloudProvider): String = when (provider) {
+    CloudProvider.GEMINI_DEVELOPER -> "gemini_developer_paid_usage_enabled"
+    CloudProvider.OPENROUTER -> "openrouter_paid_usage_enabled"
+  }
+
   private fun preferenceKey(provider: CloudProvider): String = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> "gemini_developer_api_key"
     CloudProvider.OPENROUTER -> "openrouter_api_key"
@@ -61,6 +70,16 @@ class EncryptedCloudCredentialStore @Inject constructor(
   }
 
   override fun clearApiKey(provider: CloudProvider) {
-    preferences.edit().remove(preferenceKey(provider)).apply()
+    preferences.edit()
+      .remove(preferenceKey(provider))
+      .putBoolean(paidUsagePreferenceKey(provider), false)
+      .apply()
+  }
+
+  override fun isPaidUsageEnabled(provider: CloudProvider): Boolean =
+    preferences.getBoolean(paidUsagePreferenceKey(provider), false)
+
+  override fun setPaidUsageEnabled(provider: CloudProvider, enabled: Boolean) {
+    preferences.edit().putBoolean(paidUsagePreferenceKey(provider), enabled).apply()
   }
 }
