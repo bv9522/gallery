@@ -50,10 +50,11 @@ internal fun resolveCloudEffectiveTier(
   nowEpochMillis: Long = System.currentTimeMillis(),
   /** Picker may offer a consent-gated Paid choice; dispatch must require exact-model access. */
   requireExactModelAccountAccess: Boolean = true,
+  credentialMatches: Boolean = true,
 ): CloudEffectiveTierDecision {
   val pricing = model.currentAt(nowEpochMillis).pricing
   val freshEntitlement = entitlement
-    ?.takeIf { it.provider == model.provider && it.isFreshAt(nowEpochMillis) }
+    ?.takeIf { credentialMatches && it.provider == model.provider && it.isFreshAt(nowEpochMillis) }
   val freeTierDocumented =
     pricing.freeTierEvidence.availability == CloudFreeTierAvailability.AVAILABLE &&
       pricing.freeTierEvidence.observedAtEpochMillis?.let {
