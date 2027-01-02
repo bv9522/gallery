@@ -50,12 +50,13 @@ No live provider request or build/test validation was performed for this invento
 1. The current executable path is still primarily conversation-shaped. A model may accept media
    input through chat while returning text, but that does not make it an image/audio/video artifact
    generator or editor.
-2. Current CloudInferenceResult carries text and tool calls plus usage/finish metadata. It does not
-   yet normalize image/audio/video/document artifacts, embedding vectors, timestamps, bounding
-   boxes, masks, speaker segments, or 3D/spatial outputs.
-3. The legacy CloudOperation enum is a coarse compatibility facade. The provider and adapter
-   registries now key on stable catalogue operation IDs plus route IDs, but full semantic-operation
-   dispatch and typed result migration remain CAP-3 work.
+2. CloudInferenceResult now has additive typed contracts for image/audio/video/document/3D media,
+   embedding vectors, and structured outputs. Existing provider parsers do not yet populate these
+   fields, and timestamps, boxes, masks, speaker segments, and spatial outputs still need operation-
+   specific payload contracts and parsers.
+3. The legacy CloudOperation enum is a coarse compatibility facade. Provider and adapter registries
+   key on stable catalogue operation IDs plus route IDs, but route definitions still carry a legacy
+   enum compatibility field and executable inference-source calls do not yet pass explicit route IDs.
 4. Registry/provider metadata is evidence, not an adapter. A provider may expose an endpoint even
    when Gallery has not implemented it. Conversely, a provider's general endpoint can host multiple
    semantic operations with different model-specific constraints.
@@ -67,7 +68,7 @@ No live provider request or build/test validation was performed for this invento
 ## CAP-3 implementation priorities
 
 1. Complete route-specific semantic-ID dispatch across discovery and inference sources.
-2. Add typed artifact results and common validation for non-text outputs.
+2. Migrate request/response parsers and media transport onto the typed artifact result contracts.
 3. Implement embeddings as the first dedicated non-chat route family (Gemini embedContent,
    OpenRouter /embeddings) where exact model and provider evidence permits.
 4. Implement provider-native image/audio/video generation/editing routes only after their request,
