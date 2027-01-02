@@ -104,6 +104,35 @@ class CloudEmbeddingInferenceTransportTest {
   }
 
   @Test
+  fun openRouterEmbedding429PreservesRetryAfterAndSanitizesProviderBody() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"error":{"message":"private provider detail"}}""",
+        HttpStatusCode.TooManyRequests,
+        headersOf("Retry-After" to listOf("3"), "x-request-id" to listOf("or-rate-limited")),
+      )
+    })
+    try {
+      val failure = runCatching {
+        executeOpenRouterEmbeddingTransport(
+          client,
+          "https://openrouter.ai/api/v1/embeddings",
+          "offline-test-key",
+          testRequest(CloudProvider.OPENROUTER),
+          disableProviderFallbacks = true,
+        )
+      }.exceptionOrNull() as CloudProviderException
+      assertEquals(429, failure.normalizedError.httpStatus)
+      assertEquals(3L, failure.normalizedError.retryAfterSeconds)
+      assertEquals("or-rate-limited", failure.normalizedError.providerRequestId)
+      assertFalse(failure.message.orEmpty().contains("private provider detail"))
+      assertFalse(failure.message.orEmpty().contains("offline-test-key"))
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() = runBlocking {
     val adapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.GEMINI_DEVELOPER,
