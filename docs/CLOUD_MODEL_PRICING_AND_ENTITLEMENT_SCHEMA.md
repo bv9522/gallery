@@ -103,7 +103,7 @@ For prompt-only turns, the Cloud composer offers text conversation when supporte
 - If no operation is verified, the UI does not offer an unsupported selectable operation and dispatch is rejected.
 - Mixed attachment modalities are rejected unless a future adapter contract explicitly verifies a combined operation.
 
-Video Moment's current Cloud route exposes verified video operations through the Cloud chat screen. This does not imply that the Local Video Moment vector index or `SemanticRetrievalService` has been migrated to Cloud embeddings. Cloud embedding discovery, provider embedding adapters, indexing, and retrieval parity remain a separate architecture/workstream.
+Video Moment's current Cloud route exposes verified video operations through a Cloud chat screen launched from Video Moment; the Local and Cloud Video Moment surfaces are not yet visually identical. This does not imply that the Local Video Moment vector index or `SemanticRetrievalService` has been migrated to Cloud embeddings. Cloud embedding discovery, provider embedding adapters, indexing, and retrieval parity remain a separate architecture/workstream.
 
 Audio Scribe Local and Cloud share the same task-specific empty state and Gallery composer primitives. Local Audio Scribe exposes the existing image and audio attachment actions; Cloud Audio Scribe exposes the modalities supported by the selected exact model.
 
