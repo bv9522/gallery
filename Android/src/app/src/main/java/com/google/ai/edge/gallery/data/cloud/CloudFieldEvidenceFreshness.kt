@@ -116,6 +116,13 @@ internal fun CloudModelPricing.currentAt(
     notes = currentNotes,
     sourceUrl = if (stalePublishedPricing) null else sourceUrl,
     requiresFundedAccount = if (stalePublishedPricing) null else requiresFundedAccount,
+    pricingMode = if (stalePublishedPricing) null else pricingMode,
+    currencyCode = if (stalePublishedPricing) null else currencyCode,
+    otherRatesJson = if (stalePublishedPricing) null else otherRatesJson,
+    effectiveFrom = if (stalePublishedPricing) null else effectiveFrom,
+    effectiveUntil = if (stalePublishedPricing) null else effectiveUntil,
+    evidenceConfidence = if (stalePublishedPricing) null else evidenceConfidence,
+    // Keep sourceDetailsJson as immutable provenance; operational normalized fields above age out.
     freeTierEvidence = currentFreeTierEvidence,
   )
 }
