@@ -1,0 +1,76 @@
+# Cloud Provider Route Coverage Inventory
+
+## Reading this inventory
+
+This is a source-code inventory of the current Gemini Developer API and OpenRouter integration.
+It distinguishes a provider route declaration from a concrete Gallery adapter. A route listed here
+does not prove every model supports it; exact-model endpoint and operation evidence remains separate.
+
+Status labels:
+
+- **Adapter present:** a concrete request/response path is present in the current inference source and
+  the legacy adapter registry has a corresponding contract.
+- **Route declared only:** provider route metadata exists, but Gallery does not yet have a complete
+  matching request serializer, response parser, artifact delivery, and lifecycle.
+- **No route:** the current provider operation registry has no executable route template.
+
+No live provider request or build/test validation was performed for this inventory.
+
+## Gemini Developer API
+
+| Semantic operation (legacy facade) | Provider route | Gallery implementation status | Main gap |
+|---|---|---|---|
+| Text conversation / analysis / generation | models/{model}:generateContent and :streamGenerateContent | Adapter present | Text and function-call results are supported. |
+| Image understanding | generateContent / streamGenerateContent | Adapter present | Current normalized result is text/tool calls; no typed image artifacts. |
+| Audio transcription / understanding | generateContent / streamGenerateContent | Adapter present | Current normalized result is text/tool calls; task-level transcription semantics need exact model evidence. |
+| Video understanding | generateContent / streamGenerateContent | Adapter present | Current normalized result is text/tool calls; frame/timestamp artifacts are not normalized. |
+| Document/PDF understanding | generateContent / streamGenerateContent | Adapter present | Current normalized result is text/tool calls; structured layout/artifacts are absent. |
+| Image editing | generateContent declaration | Route declared only | Image output parsing, artifact result model, safety metadata, and delivery. |
+| Image generation | generateContent declaration (Imagen may require predict) | Route declared only | Model-specific route selection and image artifact handling. |
+| Audio generation | generateContent declaration | Route declared only | Inline audio output parsing and audio artifact delivery. |
+| Video generation | predict / long-running operation | Route declared only | Async operation polling, cancellation, generated media retrieval, and artifact delivery. |
+| Text embeddings | embedContent | Route declared only | Dedicated request serializer, vector parser, typed embedding result, and tests. |
+
+## OpenRouter
+
+| Semantic operation (legacy facade) | Provider route | Gallery implementation status | Main gap |
+|---|---|---|---|
+| Text conversation / analysis / generation | /api/v1/chat/completions | Adapter present | Current shared chat route. |
+| Image understanding | /api/v1/chat/completions | Adapter present | Image content part + text/tool response. |
+| Audio transcription / understanding | /api/v1/chat/completions | Adapter present | Audio content part + text/tool response; task-level model support must be verified. |
+| Video understanding | /api/v1/chat/completions | Adapter present | Video content part + text/tool response; task-level model support must be verified. |
+| Document/PDF understanding | /api/v1/chat/completions | Adapter present | PDF file content part + text/tool response. |
+| Text embeddings | /api/v1/embeddings | Route declared only | Dedicated request serializer, vector parser, typed embedding result, and tests. |
+| Image editing / generation | No route registered | No route | Verify provider's current image-generation/editing API surface and exact-model coverage. |
+| Audio editing / generation | No route registered | No route | Verify provider's current audio API surface and exact-model coverage. |
+| Video editing / generation | No route registered | No route | Verify provider's current video API surface, async lifecycle, and exact-model coverage. |
+
+## Important scope limitations
+
+1. The current executable path is still primarily conversation-shaped. A model may accept media
+   input through chat while returning text, but that does not make it an image/audio/video artifact
+   generator or editor.
+2. Current CloudInferenceResult carries text and tool calls plus usage/finish metadata. It does not
+   yet normalize image/audio/video/document artifacts, embedding vectors, timestamps, bounding
+   boxes, masks, speaker segments, or 3D/spatial outputs.
+3. The legacy CloudOperation enum is a coarse compatibility facade. The provider and adapter
+   registries now key on stable catalogue operation IDs plus route IDs, but full semantic-operation
+   dispatch and typed result migration remain CAP-3 work.
+4. Registry/provider metadata is evidence, not an adapter. A provider may expose an endpoint even
+   when Gallery has not implemented it. Conversely, a provider's general endpoint can host multiple
+   semantic operations with different model-specific constraints.
+5. Catalogue v2 currently contains 57 operation definitions across text, image, audio, video,
+   document, 3D, spatial, and Gallery-tool domains. That is an initial inventory, not an exhaustive
+   claim. CAP-4 reconciles it against exact-model/provider evidence and adds missing operations
+   where the evidence justifies a distinct semantic contract.
+
+## CAP-3 implementation priorities
+
+1. Complete route-specific semantic-ID dispatch across discovery and inference sources.
+2. Add typed artifact results and common validation for non-text outputs.
+3. Implement embeddings as the first dedicated non-chat route family (Gemini embedContent,
+   OpenRouter /embeddings) where exact model and provider evidence permits.
+4. Implement provider-native image/audio/video generation/editing routes only after their request,
+   response, lifecycle, and output contracts are verified.
+5. Add operation-specific tests; do not count broad attachment tests as coverage for every semantic
+   task merely because they share an endpoint.
