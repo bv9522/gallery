@@ -203,11 +203,29 @@ class CloudEmbeddingInferenceContractTest {
 
     val longVideo = CloudEmbeddingRequest(
       model = model(CloudProvider.GEMINI_DEVELOPER),
-      parts = listOf(CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1), durationMillis = 120_001L)),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1), durationMillis = 120_001L, videoCodec = "H264")),
       semanticOperationId = "video-embedding",
     )
     assertThrows(IllegalArgumentException::class.java) {
       CloudEmbeddingProviderProtocol.geminiRequest(longVideo)
+    }
+
+    val videoWithoutCodec = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1), durationMillis = 30_000L)),
+      semanticOperationId = "video-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(videoWithoutCodec)
+    }
+
+    val unsupportedVideoCodec = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1), durationMillis = 30_000L, videoCodec = "MPEG4")),
+      semanticOperationId = "video-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(unsupportedVideoCodec)
     }
 
     val oversizedPdf = CloudEmbeddingRequest(
