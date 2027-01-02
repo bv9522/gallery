@@ -65,8 +65,10 @@ data class ProviderOperationDefinition(
 class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinition>) {
   private val definitionsByKey = definitions.associateBy { Triple(it.provider, it.semanticOperationId, it.routeId) }.also {
     require(it.size == definitions.size) { "Provider operation registry contains duplicate provider/operation/route identities." }
-    require(definitions.all { definition -> definition.routeId.isNotBlank() }) {
-      "Provider operation route IDs must not be blank."
+    require(definitions.all { definition ->
+      definition.semanticOperationId.isNotBlank() && definition.routeId.isNotBlank()
+    }) {
+      "Provider semantic operation IDs and route IDs must not be blank."
     }
   }
 
@@ -223,6 +225,9 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
   @Volatile private var currentVersion: Long = 0
 
   init {
+    require(contracts.all { it.semanticOperationId.isNotBlank() && it.routeId.isNotBlank() }) {
+      "Gallery adapter semantic operation IDs and route IDs must not be blank."
+    }
     contracts.forEach(::register)
   }
 
