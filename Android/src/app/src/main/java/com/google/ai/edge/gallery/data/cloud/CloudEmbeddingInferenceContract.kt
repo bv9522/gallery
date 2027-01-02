@@ -113,9 +113,21 @@ interface CloudEmbeddingInferenceSource {
 internal object CloudEmbeddingProviderProtocol {
   fun openRouterRequest(request: CloudEmbeddingRequest): JsonObject {
     require(request.model.provider == CloudProvider.OPENROUTER)
+    require(request.semanticOperationId in setOf("text-embedding", "image-embedding")) {
+      "OpenRouter's current embedding adapter supports only verified text/image operation families."
+    }
     require(request.parts.all { it is CloudEmbeddingInputPart.Text || it is CloudEmbeddingInputPart.InlineMedia &&
       it.mimeType.startsWith("image/", ignoreCase = true) }) {
       "OpenRouter's documented embedding adapter currently accepts text and image inputs only."
+    }
+    if (request.semanticOperationId == "image-embedding") {
+      require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true) }) {
+        "Image embedding requires at least one image input."
+      }
+    } else {
+      require(request.parts.all { it is CloudEmbeddingInputPart.Text }) {
+        "Text embedding accepts text parts only; use the image-embedding operation for image inputs."
+      }
     }
     return buildJsonObject {
       put("model", request.model.id)
@@ -150,6 +162,28 @@ internal object CloudEmbeddingProviderProtocol {
 
   fun geminiRequest(request: CloudEmbeddingRequest): JsonObject {
     require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
+    when (request.semanticOperationId) {
+      "text-embedding" -> require(request.parts.all { it is CloudEmbeddingInputPart.Text }) {
+        "Text embedding accepts text parts only."
+      }
+      "image-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true) }) {
+        "Image embedding requires at least one image input."
+      }
+      "audio-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("audio/", ignoreCase = true) }) {
+        "Audio embedding requires at least one audio input."
+      }
+      "video-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("video/", ignoreCase = true) }) {
+        "Video embedding requires at least one video input."
+      }
+      "document-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.equals("application/pdf", ignoreCase = true) }) {
+        "Document embedding requires at least one PDF input."
+      }
+    }
+    if (request.providerTaskType != null || request.providerTitle != null) {
+      require(request.model.id.substringAfterLast('/') == "gemini-embedding-001") {
+        "Gemini taskType/title options are supported only by gemini-embedding-001; Gemini Embedding 2 uses task instructions in the input."
+      }
+    }
     return buildJsonObject {
       putJsonObject("content") {
         putJsonArray("parts") {
