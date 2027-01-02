@@ -38,9 +38,10 @@ data class CloudEffectiveTierDecision(
 )
 
 /**
- * Resolves effective tier conservatively. A documented free tier remains usable while paid access
- * is unknown or spending consent is off. Paid routing requires fresh provider evidence, exact-model
- * account access, and explicit paid-usage consent. Unknown evidence never becomes Free or Paid.
+ * Resolves effective tier conservatively. A documented free route remains usable only where the
+ * provider can prove it is distinct from paid billing. Paid routing requires fresh provider
+ * evidence, exact-model account access at dispatch, and explicit paid-usage consent. Unknown
+ * evidence never becomes Free or Paid.
  */
 internal fun resolveCloudEffectiveTier(
   model: CloudModel,
