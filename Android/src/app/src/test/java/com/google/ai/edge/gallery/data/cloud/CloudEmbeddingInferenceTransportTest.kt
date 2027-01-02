@@ -133,6 +133,34 @@ class CloudEmbeddingInferenceTransportTest {
   }
 
   @Test
+  fun openRouterTransportRejectsPartialBatchResponses() = runBlocking {
+    val client = HttpClient(MockEngine {
+      respond(
+        """{"model":"provider/embed","data":[{"index":0,"embedding":[0.1,0.2]}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    try {
+      val request = testRequest(CloudProvider.OPENROUTER).copy(
+        parts = listOf(CloudEmbeddingInputPart.Text("first"), CloudEmbeddingInputPart.Text("second")),
+      )
+      val failure = runCatching {
+        executeOpenRouterEmbeddingTransport(
+          client,
+          "https://openrouter.ai/api/v1/embeddings",
+          "offline-test-key",
+          request,
+          disableProviderFallbacks = true,
+        )
+      }.exceptionOrNull()
+      assertTrue(failure is IllegalArgumentException)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
   fun geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() = runBlocking {
     val adapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.GEMINI_DEVELOPER,
