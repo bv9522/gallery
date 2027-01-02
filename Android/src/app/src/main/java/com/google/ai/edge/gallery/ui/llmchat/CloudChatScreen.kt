@@ -1394,18 +1394,22 @@ fun CloudChatScreen(
           }
           }
         }
-        if (pendingCloudAttachments.isNotEmpty()) {
-          val modalities = pendingCloudAttachments.mapNotNull {
-            attachmentModalityForMimeType(it.mimeType)
-          }.toSet()
-          val operationChoices = cloudAttachmentOperationChoices(
-            modalities,
-            supportedGalleryOperations,
-          )
-          val resolvedOperation = resolveCloudAttachmentOperation(
-            selectedCloudOperation,
-            operationChoices,
-          )
+        val attachmentModalities = pendingCloudAttachments.mapNotNull {
+          attachmentModalityForMimeType(it.mimeType)
+        }.toSet()
+        val operationChoices = if (pendingCloudAttachments.isNotEmpty()) {
+          cloudAttachmentOperationChoices(attachmentModalities, supportedGalleryOperations)
+        } else {
+          cloudPromptOperationChoices(cloudChatInterface, supportedGalleryOperations)
+        }
+        val resolvedOperation = resolveCloudAttachmentOperation(
+          selectedCloudOperation,
+          operationChoices,
+        )
+        val showOperationSelector = pendingCloudAttachments.isNotEmpty() ||
+          operationChoices.size > 1 ||
+          operationChoices.singleOrNull()?.let { it != CloudOperation.TEXT_CONVERSATION } == true
+        if (showOperationSelector) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1440,6 +1444,8 @@ fun CloudChatScreen(
               }
             }
           }
+        }
+        if (pendingCloudAttachments.isNotEmpty()) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
