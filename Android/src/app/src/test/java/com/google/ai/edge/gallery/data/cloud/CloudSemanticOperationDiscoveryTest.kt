@@ -15,6 +15,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudSemanticOperationDiscoveryTest {
+
+  @Test
+  fun freshExactGeminiEmbedding2MethodEvidenceVerifiesMultimodalOperationWithoutRegistryGuessing() {
+    val now = 1_800_000_000_000L
+    val model = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "models/gemini-embedding-2",
+      displayName = "Gemini Embedding 2",
+      providerCatalogObservedAtEpochMillis = now,
+      supportedGenerationMethods = setOf("embedContent"),
+      generationMethodsReported = true,
+    )
+    val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
+
+    val result = engine.discover(model, "image-embedding", "gemini-developer:image-embedding:embed-content")
+
+    assertEquals(CloudEvidenceStatus.VERIFIED, result.modelCapability.status)
+    assertEquals(CloudEvidenceStatus.VERIFIED, result.providerOperation.status)
+    assertTrue(result.modelCapability.sources.contains("https://ai.google.dev/gemini-api/docs/embeddings"))
+    // Evidence is established, but the adapter remains partial until its full acceptance gate passes.
+    assertFalse(result.eligible)
+  }
+
+  @Test
+  fun geminiEmbedding2EvidenceFailsClosedForStaleOrMissingMethodMetadata() {
+    val now = 1_800_000_000_000L
+    val stale = CloudModel(
+      provider = CloudProvider.GEMINI_DEVELOPER,
+      id = "gemini-embedding-2",
+      displayName = "Gemini Embedding 2",
+      providerCatalogObservedAtEpochMillis = now - 8L * 24L * 60L * 60L * 1_000L,
+      supportedGenerationMethods = setOf("embedContent"),
+      generationMethodsReported = true,
+    )
+    val methodsMissing = stale.copy(
+      providerCatalogObservedAtEpochMillis = now,
+      supportedGenerationMethods = emptySet(),
+      generationMethodsReported = false,
+    )
+    val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
+
+    assertEquals(CloudEvidenceStatus.UNKNOWN, engine.discover(stale, "audio-embedding").modelCapability.status)
+    assertEquals(CloudEvidenceStatus.UNKNOWN, engine.discover(methodsMissing, "video-embedding").modelCapability.status)
+  }
+
   @Test
   fun unknownCatalogueOperationFailsClosedWithoutLegacyEnum() {
     val model = CloudModel(
