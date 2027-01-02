@@ -23,7 +23,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import android.graphics.pdf.PdfRenderer
 import androidx.annotation.WorkerThread
 import java.io.ByteArrayOutputStream
