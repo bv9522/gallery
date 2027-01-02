@@ -218,8 +218,7 @@ internal object CloudEmbeddingProviderProtocol {
         "Text embedding accepts text parts only."
       }
       "image-embedding" -> require(request.parts.any {
-        it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true) ||
-          it is CloudEmbeddingInputPart.RemoteImage
+        it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true)
       }) {
         "Image embedding requires at least one image input."
       }
