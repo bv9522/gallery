@@ -26,6 +26,7 @@ import javax.inject.Inject
 
 /** Picker presentation state retained by the picker navigation back-stack entry. */
 internal data class CloudModelPickerUiState(
+  val provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER,
   val filterState: CloudPickerFilterState = defaultCloudPickerFilterState(),
   val filterSectionExpanded: Boolean = false,
   val expandedCategories: Set<CloudPickerFilterCategory> = emptySet(),
