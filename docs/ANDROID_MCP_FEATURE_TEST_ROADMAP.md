@@ -2949,7 +2949,7 @@ The following is the reconciled, visible Native Commands catalog derived from th
 
 ## Cloud Model Pricing, Entitlement & Interface Eligibility — current checkpoint (2027-01-01)
 
-**Current implementation branch:** `feature/cloud-interface-parity-p7`, based on P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`.
+**Current implementation branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7), based on P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`.
 
 P1–P6 pricing, entitlement, Picker policy, and dispatch safeguards are source-implemented. P7 addresses the remaining interface integration defects: verified image-operation selection, interface-specific model eligibility including OpenRouter Video Moment, and Audio Scribe Local/Cloud alignment.
 
