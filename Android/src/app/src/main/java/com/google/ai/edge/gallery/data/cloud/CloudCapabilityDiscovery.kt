@@ -488,8 +488,8 @@ class CloudCapabilityDiscoveryEngine(
       staleIdentity || identity == null -> CloudEvidenceStatus.UNKNOWN
       operationField == null || !fieldFresh -> CloudEvidenceStatus.UNKNOWN
       operationField.confidence.equals("HIGH", ignoreCase = true).not() -> CloudEvidenceStatus.INFERRED
-      fieldStatus in VERIFIED_EVIDENCE_STATUSES -> CloudEvidenceStatus.VERIFIED
-      fieldStatus in setOf("UNSUPPORTED", "NOT_SUPPORTED", "EXPLICITLY_UNSUPPORTED") ->
+      fieldStatus != null && fieldStatus in VERIFIED_EVIDENCE_STATUSES -> CloudEvidenceStatus.VERIFIED
+      fieldStatus != null && fieldStatus in setOf("UNSUPPORTED", "NOT_SUPPORTED", "EXPLICITLY_UNSUPPORTED") ->
         CloudEvidenceStatus.UNSUPPORTED
       else -> CloudEvidenceStatus.UNKNOWN
     }
