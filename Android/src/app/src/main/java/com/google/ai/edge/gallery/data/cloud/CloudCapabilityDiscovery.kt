@@ -68,10 +68,13 @@ class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinit
     }
   }
 
-  /** Compatibility lookup: returns the deterministic default route when one exists. */
+  /**
+   * Compatibility lookup: resolves the default route or a sole registered route.
+   * Ambiguous multi-route operations return null; callers must select an exact route ID.
+   */
   fun definition(provider: CloudProvider, operation: CloudOperation): ProviderOperationDefinition? =
     definitionsByKey[Triple(provider, operation, "${provider.name.lowercase()}:${operation.name.lowercase()}:default")]
-      ?: definitionsByKey.values.firstOrNull { it.provider == provider && it.operation == operation }
+      ?: routes(provider, operation).singleOrNull()
 
   fun definition(provider: CloudProvider, operation: CloudOperation, routeId: String): ProviderOperationDefinition? =
     definitionsByKey[Triple(provider, operation, routeId)]
@@ -217,11 +220,14 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
     currentVersion++
   }
 
-  /** Compatibility lookup: deterministic default route, then first registered route. */
+  /**
+   * Compatibility lookup: resolves the default adapter or a sole registered adapter.
+   * Ambiguous multi-route operations return null rather than guessing a route.
+   */
   fun contract(provider: CloudProvider, operation: CloudOperation): GalleryAdapterContract? =
     synchronized(lock) {
       contractsByKey[Triple(provider, operation, "${provider.name.lowercase()}:${operation.name.lowercase()}:default")]
-        ?: contractsByKey.values.firstOrNull { it.provider == provider && it.operation == operation }
+        ?: contractsByKey.values.filter { it.provider == provider && it.operation == operation }.singleOrNull()
     }
 
   fun contract(provider: CloudProvider, operation: CloudOperation, routeId: String): GalleryAdapterContract? =
