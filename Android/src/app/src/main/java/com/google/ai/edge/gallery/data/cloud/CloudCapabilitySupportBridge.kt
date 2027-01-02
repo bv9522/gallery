@@ -19,10 +19,9 @@ package com.google.ai.edge.gallery.data.cloud
 /**
  * Transitional projection from the current discovery registries into CAP-2's independent records.
  *
- * This bridge is intentionally conservative: the legacy discovery engine can establish exact
- * text-operation support and provider route facts, but its media modality checks do not establish
- * granular semantic tasks such as OCR, diarization, segmentation, or media editing. Those remain
- * UNKNOWN until exact operation-level evidence is recorded.
+ * This bridge is intentionally conservative: exact-model support is VERIFIED only by a fresh,
+ * high-confidence Registry field named "operation:<stable-operation-id>". Legacy modality checks
+ * do not establish semantic tasks such as OCR, diarization, segmentation, or media editing.
  */
 data class CloudCapabilitySupportRecordSet(
   val model: CloudExactModelOperationSupport,
@@ -63,24 +62,50 @@ object CloudCapabilitySupportBridge {
     val discovery = discoveryEngine.discover(model, operation)
     val providerDefinition = providerRegistry.definition(model.provider, operation)
     val exactIdentity = model.id.takeIf(String::isNotBlank)
-    val canUseLegacyModelEvidence = operation in setOf(
-      CloudOperation.TEXT_CONVERSATION,
-      CloudOperation.TEXT_ANALYSIS,
-      CloudOperation.TEXT_GENERATION,
-    )
-    val modelState = if (!canUseLegacyModelEvidence) {
-      CloudSupportState.UNKNOWN
-    } else discovery.modelCapability.status.toSupportState()
-    val modelExplanation = if (!canUseLegacyModelEvidence) {
-      "Legacy discovery establishes media modalities, not this semantic operation. Exact-model operation evidence is required."
-    } else {
-      discovery.modelCapability.explanation
+    val exactOperationField = model.registryMetadata
+      ?.takeIf { it.exactModelId == model.id }
+      ?.fieldEvidence
+      ?.get("operation:$operationId")
+    val exactOperationObservedAt = exactOperationField?.observedAtEpochMillis
+      ?: model.registryMetadata?.observedAtEpochMillis
+    val exactOperationFresh = exactOperationObservedAt != null &&
+      exactOperationObservedAt > 0L &&
+      exactOperationObservedAt <= nowEpochMillis &&
+      nowEpochMillis - exactOperationObservedAt <= MODEL_OPERATION_EVIDENCE_MAX_AGE_MILLIS
+    val exactOperationStatus = exactOperationField?.status?.uppercase()
+    val exactOperationVerified = exactOperationField != null &&
+      exactOperationField.confidence.equals("HIGH", ignoreCase = true) &&
+      exactOperationStatus in CloudCapabilityDiscoveryEngine.VERIFIED_EVIDENCE_STATUSES &&
+      exactOperationFresh
+    val exactOperationUnsupported = exactOperationField != null &&
+      exactOperationField.confidence.equals("HIGH", ignoreCase = true) &&
+      exactOperationStatus in EXPLICIT_UNSUPPORTED_STATUSES &&
+      exactOperationFresh
+    val modelState = when {
+      exactOperationVerified -> CloudSupportState.VERIFIED
+      exactOperationUnsupported -> CloudSupportState.UNSUPPORTED
+      else -> CloudSupportState.UNKNOWN
+    }
+    val modelExplanation = when {
+      model.registryMetadata?.exactModelId != model.id ->
+        "Exact-operation Registry evidence is missing or belongs to a different exact model ID."
+      exactOperationField == null ->
+        "No exact-model operation:$operationId evidence exists. Modality and generic model descriptions are insufficient."
+      !exactOperationFresh ->
+        "Exact-model operation:$operationId evidence is missing a valid observation time, future-dated, or stale."
+      exactOperationField.confidence.equals("HIGH", ignoreCase = true).not() ->
+        "Exact-model operation:$operationId evidence is not high confidence."
+      exactOperationVerified ->
+        "Fresh, high-confidence Registry evidence explicitly verifies operation:$operationId."
+      exactOperationUnsupported ->
+        "Fresh, high-confidence Registry evidence explicitly excludes operation:$operationId."
+      else ->
+        "Exact-model operation:$operationId evidence is unresolved or conflicting."
     }
     val modelEvidence = evidenceItems(
-      sources = discovery.modelCapability.sources,
+      sources = exactOperationField?.sources.orEmpty(),
       description = modelExplanation,
-      observedAt = model.registryMetadata?.observedAtEpochMillis
-        ?.takeIf { it > 0L } ?: model.providerCatalogObservedAtEpochMillis,
+      observedAt = exactOperationObservedAt,
     )
     val modelRecord = CloudExactModelOperationSupport(
       provider = model.provider,
@@ -171,6 +196,9 @@ object CloudCapabilitySupportBridge {
     CloudEvidenceStatus.UNSUPPORTED -> CloudSupportState.UNSUPPORTED
     CloudEvidenceStatus.INFERRED, CloudEvidenceStatus.UNKNOWN -> CloudSupportState.UNKNOWN
   }
+
+  private const val MODEL_OPERATION_EVIDENCE_MAX_AGE_MILLIS = 180L * 24L * 60L * 60L * 1_000L
+  private val EXPLICIT_UNSUPPORTED_STATUSES = setOf("UNSUPPORTED", "NOT_SUPPORTED", "EXPLICITLY_UNSUPPORTED")
 
   private fun evidenceItems(
     sources: List<String>,
