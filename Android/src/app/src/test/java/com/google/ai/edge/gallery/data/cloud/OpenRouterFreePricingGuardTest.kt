@@ -51,6 +51,9 @@ class OpenRouterFreePricingGuardTest {
       model("""{"overrides":[{"min_prompt_tokens":1000,"prompt":"0.000001"}]}"""),
       CloudOperation.TEXT_CONVERSATION,
     ))
+    assertNull(openRouterFreePricingGuard(model("""{"video":"0"}"""), CloudOperation.VIDEO_ANALYSIS))
+    assertNull(openRouterFreePricingGuard(model("""{"file":"0","document":"0"}"""), CloudOperation.DOCUMENT_ANALYSIS))
+    assertNull(openRouterFreePricingGuard(model("""{"embedding":"0"}"""), CloudOperation.EMBEDDINGS))
   }
 
   @Test
