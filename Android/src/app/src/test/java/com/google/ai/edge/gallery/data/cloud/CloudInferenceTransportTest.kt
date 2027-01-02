@@ -619,6 +619,8 @@ data: [DONE]
       assertTrue(capturedBody.contains("\"id\":\"pareto-router\",\"enabled\":false"))
       assertTrue(capturedBody.contains("\"id\":\"context-compression\",\"enabled\":false"))
       assertTrue(capturedBody.contains("\"id\":\"fusion\",\"enabled\":false"))
+      assertTrue(!capturedBody.contains("openrouter:web_search"))
+      assertTrue(!capturedBody.contains("\"models\":"))
       assertTrue(!capturedBody.contains("mistral-ocr"))
     } finally {
       client.close()
