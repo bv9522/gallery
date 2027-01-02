@@ -227,6 +227,10 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
     require(contracts.all { it.semanticOperationId.isNotBlank() && it.routeId.isNotBlank() }) {
       "Gallery adapter semantic operation IDs and route IDs must not be blank."
     }
+    val routeKeys = contracts.map { Triple(it.provider, it.semanticOperationId, it.routeId) }
+    require(routeKeys.distinct().size == routeKeys.size) {
+      "Gallery adapter registry contains duplicate provider/semantic-operation/route identities."
+    }
     contracts.forEach(::register)
   }
 
