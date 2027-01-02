@@ -2,7 +2,7 @@
 
 **Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level on the current branch; consolidated validation and visual acceptance remain pending.
 
-- **Current branch:** `feature/cloud-interface-parity-p7`
+- **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
 - - **Validation boundary:** no build, test, workflow, APK, device, live provider request, or paid inference has been run. The user asked to build only after the remaining work is complete.
 - **Historical detail:** `docs/archive/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_HISTORY.md`
