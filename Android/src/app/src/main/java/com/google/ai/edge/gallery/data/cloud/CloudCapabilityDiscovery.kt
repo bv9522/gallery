@@ -45,8 +45,6 @@ enum class CloudGalleryInterface {
 data class ProviderOperationDefinition(
   val provider: CloudProvider,
   val operation: CloudOperation,
-  /** Stable concrete route identity; multiple endpoints may implement the same semantic operation. */
-  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
   /** Route documented by the provider. `{model}` is substituted only for exact-model routes. */
   val endpointTemplate: String?,
   val httpMethod: String = "POST",
@@ -57,6 +55,8 @@ data class ProviderOperationDefinition(
   val exactModelMethods: Set<String> = emptySet(),
   val evidenceSource: String,
   val lifecycle: String,
+  /** Stable concrete route identity; multiple endpoints may implement the same semantic operation. */
+  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
 )
 
 /** Provider exposure is separate from Gallery implementation. Unknown routes stay unknown. */
@@ -165,8 +165,6 @@ private fun requiredGalleryAdapterTestCoverage(
 data class GalleryAdapterContract(
   val provider: CloudProvider,
   val operation: CloudOperation,
-  /** Concrete route identity; adapters for distinct endpoints must never overwrite each other. */
-  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
   /** The adapter accepts only the exact catalog identity whose operation evidence is evaluated. */
   val modelMatchingRule: String,
   val endpointSelection: String,
@@ -187,6 +185,8 @@ data class GalleryAdapterContract(
   /** Typed references to required operation and lifecycle tests, not free-form test labels. */
   val testCoverage: Set<GalleryAdapterTestCase>,
   val evidenceSources: List<String>,
+  /** Concrete route identity; adapters for distinct endpoints must never overwrite each other. */
+  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
 ) {
   /** A status flag alone cannot turn an incomplete or untested descriptor into an adapter. */
   val completeAndTested: Boolean
