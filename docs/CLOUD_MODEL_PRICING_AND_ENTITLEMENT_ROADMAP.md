@@ -1,10 +1,10 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level on the current branch; consolidated validation and visual acceptance remain pending.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. A new P7 capability/adapter architecture workstream is now planned below; it is not yet implemented.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
-- - **Validation boundary:** no build, test, workflow, APK, device, live provider request, or paid inference has been run. The user asked to build only after the remaining work is complete.
+- **Validation boundary:** no build, test, workflow, APK, device, live provider request, or paid inference has been run. Build only after the remaining implementation work is complete and the user authorizes the consolidated validation phase.
 - **Historical detail:** `docs/archive/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_HISTORY.md`
 - **Canonical Registry/API contract:** `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`
 
@@ -93,14 +93,74 @@ The shared composer routes prompt-only requests through text conversation when s
 
 The code paths are aligned, but visual parity must still be confirmed on-device during the consolidated acceptance phase. No visual/device result is claimed here.
 
-## 5. Provider and owner-side limitations
+## 5. P7 — Model capability and adapter completeness workstream (planned)
+
+### Objective and architectural decision
+
+Gallery must not artificially limit a model to the narrow operation set of the originating Local model or chat interface. The interface establishes the media context; the selected exact model's native capabilities and callable tools determine what it can do. The provider exposes the execution path, and Gallery's adapter transports and dispatches requests/results through that path.
+
+**The model performs native inference and makes task decisions. The adapter is not the intelligence engine.** The adapter is the provider-specific communication and execution bridge: it constructs requests, selects the appropriate provider API surface, serializes media and parameters, parses responses, and routes any Gallery-hosted tool calls. Some operations are native provider/model capabilities; others are callable tools executed by Gallery or an external service. Do not force native capabilities into artificial tool calls.
+
+There is no model-to-adapter negotiation. Gallery resolves capability availability before the model request and exposes the verified native modalities/operation routes and callable tools. The model then chooses among the capabilities it receives. The adapter executes the selected provider route or tool call.
+
+### Capability representation
+
+- Maintain individual, precise operation identifiers rather than relying on broad Analysis, Editing, and Generation booleans. Those broad families remain useful for Picker grouping and reporting, but they must not be treated as proof that every operation in a family is supported.
+- Represent operations in a versioned, extensible registry with media domain, family, operation ID, input contract, output contract, execution kind, and any required parameters or constraints.
+- Examples of operation IDs include image description, image OCR, object detection, segmentation, embedding generation, image generation, inpainting, outpainting, background removal, upscaling, audio transcription, speaker diarization, speech generation, sound-event detection, video summarization, scene detection, object tracking, video generation, and frame interpolation. This is an initial taxonomy, not a claim that every operation is currently implemented or that every general-purpose model supports it.
+- Keep individual support records for the exact model, provider route, and Gallery adapter implementation. Do not infer one layer's support from another.
+- Support explicit evidence/status values such as verified, unsupported, unknown, not implemented, temporarily unavailable, and entitlement blocked. Missing evidence is not a negative capability fact; an adapter implementation gap is not a model limitation.
+- Capability families remain presentation metadata. Existing Picker facets Analysis, Editing, Generation, and Embedding can group operations, but operation-level evidence is authoritative.
+
+### Execution model
+
+1. **Model capability evidence:** derive what the exact model is documented or observed to support, including input/output modalities, native tasks, tool/function calling, and relevant endpoint constraints.
+2. **Provider route evidence:** identify which provider endpoint/API surface exposes each operation for that exact model, including request/response shape, streaming, media transport, limits, and provider-specific parameters.
+3. **Gallery adapter implementation:** map the provider route to a concrete adapter implementation and verify request construction, media serialization, response parsing, errors, cancellation/timeouts, and output delivery.
+4. **Effective availability:** Gallery enables an operation only when model capability, provider route, adapter implementation, required input/output contract, and account/entitlement preflight all permit it.
+5. **Exposure:** expose native capabilities through the correct provider request/endpoint path and expose callable tools through the existing tool/function mechanism. Do not expose unsupported tools or advertise unimplemented native routes.
+6. **Model decision and execution:** the model chooses an appropriate exposed capability. Gallery routes native model requests through the adapter and executes Gallery-hosted tools when called; results are returned in the provider/model's supported interaction format.
+7. **Runtime enforcement:** validate arguments, attachment modalities, operation constraints, entitlement, and response type at dispatch. Fail clearly rather than silently downgrading to a different operation.
+
+### Implementation slices and order
+
+| Slice | Work | Deliverable / exit condition |
+|---|---|---|
+| **CAP-0 — Source audit and inventory** | Inspect current Registry/projections, `CloudOperations`, capability discovery, OpenRouter/Gemini adapters, endpoint routing, Local model/tool path, interface task routing, and tests. Trace each existing operation end-to-end: metadata → provider route → adapter request → response parsing → UI/model exposure. Inventory gaps and duplicated or misleading capability assumptions. | Evidence-backed operation/route/adapter matrix, with existing implementation distinguished from missing work. No source behavior changed in this audit slice. |
+| **CAP-1 — Operation taxonomy and contracts** | Define extensible operation IDs and media domains for image, audio, video, documents, 3D/spatial and future media. Define each operation's inputs, outputs, execution kind (native provider operation or callable tool), constraints, and Picker family mapping. | Versioned operation catalogue and common contracts; broad families remain groupings, not capability switches. |
+| **CAP-2 — Capability support records** | Define separate exact-model, provider-route, and adapter-implementation support records with evidence and explicit states. Map current Registry facts into these records without treating catalog modality claims as executable proof. | Deterministic capability resolution; unknown, unsupported, not implemented, unavailable, and entitlement-blocked remain distinguishable. |
+| **CAP-3 — Adapter route coverage** | Audit and extend OpenRouter and Gemini adapters to support all provider-exposed routes relevant to Gallery's supported operation catalogue. Implement missing request/response handling, media transport, parameters, and native modality endpoints. Add tool dispatch only where the model/provider uses callable tools. | Each supported route has a concrete implementation and focused adapter-level tests; unimplemented provider routes remain explicitly identified as gaps. |
+| **CAP-4 — Model capability discovery and effective set** | Populate exact-model operation evidence from authoritative model/provider metadata and documented endpoint behavior. Resolve the effective operation set from model + provider route + adapter + input/output contract + entitlement. Avoid speculative capability inference from names or broad modality labels. | Selected model receives a precise, explainable effective capability set. |
+| **CAP-5 — Interface-independent exposure and dispatch** | Decouple media operation availability from Local Gemma task limitations and from interface-specific hard-coded operation subsets. Keep interface media context and attachment requirements, but allow every verified operation appropriate to that context. Route native operations natively and callable tools through tool dispatch. | Ask Image, Audio Scribe, and Video Moment do not artificially constrain capable Cloud models; Local Gemma remains limited to its actual capabilities. Existing controls are reused. |
+| **CAP-6 — Regression and acceptance coverage** | Add operation taxonomy/contract tests, capability-resolution matrix tests, per-adapter request/response tests, native-vs-tool dispatch tests, unsupported/unknown/not-implemented state tests, mixed-modality and attachment tests, entitlement/preflight tests, and heterogeneous-model tests. Review all changes and update docs. | Demonstrate that richer Cloud models expose operations beyond Local Gemma where supported, while unsupported operations remain inaccessible. Consolidated build/workflow/device validation remains held until the user authorizes the end-of-work validation phase. |
+
+### Adapter design rules
+
+- A capability flag/switch may control whether an already implemented operation is available, but it must never pretend an unimplemented operation exists. The flag is configuration/evidence; the adapter implementation is the executable route.
+- Prefer a data-driven operation registry and support records over a growing collection of unrelated hard-coded booleans. Individual operation IDs are authoritative; family/category labels are derived grouping metadata.
+- Provider adapters must be able to route native multimodal requests and parse their native results, not only text chat and function calls.
+- A model does not need to negotiate with an adapter. Gallery performs capability resolution before dispatch and exposes only verified executable routes/tools.
+- Do not force native provider functionality through Gallery tool calls when the provider can execute it directly.
+- Do not assume that every operation is a model-native function. Some capabilities may require Gallery-hosted tools, dedicated processing models, or external services; label the execution kind explicitly.
+- Capability availability is exact-model and provider-route specific. Provider-wide or family-wide assumptions are insufficient.
+- Do not claim universal support for every conceivable media operation. The architecture must be extensible; actual operations become available only when their execution path is implemented and verified.
+
+### UI and control boundary
+
+The existing interface and Picker controls should be reused. No button, menu item, selector, or other user-facing control may be added, removed, renamed, or repurposed without the user's explicit approval. This workstream is primarily capability metadata, adapter routing, model request construction, and dispatch. If the audit concludes that a new UI control is genuinely necessary, stop and request approval before changing it.
+
+### Validation boundary
+
+No builds, tests, GitHub Actions, APK assembly, device operations, live provider requests, or paid inference are authorized by this roadmap update. Implementation may proceed through repository source and documentation work; consolidated validation remains deferred until the implementation is complete and the user explicitly authorizes it.
+
+## 6. Provider and owner-side limitations
 
 1. **Gemini project verification:** owner-side Google Cloud OAuth consent and IAM setup are required. The authorizing identity needs read-only API Keys Lookup/GetKey, Cloud Billing project-info, and Service Usage permissions.
 2. **OpenRouter Free controls:** owner-side confirmation of account-level `Prevent overrides` and PDF-parser configuration remains necessary.
 3. **OpenRouter Paid:** remains blocked until positive paid-tier and exact-model account evidence exists.
-4. **Video Moment embeddings:** Cloud embedding model discovery, an OpenRouter embeddings adapter, and Cloud-backed indexing/retrieval remain separate work. Video analysis eligibility does not establish embedding support.
+4. **Video Moment embeddings:** Cloud embedding model discovery, an OpenRouter embeddings adapter, and Cloud-backed indexing/retrieval remain separate work. The capability/adapter workstream above will inventory and contract these operations; it does not mark them implemented.
 
-## 6. Validation and acceptance gates
+## 7. Validation and acceptance gates
 
 **Not run:** JVM tests, instrumented tests, compilation, Gradle builds, GitHub Actions, APK assembly, device inspection, live provider calls, or paid inference.
 
@@ -112,11 +172,11 @@ The committed tests cover the new source-level contracts, but remain unexecuted.
 4. Visual inspection of AI Chat image operation selection, Video Moment OpenRouter model selection and video dispatch, and Audio Scribe Local/Cloud parity.
 5. No paid inference unless separately and explicitly authorized.
 
-## 7. UI control audit
+## 8. UI control audit
 
-No buttons or controls were added, removed, renamed, or repurposed. The existing Local Audio Scribe add-content menu now exposes its already-existing image actions because image attachment support was part of the requested fix. The Cloud Picker remains the same shared component; only its supplied eligible model set varies by interface.
+No buttons or controls were added, removed, renamed, or repurposed by the P7 source work. The existing Local Audio Scribe add-content menu now exposes its already-existing image actions because image attachment support was part of the requested fix. The Cloud Picker remains the same shared component; only its supplied eligible model set varies by interface.
 
-## 8. Change summary
+## 9. Change summary
 
 P7 source changes on `feature/cloud-interface-parity-p7` cover:
 
@@ -128,4 +188,4 @@ P7 source changes on `feature/cloud-interface-parity-p7` cover:
 - `LlmChatScreen.kt` and new `AudioScribeEmptyState.kt` — share Audio Scribe empty-state UI and enable existing Local image attachment actions.
 - `CloudCapabilityDiscoveryTest.kt`, `CloudChatScreenCapabilityTest.kt`, and `CloudModelPickerFiltersTest.kt` — add interface, media operation, prompt-generation, video, and Embedding-filter regression coverage.
 
-P7 is source-implemented, not build- or device-accepted. Keep the validation hold until the user explicitly authorizes the consolidated build phase.
+P7's existing source changes are committed, not build- or device-accepted. The capability/adapter completeness workstream in Section 5 is planned and not yet implemented. Keep the validation hold until the user explicitly authorizes the consolidated build phase.
