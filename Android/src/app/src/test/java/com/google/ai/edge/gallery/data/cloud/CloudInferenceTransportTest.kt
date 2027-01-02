@@ -610,6 +610,9 @@ data: [DONE]
       assertTrue(capturedBody.contains("\"type\":\"file\""))
       assertTrue(capturedBody.contains("\"filename\":\"notes.pdf\""))
       assertTrue(capturedBody.contains("data:application/pdf;base64,AQI="))
+      assertTrue(capturedBody.contains("\"id\":\"file-parser\""))
+      assertTrue(capturedBody.contains("\"engine\":\"cloudflare-ai\""))
+      assertTrue(!capturedBody.contains("mistral-ocr"))
     } finally {
       client.close()
     }
