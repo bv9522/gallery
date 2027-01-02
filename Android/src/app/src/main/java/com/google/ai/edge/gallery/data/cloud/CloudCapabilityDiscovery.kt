@@ -120,8 +120,8 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
   OPENROUTER_VIDEO_JSON("CloudInferenceTransportTest", "openRouterVideoAnalysisSerializesVideoAndParsesText"),
   OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
-  GEMINI_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
-  OPENROUTER_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
+  GEMINI_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
+  OPENROUTER_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
   GEMINI_AUTH_FAILURE("CloudInferenceTransportTest", "geminiHttpAuthenticationFailureIsNormalizedWithoutRetrying"),
   GEMINI_TRANSIENT_FAILURE("CloudInferenceTransportTest", "gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody"),
   GEMINI_TOOL_CALLS("CloudInferenceTransportTest", "geminiStreamingReturnsStructuredFunctionCallsWithoutExecutingThem"),
@@ -170,7 +170,7 @@ private fun requiredGalleryAdapterTestCoverage(
       "audio-transcription" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
       "video-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
-      "text-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_EMBEDDING_JSON)
+      "text-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_EMBEDDING_PREFLIGHT)
       else -> emptySet()
     }
     CloudProvider.OPENROUTER -> when (semanticOperationId) {
@@ -184,7 +184,7 @@ private fun requiredGalleryAdapterTestCoverage(
       "audio-transcription" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
       "video-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
-      "text-embedding" -> setOf(GalleryAdapterTestCase.OPENROUTER_EMBEDDING_JSON)
+      "text-embedding" -> setOf(GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT)
       else -> emptySet()
     }
   }
