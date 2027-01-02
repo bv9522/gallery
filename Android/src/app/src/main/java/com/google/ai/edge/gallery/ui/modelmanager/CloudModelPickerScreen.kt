@@ -38,6 +38,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.google.ai.edge.gallery.data.cloud.CloudChatCompatibility
+import com.google.ai.edge.gallery.data.cloud.CloudEffectiveTier
+import com.google.ai.edge.gallery.data.cloud.resolveCloudEffectiveTier
 import com.google.ai.edge.gallery.data.cloud.CloudAccountVerificationStatus
 import com.google.ai.edge.gallery.data.cloud.CloudCreditPurchaseHistory
 import com.google.ai.edge.gallery.data.cloud.CloudPaidTierAccess
@@ -295,6 +298,25 @@ fun CloudModelPickerScreen(
     state.accountEntitlementErrors[provider]?.let {
       Text("Account verification unavailable: $it", color = MaterialTheme.colorScheme.error)
     }
+    if (configured) {
+      Row(
+        modifier = Modifier.fillMaxWidth().testTag("paid_usage_consent_$provider"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Checkbox(
+          checked = provider in state.paidUsageEnabledProviders,
+          onCheckedChange = { enabled -> viewModel.setPaidUsageEnabled(provider, enabled) },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text("Allow paid usage for this provider", style = MaterialTheme.typography.bodyMedium)
+          Text(
+            "Off by default. This permits paid routes only after account access is verified; model-level cost acknowledgement is still required.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    }
     state.errors[provider]?.let {
       Text("Catalog error: $it", color = MaterialTheme.colorScheme.error)
     }
@@ -323,7 +345,12 @@ fun CloudModelPickerScreen(
       }
       Text("${it.models.size} models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
       CloudModelPickerModelList(
-        models = it.models,
+        models = it.models.map { model ->
+          model.copy(
+            selectedAccountEntitlement = state.accountEntitlements[provider],
+            paidUsageEnabled = provider in state.paidUsageEnabledProviders,
+          )
+        },
         onModelSelected = onModelSelected,
         stateHolder = pickerStateViewModel.stateHolder,
       )
@@ -653,7 +680,13 @@ internal fun CloudModelPickerModelList(
         modifier = Modifier.fillMaxWidth().testTag("cloud_model_${model.id}").clickable(
           enabled = model.availability != com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE,
         ) {
-          if (model.pricing.classification == PricingClass.FREE) {
+          val tier = resolveCloudEffectiveTier(
+            model = model,
+            entitlement = model.selectedAccountEntitlement,
+            exactModelAccountAccess = CapabilitySupport.UNKNOWN,
+            paidUsageEnabled = model.paidUsageEnabled,
+          )
+          if (tier.tier == CloudEffectiveTier.FREE && tier.mayDispatch) {
             onModelSelected(model, false)
           } else {
             pendingModel = model
@@ -676,15 +709,26 @@ internal fun CloudModelPickerModelList(
   }
 
   pendingModel?.let { model ->
+    val tier = resolveCloudEffectiveTier(
+      model = model,
+      entitlement = model.selectedAccountEntitlement,
+      exactModelAccountAccess = CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = model.paidUsageEnabled,
+    )
     AlertDialog(
       onDismissRequest = { pendingModel = null },
-      title = { Text(if (model.pricing.classification == PricingClass.PAID) "Paid model" else "Unknown pricing") },
+      title = {
+        Text(if (tier.tier == CloudEffectiveTier.PAID) "Paid model" else "Paid access not verified")
+      },
       text = {
         Text(
-          if (model.pricing.classification == PricingClass.PAID) {
-            "This model is classified as Paid. Your provider may charge for input or output tokens. Continue only if you accept those possible charges."
-          } else {
-            "The provider did not supply reliable pricing information for this model. It may require a funded account or incur charges. Continue only if you accept that uncertainty."
+          when (tier.tier) {
+            CloudEffectiveTier.PAID ->
+              "Paid access is verified and paid usage is enabled. This route may incur charges. Continue only if you accept those costs."
+            CloudEffectiveTier.FREE ->
+              "Gallery will use the documented free route. It will not silently upgrade this request to a paid route."
+            CloudEffectiveTier.UNKNOWN ->
+              "Gallery cannot currently verify a safe free or paid route for this model. Selecting it does not authorize paid usage; dispatch will remain blocked until the required account and pricing evidence is available."
           }
         )
       },
