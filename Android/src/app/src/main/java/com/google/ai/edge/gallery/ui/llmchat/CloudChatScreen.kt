@@ -238,8 +238,8 @@ internal fun cloudAttachmentOperationChoices(
 }
 
 /**
- * A sole verified operation is selected automatically. When multiple operations are supported,
- * the user must choose explicitly; an unrelated previous selection is never reused.
+ * Preserve a valid current choice; otherwise select only when exactly one verified operation is
+ * available. Multiple choices with no valid selection require an explicit user choice.
  */
 internal fun resolveCloudAttachmentOperation(
   selectedOperation: CloudOperation,
