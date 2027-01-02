@@ -165,6 +165,40 @@ class CloudRegistryPickerProjectionTest {
   }
 
   @Test
+  fun registryPricingUsesResearchAsOfInsteadOfNewerCatalogCaptureTime() {
+    val researchAsOf = now - 31L * DAY
+    val pricingEvidence = metadata().fieldEvidence.getValue("pricing").copy(observedAtEpochMillis = null)
+    val curated = record(
+      observedAt = now,
+      pricingJson = """{"input_usd_per_1m_tokens":0.5,"free_tier":"FREE_TIER_AVAILABLE"}""",
+    ).copy(
+      metadata = metadata().copy(
+        observedAtEpochMillis = researchAsOf,
+        fieldEvidence = metadata().fieldEvidence + ("pricing" to pricingEvidence),
+      ),
+    )
+    val projected = CloudRegistryPickerProjection.project(
+      snapshot(fetchedAt = now),
+      listOf(curated),
+      now,
+    ).models.single()
+
+    assertEquals(researchAsOf, projected.registryMetadata?.observedAtEpochMillis)
+    assertEquals(PricingClass.UNKNOWN, projected.pricing.classification)
+    assertEquals(CloudFreeTierAvailability.UNKNOWN, projected.pricing.freeTierEvidence.availability)
+  }
+
+  @Test
+  fun registryResearchAsOfDateParsesAsUtcAndInvalidDatesRemainUnknown() {
+    assertEquals(
+      java.time.LocalDate.parse("2026-12-10").atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
+      registryResearchAsOfEpochMillis("2026-12-10"),
+    )
+    assertNull(registryResearchAsOfEpochMillis("not-a-date"))
+    assertNull(registryResearchAsOfEpochMillis(null))
+  }
+
+  @Test
   fun freeTierEvidenceHonorsTheExistingThirtyDayPricingFreshnessWindow() {
     val staleObservedAt = now - 31L * DAY
     val staleMetadata = metadata().copy(
