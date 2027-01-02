@@ -55,8 +55,9 @@ No live provider request or build/test validation was performed for this invento
    fields, and timestamps, boxes, masks, speaker segments, and spatial outputs still need operation-
    specific payload contracts and parsers.
 3. The legacy CloudOperation enum is a coarse compatibility facade. Provider and adapter registries
-   key on stable catalogue operation IDs plus route IDs, but route definitions still carry a legacy
-   enum compatibility field and executable inference-source calls do not yet pass explicit route IDs.
+   key on stable catalogue operation IDs plus route IDs. Route definitions now support semantic-only
+   registration; the legacy enum is optional compatibility metadata. Executable inference-source calls
+   still need generic operation-specific serialization/parsing and explicit route-ID propagation.
 4. Registry/provider metadata is evidence, not an adapter. A provider may expose an endpoint even
    when Gallery has not implemented it. Conversely, a provider's general endpoint can host multiple
    semantic operations with different model-specific constraints.
@@ -67,7 +68,7 @@ No live provider request or build/test validation was performed for this invento
 
 ## CAP-3 implementation priorities
 
-1. Complete route-specific semantic-ID dispatch across discovery and inference sources.
+1. Complete generic semantic-ID discovery and route-specific dispatch across inference sources (route definitions and adapter coverage are now enum-independent).
 2. Migrate request/response parsers and media transport onto the typed artifact result contracts.
 3. Implement embeddings as the first dedicated non-chat route family (Gemini embedContent,
    OpenRouter /embeddings) where exact model and provider evidence permits.
