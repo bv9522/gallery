@@ -175,7 +175,7 @@ data class CloudOperationEntitlementSupport(
 
   fun effectiveStateAt(nowEpochMillis: Long): CloudSupportState =
     if (state == CloudSupportState.VERIFIED &&
-      ((checkedAtEpochMillis != null && checkedAtEpochMillis > nowEpochMillis) ||
+      (checkedAtEpochMillis == null || checkedAtEpochMillis > nowEpochMillis ||
         (validUntilEpochMillis != null && nowEpochMillis > validUntilEpochMillis) ||
         (evidence.isNotEmpty() && evidence.none { it.isFreshAt(nowEpochMillis) }))
     ) CloudSupportState.UNKNOWN else state
@@ -253,8 +253,11 @@ object CloudCapabilitySupportResolver {
         routeState == CloudSupportState.TEMPORARILY_UNAVAILABLE ->
         CloudEffectiveOperationStatus.TEMPORARILY_UNAVAILABLE
       adapter.implementationState == CloudAdapterImplementationState.NOT_IMPLEMENTED ||
-        adapter.implementationState == CloudAdapterImplementationState.PARTIAL ||
-        !adapter.hasConcreteImplementation || !adapter.hasPassingTestEvidence ->
+        adapter.implementationState == CloudAdapterImplementationState.PARTIAL ->
+        CloudEffectiveOperationStatus.NOT_IMPLEMENTED
+      adapter.implementationState == CloudAdapterImplementationState.UNKNOWN ->
+        CloudEffectiveOperationStatus.UNKNOWN
+      !adapter.hasConcreteImplementation || !adapter.hasPassingTestEvidence ->
         CloudEffectiveOperationStatus.NOT_IMPLEMENTED
       modelState != CloudSupportState.VERIFIED || routeState != CloudSupportState.VERIFIED ->
         CloudEffectiveOperationStatus.UNKNOWN
