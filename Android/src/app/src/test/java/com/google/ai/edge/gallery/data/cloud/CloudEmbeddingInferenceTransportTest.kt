@@ -182,7 +182,7 @@ class CloudEmbeddingInferenceTransportTest {
   fun geminiVideoEmbeddingCompletesAuthenticatedHttpRoundTrip() {
     assertGeminiMediaEmbeddingTransport(
       "video-embedding",
-      CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1, 2), durationMillis = 60_000L),
+      CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1, 2), durationMillis = 60_000L, videoCodec = "H264"),
       "video/mp4",
     )
   }
