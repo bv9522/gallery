@@ -121,7 +121,7 @@ class OpenRouterEmbeddingModelCatalogRepository @Inject constructor(
         throw CloudProviderException(
           CloudProvider.OPENROUTER, response.status.value,
           "OpenRouter embedding-model catalog request failed (HTTP ${response.status.value}).",
-          response.headers["Retry-After"]?.toLongOrNull(),
+          parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
           response.headers["x-request-id"] ?: response.headers["request-id"],
         )
       }
