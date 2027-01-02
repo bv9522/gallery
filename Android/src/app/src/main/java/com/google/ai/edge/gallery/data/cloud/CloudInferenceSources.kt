@@ -811,6 +811,8 @@ private suspend fun preflightCloudRequest(
     entitlement = request.accountEntitlement,
     exactModelAccountAccess = accountEligibility,
     paidUsageEnabled = paidUsageEnabled,
+    credentialMatches = credentialStillCurrent && apiKey != null &&
+      request.model.selectedCredentialFingerprint == cloudCredentialFingerprint(apiKey),
   )
   if (!tierDecision.mayDispatch) {
     throw cloudOperationRejection(adapterProvider, tierDecision.explanation)
