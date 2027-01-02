@@ -2998,3 +2998,6 @@ The full audit ledger and owner-finding reconciliation are in `docs/CLOUD_MODEL_
 6. Audio Scribe Local/Cloud parity: remains OPEN; P1–P6 did not alter the Audio Scribe screens or prove visual parity.
 
 **Validation boundary:** no test, compilation, build, workflow, APK, device, live provider, or paid-inference validation was performed. All committed regression tests remain unexecuted pending the owner's consolidated validation approval. No buttons or controls were changed.
+
+
+**Additional Gemini authorization correction:** Cloud Billing `projects.getBillingInfo` does not list `cloud-platform.read-only` as an accepted scope. Gallery now requests both supported least-privilege scopes: `cloud-platform.read-only` for API Keys Lookup/GetKey and Service Usage, and `cloud-billing.readonly` for Cloud Billing. Both grants are checked before verification; the broad `cloud-platform` scope is not requested. A focused scope-policy test was added but not run.
