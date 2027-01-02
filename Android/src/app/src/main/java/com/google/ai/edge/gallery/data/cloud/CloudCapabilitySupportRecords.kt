@@ -155,6 +155,9 @@ data class CloudGalleryAdapterSupport(
     get() = testEvidence.isNotEmpty() &&
       testEvidence.all { it.passed && it.scope == operationId }
 
+  val hasFailedTestEvidence: Boolean
+    get() = testEvidence.any { !it.passed && it.scope == operationId }
+
   fun matches(route: CloudProviderRouteIdentity): Boolean =
     provider == route.provider && routeId == route.routeId && operationId == route.operationId
 }
@@ -244,7 +247,8 @@ object CloudCapabilitySupportResolver {
       } else if (!adapter.hasConcreteImplementation) {
         add("Gallery adapter is marked implemented but lacks concrete serializer/parser identifiers.")
       }
-      if (!adapter.hasPassingTestEvidence) add("No complete set of passing executed adapter test evidence is recorded.")
+      if (adapter.hasFailedTestEvidence) add("An executed adapter test failed for this exact operation.")
+      else if (!adapter.hasPassingTestEvidence) add("No complete set of passing executed adapter test evidence is recorded.")
       if (entitlementState != CloudSupportState.VERIFIED) add("Account entitlement: $entitlementState. ${entitlement.explanation}")
     }
 
@@ -260,8 +264,9 @@ object CloudCapabilitySupportResolver {
         CloudEffectiveOperationStatus.NOT_IMPLEMENTED
       adapter.implementationState == CloudAdapterImplementationState.UNKNOWN ->
         CloudEffectiveOperationStatus.UNKNOWN
-      !adapter.hasConcreteImplementation || !adapter.hasPassingTestEvidence ->
+      !adapter.hasConcreteImplementation || adapter.hasFailedTestEvidence ->
         CloudEffectiveOperationStatus.NOT_IMPLEMENTED
+      !adapter.hasPassingTestEvidence -> CloudEffectiveOperationStatus.UNKNOWN
       modelState != CloudSupportState.VERIFIED || routeState != CloudSupportState.VERIFIED ->
         CloudEffectiveOperationStatus.UNKNOWN
       entitlementState == CloudSupportState.ENTITLEMENT_BLOCKED ||
