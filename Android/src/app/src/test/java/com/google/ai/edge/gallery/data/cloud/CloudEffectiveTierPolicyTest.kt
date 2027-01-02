@@ -31,7 +31,9 @@ class CloudEffectiveTierPolicyTest {
     fundedAccount: Boolean? = null,
   ) = CloudModel(
     provider = provider,
-    id = if (provider == CloudProvider.OPENROUTER) "vendor/model:free" else "gemini-test",
+    id = if (provider == CloudProvider.OPENROUTER) {
+      if (freeTier == CloudFreeTierAvailability.AVAILABLE) "vendor/model:free" else "vendor/model"
+    } else "gemini-test",
     displayName = "Test model",
     pricing = CloudModelPricing(
       classification = classification,
@@ -446,6 +448,43 @@ class CloudEffectiveTierPolicyTest {
     )
     assertEquals(CloudEffectiveTier.UNKNOWN, dispatchWithoutExactModel.tier)
     assertFalse(dispatchWithoutExactModel.mayDispatch)
+  }
+
+  @Test
+  fun openRouterFreeVariantAndFreeRouterRespectReportedDailyQuota() {
+    val freeVariant = model(provider = CloudProvider.OPENROUTER)
+    val exhausted = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      freeModelRequestsRemainingToday = 0,
+      freeModelDailyRequestLimit = 50,
+      freeModelQuotaObservedAtEpochMillis = now,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "free quota exhausted",
+    )
+    val staticDecision = resolveCloudEffectiveTier(
+      freeVariant, exhausted, CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now,
+    )
+    val routerDecision = resolveCloudEffectiveTier(
+      freeVariant.copy(id = "openrouter/free"), exhausted, CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = false, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, staticDecision.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, routerDecision.tier)
+    assertFalse(staticDecision.mayDispatch)
+    assertFalse(routerDecision.mayDispatch)
+    val unknownQuota = resolveCloudEffectiveTier(
+      freeVariant, exhausted.copy(
+        freeModelRequestsRemainingToday = null,
+        freeModelDailyRequestLimit = null,
+        freeModelQuotaObservedAtEpochMillis = null,
+      ), CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, unknownQuota.tier)
+    assertTrue(unknownQuota.mayDispatch)
   }
 
   @Test
