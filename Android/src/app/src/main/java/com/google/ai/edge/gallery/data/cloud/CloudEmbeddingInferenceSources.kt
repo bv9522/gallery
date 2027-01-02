@@ -1,0 +1,206 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private data class CloudEmbeddingPreflight(
+  val apiKey: String,
+  val tier: CloudEffectiveTier,
+  val endpoint: String,
+)
+
+/**
+ * Shared exact-operation preflight for native embedding routes.
+ *
+ * The semantic resolver requires fresh exact-model evidence, the exact registered provider route,
+ * a complete/tested adapter, current account access, and the existing effective-tier/consent gates.
+ * Until the route's adapter test coverage is complete, this rejects before any HTTP request.
+ */
+private suspend fun preflightCloudEmbeddingRequest(
+  request: CloudEmbeddingRequest,
+  provider: CloudProvider,
+  credentials: CloudCredentialStore,
+  accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
+): CloudEmbeddingPreflight {
+  if (request.model.provider != provider) {
+    throw IllegalArgumentException("The selected embedding model belongs to a different provider.")
+  }
+  val discovery = CloudCapabilityDiscoveryEngine().discover(
+    model = request.model,
+    semanticOperationId = request.semanticOperationId,
+    routeId = request.routeId,
+  )
+  val apiKey = credentials.getApiKey(provider)
+  val credentialCurrent = !apiKey.isNullOrBlank() &&
+    isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(provider))
+  val accountAccess = if (!credentialCurrent) CapabilitySupport.UNKNOWN
+    else accountEligibilityChecker.check(provider, request.model.id, apiKey!!)
+  val credentialStillCurrent = credentialCurrent &&
+    apiKey != null && isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(provider))
+  val paidUsageEnabled = request.paidUsageEnabled && credentials.isPaidUsageEnabled(provider)
+  val tierDecision = resolveCloudEffectiveTier(
+    model = request.model,
+    entitlement = request.accountEntitlement,
+    exactModelAccountAccess = accountAccess,
+    paidUsageEnabled = paidUsageEnabled,
+    credentialMatches = credentialStillCurrent && apiKey != null &&
+      request.model.selectedCredentialFingerprint == cloudCredentialFingerprint(apiKey),
+  )
+  if (!tierDecision.mayDispatch) {
+    throw CloudProviderException(
+      provider = provider,
+      statusCode = null,
+      message = tierDecision.explanation,
+    )
+  }
+  if (provider == CloudProvider.OPENROUTER && tierDecision.tier == CloudEffectiveTier.FREE) {
+    openRouterFreePricingGuard(request.model, CloudOperation.EMBEDDINGS)?.let { explanation ->
+      throw CloudProviderException(provider = provider, statusCode = null, message = explanation)
+    }
+  }
+  val resolution = CloudSemanticOperationResolver.resolve(
+    model = request.model,
+    discovery = discovery,
+    adapterProvider = provider,
+    access = CloudOperationAccess(
+      credential = if (credentialStillCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+      accountEligibility = accountAccess,
+    ),
+    paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
+    effectiveTier = tierDecision.tier,
+    paidUsageEnabled = paidUsageEnabled,
+  )
+  if (resolution !is CloudSemanticOperationResolution.Resolved) {
+    val explanation = (resolution as CloudSemanticOperationResolution.Rejected).explanation
+    throw CloudProviderException(provider = provider, statusCode = null, message = explanation)
+  }
+  val endpoint = cloudOperationEndpoint(
+    provider = provider,
+    semanticOperationId = request.semanticOperationId,
+    modelId = request.model.id,
+    streaming = false,
+    routeId = discovery.routeId,
+  ) ?: throw CloudProviderException(
+    provider = provider,
+    statusCode = null,
+    message = "Gallery has no complete, tested $provider embedding route for ${request.semanticOperationId}. No request was sent.",
+  )
+  return CloudEmbeddingPreflight(
+    apiKey = apiKey ?: throw CloudProviderException(
+      provider = provider,
+      statusCode = null,
+      message = "Configure a valid $provider credential before sending an embedding request.",
+    ),
+    tier = tierDecision.tier,
+    endpoint = endpoint,
+  )
+}
+
+/** Native Gemini embedContent transport. It never enters the chat GenerateContent path. */
+@Singleton
+class GeminiDeveloperEmbeddingInferenceSource @Inject constructor(
+  private val httpClient: HttpClient,
+  private val credentials: CloudCredentialStore,
+  private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
+) : CloudEmbeddingInferenceSource {
+  override suspend fun embed(request: CloudEmbeddingRequest): CloudEmbeddingResult {
+    val preflight = preflightCloudEmbeddingRequest(
+      request, CloudProvider.GEMINI_DEVELOPER, credentials, accountEligibilityChecker,
+    )
+    val response = httpClient.post(preflight.endpoint) {
+      contentType(ContentType.Application.Json)
+      setBody(CloudEmbeddingProviderProtocol.geminiRequest(request).toString())
+      header("x-goog-api-key", preflight.apiKey)
+      header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+    }
+    if (!response.status.isSuccess()) {
+      val body = response.bodyAsText()
+      throw CloudProviderException(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        statusCode = response.status.value,
+        message = "Gemini embedding request failed (HTTP ${response.status.value}).",
+        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
+    return CloudEmbeddingProviderProtocol.parseGeminiResponse(
+      body = response.bodyAsText(),
+      requestedModelId = request.model.id,
+    )
+  }
+}
+
+/** Native OpenRouter /embeddings transport, isolated from Chat Completions. */
+@Singleton
+class OpenRouterEmbeddingInferenceSource @Inject constructor(
+  private val httpClient: HttpClient,
+  private val credentials: CloudCredentialStore,
+  private val accountEligibilityChecker: CloudRuntimeAccountEligibilityChecker,
+) : CloudEmbeddingInferenceSource {
+  override suspend fun embed(request: CloudEmbeddingRequest): CloudEmbeddingResult {
+    val preflight = preflightCloudEmbeddingRequest(
+      request, CloudProvider.OPENROUTER, credentials, accountEligibilityChecker,
+    )
+    val body = CloudEmbeddingProviderProtocol.openRouterRequest(request)
+    val guardedBody = if (preflight.tier == CloudEffectiveTier.FREE) {
+      kotlinx.serialization.json.buildJsonObject {
+        body.forEach { (key, value) -> put(key, value) }
+        putJsonObject("provider") {
+          put("allow_fallbacks", false)
+          putJsonObject("max_price") {
+            put("prompt", 0.0)
+            put("completion", 0.0)
+            put("request", 0.0)
+            put("image", 0.0)
+          }
+        }
+      }
+    } else body
+    val response = httpClient.post(preflight.endpoint) {
+      contentType(ContentType.Application.Json)
+      setBody(guardedBody.toString())
+      header(HttpHeaders.Authorization, "Bearer ${preflight.apiKey}")
+      header("HTTP-Referer", "https://github.com/bv9522/gallery")
+      header("X-Title", "Google AI Edge Gallery")
+      header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+    }
+    if (!response.status.isSuccess()) {
+      throw CloudProviderException(
+        provider = CloudProvider.OPENROUTER,
+        statusCode = response.status.value,
+        message = "OpenRouter embedding request failed (HTTP ${response.status.value}).",
+        retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+        providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
+      )
+    }
+    return CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
+      body = response.bodyAsText(),
+      requestedModelId = request.model.id,
+    )
+  }
+}
