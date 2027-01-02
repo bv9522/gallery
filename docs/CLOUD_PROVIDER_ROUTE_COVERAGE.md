@@ -68,7 +68,7 @@ No live provider request or build/test validation was performed for this invento
 
 ## CAP-3 implementation priorities
 
-1. Complete generic semantic-ID discovery and route-specific dispatch across inference sources (route definitions and adapter coverage are now enum-independent).
+1. Integrate semantic-ID-first discovery into the capability resolver/projections and inference-source preflight; route definitions and discovery now accept semantic IDs without enum placeholders.
 2. Migrate request/response parsers and media transport onto the typed artifact result contracts.
 3. Implement embeddings as the first dedicated non-chat route family (Gemini embedContent,
    OpenRouter /embeddings) where exact model and provider evidence permits.
