@@ -10,7 +10,8 @@ import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag\nimport androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -87,7 +88,8 @@ class CloudModelPickerPricingFilterInstrumentedTest {
     composeRule.onNodeWithTag("filter_option_PRICING_FREE").assertExists()
     composeRule.onNodeWithTag("filter_option_PRICING_PAID").assertExists()
     composeRule.onNodeWithTag("filter_option_PRICING_UNKNOWN").assertDoesNotExist()
-    assertEquals(1, composeRule.onAllNodesWithTag("filter_option_PRICING_FREE").fetchSemanticsNodes().size +\n      composeRule.onAllNodesWithTag("filter_option_PRICING_PAID").fetchSemanticsNodes().size)
+    assertEquals(2, composeRule.onAllNodesWithTag("filter_option_PRICING_FREE").fetchSemanticsNodes().size +
+      composeRule.onAllNodesWithTag("filter_option_PRICING_PAID").fetchSemanticsNodes().size)
   }
 
   @Test
