@@ -20,11 +20,30 @@ import kotlinx.serialization.json.contentOrNull
  * OpenRouter provider.max_price only bounds prompt, completion, request, and image prices.
  * Reject Free dispatch when the current operation has an auxiliary charge that max_price cannot
  * bound, when conditional pricing overrides exist, or when a future pricing key is unknown.
+ *
+ * Auxiliary prices are independently freshness-sensitive: a stale zero is not proof that the
+ * corresponding charge is still zero. Source details remain available for audit, but stale
+ * normalized prices cannot authorize a Free request.
  */
-internal fun openRouterFreePricingGuard(model: CloudModel, operation: CloudOperation): String? {
-  val raw = model.pricing.otherRatesJson ?: return null
-  val rates = runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
-    ?: return "OpenRouter auxiliary pricing metadata is malformed; Gallery cannot verify a zero-cost route."
+internal fun openRouterFreePricingGuard(
+  model: CloudModel,
+  operation: CloudOperation,
+  nowEpochMillis: Long = System.currentTimeMillis(),
+): String? {
+  val rawRates = model.pricing.otherRatesJson
+  val rates = when {
+    rawRates != null -> runCatching { Json.parseToJsonElement(rawRates) as? JsonObject }.getOrNull()
+      ?: return "OpenRouter auxiliary pricing metadata is malformed; Gallery cannot verify a zero-cost route."
+    model.pricing.sourceDetailsJson != null -> {
+      val sourcePricing = runCatching {
+        Json.parseToJsonElement(model.pricing.sourceDetailsJson) as? JsonObject
+      }.getOrNull() ?: return "OpenRouter source pricing metadata is malformed; Gallery cannot verify a zero-cost route."
+      JsonObject(sourcePricing.filterKeys { it !in setOf("prompt", "completion") })
+    }
+    else -> return null
+  }
+  if (rates.isEmpty()) return null
+
   val relevantUnboundedKeys = when (operation.inputModality) {
     ModelModality.AUDIO -> setOf("audio", "input_audio_cache")
     ModelModality.IMAGE -> setOf("image_token")
@@ -33,11 +52,28 @@ internal fun openRouterFreePricingGuard(model: CloudModel, operation: CloudOpera
     ModelModality.EMBEDDING -> setOf("embedding")
     ModelModality.TEXT, null -> emptySet()
   } + setOf("web_search")
+  val universallyRelevantKeys = setOf(
+    "input_cache_read", "input_cache_write", "input_cache_write_1h", "internal_reasoning",
+  )
   val knownKeys = setOf(
     "audio", "audio_output", "image_output", "image_token", "input_audio_cache",
     "input_cache_read", "input_cache_write", "input_cache_write_1h", "internal_reasoning",
     "image", "request", "web_search", "video", "file", "document", "embedding", "discount", "overrides",
   )
+  val hasRelevantUnboundedPrice = rates.keys.any { key ->
+    key !in setOf("discount", "audio_output", "image_output", "image", "request") &&
+      (key in relevantUnboundedKeys || key in universallyRelevantKeys ||
+        key !in knownKeys || (key == "overrides" && (rates[key] as? JsonArray)?.isNotEmpty() == true))
+  }
+  if (hasRelevantUnboundedPrice && !cloudEvidenceObservationIsFresh(
+      model.pricingEvidenceObservedAtEpochMillis(),
+      nowEpochMillis,
+      CloudEvidenceField.PRICING,
+    )
+  ) {
+    return "OpenRouter auxiliary pricing evidence is stale, missing, or future-dated; Gallery cannot authorize this Free operation."
+  }
+
   for ((key, value) in rates) {
     when {
       key == "discount" || key == "audio_output" || key == "image_output" ||
@@ -52,8 +88,7 @@ internal fun openRouterFreePricingGuard(model: CloudModel, operation: CloudOpera
       key !in knownKeys -> {
         return "OpenRouter reports an unrecognized auxiliary price '$key'; Gallery cannot safely authorize this Free operation."
       }
-      key in relevantUnboundedKeys ||
-        key in setOf("input_cache_read", "input_cache_write", "input_cache_write_1h", "internal_reasoning") -> {
+      key in relevantUnboundedKeys || key in universallyRelevantKeys -> {
         val price = when (value) {
           is JsonPrimitive -> value.contentOrNull?.toDoubleOrNull()
           else -> null
