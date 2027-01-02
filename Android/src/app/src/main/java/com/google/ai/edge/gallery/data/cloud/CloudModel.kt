@@ -210,6 +210,8 @@ data class CloudModel(
   val paidUsageEnabled: Boolean = false,
   /** Tier locked by the Picker; dispatch must never silently upgrade a selected Free route. */
   val selectedEffectiveTier: CloudEffectiveTier? = null,
+  /** One-way fingerprint of the credential whose entitlement snapshot accompanied this selection. */
+  val selectedCredentialFingerprint: String? = null,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */
