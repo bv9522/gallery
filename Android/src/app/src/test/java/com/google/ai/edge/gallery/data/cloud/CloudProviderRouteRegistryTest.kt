@@ -86,7 +86,16 @@ class CloudProviderRouteRegistryTest {
       operation = null,
       semanticOperationId = "text-conversation",
       implementationStatus = GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED,
-      testCoverage = GalleryAdapterTestCase.entries.toSet(),
+      testCoverage = setOf(
+        GalleryAdapterTestCase.OPENROUTER_ACCESS_FAILURE,
+        GalleryAdapterTestCase.OPENROUTER_STREAM_TERMINATION,
+        GalleryAdapterTestCase.OPENROUTER_RETRY_BOUNDARY,
+        GalleryAdapterTestCase.CANCELLATION_BOUNDARY,
+        GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM,
+        GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
+        GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM,
+        GalleryAdapterTestCase.OPENROUTER_TOOL_JSON,
+      ),
     )
 
     assertEquals(null, adapter.operation)
