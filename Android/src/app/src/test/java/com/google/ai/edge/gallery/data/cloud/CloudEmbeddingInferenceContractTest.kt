@@ -99,7 +99,7 @@ class CloudEmbeddingInferenceContractTest {
       model = model(CloudProvider.GEMINI_DEVELOPER),
       parts = listOf(
         CloudEmbeddingInputPart.Text("Summarize the sound"),
-        CloudEmbeddingInputPart.InlineMedia("audio/mpeg", byteArrayOf(1, 2, 3)),
+        CloudEmbeddingInputPart.InlineMedia("audio/mpeg", byteArrayOf(1, 2, 3), durationMillis = 30_000L),
       ),
       semanticOperationId = "audio-embedding",
       outputDimensionality = 1024,
@@ -169,6 +169,77 @@ class CloudEmbeddingInferenceContractTest {
     assertEquals(listOf(0.25, 0.5), single.embeddings.single().values)
     assertEquals(2, batch.embeddings.size)
     assertEquals(2, batch.embeddings.first().dimensions)
+  }
+
+
+  @Test
+  fun geminiEmbedding2EnforcesDocumentedMultimodalMediaLimits() {
+    val webpImage = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("image/webp", byteArrayOf(1))),
+      semanticOperationId = "image-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(webpImage)
+    }
+
+    val tooManyImages = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = (1..7).map { CloudEmbeddingInputPart.InlineMedia("image/png", byteArrayOf(it.toByte())) },
+      semanticOperationId = "image-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(tooManyImages)
+    }
+
+    val audioWithoutDuration = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("audio/wav", byteArrayOf(1))),
+      semanticOperationId = "audio-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(audioWithoutDuration)
+    }
+
+    val longVideo = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("video/mp4", byteArrayOf(1), durationMillis = 120_001L)),
+      semanticOperationId = "video-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(longVideo)
+    }
+
+    val oversizedPdf = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("application/pdf", byteArrayOf(1), pageCount = 7)),
+      semanticOperationId = "document-embedding",
+    )
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.geminiRequest(oversizedPdf)
+    }
+  }
+
+  @Test
+  fun embeddingParsersRejectMalformedOrIncompleteVectorCollections() {
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
+        body = """{"model":"m","data":[{"index":0,"embedding":[0.1]},{"index":2,"embedding":[0.2]}]}""",
+        requestedModelId = "m",
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
+        body = """{"model":"m","data":[{"embedding":[0.1]}]}""",
+        requestedModelId = "m",
+      )
+    }
+    assertThrows(IllegalStateException::class.java) {
+      CloudEmbeddingProviderProtocol.parseGeminiResponse(
+        body = """{"embeddings":[{"values":[0.1]},null]}""",
+        requestedModelId = "gemini-embedding-2",
+      )
+    }
   }
 
   @Test
