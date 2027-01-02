@@ -113,7 +113,7 @@ These sources inform coverage but are not treated as exhaustive inventories:
 
 ## Current scope caveat
 
-Catalogue v1 includes an initial set of text, image, audio, video, document, 3D, spatial, and
+Catalogue v2 includes an initial set of text, image, audio, video, document, 3D, spatial, and
 Gallery-tool operations. It is not yet validated as complete against all current Gemini and
 OpenRouter model/endpoint offerings. CAP-3 inventories and implements provider routes; CAP-4
 reconciles exact-model evidence against this catalogue and identifies additions/gaps. This
