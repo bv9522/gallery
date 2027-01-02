@@ -43,6 +43,7 @@ data class CloudCatalogUiState(
   val loadingAccountEntitlements: Set<CloudProvider> = emptySet(),
   val accountEntitlementErrors: Map<CloudProvider, String> = emptyMap(),
   val paidUsageEnabledProviders: Set<CloudProvider> = emptySet(),
+  val credentialFingerprints: Map<CloudProvider, String> = emptyMap(),
   val recentManifests: List<CloudPickerChangeManifest> = emptyList(),
   val activeManifest: CloudPickerChangeManifest? = null,
   val savingManifestAction: Boolean = false,
@@ -80,7 +81,10 @@ class CloudModelCatalogViewModel @Inject constructor(
       },
       paidUsageEnabledProviders = CloudProvider.entries.filterTo(mutableSetOf()) {
         credentialStore.getApiKey(it) != null && credentialStore.isPaidUsageEnabled(it)
-      }
+      },
+      credentialFingerprints = CloudProvider.entries.mapNotNull { provider ->
+        credentialStore.getApiKey(provider)?.let { provider to cloudCredentialFingerprint(it) }
+      }.toMap()
     )
   )
   val uiState: StateFlow<CloudCatalogUiState> = _uiState.asStateFlow()
@@ -118,6 +122,8 @@ class CloudModelCatalogViewModel @Inject constructor(
     _uiState.update { state ->
       state.copy(
         paidUsageEnabledProviders = state.paidUsageEnabledProviders - provider,
+        credentialFingerprints = state.credentialFingerprints +
+          (provider to cloudCredentialFingerprint(apiKey.trim())),
         configuredProviders = state.configuredProviders + provider,
         loadingProviders = state.loadingProviders - provider,
         errors = state.errors - provider,
@@ -138,6 +144,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     _uiState.update { state ->
       state.copy(
         paidUsageEnabledProviders = state.paidUsageEnabledProviders - provider,
+        credentialFingerprints = state.credentialFingerprints - provider,
         configuredProviders = state.configuredProviders - provider,
         loadingProviders = state.loadingProviders - provider,
         snapshots = state.snapshots - provider,
