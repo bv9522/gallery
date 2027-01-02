@@ -161,6 +161,9 @@ interface CloudEmbeddingInferenceSource {
 internal object CloudEmbeddingProviderProtocol {
   fun openRouterRequest(request: CloudEmbeddingRequest): JsonObject {
     require(request.model.provider == CloudProvider.OPENROUTER)
+    require(request.providerTaskType == null && request.providerTitle == null) {
+      "OpenRouter input_type/title options require exact-model parameter evidence and are not yet enabled."
+    }
     require(request.semanticOperationId in setOf("text-embedding", "image-embedding")) {
       "OpenRouter's current embedding adapter supports only verified text/image operation families."
     }
@@ -207,7 +210,6 @@ internal object CloudEmbeddingProviderProtocol {
         }
       }
       request.outputDimensionality?.let { put("dimensions", it) }
-      request.providerTaskType?.let { put("input_type", it) }
     }
   }
 
