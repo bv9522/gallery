@@ -63,6 +63,9 @@ internal fun resolveCloudEffectiveTier(
   // a funded account, or a separate documented free-tier claim.
   val zeroRateIsUsable = pricing.classification == PricingClass.FREE &&
     pricing.requiresFundedAccount == false
+  val explicitOpenRouterFreeRoute = model.provider == CloudProvider.OPENROUTER &&
+    (model.id.endsWith(":free", ignoreCase = true) ||
+      model.id.equals("openrouter/free", ignoreCase = true))
   val freeRouteAvailable = when (model.provider) {
     // Gemini uses the same model endpoint for free and paid project tiers. A documented free
     // tier alone cannot prove that a billing-enabled project will remain on a no-charge route.
@@ -75,7 +78,7 @@ internal fun resolveCloudEffectiveTier(
           freshEntitlement.generativeLanguageApiEnabled == true &&
           freshEntitlement.apiKeyAllowedForGenerativeLanguage != false)
     CloudProvider.OPENROUTER ->
-      freeTierDocumented || zeroRateIsUsable
+      explicitOpenRouterFreeRoute || freeTierDocumented || zeroRateIsUsable
   }
   val paidAccessVerified = when (model.provider) {
     CloudProvider.GEMINI_DEVELOPER ->
@@ -91,10 +94,6 @@ internal fun resolveCloudEffectiveTier(
         freshEntitlement.keySpendRemainingUsd?.let { it > 0.0 } != false &&
         freshEntitlement.effectiveBudgetRemainingUsd?.let { it > 0.0 } != false
   }
-
-  val explicitOpenRouterFreeRoute = model.provider == CloudProvider.OPENROUTER &&
-    (model.id.endsWith(":free", ignoreCase = true) ||
-      model.id.equals("openrouter/free", ignoreCase = true))
 
   // The Picker locks the chosen tier into the selected model. Revalidation may reject that tier
   // if evidence changes, but it must never silently upgrade Free to Paid or downgrade Paid.
