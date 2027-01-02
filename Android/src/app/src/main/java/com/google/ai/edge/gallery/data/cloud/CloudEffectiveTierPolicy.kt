@@ -1,0 +1,120 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+/** Effective route tier after catalog evidence, account access, and explicit spending consent. */
+enum class CloudEffectiveTier {
+  FREE,
+  PAID,
+  UNKNOWN,
+}
+
+/**
+ * A dispatch decision for one exact provider/model identity.
+ *
+ * [routeModelId] is deliberately the provider's canonical ID. The policy never rewrites a model
+ * ID, substitutes a paid/free alias, or selects a fallback endpoint.
+ */
+data class CloudEffectiveTierDecision(
+  val tier: CloudEffectiveTier,
+  val routeModelId: String,
+  val requiresPaidUsageConsent: Boolean,
+  val mayDispatch: Boolean,
+  val explanation: String,
+)
+
+/**
+ * Resolves effective tier conservatively. A documented free tier remains usable while paid access
+ * is unknown or spending consent is off. Paid routing requires fresh provider evidence, exact-model
+ * account access, and explicit paid-usage consent. Unknown evidence never becomes Free or Paid.
+ */
+internal fun resolveCloudEffectiveTier(
+  model: CloudModel,
+  entitlement: CloudAccountEntitlementSnapshot?,
+  exactModelAccountAccess: CapabilitySupport,
+  paidUsageEnabled: Boolean,
+  nowEpochMillis: Long = System.currentTimeMillis(),
+): CloudEffectiveTierDecision {
+  val pricing = model.currentAt(nowEpochMillis).pricing
+  val freshEntitlement = entitlement
+    ?.takeIf { it.provider == model.provider && it.isFreshAt(nowEpochMillis) }
+  val freeTierDocumented =
+    pricing.freeTierEvidence.availability == CloudFreeTierAvailability.AVAILABLE &&
+      pricing.freeTierEvidence.observedAtEpochMillis?.let {
+        it <= nowEpochMillis && nowEpochMillis - it <= CLOUD_PRICING_EVIDENCE_MAX_AGE_MILLIS
+      } == true
+  val zeroRateIsUsable = pricing.classification == PricingClass.FREE &&
+    pricing.requiresFundedAccount != true
+  val freeRouteAvailable = freeTierDocumented || zeroRateIsUsable
+  val paidAccessVerified = when (model.provider) {
+    CloudProvider.GEMINI_DEVELOPER ->
+      freshEntitlement?.paidTierAccess == CloudPaidTierAccess.ENABLED &&
+        freshEntitlement.projectBillingEnabled == true &&
+        freshEntitlement.generativeLanguageApiEnabled == true &&
+        freshEntitlement.apiKeyAllowedForGenerativeLanguage != false
+    CloudProvider.OPENROUTER ->
+      exactModelAccountAccess == CapabilitySupport.SUPPORTED &&
+        freshEntitlement?.verificationStatus == CloudAccountVerificationStatus.VERIFIED &&
+        freshEntitlement.paidUsageReadiness != CloudPaidUsageReadiness.BLOCKED &&
+        freshEntitlement.keySpendRemainingUsd?.let { it > 0.0 } != false &&
+        freshEntitlement.effectiveBudgetRemainingUsd?.let { it > 0.0 } != false
+  }
+
+  if (freeRouteAvailable && !paidUsageEnabled) {
+    return CloudEffectiveTierDecision(
+      tier = CloudEffectiveTier.FREE,
+      routeModelId = model.id,
+      requiresPaidUsageConsent = false,
+      mayDispatch = true,
+      explanation = "A documented or explicitly zero-priced free route is available. Paid usage is not enabled.",
+    )
+  }
+  if (freeRouteAvailable && !paidAccessVerified) {
+    return CloudEffectiveTierDecision(
+      tier = CloudEffectiveTier.FREE,
+      routeModelId = model.id,
+      requiresPaidUsageConsent = false,
+      mayDispatch = true,
+      explanation = "Paid access is not verified; Gallery retains the free route and will not upgrade it.",
+    )
+  }
+  if (paidAccessVerified && paidUsageEnabled &&
+    (pricing.classification == PricingClass.PAID ||
+      pricing.freeTierEvidence.availability == CloudFreeTierAvailability.AVAILABLE)
+  ) {
+    return CloudEffectiveTierDecision(
+      tier = CloudEffectiveTier.PAID,
+      routeModelId = model.id,
+      requiresPaidUsageConsent = true,
+      mayDispatch = true,
+      explanation = "Paid access is verified for this provider/model and paid usage is explicitly enabled.",
+    )
+  }
+  return CloudEffectiveTierDecision(
+    tier = CloudEffectiveTier.UNKNOWN,
+    routeModelId = model.id,
+    requiresPaidUsageConsent = true,
+    mayDispatch = false,
+    explanation = when {
+      !paidAccessVerified -> "Paid access is not verified for this provider/model. No paid request will be sent."
+      !paidUsageEnabled -> "Paid access is verified, but paid usage is not enabled. No paid request will be sent."
+      else -> "Pricing or tier evidence is incomplete. No request will be sent."
+    },
+  )
+}
+
+private const val CLOUD_PRICING_EVIDENCE_MAX_AGE_MILLIS = 30L * 24L * 60L * 60L * 1000L
