@@ -317,6 +317,18 @@ data class CloudInterfaceEligibility(
   val reasons: List<String>,
 )
 
+data class CloudSemanticOperationDiscovery(
+  val provider: CloudProvider,
+  val exactModelId: String?,
+  val semanticOperationId: String,
+  val modelCapability: CloudCapabilityEvidence,
+  val providerOperation: CloudCapabilityEvidence,
+  val adapter: GalleryAdapterContract?,
+  val accountAccess: CloudCapabilityEvidence,
+  val eligible: Boolean,
+  val reasons: List<String>,
+)
+
 /**
  * Joins exact-model facts, provider exposure, and end-to-end Gallery adapters. Results are
  * recomputed per query so a Registry refresh or adapter registration cannot leave stale eligibility.
@@ -437,6 +449,211 @@ class CloudCapabilityDiscoveryEngine(
       accountAccess = accountAccess,
       eligible = eligible,
       reasons = if (eligible) listOf("Exact model capability, provider operation, and tested Gallery adapter are verified.") else reasons,
+    )
+  }
+
+  /**
+   * Semantic-ID-first discovery for catalogue operations that have no legacy CloudOperation
+   * enum equivalent. It deliberately requires exact operation evidence and an exact provider
+   * route plus a complete tested adapter; modality overlap alone never proves the task.
+   */
+  fun discover(
+    model: CloudModel,
+    semanticOperationId: String,
+    routeId: String? = null,
+  ): CloudSemanticOperationDiscovery {
+    val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
+    val operation = CloudOperationCatalogue.default.get(semanticOperationId)
+    if (operation == null) {
+      val unknown = evidence(
+        CloudEvidenceStatus.UNKNOWN, identity,
+        explanation = "Semantic operation '$semanticOperationId' is not registered in the operation catalogue.",
+      )
+      return CloudSemanticOperationDiscovery(
+        model.provider, model.id.takeIf(String::isNotBlank), semanticOperationId,
+        unknown, unknown, null, accountAccessEvidence(model, identity), false,
+        listOf(unknown.explanation),
+      )
+    }
+
+    val staleIdentity = model.operationEvidenceModelIdentity?.let { owner ->
+      identity == null || owner != identity
+    } == true
+    val metadata = model.registryMetadata?.takeIf { it.exactModelId == model.id }
+    val operationField = metadata?.fieldEvidence?.get("operation:$semanticOperationId")
+    val fieldFresh = metadata != null && operationField != null &&
+      fieldEvidenceIsFresh(metadata, operationField, fieldFreshnessPolicy("operation:$semanticOperationId"))
+    val fieldStatus = operationField?.status?.uppercase()
+    val modelStatus = when {
+      staleIdentity || identity == null -> CloudEvidenceStatus.UNKNOWN
+      operationField == null || !fieldFresh -> CloudEvidenceStatus.UNKNOWN
+      operationField.confidence.equals("HIGH", ignoreCase = true).not() -> CloudEvidenceStatus.INFERRED
+      fieldStatus in VERIFIED_EVIDENCE_STATUSES -> CloudEvidenceStatus.VERIFIED
+      fieldStatus in setOf("UNSUPPORTED", "NOT_SUPPORTED", "EXPLICITLY_UNSUPPORTED") ->
+        CloudEvidenceStatus.UNSUPPORTED
+      else -> CloudEvidenceStatus.UNKNOWN
+    }
+    val modelExplanation = when (modelStatus) {
+      CloudEvidenceStatus.VERIFIED -> "Fresh, high-confidence exact-model Registry evidence verifies operation:$semanticOperationId."
+      CloudEvidenceStatus.UNSUPPORTED -> "Fresh, high-confidence exact-model Registry evidence explicitly excludes operation:$semanticOperationId."
+      CloudEvidenceStatus.INFERRED -> "Exact-model operation evidence is not high confidence; inference cannot enable this operation."
+      else -> when {
+        staleIdentity -> "Cached operation evidence belongs to a different exact model identity."
+        identity == null -> "Exact provider/model identity is missing."
+        metadata == null -> "Exact-model Registry metadata is missing or belongs to another model ID."
+        operationField == null -> "No exact-model operation:$semanticOperationId evidence exists; modality overlap is insufficient."
+        !fieldFresh -> "Exact-model operation:$semanticOperationId evidence is stale, future-dated, or has no valid timestamp."
+        else -> "Exact-model operation:$semanticOperationId evidence is unresolved or conflicting."
+      }
+    }
+    val modelEvidence = evidence(
+      modelStatus, identity, operationField?.sources.orEmpty(), modelExplanation,
+    )
+
+    val providerDefinition = if (routeId == null) {
+      providers.definition(model.provider, semanticOperationId)
+    } else {
+      providers.definition(model.provider, semanticOperationId, routeId)
+    }
+    val providerEvidence = when {
+      staleIdentity || identity == null -> evidence(
+        CloudEvidenceStatus.UNKNOWN, identity,
+        explanation = "Provider route evidence cannot be joined to a current exact model identity.",
+      )
+      providerDefinition == null -> evidence(
+        CloudEvidenceStatus.UNKNOWN, identity,
+        explanation = "No unique provider route is registered for semantic operation $semanticOperationId.",
+      )
+      providerDefinition.endpointTemplate.isNullOrBlank() -> evidence(
+        CloudEvidenceStatus.UNKNOWN, identity, listOf(providerDefinition.evidenceSource),
+        "The registered provider route has no executable endpoint.",
+      )
+      model.provider == CloudProvider.GEMINI_DEVELOPER && providerDefinition.exactModelMethods.isNotEmpty() -> {
+        val matched = providerDefinition.exactModelMethods.intersect(model.supportedGenerationMethods)
+        val status = when {
+          !model.generationMethodsReported -> CloudEvidenceStatus.UNKNOWN
+          matched.isNotEmpty() -> CloudEvidenceStatus.VERIFIED
+          else -> CloudEvidenceStatus.UNSUPPORTED
+        }
+        evidence(
+          status, identity, listOf(providerDefinition.evidenceSource),
+          if (matched.isNotEmpty()) "Exact Gemini model exposes ${matched.sorted().joinToString()} for $semanticOperationId."
+          else if (!model.generationMethodsReported) "Gemini did not report exact-model generation methods."
+          else "Exact Gemini model does not expose the required provider method for $semanticOperationId.",
+        )
+      }
+      model.provider == CloudProvider.OPENROUTER ->
+        openRouterSemanticRouteEvidence(model, identity, semanticOperationId, operation, providerDefinition)
+      else -> evidence(
+        modelStatus, identity, listOf(providerDefinition.evidenceSource) + modelEvidence.sources,
+        "Provider route is registered; exact operation evidence remains the limiting model gate.",
+      )
+    }
+
+    val adapter = if (routeId == null) {
+      adapters.contract(model.provider, semanticOperationId)
+    } else {
+      adapters.contract(model.provider, semanticOperationId, routeId)
+    }
+    val adapterReady = adapter?.completeAndTested == true
+    val accountAccess = accountAccessEvidence(model, identity)
+    val reasons = buildList {
+      if (modelStatus != CloudEvidenceStatus.VERIFIED) add(modelExplanation)
+      if (providerEvidence.status != CloudEvidenceStatus.VERIFIED) add(providerEvidence.explanation)
+      if (!adapterReady) add(
+        if (adapter == null) "No Gallery adapter is registered for this exact semantic operation and route."
+        else "Gallery adapter is not complete and fully covered by required operation tests."
+      )
+    }.distinct()
+    val eligible = identity != null && !staleIdentity &&
+      modelStatus == CloudEvidenceStatus.VERIFIED &&
+      providerEvidence.status == CloudEvidenceStatus.VERIFIED &&
+      adapterReady
+    return CloudSemanticOperationDiscovery(
+      provider = model.provider,
+      exactModelId = model.id.takeIf(String::isNotBlank),
+      semanticOperationId = semanticOperationId,
+      modelCapability = modelEvidence,
+      providerOperation = providerEvidence,
+      adapter = adapter,
+      accountAccess = accountAccess,
+      eligible = eligible,
+      reasons = if (eligible) listOf(
+        "Exact-model semantic capability, provider route, and complete tested Gallery adapter are verified."
+      ) else reasons,
+    )
+  }
+
+  private fun openRouterSemanticRouteEvidence(
+    model: CloudModel,
+    identity: String?,
+    semanticOperationId: String,
+    operation: CloudOperationDefinition,
+    route: ProviderOperationDefinition,
+  ): CloudCapabilityEvidence {
+    val metadata = model.registryMetadata
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact-model OpenRouter endpoint metadata is missing.")
+    val field = resolveEvidenceField(metadata, "supported_parameters_and_endpoints")
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact-model OpenRouter endpoint evidence is missing.")
+    val sources = field.sources
+    if (field.status.contains("CONFLICT", ignoreCase = true) ||
+      !fieldEvidenceIsFresh(metadata, field, ENDPOINT_FRESHNESS) ||
+      field.confidence.equals("LOW", true) ||
+      field.status.uppercase() !in VERIFIED_EVIDENCE_STATUSES
+    ) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+        "Exact-model OpenRouter endpoint evidence is conflicting, stale, or not independently verified.")
+    }
+    val apiRoot = runCatching {
+      Json.parseToJsonElement(metadata.providerApiCapabilitiesJson) as? JsonObject
+    }.getOrNull() ?: return evidence(
+      CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API capability JSON is malformed.",
+    )
+    val methods = (apiRoot["api_methods"] as? JsonArray)?.let(::parseStringArray)
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model OpenRouter API methods are missing.")
+    if (methods.distinct().size != methods.size) return evidence(
+      CloudEvidenceStatus.UNKNOWN, identity, sources, "Duplicate OpenRouter endpoint claims are ambiguous.",
+    )
+    val path = route.endpointTemplate?.substringAfter("openrouter.ai", "")
+      ?.substringBefore("?")?.takeIf { it.startsWith("$OPENROUTER_API_PREFIX/") }
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Registered OpenRouter route has no recognized API path.")
+    val routeMatchesOperation = when (path) {
+      "$OPENROUTER_API_PREFIX/embeddings" -> semanticOperationId.endsWith("-embedding")
+      "$OPENROUTER_API_PREFIX/chat/completions" -> semanticOperationId in setOf(
+        "text-conversation", "text-analysis", "text-generation",
+        "image-question-answering", "audio-transcription", "video-understanding", "document-understanding",
+      )
+      else -> false
+    }
+    if (!routeMatchesOperation) return evidence(
+      CloudEvidenceStatus.UNKNOWN, identity, sources,
+      "OpenRouter route $path is not registered as an execution route for $semanticOperationId.",
+    )
+    if (path !in methods) return evidence(
+      CloudEvidenceStatus.UNKNOWN, identity, sources,
+      "Exact-model endpoint evidence does not list selected route $path.",
+    )
+    val requiredInputs = operation.inputs.mapNotNull { it.modality }.toSet()
+    val requiredOutputs = operation.outputs.mapNotNull { it.modality }.toSet()
+    if (!requiredInputs.all { it in model.capabilities.inputModalities } ||
+      !requiredOutputs.all { it in model.capabilities.outputModalities }
+    ) return evidence(
+      CloudEvidenceStatus.UNSUPPORTED, identity, sources,
+      "Exact-model modality metadata does not satisfy the catalogue ports for $semanticOperationId.",
+    )
+    if (path == "$OPENROUTER_API_PREFIX/chat/completions") {
+      val parameters = (apiRoot["supported_parameters"] as? JsonArray)?.let(::parseStringArray)
+        ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Exact-model supported parameters are missing.")
+      if (parameters.distinct().size != parameters.size ||
+        parameters.none { it in setOf("max_tokens", "max_completion_tokens", "temperature", "top_p") }
+      ) return evidence(
+        CloudEvidenceStatus.UNKNOWN, identity, sources,
+        "Exact-model Chat Completions metadata does not establish a Gallery-compatible request parameter.",
+      )
+    }
+    return evidence(
+      CloudEvidenceStatus.VERIFIED, identity, sources,
+      "Fresh exact-model endpoint evidence lists $path and catalogue ports match $semanticOperationId.",
     )
   }
 
