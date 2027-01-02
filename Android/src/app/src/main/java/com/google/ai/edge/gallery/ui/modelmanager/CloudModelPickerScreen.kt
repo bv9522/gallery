@@ -117,6 +117,8 @@ fun CloudModelPickerScreen(
         }
       } catch (error: ApiException) {
         viewModel.reportGoogleCloudAuthorizationError("Google Cloud authorization failed (code ${error.statusCode}).")
+      } catch (_: Exception) {
+        viewModel.reportGoogleCloudAuthorizationError("Google Cloud authorization result could not be processed.")
       }
     }
   }
