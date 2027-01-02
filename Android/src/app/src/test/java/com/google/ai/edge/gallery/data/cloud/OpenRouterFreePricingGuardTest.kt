@@ -65,18 +65,46 @@ class OpenRouterFreePricingGuardTest {
   }
 
   @Test
+  fun staleOrUndatedAuxiliaryPricesCannotAuthorizeAFreeOperation() {
+    val now = System.currentTimeMillis()
+    assertNotNull(openRouterFreePricingGuard(
+      model("""{"input_cache_read":"0"}""", now - 31L * 24L * 60L * 60L * 1000L),
+      CloudOperation.TEXT_CONVERSATION,
+      now,
+    ))
+    assertNotNull(openRouterFreePricingGuard(
+      model("""{"internal_reasoning":"0"}""", 0L),
+      CloudOperation.TEXT_CONVERSATION,
+      now,
+    ))
+  }
+
+  @Test
+  fun staleMediaSpecificPriceDoesNotBlockUnrelatedTextButBlocksItsMediaOperation() {
+    val now = System.currentTimeMillis()
+    val staleAudio = model("""{"audio":"0"}""", now - 31L * 24L * 60L * 60L * 1000L)
+    assertNull(openRouterFreePricingGuard(staleAudio, CloudOperation.TEXT_CONVERSATION, now))
+    assertNotNull(openRouterFreePricingGuard(staleAudio, CloudOperation.AUDIO_TRANSCRIPTION, now))
+  }
+
+  @Test
   fun malformedAndUnknownFuturePriceDimensionsFailClosed() {
     assertNotNull(openRouterFreePricingGuard(model("{not-json"), CloudOperation.TEXT_CONVERSATION))
     assertNotNull(openRouterFreePricingGuard(model("""{"future_modality":"0"}"""), CloudOperation.TEXT_CONVERSATION))
   }
 
-  private fun model(otherRatesJson: String) = CloudModel(
+  private fun model(
+    otherRatesJson: String,
+    observedAtEpochMillis: Long = System.currentTimeMillis(),
+  ) = CloudModel(
     provider = CloudProvider.OPENROUTER,
     id = "vendor/model:free",
     displayName = "Free model",
+    pricingObservedAtEpochMillis = observedAtEpochMillis,
     pricing = CloudModelPricing(
       classification = PricingClass.FREE,
       requiresFundedAccount = false,
+      observedAtEpochMillis = observedAtEpochMillis,
       otherRatesJson = otherRatesJson,
       freeTierEvidence = CloudFreeTierEvidence(
         availability = CloudFreeTierAvailability.AVAILABLE,
