@@ -119,11 +119,10 @@ object CloudCapabilitySupportBridge {
     )
 
     val endpoint = providerDefinition?.endpointTemplate
-    val routeId = listOf(
-      model.provider.name.lowercase(),
-      operation.name.lowercase().replace('_', '-'),
-      endpoint ?: "unresolved-route",
-    ).joinToString(":")
+    val legacyAdapter = discovery.adapter
+    val routeId = legacyAdapter?.routeId
+      ?: providerDefinition?.routeId
+      ?: "${model.provider.name.lowercase()}:${operation.name.lowercase()}:unresolved"
     val routeIdentity = CloudProviderRouteIdentity(
       provider = model.provider,
       routeId = routeId,
@@ -150,7 +149,6 @@ object CloudCapabilitySupportBridge {
         ?: "No provider route definition exists for this legacy operation.",
     )
 
-    val legacyAdapter = discovery.adapter
     val adapterState = when {
       legacyAdapter == null -> CloudAdapterImplementationState.NOT_IMPLEMENTED
       legacyAdapter.implementationStatus == GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED ->
