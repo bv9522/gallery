@@ -34,22 +34,7 @@ data class CloudCapabilitySupportRecordSet(
 }
 
 object CloudCapabilitySupportBridge {
-  private val operationIds = mapOf(
-    CloudOperation.TEXT_CONVERSATION to "text-conversation",
-    CloudOperation.TEXT_ANALYSIS to "text-analysis",
-    CloudOperation.TEXT_GENERATION to "text-generation",
-    CloudOperation.IMAGE_UNDERSTANDING to "image-question-answering",
-    CloudOperation.IMAGE_EDITING to "image-editing",
-    CloudOperation.IMAGE_GENERATION to "image-generation",
-    CloudOperation.AUDIO_TRANSCRIPTION to "audio-transcription",
-    CloudOperation.AUDIO_EDITING to "audio-editing",
-    CloudOperation.AUDIO_GENERATION to "audio-generation",
-    CloudOperation.VIDEO_ANALYSIS to "video-understanding",
-    CloudOperation.VIDEO_EDITING to "video-editing",
-    CloudOperation.VIDEO_GENERATION to "video-generation",
-    CloudOperation.DOCUMENT_ANALYSIS to "document-understanding",
-    CloudOperation.EMBEDDINGS to "document-embedding",
-  )
+
 
   fun fromDiscovery(
     model: CloudModel,
@@ -58,7 +43,7 @@ object CloudCapabilitySupportBridge {
     discoveryEngine: CloudCapabilityDiscoveryEngine = CloudCapabilityDiscoveryEngine(),
     providerRegistry: ProviderOperationRegistry = ProviderOperationRegistry.default,
   ): CloudCapabilitySupportRecordSet? {
-    val operationId = operationIds[operation] ?: return null
+    val operationId = operation.catalogueOperationId()
     val discovery = discoveryEngine.discover(model, operation)
     val providerDefinition = providerRegistry.definition(model.provider, operation)
     val exactIdentity = model.id.takeIf(String::isNotBlank)
