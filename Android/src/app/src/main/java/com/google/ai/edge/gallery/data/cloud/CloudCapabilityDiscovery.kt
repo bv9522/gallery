@@ -203,7 +203,7 @@ data class GalleryAdapterContract(
 /** Runtime registry has no eligibility cache: replacement registrations are visible immediately. */
 class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emptyList()) {
   private val lock = Any()
-  private val contractsByKey = linkedMapOf<Pair<CloudProvider, CloudOperation>, GalleryAdapterContract>()
+  private val contractsByKey = linkedMapOf<Triple<CloudProvider, CloudOperation, String>, GalleryAdapterContract>()
   @Volatile private var currentVersion: Long = 0
 
   init {
@@ -213,7 +213,7 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
   val version: Long get() = currentVersion
 
   fun register(contract: GalleryAdapterContract) = synchronized(lock) {
-    contractsByKey[contract.provider to contract.operation] = contract
+    contractsByKey[Triple(contract.provider, contract.operation, contract.routeId)] = contract
     currentVersion++
   }
 
