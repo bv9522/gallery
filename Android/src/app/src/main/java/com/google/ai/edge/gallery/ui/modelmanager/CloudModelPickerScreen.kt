@@ -102,7 +102,7 @@ fun CloudModelPickerScreen(
   val state by viewModel.uiState.collectAsState()
   val context = LocalContext.current
   val googleAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
-  val googleCloudReadOnlyScopes = remember { REQUIRED_GOOGLE_CLOUD_READ_ONLY_SCOPES.map(::Scope) }
+  val googleCloudReadOnlyScopes = remember { REQUIRED_GOOGLE_CLOUD_READ_ONLY_SCOPES.map { scope -> Scope(scope) } }
   var googleAuthorizationInProgress by remember { mutableStateOf(false) }
   val googleCloudAuthorizationLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.StartIntentSenderForResult(),
