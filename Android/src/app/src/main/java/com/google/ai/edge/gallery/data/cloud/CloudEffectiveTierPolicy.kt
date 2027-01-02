@@ -74,6 +74,8 @@ internal fun resolveCloudEffectiveTier(
       model.id.equals("openrouter/auto", ignoreCase = true) ||
       model.id.endsWith(":online", ignoreCase = true) ||
       model.id.endsWith(":nitro", ignoreCase = true))
+  val openRouterFreeQuotaAvailable = model.provider != CloudProvider.OPENROUTER ||
+    freshEntitlement?.freeModelRequestsRemainingToday?.let { it > 0 } != false
   val freeRouteAvailable = when (model.provider) {
     // Gemini uses the same model endpoint for free and paid project tiers. A documented free
     // tier alone cannot prove that a billing-enabled project will remain on a no-charge route.
@@ -86,6 +88,7 @@ internal fun resolveCloudEffectiveTier(
         freshEntitlement.apiKeyAllowedForGenerativeLanguage != false
     CloudProvider.OPENROUTER ->
       !usesDynamicOpenRouterRouter &&
+        openRouterFreeQuotaAvailable &&
         (explicitOpenRouterFreeRoute || freeTierDocumented || zeroRateIsUsable)
   }
   val paidAccessVerified = when (model.provider) {
