@@ -1,8 +1,8 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 code implementation complete pending owner-side Google Cloud OAuth/IAM setup and validation. Google OAuth revocation privacy decision is documented.
+**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 code implementation complete pending owner-side Google Cloud OAuth/IAM setup and validation; Slice P3 implementation in progress. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
-**Implementation branch:** `feature/cloud-pricing-entitlement-p2`
+**Implementation branch:** `feature/cloud-pricing-entitlement-p3`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
 
 ## UI change approval policy
@@ -266,3 +266,19 @@ See [CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md](CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.m
 **Owner-side setup still required:** register the Android OAuth client for the Shizuku application ID and the installed APK's SHA-1 signing fingerprint; configure the consent screen/test-user status; grant the three documented read permissions to the authorizing Google identity; ensure the relevant Google APIs are available. Gallery cannot verify these prerequisites without the owner's Google Cloud account and installed app.
 
 **Validation still pending:** focused JVM tests, full relevant unit suite, Android compile/build, GitHub Actions workflow, and eventual S21 authorization/UI acceptance. No build, test, workflow, live provider call, OAuth prompt, or device operation was performed during this continuation. Slice P2's source implementation is complete; validation is not claimed.
+
+## P3 implementation checkpoint — 2027-01-01
+
+**Status: INITIAL POLICY FOUNDATION COMMITTED; DISPATCH AND PICKER INTEGRATION IN PROGRESS.**
+
+Started implementation on `feature/cloud-pricing-entitlement-p3`, branched from the P2 implementation.
+
+- Added a provider-neutral `CloudEffectiveTier` and `CloudEffectiveTierDecision` policy foundation. It keeps the exact provider model ID unchanged and never rewrites a model into a free/paid alias or fallback.
+- Dual-tier models resolve to Free by default when paid usage is not explicitly enabled. A documented free tier remains the safe route when paid entitlement is unknown, stale, or not verified.
+- Paid routing requires fresh provider-specific entitlement evidence, exact-model account access where applicable, available OpenRouter key/budget limits, and explicit paid-usage enablement.
+- A zero-priced catalog entry is not automatically treated as free when the source says a funded account is required. Unknown pricing/tier evidence remains blocked rather than being promoted to Free or Paid.
+- Added eight focused JVM policy tests covering default-free behavior, paid upgrade with verified access and consent, stale/unknown entitlement, paid-only blocking, OpenRouter exact-model access, exhausted budget, funded-account zero-price entries, and canonical route-ID preservation. Tests are committed but NOT run.
+
+**Remaining P3 work:** connect the policy to the shared Picker's effective-tier presentation/state; persist and expose explicit paid-usage consent without changing existing buttons; pass authoritative entitlement and exact-model access into inference preflight; ensure request serialization uses only the selected exact provider route and cannot invoke paid fallbacks/add-ons while Free is selected; add route-level and UI/state regression tests. No new or removed buttons are authorized or included.
+
+**Validation:** no tests, build, workflow, live provider call, paid inference, APK build, or device operation has been performed. Continue to defer validation until the planned end-of-slice review and owner approval.
