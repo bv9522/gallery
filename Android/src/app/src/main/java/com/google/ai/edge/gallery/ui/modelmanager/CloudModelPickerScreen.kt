@@ -685,6 +685,7 @@ internal fun CloudModelPickerModelList(
             entitlement = model.selectedAccountEntitlement,
             exactModelAccountAccess = CapabilitySupport.UNKNOWN,
             paidUsageEnabled = model.paidUsageEnabled,
+            requireExactModelAccountAccess = false,
           )
           val tierLockedModel = model.copy(selectedEffectiveTier = tier.tier)
           if (tier.tier == CloudEffectiveTier.FREE && tier.mayDispatch) {
@@ -715,6 +716,7 @@ internal fun CloudModelPickerModelList(
       entitlement = model.selectedAccountEntitlement,
       exactModelAccountAccess = CapabilitySupport.UNKNOWN,
       paidUsageEnabled = model.paidUsageEnabled,
+            requireExactModelAccountAccess = false,
     )
     AlertDialog(
       onDismissRequest = { pendingModel = null },
