@@ -62,6 +62,8 @@ class CloudEmbeddingModelCatalogRepositoryTest {
     assertEquals(PricingClass.PAID, model.pricing.classification)
     assertEquals(0.02, model.pricing.inputUsdPerMillionTokens!!, 0.0000001)
     assertEquals(8192L, model.contextLength)
+    assertTrue(!model.pricing.otherRatesJson.orEmpty().contains("\"prompt\""))
+    assertTrue(!model.pricing.otherRatesJson.orEmpty().contains("\"completion\""))
   }
 
   @Test
