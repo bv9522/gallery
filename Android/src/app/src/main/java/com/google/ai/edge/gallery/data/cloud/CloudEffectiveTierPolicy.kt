@@ -98,7 +98,8 @@ internal fun resolveCloudEffectiveTier(
     CloudProvider.OPENROUTER ->
       (!requireExactModelAccountAccess || exactModelAccountAccess == CapabilitySupport.SUPPORTED) &&
         freshEntitlement?.verificationStatus == CloudAccountVerificationStatus.VERIFIED &&
-        freshEntitlement.paidUsageReadiness != CloudPaidUsageReadiness.BLOCKED &&
+        freshEntitlement.paidTierAccess == CloudPaidTierAccess.ENABLED &&
+        freshEntitlement.paidUsageReadiness == CloudPaidUsageReadiness.READY &&
         freshEntitlement.keySpendRemainingUsd?.let { it > 0.0 } != false &&
         freshEntitlement.effectiveBudgetRemainingUsd?.let { it > 0.0 } != false
   }
