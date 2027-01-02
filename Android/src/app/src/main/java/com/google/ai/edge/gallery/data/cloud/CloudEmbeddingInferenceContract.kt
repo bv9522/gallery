@@ -222,8 +222,18 @@ internal object CloudEmbeddingProviderProtocol {
       ?: error("OpenRouter embedding response must be a JSON object.")
     val data = root["data"] as? JsonArray
       ?: error("OpenRouter embedding response is missing data.")
-    val vectors = data.map { item ->
-      val embedding = (item as? JsonObject)?.get("embedding") as? JsonArray
+    val indexedItems = data.mapIndexed { position, item ->
+      val record = item as? JsonObject
+        ?: error("OpenRouter embedding item must be a JSON object.")
+      val index = (record["index"] as? kotlinx.serialization.json.JsonPrimitive)
+        ?.content?.toIntOrNull() ?: position
+      index to record
+    }
+    require(indexedItems.map { it.first }.distinct().size == indexedItems.size) {
+      "OpenRouter returned duplicate embedding indexes."
+    }
+    val vectors = indexedItems.sortedBy { it.first }.map { (_, record) ->
+      val embedding = record["embedding"] as? JsonArray
         ?: error("OpenRouter embedding item is missing its vector.")
       CloudEmbeddingArtifact(
         values = embedding.map { value ->
