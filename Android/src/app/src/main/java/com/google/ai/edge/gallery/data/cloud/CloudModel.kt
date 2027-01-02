@@ -208,6 +208,8 @@ data class CloudModel(
   val selectedAccountEntitlement: CloudAccountEntitlementSnapshot? = null,
   /** Provider-scoped explicit spending consent captured with this chat model selection. */
   val paidUsageEnabled: Boolean = false,
+  /** Tier locked by the Picker; dispatch must never silently upgrade a selected Free route. */
+  val selectedEffectiveTier: CloudEffectiveTier? = null,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */
