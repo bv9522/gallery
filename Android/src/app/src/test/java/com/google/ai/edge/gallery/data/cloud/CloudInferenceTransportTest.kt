@@ -1150,6 +1150,80 @@ data: [DONE]
     }
   }
 
+
+  @Test
+  fun openRouterFreeRouterStreamingUsesCanonicalRouteAndZeroCostSafeguards() = runBlocking {
+    var inferenceAttempts = 0
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      inferenceAttempts++
+      assertEquals("/api/v1/chat/completions", request.url.encodedPath)
+      capturedBody = (request.body as TextContent).text
+      respond(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Free stream response.\"},\"finish_reason\":\"stop\"}]}\\n\\ndata: [DONE]\\n",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
+      )
+    })
+    val apiKey = "openrouter-test-key"
+    try {
+      val base = request(CloudProvider.OPENROUTER)
+      val now = System.currentTimeMillis()
+      val router = base.model.copy(
+        id = "openrouter/free",
+        displayName = "OpenRouter Free Models Router",
+        registryMetadata = null,
+        operationEvidenceModelIdentity = null,
+        operationSupport = emptyMap(),
+        modelType = CloudModelType.TEXT,
+        capabilities = CloudModelCapabilities(
+          inputModalities = setOf(ModelModality.TEXT),
+          outputModalities = setOf(ModelModality.TEXT),
+          streaming = CapabilitySupport.SUPPORTED,
+        ),
+        pricing = CloudModelPricing(
+          classification = PricingClass.UNKNOWN,
+          freeTierEvidence = CloudFreeTierEvidence(
+            availability = CloudFreeTierAvailability.AVAILABLE,
+            observedAtEpochMillis = now,
+          ),
+        ),
+        selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
+          provider = CloudProvider.OPENROUTER,
+          verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+          freeModelRequestsRemainingToday = 7,
+          freeModelDailyRequestLimit = 50,
+          freeModelQuotaObservedAtEpochMillis = now,
+          evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+          checkedAtEpochMillis = now,
+          explanation = "fresh quota",
+        ),
+        paidUsageEnabled = false,
+        selectedEffectiveTier = CloudEffectiveTier.FREE,
+        selectedCredentialFingerprint = cloudCredentialFingerprint(apiKey),
+      )
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(mapOf(CloudProvider.OPENROUTER to apiKey)),
+      )
+      val events = source.stream(base.copy(model = router)).toList()
+      val completed = events.filterIsInstance<CloudStreamEvent.Completed>().single().result
+      assertEquals("Free stream response.", completed.text)
+      assertTrue(capturedBody.contains("\\\"model\\\":\\\"openrouter/free\\\""))
+      assertTrue(capturedBody.contains("\\\"allow_fallbacks\\\":false"))
+      assertTrue(capturedBody.contains("\\\"max_price\\\""))
+      assertTrue(capturedBody.contains("\\\"prompt\\\":0.0"))
+      assertTrue(capturedBody.contains("\\\"completion\\\":0.0"))
+      assertTrue(capturedBody.contains("\\\"request\\\":0.0"))
+      assertTrue(capturedBody.contains("\\\"image\\\":0.0"))
+      assertTrue(capturedBody.contains("\\\"id\\\":\\\"web\\\",\\\"enabled\\\":false"))
+      assertTrue(capturedBody.contains("\\\"id\\\":\\\"alignment\\\",\\\"enabled\\\":false"))
+      assertEquals(1, inferenceAttempts)
+    } finally {
+      client.close()
+    }
+  }
+
   @Test
   fun exhaustedOpenRouterFreeRouterQuotaBlocksBeforeInferenceRequest() = runBlocking {
     var inferenceAttempts = 0
