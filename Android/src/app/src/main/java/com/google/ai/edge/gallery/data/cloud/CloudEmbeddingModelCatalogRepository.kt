@@ -232,7 +232,7 @@ internal fun parseOpenRouterEmbeddingCatalogPage(
         sourceUrl = OPENROUTER_EMBEDDING_CATALOG_URL,
         observedAtEpochMillis = observedAtEpochMillis,
         pricingMode = "per-token",
-        otherRatesJson = pricingObject.toString(),
+        otherRatesJson = JsonObject(pricingObject.filterKeys { it !in setOf("prompt", "completion") }).toString(),
         sourceDetailsJson = pricingObject.toString(),
       ),
       createdAtEpochSeconds = record.longValue("created"),
