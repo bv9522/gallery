@@ -984,36 +984,36 @@ fun CloudChatScreen(
     topBar = {
       SharedChatTopBar(
         title = {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            val icon = task.icon ?: task.iconVectorResourceId?.let { ImageVector.vectorResource(it) }
-            if (icon != null) {
-              Icon(
-                icon,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(24.dp),
-                contentDescription = null,
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              val icon = task.icon ?: task.iconVectorResourceId?.let { ImageVector.vectorResource(it) }
+              if (icon != null) {
+                Icon(
+                  icon,
+                  tint = getTaskIconColor(task = task),
+                  modifier = Modifier.size(24.dp),
+                  contentDescription = null,
+                )
+              }
+              Text(
+                task.label,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
               )
             }
             Text(
-              task.label,
-              style = MaterialTheme.typography.titleMedium,
-              color = MaterialTheme.colorScheme.onSurface,
+              "${selection.model.displayName} • $providerLabel",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-          Text(
-            "${selection.model.displayName} • $providerLabel",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      },
+        },
         navigationIcon = {
           IconButton(
             onClick = onBack,
@@ -1409,6 +1409,22 @@ fun CloudChatScreen(
         val showOperationSelector = pendingCloudAttachments.isNotEmpty() ||
           operationChoices.size > 1 ||
           operationChoices.singleOrNull()?.let { it != CloudOperation.TEXT_CONVERSATION } == true
+        if (
+          pendingCloudAttachments.isEmpty() &&
+            cloudChatInterface in setOf(
+              CloudGalleryInterface.ASK_IMAGE,
+              CloudGalleryInterface.AUDIO_SCRIBE,
+              CloudGalleryInterface.VIDEO_MOMENT,
+            ) &&
+            operationChoices.isEmpty()
+        ) {
+          Text(
+            "Attach supported media to use this model.",
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
         if (showOperationSelector) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
