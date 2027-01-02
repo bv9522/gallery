@@ -1,0 +1,190 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudEffectiveTierPolicyTest {
+  private val now = 1_800_000_000_000L
+
+  private fun model(
+    provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER,
+    classification: PricingClass = PricingClass.PAID,
+    freeTier: CloudFreeTierAvailability = CloudFreeTierAvailability.AVAILABLE,
+    fundedAccount: Boolean? = null,
+  ) = CloudModel(
+    provider = provider,
+    id = if (provider == CloudProvider.OPENROUTER) "vendor/model:free" else "gemini-test",
+    displayName = "Test model",
+    pricing = CloudModelPricing(
+      classification = classification,
+      requiresFundedAccount = fundedAccount,
+      observedAtEpochMillis = now,
+      freeTierEvidence = CloudFreeTierEvidence(
+        availability = freeTier,
+        observedAtEpochMillis = now,
+        confidence = "HIGH",
+      ),
+    ),
+  )
+
+  private fun geminiEntitlement(
+    paid: CloudPaidTierAccess = CloudPaidTierAccess.ENABLED,
+    billing: Boolean? = true,
+    api: Boolean? = true,
+    allowed: Boolean? = true,
+    checkedAt: Long = now,
+  ) = CloudAccountEntitlementSnapshot(
+    provider = CloudProvider.GEMINI_DEVELOPER,
+    verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+    paidTierAccess = paid,
+    paidUsageReadiness = CloudPaidUsageReadiness.READY,
+    projectBillingEnabled = billing,
+    generativeLanguageApiEnabled = api,
+    apiKeyAllowedForGenerativeLanguage = allowed,
+    evidenceSourceUrl = "https://cloud.google.com/",
+    checkedAtEpochMillis = checkedAt,
+    explanation = "test evidence",
+  )
+
+  @Test
+  fun dualTierModelDefaultsToFreeWhenPaidUsageIsNotEnabled() {
+    val decision = resolveCloudEffectiveTier(
+      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = false, now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, decision.tier)
+    assertTrue(decision.mayDispatch)
+    assertFalse(decision.requiresPaidUsageConsent)
+  }
+
+  @Test
+  fun dualTierModelUsesPaidOnlyWithVerifiedEntitlementAndExplicitConsent() {
+    val decision = resolveCloudEffectiveTier(
+      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+    )
+    assertEquals(CloudEffectiveTier.PAID, decision.tier)
+    assertTrue(decision.mayDispatch)
+    assertTrue(decision.requiresPaidUsageConsent)
+  }
+
+  @Test
+  fun unknownOrStaleEntitlementKeepsFreeRouteAndNeverUpgradesToPaid() {
+    val unknown = resolveCloudEffectiveTier(
+      model(), geminiEntitlement(paid = CloudPaidTierAccess.UNKNOWN),
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+    )
+    val stale = resolveCloudEffectiveTier(
+      model(), geminiEntitlement(checkedAt = now - 25L * 60L * 60L * 1_000L),
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, unknown.tier)
+    assertEquals(CloudEffectiveTier.FREE, stale.tier)
+  }
+
+  @Test
+  fun paidOnlyModelIsBlockedWithoutVerifiedAccessOrConsent() {
+    val paidOnly = model(freeTier = CloudFreeTierAvailability.NOT_AVAILABLE)
+    val noAccess = resolveCloudEffectiveTier(
+      paidOnly, geminiEntitlement(paid = CloudPaidTierAccess.UNKNOWN),
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+    )
+    val noConsent = resolveCloudEffectiveTier(
+      paidOnly, geminiEntitlement(), CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, noAccess.tier)
+    assertFalse(noAccess.mayDispatch)
+    assertEquals(CloudEffectiveTier.UNKNOWN, noConsent.tier)
+    assertFalse(noConsent.mayDispatch)
+  }
+
+  @Test
+  fun openRouterPaidAccessRequiresExactModelAccountEligibilityAndAvailableBudget() {
+    val model = model(
+      provider = CloudProvider.OPENROUTER,
+      freeTier = CloudFreeTierAvailability.NOT_AVAILABLE,
+    )
+    val entitlement = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      paidTierAccess = CloudPaidTierAccess.UNKNOWN,
+      paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+      keySpendRemainingUsd = 5.0,
+      effectiveBudgetRemainingUsd = 4.0,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "test evidence",
+    )
+    val allowed = resolveCloudEffectiveTier(
+      model, entitlement, CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+    )
+    val notListed = resolveCloudEffectiveTier(
+      model, entitlement, CapabilitySupport.UNKNOWN, paidUsageEnabled = true, now,
+    )
+    assertEquals(CloudEffectiveTier.PAID, allowed.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, notListed.tier)
+    assertFalse(notListed.mayDispatch)
+  }
+
+  @Test
+  fun exhaustedOpenRouterBudgetBlocksPaidTier() {
+    val model = model(
+      provider = CloudProvider.OPENROUTER,
+      freeTier = CloudFreeTierAvailability.NOT_AVAILABLE,
+    )
+    val entitlement = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      paidUsageReadiness = CloudPaidUsageReadiness.BLOCKED,
+      keySpendRemainingUsd = 0.0,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "exhausted",
+    )
+    val decision = resolveCloudEffectiveTier(
+      model, entitlement, CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
+    assertFalse(decision.mayDispatch)
+  }
+
+  @Test
+  fun fundedAccountZeroPriceDoesNotBecomeFreeWithoutDocumentedFreeTier() {
+    val zeroPrice = model(
+      classification = PricingClass.FREE,
+      freeTier = CloudFreeTierAvailability.UNKNOWN,
+      fundedAccount = true,
+    )
+    val decision = resolveCloudEffectiveTier(
+      zeroPrice, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
+    assertFalse(decision.mayDispatch)
+  }
+
+  @Test
+  fun routeModelIdIsNeverRewrittenByTierResolution() {
+    val selected = model(provider = CloudProvider.OPENROUTER)
+    val decision = resolveCloudEffectiveTier(
+      selected, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, now,
+    )
+    assertEquals(selected.id, decision.routeModelId)
+  }
+}
