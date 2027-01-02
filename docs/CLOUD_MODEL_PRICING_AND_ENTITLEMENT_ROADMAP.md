@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3A through CAP-3F are committed. CAP-3G now has dedicated Gemini/OpenRouter embedding HTTP transports, semantic route/adapter declarations, a separate OpenRouter embedding-model catalog repository, typed vector parsing, authenticated HTTP round-trip test source, request-ID capture, and conservative Free-pricing safeguards. The embedding routes remain fail-closed as implemented-but-not-accepted until transport test coverage is executed and accepted. Picker/catalog integration, Video Moment indexing/retrieval, and CAP-4 through CAP-6 remain outstanding.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3A through CAP-3F are committed. CAP-3G source implementation is complete for the initial text-embedding transport/catalog slice: dedicated Gemini/OpenRouter HTTP transports, semantic route declarations, a separate paginated OpenRouter embedding catalog repository, typed vector parsing, authenticated HTTP round-trip and catalog pagination test source, request-ID/Retry-After capture, and conservative Free-pricing safeguards. Runtime acceptance remains pending test execution. Multimodal embedding operations, Picker integration, Video Moment indexing/retrieval, and CAP-4 through CAP-6 remain follow-on work.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -333,3 +333,11 @@ P7's existing source changes are committed, not build- or device-accepted. The c
 - General inference and dedicated embedding HTTP paths now share `parseCloudRetryAfterSeconds`, which accepts both integer delta-seconds and RFC 1123 HTTP-date values. Past dates become zero; malformed values fall back to the bounded local retry policy.
 - Added deterministic unit-test source for delta-seconds, HTTP-date, past-date, and malformed-header cases.
 - This does not add a global provider concurrency limiter, quota coordinator, or idempotency/deduplication layer. Those are still open resilience questions; 429/503 remain possible when the provider is throttling or unavailable.
+
+
+### CAP-3G — dedicated catalog pagination and failure-boundary coverage (source committed; execution pending)
+
+- OpenRouter embedding catalog HTTP failures now use the shared Retry-After parser, including HTTP-date form, and retain provider request IDs while returning sanitized Gallery messages.
+- Added MockEngine source coverage for a complete 501-row, two-page catalog snapshot, exact offset progression, and credential recheck before publication.
+- Added a catalog HTTP 429 case proving retry metadata/request ID are retained and raw provider diagnostics are not exposed.
+- The dedicated catalog remains separate from the standard chat catalog. The projection contract is in place, but wiring it into user-visible model selection is intentionally deferred to CAP-4 so embedding-only models cannot accidentally enter chat Picker candidates.
