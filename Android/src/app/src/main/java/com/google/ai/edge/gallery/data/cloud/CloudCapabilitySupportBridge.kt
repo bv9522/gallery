@@ -75,10 +75,12 @@ object CloudCapabilitySupportBridge {
     val exactOperationStatus = exactOperationField?.status?.uppercase()
     val exactOperationVerified = exactOperationField != null &&
       exactOperationField.confidence.equals("HIGH", ignoreCase = true) &&
+      exactOperationStatus != null &&
       exactOperationStatus in CloudCapabilityDiscoveryEngine.VERIFIED_EVIDENCE_STATUSES &&
       exactOperationFresh
     val exactOperationUnsupported = exactOperationField != null &&
       exactOperationField.confidence.equals("HIGH", ignoreCase = true) &&
+      exactOperationStatus != null &&
       exactOperationStatus in EXPLICIT_UNSUPPORTED_STATUSES &&
       exactOperationFresh
     val modelState = when {
