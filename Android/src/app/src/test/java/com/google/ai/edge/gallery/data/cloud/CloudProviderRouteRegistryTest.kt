@@ -81,6 +81,19 @@ class CloudProviderRouteRegistryTest {
   }
 
   @Test
+  fun semanticTestCoverageDoesNotNeedLegacyOperationEnum() {
+    val adapter = adapterRoute("semantic-text-route").copy(
+      operation = null,
+      semanticOperationId = "text-conversation",
+      implementationStatus = GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED,
+      testCoverage = GalleryAdapterTestCase.entries.toSet(),
+    )
+
+    assertEquals(null, adapter.operation)
+    assertEquals(true, adapter.completeAndTested)
+  }
+
+  @Test
   fun providerRegistryRetainsMultipleRoutesForOneSemanticOperation() {
     val chat = providerRoute("chat-route", "https://api.example/v1/chat/completions")
     val responses = providerRoute("responses-route", "https://api.example/v1/responses")
