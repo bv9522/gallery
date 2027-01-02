@@ -58,6 +58,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageImage
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageMapper
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessageText
 import com.google.ai.edge.gallery.ui.common.chat.ChatView
+import com.google.ai.edge.gallery.ui.common.chat.AudioScribeEmptyState
 import com.google.ai.edge.gallery.ui.common.chat.SendMessageTrigger
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.emptyStateContent
@@ -203,28 +204,7 @@ fun LlmAskAudioScreen(
     showImagePicker = false,
     showAudioPicker = true,
     emptyStateComposable = {
-      Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-          modifier =
-            Modifier.align(Alignment.Center)
-              .verticalScroll(rememberScrollState())
-              .padding(horizontal = 48.dp, vertical = 12.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Text(
-            stringResource(R.string.askaudio_emptystate_title),
-            style = emptyStateTitle,
-            modifier = Modifier.semantics { heading() },
-          )
-          Text(
-            stringResource(R.string.askaudio_emptystate_content),
-            style = emptyStateContent,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-          )
-        }
-      }
+      AudioScribeEmptyState(modifier = Modifier.fillMaxSize())
     },
   )
 }
