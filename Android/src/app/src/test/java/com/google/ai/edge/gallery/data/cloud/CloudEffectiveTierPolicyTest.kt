@@ -485,6 +485,17 @@ class CloudEffectiveTierPolicyTest {
     )
     assertEquals(CloudEffectiveTier.FREE, unknownQuota.tier)
     assertTrue(unknownQuota.mayDispatch)
+    val staleZeroQuota = resolveCloudEffectiveTier(
+      freeVariant,
+      exhausted.copy(
+        freeModelQuotaObservedAtEpochMillis = now - 2 * CLOUD_PRICING_EVIDENCE_MAX_AGE_MILLIS,
+      ),
+      CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false,
+      nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, staleZeroQuota.tier)
+    assertTrue(staleZeroQuota.mayDispatch)
   }
 
   @Test
