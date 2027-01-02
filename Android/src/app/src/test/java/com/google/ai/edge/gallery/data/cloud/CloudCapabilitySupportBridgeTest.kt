@@ -91,6 +91,7 @@ class CloudCapabilitySupportBridgeTest {
       "input_modalities" to verifiedField("https://example.invalid/input"),
       "output_modalities" to verifiedField("https://example.invalid/output"),
       "supported_parameters_and_endpoints" to verifiedField("https://openrouter.ai/api/v1/models"),
+      "operation:text-conversation" to verifiedField("https://example.invalid/exact-text-operation"),
     )
     val metadata = CloudRegistryPickerMetadata(
       stableRecordId = "bridge-test",
