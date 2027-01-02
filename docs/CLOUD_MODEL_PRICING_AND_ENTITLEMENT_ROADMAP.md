@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit and CAP-1 operation taxonomy/contracts are complete at source level. CAP-2 support-record implementation is underway; CAP-3 through CAP-6 remain planned.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit and CAP-1 operation taxonomy/contracts are complete at source level. CAP-2 support-record contracts, conservative discovery bridge, and focused regression tests are implemented at source level; route-registry generalization and final review remain. CAP-3 through CAP-6 remain planned.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -154,7 +154,13 @@ There is no model-to-adapter negotiation. Gallery resolves capability availabili
 - Adapter records distinguish concrete serializer/parser implementation from test evidence. A descriptor or declared test name is not enough: availability requires concrete implementation identifiers and recorded passing executed tests.
 - Runtime entitlement remains separate from technical capability and adapter support. The resolver rejects mismatched exact model, provider, operation, or route identities.
 - Added `CloudCapabilitySupportResolver`, a pure join/resolution layer that preserves per-layer states and reasons. It does not dispatch requests or infer capability from broad modalities.
-- Remaining CAP-2 work: bridge current discovery/Registry records conservatively into these contracts; keep modality-only evidence insufficient for specialized semantic operations; model multiple provider route variants without collapsing them; add focused tests and complete source review.
+- Added `CloudCapabilitySupportBridge.kt` to project the legacy discovery engine into the new records without merging the four evidence layers. It preserves exact provider/model/operation identity, records the concrete endpoint template as route identity, and carries serializer/parser/media/lifecycle descriptors into the adapter record.
+- The bridge intentionally downgrades legacy media modality-only claims to `UNKNOWN` for granular semantic operations. For example, IMAGE input + TEXT output does not become verified OCR, object detection, segmentation, or even a specific image-Q&A claim. Exact operation-level evidence must be added before those capabilities can be enabled.
+- Static test declarations in `GalleryAdapterContract` are not converted into executed test evidence. The bridge leaves `testEvidence` empty; CAP-6 must attach actual run results with an exact operation scope before the resolver can return `AVAILABLE`.
+- Evidence freshness now requires a positive observation timestamp; missing timestamps cannot keep a `VERIFIED` model/route claim alive. Adapter passing-test evidence must be both passing and scoped to the exact semantic operation.
+- Added `CloudCapabilitySupportBridgeTest.kt` for text-record projection, media semantic downgrade, missing test evidence, and timestamp fail-closed behavior. These tests are committed but not run.
+- The new route identity can represent multiple endpoint variants for one semantic operation. The legacy `ProviderOperationRegistry` and `GalleryAdapterRegistry` are still keyed by provider + coarse legacy operation, however, so registry generalization and route-variant coexistence remain CAP-2 work before CAP-3 implementation.
+- Remaining CAP-2 work: generalize the live registries to retain multiple route variants per semantic operation, connect exact operation-level Registry evidence rather than modality-only facts, complete source review, and verify the bridge/test contracts statically.
 - No build, test, workflow, APK, device, live provider, or paid inference validation was run. This is source-level implementation only.
 
 ### Adapter design rules
@@ -178,7 +184,7 @@ No builds, tests, GitHub Actions, APK assembly, device operations, live provider
 
 ### CAP-0 exit and next step
 
-CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is in progress:** independent support records and the fail-closed resolver are committed. Remaining work is conservative mapping from current discovery evidence, route-variant identity, and focused tests. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
+CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is in progress:** independent support records, a conservative discovery bridge, and focused regression tests are committed. Remaining work is multi-route registry support, exact operation-level evidence integration, and source review. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
 
 ## 6. Provider and owner-side limitations
 
