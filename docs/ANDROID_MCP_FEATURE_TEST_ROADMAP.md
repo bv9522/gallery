@@ -2953,7 +2953,7 @@ The following is the reconciled, visible Native Commands catalog derived from th
 
 P1–P6 pricing, entitlement, Picker policy, and dispatch safeguards are source-implemented. P7 addresses the remaining interface integration defects: verified image-operation selection, interface-specific model eligibility including OpenRouter Video Moment, and Audio Scribe Local/Cloud alignment.
 
-The shared Picker UI remains interface-agnostic; its caller supplies the eligible model set. Ask Image, Audio Scribe, and Video Moment accept any relevant media operation with exact-model evidence and a complete tested Gallery adapter, rather than one hard-coded analysis operation. The existing Operation selector routes prompt-only text/media generation and attachment-specific operations; unsupported operations fail closed.
+The shared Picker UI remains interface-agnostic; its caller supplies the eligible model set. Ask Image, Audio Scribe, and Video Moment accept any relevant media operation with exact-model evidence and a complete tested Gallery adapter, rather than one hard-coded analysis operation. The existing Operation selector routes prompt-only text/media generation and attachment-specific operations; unsupported operations fail closed. The Capability facets are Analysis, Editing, Generation, and Embedding; no Series facet is exposed.
 
 The P7 source changes are committed, but no tests, compilation, builds, GitHub Actions, APK assembly, device checks, live provider requests, or paid inference have been run. Visual acceptance and consolidated validation remain pending under the user's end-of-work build hold.
 
