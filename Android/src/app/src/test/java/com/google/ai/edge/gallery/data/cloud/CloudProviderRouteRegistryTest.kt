@@ -37,6 +37,38 @@ class CloudProviderRouteRegistryTest {
   }
 
   @Test
+  fun endpointResolverRequiresExplicitRouteWhenMultipleCompleteRoutesExist() {
+    val chat = providerRoute("chat-route", "https://api.example/v1/chat/completions")
+    val responses = providerRoute("responses-route", "https://api.example/v1/responses")
+    val providerRegistry = ProviderOperationRegistry(listOf(chat, responses))
+    val adapterRegistry = GalleryAdapterRegistry(listOf(
+      completeAdapterRoute("chat-route"),
+      completeAdapterRoute("responses-route"),
+    ))
+
+    assertEquals(null, cloudOperationEndpoint(
+      CloudProvider.OPENROUTER,
+      CloudOperation.TEXT_CONVERSATION,
+      "openai/example",
+      streaming = false,
+      adapters = adapterRegistry,
+      providerOperations = providerRegistry,
+    ))
+    assertEquals(
+      "https://api.example/v1/responses",
+      cloudOperationEndpoint(
+        CloudProvider.OPENROUTER,
+        CloudOperation.TEXT_CONVERSATION,
+        "openai/example",
+        streaming = false,
+        adapters = adapterRegistry,
+        providerOperations = providerRegistry,
+        routeId = "responses-route",
+      ),
+    )
+  }
+
+  @Test
   fun adapterRegistryKeepsRouteSpecificImplementationsSeparate() {
     val chat = adapterRoute("chat-route")
     val responses = adapterRoute("responses-route")
@@ -63,6 +95,11 @@ class CloudProviderRouteRegistryTest {
     evidenceSource = "https://example.invalid/provider-route",
     lifecycle = "single response",
     routeId = routeId,
+  )
+
+  private fun completeAdapterRoute(routeId: String) = adapterRoute(routeId).copy(
+    implementationStatus = GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED,
+    testCoverage = GalleryAdapterTestCase.entries.toSet(),
   )
 
   private fun adapterRoute(routeId: String) = GalleryAdapterContract(
