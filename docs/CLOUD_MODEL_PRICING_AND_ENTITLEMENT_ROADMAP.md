@@ -481,7 +481,7 @@ This is a source-level audit, not live provider acceptance or a claim that every
 
 ### P1/P2/P5 cross-slice static-audit corrections — 2027-01-01
 
-A comprehensive source inspection identified three implementation defects and corrected them on the P6 branch:
+A comprehensive source inspection identified five implementation issues and corrected them on the P6 branch:
 
 1. **P1 Registry pricing timestamp provenance:** Registry pricing fallback used the containing record's catalog-capture timestamp when field-level timestamps were absent, even though the enrichment artifact preserves a separate `research_as_of` date. Projection now parses that source research date as UTC and uses it for Registry evidence freshness; provider catalog capture remains separate for listing reconciliation. Accepted corrections use their own history-event timestamp. Missing/invalid research dates fail closed.
 2. **P1/P5 stale auxiliary pricing:** stale published pricing changed the main classification to UNKNOWN but retained normalized auxiliary rates. The OpenRouter Free guard could therefore treat an old zero-valued cache/reasoning/audio/media rate as current. Stale normalized auxiliary rates and related normalized price metadata now expire with the published pricing observation while the original source pricing JSON remains preserved for audit. This applies even when the main classification is already UNKNOWN. The Free guard independently checks freshness for any auxiliary price dimension relevant to the requested operation; stale, missing, or future-dated relevant auxiliary pricing fails closed. Irrelevant modality-specific stale prices do not block unrelated text operations.
