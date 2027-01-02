@@ -57,8 +57,10 @@ internal fun resolveCloudEffectiveTier(
       pricing.freeTierEvidence.observedAtEpochMillis?.let {
         it <= nowEpochMillis && nowEpochMillis - it <= CLOUD_PRICING_EVIDENCE_MAX_AGE_MILLIS
       } == true
+  // A zero price is not enough: Gallery requires explicit evidence that the route does not need
+  // a funded account, or a separate documented free-tier claim.
   val zeroRateIsUsable = pricing.classification == PricingClass.FREE &&
-    pricing.requiresFundedAccount != true
+    pricing.requiresFundedAccount == false
   val freeRouteAvailable = when (model.provider) {
     // Gemini uses the same model endpoint for free and paid project tiers. A documented free
     // tier alone cannot prove that a billing-enabled project will remain on a no-charge route.
