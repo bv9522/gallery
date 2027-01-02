@@ -1,0 +1,135 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.data.cloud
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CloudEmbeddingInferenceContractTest {
+  private fun model(provider: CloudProvider) = CloudModel(
+    provider = provider,
+    id = if (provider == CloudProvider.OPENROUTER) "google/gemini-embedding-2-preview" else "gemini-embedding-2",
+    displayName = "Embedding test model",
+  )
+
+  @Test
+  fun openRouterSerializesTextAndImageIntoDedicatedEmbeddingInput() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.OPENROUTER),
+      parts = listOf(
+        CloudEmbeddingInputPart.Text("A red bicycle"),
+        CloudEmbeddingInputPart.InlineMedia("image/png", byteArrayOf(1, 2, 3)),
+      ),
+      outputDimensionality = 768,
+    )
+
+    val body = CloudEmbeddingProviderProtocol.openRouterRequest(request).toString()
+
+    assertTrue(body.contains("\"encoding_format\":\"float\""))
+    assertTrue(body.contains("\"type\":\"text\""))
+    assertTrue(body.contains("\"type\":\"image_url\""))
+    assertTrue(body.contains("data:image/png;base64,AQID"))
+    assertTrue(body.contains("\"dimensions\":768"))
+    assertTrue(!body.contains("\"messages\""))
+  }
+
+  @Test
+  fun openRouterRejectsMediaTypesWithoutDocumentedEmbeddingInputContract() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.OPENROUTER),
+      parts = listOf(
+        CloudEmbeddingInputPart.InlineMedia("audio/mpeg", byteArrayOf(1, 2, 3)),
+      ),
+      semanticOperationId = "audio-embedding",
+    )
+
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.openRouterRequest(request)
+    }
+  }
+
+  @Test
+  fun geminiSerializesNativeMultimodalContentAndProviderOptions() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.GEMINI_DEVELOPER),
+      parts = listOf(
+        CloudEmbeddingInputPart.Text("Summarize the sound"),
+        CloudEmbeddingInputPart.InlineMedia("audio/mpeg", byteArrayOf(1, 2, 3)),
+      ),
+      semanticOperationId = "audio-embedding",
+      outputDimensionality = 1024,
+      providerTaskType = "RETRIEVAL_DOCUMENT",
+    )
+
+    val body = CloudEmbeddingProviderProtocol.geminiRequest(request).toString()
+
+    assertTrue(body.contains("\"inlineData\""))
+    assertTrue(body.contains("\"mimeType\":\"audio/mpeg\""))
+    assertTrue(body.contains("\"outputDimensionality\":1024"))
+    assertTrue(body.contains("\"taskType\":\"RETRIEVAL_DOCUMENT\""))
+    assertTrue(!body.contains("\"contents\""))
+  }
+
+  @Test
+  fun openRouterParserReturnsValidatedVectorArtifactsAndUsage() {
+    val result = CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
+      body = """{"model":"provider/embed","data":[{"index":0,"embedding":[0.1,0.2,0.3]}],"usage":{"prompt_tokens":12,"total_tokens":12}}""",
+      requestedModelId = "requested/model",
+    )
+
+    assertEquals("provider/embed", result.embeddings.single().modelId)
+    assertEquals(listOf(0.1, 0.2, 0.3), result.embeddings.single().values)
+    assertEquals(12L, result.usage.inputTokens)
+    assertEquals(12L, result.usage.totalTokens)
+  }
+
+  @Test
+  fun geminiParserAcceptsSingleAndBatchResponseShapes() {
+    val single = CloudEmbeddingProviderProtocol.parseGeminiResponse(
+      body = """{"embedding":{"values":[0.25,0.5]}}""",
+      requestedModelId = "gemini-embedding-2",
+    )
+    val batch = CloudEmbeddingProviderProtocol.parseGeminiResponse(
+      body = """{"embeddings":[{"values":[0.1,0.2]},{"values":[0.3,0.4]}]}""",
+      requestedModelId = "gemini-embedding-2",
+    )
+
+    assertEquals(listOf(0.25, 0.5), single.embeddings.single().values)
+    assertEquals(2, batch.embeddings.size)
+    assertEquals(2, batch.embeddings.first().dimensions)
+  }
+
+  @Test
+  fun requestRejectsUnknownSemanticOperationAndInvalidDimensions() {
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingRequest(
+        model = model(CloudProvider.GEMINI_DEVELOPER),
+        parts = listOf(CloudEmbeddingInputPart.Text("hello")),
+        semanticOperationId = "image-captioning",
+      )
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingRequest(
+        model = model(CloudProvider.GEMINI_DEVELOPER),
+        parts = listOf(CloudEmbeddingInputPart.Text("hello")),
+        outputDimensionality = 0,
+      )
+    }
+  }
+}
