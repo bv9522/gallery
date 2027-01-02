@@ -685,7 +685,7 @@ internal fun CloudModelPickerModelList(
             entitlement = model.selectedAccountEntitlement,
             exactModelAccountAccess = CapabilitySupport.UNKNOWN,
             paidUsageEnabled = model.paidUsageEnabled,
-            requireExactModelAccountAccess = false,
+      requireExactModelAccountAccess = false,
           )
           val tierLockedModel = model.copy(selectedEffectiveTier = tier.tier)
           if (tier.tier == CloudEffectiveTier.FREE && tier.mayDispatch) {
