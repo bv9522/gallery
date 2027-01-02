@@ -191,6 +191,37 @@ class GoogleCloudGeminiBillingRepositoryTest {
   }
 
   @Test
+  fun malformedApiKeyRestrictionDoesNotAssumeGeminiIsAllowed() = runBlocking {
+    val client = HttpClient(MockEngine {
+      json("""{"parent":"projects/47/locations/global","name":"projects/47/locations/global/keys/k","restrictions":{"apiTargets":"not-an-array"}}""")
+    })
+    try {
+      val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
+      assertEquals(CloudAccountVerificationStatus.UNKNOWN, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
+      assertNull(result.apiKeyAllowedForGenerativeLanguage)
+    } finally { client.close() }
+  }
+
+  @Test
+  fun unrecognizedServiceUsageStateDoesNotClaimApiIsDisabled() = runBlocking {
+    val client = HttpClient(MockEngine { request ->
+      when {
+        request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/48/locations/global","name":"projects/48/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/billingInfo") -> json("""{"projectId":"unknown-state","billingEnabled":true}""")
+        request.url.encodedPath.endsWith("/generativelanguage.googleapis.com") -> json("""{"state":"PENDING"}""")
+        else -> error("Unexpected endpoint")
+      }
+    })
+    try {
+      val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
+      assertEquals(CloudAccountVerificationStatus.UNKNOWN, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
+      assertNull(result.generativeLanguageApiEnabled)
+    } finally { client.close() }
+  }
+
+  @Test
   fun blankCredentialsFailClosedWithoutNetworkRequests() = runBlocking {
     val client = HttpClient(MockEngine { error("No request expected") })
     try {
