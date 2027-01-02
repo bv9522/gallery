@@ -54,7 +54,7 @@ class OpenRouterUsageRepositoryTest {
   fun malformedOrInconsistentQuotaIsNotPresentedAsAuthoritative() = runBlocking {
     val client = HttpClient(MockEngine {
       respond(
-        """{"data":{"free_model_daily_requests":{"used":5,"limit":50,"remaining":55}}}""",
+        """{"data":{"free_model_daily_requests":{"used":12,"limit":50,"remaining":37}}}""",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
