@@ -4,7 +4,7 @@
 
 - **Current branch:** `feature/cloud-interface-parity-p7`
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
-- **Latest reviewed P7 source commit:** `05db8e98cfa5ac538090097a0bca337e0e64d931`
+- **Latest reviewed P7 source commit:** `daa76969f362bd15ec77c0361d6111d840978a0c`
 - **Validation boundary:** no build, test, workflow, APK, device, live provider request, or paid inference has been run. The user asked to build only after the remaining work is complete.
 - **Historical detail:** `docs/archive/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_HISTORY.md`
 - **Canonical Registry/API contract:** `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`
