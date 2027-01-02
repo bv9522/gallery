@@ -34,7 +34,7 @@ class CloudEmbeddingInferenceContractTest {
       model = model(CloudProvider.OPENROUTER),
       parts = listOf(
         CloudEmbeddingInputPart.Text("A red bicycle"),
-        CloudEmbeddingInputPart.InlineMedia("image/png", byteArrayOf(1, 2, 3)),
+        CloudEmbeddingInputPart.RemoteImage("https://images.example.test/bicycle.png"),
       ),
       outputDimensionality = 768,
     )
@@ -44,9 +44,22 @@ class CloudEmbeddingInferenceContractTest {
     assertTrue(body.contains("\"encoding_format\":\"float\""))
     assertTrue(body.contains("\"type\":\"text\""))
     assertTrue(body.contains("\"type\":\"image_url\""))
-    assertTrue(body.contains("data:image/png;base64,AQID"))
+    assertTrue(body.contains("https://images.example.test/bicycle.png"))
     assertTrue(body.contains("\"dimensions\":768"))
     assertTrue(!body.contains("\"messages\""))
+  }
+
+  @Test
+  fun openRouterRejectsInlineImageBytesUntilAProviderUploadContractExists() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.OPENROUTER),
+      parts = listOf(CloudEmbeddingInputPart.InlineMedia("image/png", byteArrayOf(1, 2, 3))),
+      semanticOperationId = "image-embedding",
+    )
+
+    assertThrows(IllegalArgumentException::class.java) {
+      CloudEmbeddingProviderProtocol.openRouterRequest(request)
+    }
   }
 
   @Test
