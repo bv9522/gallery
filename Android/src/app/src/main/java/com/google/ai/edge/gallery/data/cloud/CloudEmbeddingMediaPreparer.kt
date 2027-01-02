@@ -23,6 +23,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.graphics.pdf.PdfRenderer
 import androidx.annotation.WorkerThread
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -156,6 +158,63 @@ class CloudEmbeddingMediaPreparer(private val context: Context) {
     )
   }
 
+  /**
+   * Passes through a PDF after obtaining its page count from Android's PDF renderer.
+   * Gemini Embedding 2 accepts one PDF with at most six pages.
+   */
+  @WorkerThread
+  fun preparePdf(uri: Uri, maxInlineBytes: Int): CloudEmbeddingPreparedMedia {
+    require(maxInlineBytes > 0) { "The inline media byte limit must be positive." }
+    val mime = resolver.getType(uri)?.lowercase()
+    val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+    require(mime == "application/pdf" || (mime == null && extension == "pdf")) {
+      "This preparation path accepts PDF files only."
+    }
+    val pageCount = resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+      PdfRenderer(descriptor).use { renderer -> renderer.pageCount }
+    } ?: throw IOException("Gallery could not open the selected PDF.")
+    require(pageCount in 1..6) {
+      "Gemini Embedding 2 accepts PDF inputs with one to six pages."
+    }
+    val bytes = readBounded(uri, maxInlineBytes)
+    return CloudEmbeddingPreparedMedia(
+      input = CloudEmbeddingInputPart.InlineMedia(
+        mimeType = "application/pdf",
+        bytes = bytes,
+        pageCount = pageCount,
+      ),
+      sourceMimeType = mime ?: "application/pdf",
+      wasTranscoded = false,
+    )
+  }
+
+  /**
+   * Passes through MP3/WAV audio and attaches duration read from Android's media metadata parser.
+   */
+  @WorkerThread
+  fun prepareAudio(uri: Uri, maxInlineBytes: Int): CloudEmbeddingPreparedMedia {
+    require(maxInlineBytes > 0) { "The inline media byte limit must be positive." }
+    val sourceMime = resolver.getType(uri)?.lowercase()
+    val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+    val mime = normalizeGeminiEmbeddingAudioMime(sourceMime, extension)
+      ?: throw IllegalArgumentException("Gemini Embedding 2 audio input supports MP3/WAV only.")
+    val durationMillis = readDurationMillis(uri)
+      ?: throw IllegalArgumentException("Gallery could not verify the audio duration.")
+    require(durationMillis <= 180_000L) {
+      "Gemini Embedding 2 accepts audio inputs up to 180 seconds."
+    }
+    val bytes = readBounded(uri, maxInlineBytes)
+    return CloudEmbeddingPreparedMedia(
+      input = CloudEmbeddingInputPart.InlineMedia(
+        mimeType = mime,
+        bytes = bytes,
+        durationMillis = durationMillis,
+      ),
+      sourceMimeType = sourceMime ?: mime,
+      wasTranscoded = false,
+    )
+  }
+
   private fun readDurationMillis(uri: Uri): Long? {
     val retriever = MediaMetadataRetriever()
     return try {
@@ -199,3 +258,14 @@ internal fun normalizeGeminiEmbeddingVideoCodec(trackMime: String): String? =
     "video/x-vnd.on2.vp9", "video/vp9" -> "VP9"
     else -> null
   }
+
+/** Normalizes common Android MIME/extension variants to Gemini's documented audio containers. */
+internal fun normalizeGeminiEmbeddingAudioMime(sourceMime: String?, extension: String?): String? {
+  return when {
+    sourceMime.equals("audio/mpeg", true) || sourceMime.equals("audio/mp3", true) ||
+      extension.equals("mp3", true) -> "audio/mpeg"
+    sourceMime.equals("audio/wav", true) || sourceMime.equals("audio/x-wav", true) ||
+      extension.equals("wav", true) -> "audio/wav"
+    else -> null
+  }
+}
