@@ -129,6 +129,15 @@ internal fun resolveCloudEffectiveTier(
     }
   }
 
+  if (explicitOpenRouterFreeRoute && freeRouteAvailable) {
+    return CloudEffectiveTierDecision(
+      tier = CloudEffectiveTier.FREE,
+      routeModelId = model.id,
+      requiresPaidUsageConsent = false,
+      mayDispatch = true,
+      explanation = "This canonical OpenRouter route is explicitly Free and cannot be upgraded to Paid.",
+    )
+  }
   if (freeRouteAvailable && !paidUsageEnabled) {
     return CloudEffectiveTierDecision(
       tier = CloudEffectiveTier.FREE,
