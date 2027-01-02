@@ -50,7 +50,7 @@ internal fun openRouterFreePricingGuard(
     ModelModality.IMAGE -> setOf("image_token")
     ModelModality.VIDEO -> setOf("video", "audio", "input_audio_cache")
     ModelModality.FILE -> setOf("file", "document")
-    ModelModality.EMBEDDING -> setOf("embedding")
+    ModelModality.EMBEDDING -> setOf("embedding", "image", "image_token", "request")
     ModelModality.TEXT, null -> emptySet()
   } + setOf("web_search")
   val universallyRelevantKeys = setOf(
@@ -78,7 +78,8 @@ internal fun openRouterFreePricingGuard(
   for ((key, value) in rates) {
     when {
       key == "discount" || key == "audio_output" || key == "image_output" ||
-        key == "image" || key == "request" -> Unit
+        (key == "image" && operation.inputModality != ModelModality.EMBEDDING) ||
+        (key == "request" && operation.inputModality != ModelModality.EMBEDDING) -> Unit
       key == "overrides" -> {
         val overrides = value as? JsonArray
           ?: return "OpenRouter conditional pricing overrides are not understood; Gallery cannot verify a zero-cost route."
