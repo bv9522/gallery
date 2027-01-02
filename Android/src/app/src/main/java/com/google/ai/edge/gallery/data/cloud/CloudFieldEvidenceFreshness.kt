@@ -79,12 +79,17 @@ internal fun CloudModelPricing.currentAt(
   nowEpochMillis: Long,
   fallbackObservedAtEpochMillis: Long? = null,
 ): CloudModelPricing {
+  val pricingObservedAt = observedAtEpochMillis ?: fallbackObservedAtEpochMillis
   val pricingIsFresh = classification == PricingClass.UNKNOWN ||
     cloudEvidenceObservationIsFresh(
-      observedAtEpochMillis ?: fallbackObservedAtEpochMillis,
+      pricingObservedAt,
       nowEpochMillis,
       CloudEvidenceField.PRICING,
     )
+  // Auxiliary rates can still authorize/block a Free route even when the main classification is
+  // UNKNOWN, so they must age independently rather than inheriting that classification shortcut.
+  val auxiliaryPricingIsFresh = otherRatesJson == null ||
+    cloudEvidenceObservationIsFresh(pricingObservedAt, nowEpochMillis, CloudEvidenceField.PRICING)
   // Free-tier evidence has its own timestamp; a newer/older numeric-price timestamp cannot
   // silently refresh or validate this independent claim.
   val freeTierObservedAt = freeTierEvidence.observedAtEpochMillis
@@ -93,9 +98,10 @@ internal fun CloudModelPricing.currentAt(
   val currentClassification = if (pricingIsFresh) classification else PricingClass.UNKNOWN
   val currentFreeTierEvidence = if (freeTierIsFresh) freeTierEvidence else CloudFreeTierEvidence()
   val stalePublishedPricing = classification != PricingClass.UNKNOWN && !pricingIsFresh
+  val staleAuxiliaryPricing = otherRatesJson != null && !auxiliaryPricingIsFresh
   val staleFreeTierEvidence = freeTierEvidence.availability != CloudFreeTierAvailability.UNKNOWN &&
     !freeTierIsFresh
-  if (!stalePublishedPricing && !staleFreeTierEvidence) return this
+  if (!stalePublishedPricing && !staleAuxiliaryPricing && !staleFreeTierEvidence) return this
 
   val currentNotes = when {
     stalePublishedPricing ->
@@ -107,6 +113,10 @@ internal fun CloudModelPricing.currentAt(
       },
       "Documented free-tier evidence is stale or has no trustworthy observation timestamp.",
     ).joinToString(" ")
+    staleAuxiliaryPricing -> listOfNotNull(
+      notes?.takeUnless { it.contains("auxiliary pricing", ignoreCase = true) },
+      "Auxiliary pricing evidence is stale or has no trustworthy observation timestamp.",
+    ).joinToString(" ")
     else -> notes
   }
   return copy(
@@ -116,12 +126,12 @@ internal fun CloudModelPricing.currentAt(
     notes = currentNotes,
     sourceUrl = if (stalePublishedPricing) null else sourceUrl,
     requiresFundedAccount = if (stalePublishedPricing) null else requiresFundedAccount,
-    pricingMode = if (stalePublishedPricing) null else pricingMode,
-    currencyCode = if (stalePublishedPricing) null else currencyCode,
-    otherRatesJson = if (stalePublishedPricing) null else otherRatesJson,
-    effectiveFrom = if (stalePublishedPricing) null else effectiveFrom,
-    effectiveUntil = if (stalePublishedPricing) null else effectiveUntil,
-    evidenceConfidence = if (stalePublishedPricing) null else evidenceConfidence,
+    pricingMode = if (stalePublishedPricing || staleAuxiliaryPricing) null else pricingMode,
+    currencyCode = if (stalePublishedPricing || staleAuxiliaryPricing) null else currencyCode,
+    otherRatesJson = if (stalePublishedPricing || staleAuxiliaryPricing) null else otherRatesJson,
+    effectiveFrom = if (stalePublishedPricing || staleAuxiliaryPricing) null else effectiveFrom,
+    effectiveUntil = if (stalePublishedPricing || staleAuxiliaryPricing) null else effectiveUntil,
+    evidenceConfidence = if (stalePublishedPricing || staleAuxiliaryPricing) null else evidenceConfidence,
     // Keep sourceDetailsJson as immutable provenance; operational normalized fields above age out.
     freeTierEvidence = currentFreeTierEvidence,
   )
