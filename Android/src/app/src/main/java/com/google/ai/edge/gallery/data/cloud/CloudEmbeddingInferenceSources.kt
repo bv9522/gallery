@@ -170,17 +170,11 @@ class OpenRouterEmbeddingInferenceSource @Inject constructor(
     )
     val body = CloudEmbeddingProviderProtocol.openRouterRequest(request)
     val guardedBody = if (preflight.tier == CloudEffectiveTier.FREE) {
+      // The embeddings API documents provider.allow_fallbacks but not chat's max_price object.
+      // Free dispatch is therefore limited to the exact selected model and verified zero pricing.
       kotlinx.serialization.json.buildJsonObject {
         body.forEach { (key, value) -> put(key, value) }
-        putJsonObject("provider") {
-          put("allow_fallbacks", false)
-          putJsonObject("max_price") {
-            put("prompt", 0.0)
-            put("completion", 0.0)
-            put("request", 0.0)
-            put("image", 0.0)
-          }
-        }
+        putJsonObject("provider") { put("allow_fallbacks", false) }
       }
     } else body
     val response = httpClient.post(preflight.endpoint) {
