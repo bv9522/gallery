@@ -45,6 +45,27 @@ enum class CloudOperation(
   EMBEDDINGS(setOf(CloudCapabilityGroup.EMBEDDING), ModelModality.EMBEDDING),
 }
 
+/**
+ * Stable catalogue identity for the legacy operation facade. New granular operations should use
+ * their catalogue IDs directly instead of adding another coarse enum value.
+ */
+internal fun CloudOperation.catalogueOperationId(): String = when (this) {
+  CloudOperation.TEXT_CONVERSATION -> "text-conversation"
+  CloudOperation.TEXT_ANALYSIS -> "text-analysis"
+  CloudOperation.TEXT_GENERATION -> "text-generation"
+  CloudOperation.IMAGE_UNDERSTANDING -> "image-question-answering"
+  CloudOperation.IMAGE_EDITING -> "image-editing"
+  CloudOperation.IMAGE_GENERATION -> "image-generation"
+  CloudOperation.AUDIO_TRANSCRIPTION -> "audio-transcription"
+  CloudOperation.AUDIO_EDITING -> "audio-editing"
+  CloudOperation.AUDIO_GENERATION -> "audio-generation"
+  CloudOperation.VIDEO_ANALYSIS -> "video-understanding"
+  CloudOperation.DOCUMENT_ANALYSIS -> "document-understanding"
+  CloudOperation.VIDEO_EDITING -> "video-editing"
+  CloudOperation.VIDEO_GENERATION -> "video-generation"
+  CloudOperation.EMBEDDINGS -> "text-embedding"
+}
+
 /** All Gallery operations that can make a media-focused interface useful. */
 internal fun CloudGalleryInterface.mediaOperations(): Set<CloudOperation> = when (this) {
   CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> emptySet()
