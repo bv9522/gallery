@@ -6,7 +6,8 @@
 package com.google.ai.edge.gallery.ui.modelmanager
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertCountEquals\nimport androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
