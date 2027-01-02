@@ -45,7 +45,7 @@ class CloudSemanticOperationDiscoveryTest {
       responseFormat = "OCR text",
       evidenceSource = "https://example.invalid/ocr",
       lifecycle = "Single response",
-      semanticOperationId = "unknown-semantic-operation",
+      semanticOperationId = "image-ocr",
       routeId = "gemini:image-ocr:dedicated",
     )
     val adapter = GalleryAdapterContract(
@@ -68,7 +68,7 @@ class CloudSemanticOperationDiscoveryTest {
       implementationStatus = GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED,
       testCoverage = emptySet(),
       evidenceSources = listOf("https://example.invalid/ocr"),
-      semanticOperationId = "unknown-semantic-operation",
+      semanticOperationId = "image-ocr",
       routeId = "gemini:image-ocr:dedicated",
     )
     val model = CloudModel(
@@ -81,9 +81,9 @@ class CloudSemanticOperationDiscoveryTest {
       adapters = GalleryAdapterRegistry(listOf(adapter)),
     )
 
-    val result = engine.discover(model, "unknown-semantic-operation", "gemini:image-ocr:dedicated")
+    val result = engine.discover(model, "image-ocr", "gemini:image-ocr:dedicated")
 
-    assertEquals("unknown-semantic-operation", result.semanticOperationId)
+    assertEquals("image-ocr", result.semanticOperationId)
     assertNotNull(result.adapter)
     assertEquals("gemini:image-ocr:dedicated", result.adapter?.routeId)
     assertEquals(null, result.adapter?.operation)
