@@ -1350,7 +1350,11 @@ class CloudCapabilityDiscoveryEngine(
           },
           requestSerialization = "CloudEmbeddingProviderProtocol provider-specific serializer",
           inputRequirements = setOf(input),
-          contentFormatting = "Typed media MIME and inline binary content; provider-specific limits enforced separately.",
+          contentFormatting = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+            "Typed media MIME and inline binary content; exact model-specific limits enforced separately."
+          } else {
+            "Text batches and HTTPS remote image URLs; Gallery inline-image upload/reference transport is not implemented."
+          },
           responseParsing = "CloudEmbeddingProviderProtocol vector parser to validated CloudEmbeddingArtifact",
           resultDelivery = "Typed embedding vectors returned to the embedding/indexing caller; never rendered as chat prose.",
           streamingOrAsyncLifecycle = "Single JSON response; no streaming; coroutine cancellation propagates.",
