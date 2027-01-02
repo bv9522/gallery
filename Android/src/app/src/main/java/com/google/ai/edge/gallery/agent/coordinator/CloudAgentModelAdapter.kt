@@ -29,7 +29,6 @@ import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudOperation
 import com.google.ai.edge.gallery.data.cloud.CloudToolCall
 import com.google.ai.edge.gallery.data.cloud.CloudToolDefinition
-import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryFunctionCallingAdapter
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryGenerateContentAdapter
 import com.google.ai.edge.gallery.data.cloud.supportsGalleryOperation
