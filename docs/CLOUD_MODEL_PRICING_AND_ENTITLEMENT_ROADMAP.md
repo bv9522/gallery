@@ -261,7 +261,7 @@ See [CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md](CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.m
 - Confirmed the OAuth access token is used in memory only, the requested scopes are read-only, and credential replacement/removal clears local entitlement evidence. No token, project billing change, or paid inference is performed by Gallery.
 - Added the explicit button-change approval policy above. No additional buttons were added or removed during this continuation. The only new P2 button remains Verify Google Cloud billing, introduced in the earlier OAuth integration checkpoint. A Google OAuth disconnect/revocation button remains deferred and requires separate explicit approval.
 
-**P2 added/extended unit-test coverage (not executed):** 12 Google billing repository tests, 8 provider account-entitlement/usage tests, and 9 Gemini billing evidence/credential-version policy tests. These tests are committed but have not been compiled or run.
+**P2 added/extended unit-test coverage (not executed):** 13 Google billing repository tests, 8 provider account-entitlement/usage tests, and 9 Gemini billing evidence/credential-version policy tests. These tests are committed but have not been compiled or run.
 
 **Owner-side setup still required:** register the Android OAuth client for the Shizuku application ID and the installed APK's SHA-1 signing fingerprint; configure the consent screen/test-user status; grant the three documented read permissions to the authorizing Google identity; ensure the relevant Google APIs are available. Gallery cannot verify these prerequisites without the owner's Google Cloud account and installed app.
 
