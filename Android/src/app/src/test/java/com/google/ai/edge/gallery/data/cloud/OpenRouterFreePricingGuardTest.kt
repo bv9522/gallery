@@ -80,6 +80,20 @@ class OpenRouterFreePricingGuardTest {
   }
 
   @Test
+  fun retainedSourcePricingCannotBypassGuardAfterStaleNormalizedRatesExpire() {
+    val now = System.currentTimeMillis()
+    val staleAt = now - 31L * 24L * 60L * 60L * 1000L
+    val sourcePricing = """{"prompt":"0","completion":"0","input_cache_read":"0"}"""
+    val model = model("""{"input_cache_read":"0"}""", staleAt).copy(
+      pricing = model("""{"input_cache_read":"0"}""", staleAt).pricing.copy(
+        otherRatesJson = null,
+        sourceDetailsJson = sourcePricing,
+      ),
+    )
+    assertNotNull(openRouterFreePricingGuard(model, CloudOperation.TEXT_CONVERSATION, now))
+  }
+
+  @Test
   fun staleMediaSpecificPriceDoesNotBlockUnrelatedTextButBlocksItsMediaOperation() {
     val now = System.currentTimeMillis()
     val staleAudio = model("""{"audio":"0"}""", now - 31L * 24L * 60L * 60L * 1000L)
