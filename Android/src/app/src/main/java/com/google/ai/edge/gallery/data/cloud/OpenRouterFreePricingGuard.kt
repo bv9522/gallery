@@ -29,6 +29,7 @@ internal fun openRouterFreePricingGuard(
   model: CloudModel,
   operation: CloudOperation,
   nowEpochMillis: Long = System.currentTimeMillis(),
+  usesImageInput: Boolean = false,
 ): String? {
   val rawRates = model.pricing.otherRatesJson
   val rates = when {
@@ -42,6 +43,11 @@ internal fun openRouterFreePricingGuard(
     }
     model.id.equals("openrouter/free", ignoreCase = true) -> return null
     else -> return "OpenRouter auxiliary pricing metadata is missing; Gallery cannot verify a zero-cost route for this static model."
+  }
+  if (operation.inputModality == ModelModality.EMBEDDING && usesImageInput &&
+    rates.keys.none { it == "image" || it == "image_token" }
+  ) {
+    return "OpenRouter image-embedding pricing metadata does not establish a separate zero-cost image rate."
   }
   if (rates.isEmpty()) return null
 
