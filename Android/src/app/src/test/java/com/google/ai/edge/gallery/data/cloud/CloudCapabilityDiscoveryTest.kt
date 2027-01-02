@@ -39,6 +39,18 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun mediaChatInterfacesRequireBothTextConversationAndTheirMediaOperation() {
+    val audioOnly = model(modalities = setOf(ModelModality.AUDIO))
+    val result = engine.discoverInterface(audioOnly, CloudGalleryInterface.AUDIO_SCRIBE)
+
+    assertFalse(result.eligible)
+    assertTrue(result.reasons.any { it.contains("TEXT") || it.contains("text") })
+    assertTrue(
+      result.operationResults.any { it.operation == CloudOperation.AUDIO_TRANSCRIPTION && it.eligible }
+    )
+  }
+
+  @Test
   fun verifiedOpenRouterVideoModelIsEligibleForVideoMoment() {
     val videoModel = openRouterChatModel(
       """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
