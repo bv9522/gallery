@@ -48,6 +48,8 @@ internal fun resolveCloudEffectiveTier(
   exactModelAccountAccess: CapabilitySupport,
   paidUsageEnabled: Boolean,
   nowEpochMillis: Long = System.currentTimeMillis(),
+  /** Picker may offer a consent-gated Paid choice; dispatch must require exact-model access. */
+  requireExactModelAccountAccess: Boolean = true,
 ): CloudEffectiveTierDecision {
   val pricing = model.currentAt(nowEpochMillis).pricing
   val freshEntitlement = entitlement
@@ -83,7 +85,7 @@ internal fun resolveCloudEffectiveTier(
         freshEntitlement.generativeLanguageApiEnabled == true &&
         freshEntitlement.apiKeyAllowedForGenerativeLanguage != false
     CloudProvider.OPENROUTER ->
-      exactModelAccountAccess == CapabilitySupport.SUPPORTED &&
+      (!requireExactModelAccountAccess || exactModelAccountAccess == CapabilitySupport.SUPPORTED) &&
         freshEntitlement?.verificationStatus == CloudAccountVerificationStatus.VERIFIED &&
         freshEntitlement.paidUsageReadiness != CloudPaidUsageReadiness.BLOCKED &&
         freshEntitlement.keySpendRemainingUsd?.let { it > 0.0 } != false &&
