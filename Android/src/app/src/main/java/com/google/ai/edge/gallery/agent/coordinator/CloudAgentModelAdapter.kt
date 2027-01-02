@@ -222,8 +222,9 @@ class CloudAgentModelAdapter(
           ?.coerceAtMost(Int.MAX_VALUE.toLong())
           ?.toInt(),
         stream = model.capabilities.streaming == CapabilitySupport.SUPPORTED,
-        paidOrUnknownAcknowledged = paidOrUnknownAcknowledged ||
-          model.pricing.classification == PricingClass.FREE,
+        // The Picker's explicit first-use acknowledgement is authoritative. A catalog
+        // FREE label must never auto-acknowledge a selected Paid route.
+        paidOrUnknownAcknowledged = paidOrUnknownAcknowledged,
         operation = activeTurnOperation ?: if (activeTurnAttachments.isEmpty()) {
           CloudOperation.TEXT_CONVERSATION
         } else {
