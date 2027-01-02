@@ -269,7 +269,8 @@ CAP-0 is complete as a static source audit. The audit report records the files i
 - Tests added/expanded:
   - `CloudEmbeddingInferenceContractTest.kt`: provider-specific input shapes, text batching, media rejection, Gemini model-specific task options, vector parsing, and semantic validation.
   - `CloudEmbeddingInferenceTransportTest.kt`: route declarations and fail-closed adapter acceptance status.
-  - `CloudEmbeddingModelCatalogRepositoryTest.kt`: dedicated catalog parsing, pricing, modalities, and route validation.
+  - `CloudEmbeddingModelCatalogRepositoryTest.kt`: dedicated catalog parsing, pricing, modalities, exact semantic evidence projection, and route validation.
+  - `CloudEmbeddingInferenceRetryTest.kt`: transient server retry, no retry for authentication failure, and cancellation propagation.
   - `OpenRouterFreePricingGuardTest.kt`: image/per-request charge rejection for Free embedding operations.
   - These tests are committed but **not executed**. The adapters deliberately remain unaccepted until transport tests have actually run and passed.
 - Official protocol evidence:
