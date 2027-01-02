@@ -100,6 +100,16 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
+  fun attachmentOnlyMediaOperationDoesNotCreateTextOnlyPromptChoice() {
+    assertTrue(
+      cloudPromptOperationChoices(
+        CloudGalleryInterface.ASK_IMAGE,
+        setOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_UNDERSTANDING),
+      ).isEmpty()
+    )
+  }
+
+  @Test
   fun promptOperationChoicesAreSpecificToAudioAndVideoInterfaces() {
     assertEquals(
       listOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.AUDIO_GENERATION),
