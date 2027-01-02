@@ -8,13 +8,13 @@ The Cloud Model Picker requests only the Google Cloud read-only OAuth scope:
 
 `https://www.googleapis.com/auth/cloud-platform.read-only`
 
-The request is initiated only when the user taps **Verify Google Cloud billing**. Gallery uses the returned short-lived access token in memory for read-only API Keys, Cloud Billing, and Service Usage calls. Gallery does not persist the OAuth access token, refresh token, or Google account credentials in its own preferences, model cache, or Registry.
+The request is initiated only when the user taps **Verify Google Cloud billing**. Gallery uses the returned short-lived access token in memory for read-only API Keys Lookup/GetKey, Cloud Billing, and Service Usage calls. Gallery does not persist the OAuth access token, refresh token, or Google account credentials in its own preferences, model cache, or Registry.
 
 ## Local evidence versus Google consent
 
 Removing the Gemini API key clears Gallery's provider account-entitlement snapshot. It does **not** revoke the Google OAuth grant. The OAuth token is managed by Google Play services and is not stored by Gallery.
 
-The current authorization flow does not persist or otherwise establish a stable Google account identity suitable for a targeted disconnect operation. The project number returned by API Keys Lookup identifies the API-key-owning Cloud project; it is not the signed-in Google account identity.
+The current authorization flow does not persist or otherwise establish a stable Google account identity suitable for a targeted disconnect operation. The project number returned by API Keys Lookup identifies the API-key-owning Cloud project; it is not the signed-in Google account identity. LookupKey returns only the owning project and key resource name; Gallery separately calls GetKey to inspect API-target restrictions and requires the read-only `apikeys.keys.get` permission.
 
 ## Why account-wide revocation is deferred
 
