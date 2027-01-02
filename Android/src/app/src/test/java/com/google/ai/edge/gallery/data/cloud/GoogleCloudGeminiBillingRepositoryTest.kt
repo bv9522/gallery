@@ -155,6 +155,19 @@ class GoogleCloudGeminiBillingRepositoryTest {
   }
 
   @Test
+  fun apiKeyResourceFromDifferentProjectDoesNotVerifyOwnership() = runBlocking {
+    val client = HttpClient(MockEngine {
+      json("""{"parent":"projects/49/locations/global","name":"projects/50/locations/global/keys/k"}""")
+    })
+    try {
+      val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
+      assertEquals(CloudAccountVerificationStatus.UNKNOWN, result.verificationStatus)
+      assertEquals(CloudPaidTierAccess.UNKNOWN, result.paidTierAccess)
+      assertEquals("49", result.accountIdentity)
+    } finally { client.close() }
+  }
+
+  @Test
   fun billingPermissionFailureRetainsKeyOwnedProjectButDoesNotClaimPaidAccess() = runBlocking {
     val client = HttpClient(MockEngine { request ->
       when {
