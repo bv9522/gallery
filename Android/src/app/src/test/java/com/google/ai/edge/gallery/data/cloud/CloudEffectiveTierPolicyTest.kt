@@ -151,8 +151,8 @@ class CloudEffectiveTierPolicyTest {
     val entitlement = CloudAccountEntitlementSnapshot(
       provider = CloudProvider.OPENROUTER,
       verificationStatus = CloudAccountVerificationStatus.VERIFIED,
-      paidTierAccess = CloudPaidTierAccess.UNKNOWN,
-      paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+      paidTierAccess = CloudPaidTierAccess.ENABLED,
+      paidUsageReadiness = CloudPaidUsageReadiness.READY,
       keySpendRemainingUsd = 5.0,
       effectiveBudgetRemainingUsd = 4.0,
       evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
@@ -179,7 +179,8 @@ class CloudEffectiveTierPolicyTest {
     val entitlement = CloudAccountEntitlementSnapshot(
       provider = CloudProvider.OPENROUTER,
       verificationStatus = CloudAccountVerificationStatus.VERIFIED,
-      paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+      paidTierAccess = CloudPaidTierAccess.ENABLED,
+      paidUsageReadiness = CloudPaidUsageReadiness.READY,
       keySpendRemainingUsd = 8.0,
       evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
       checkedAtEpochMillis = now,
@@ -395,6 +396,56 @@ class CloudEffectiveTierPolicyTest {
       assertEquals(routerId, CloudEffectiveTier.UNKNOWN, decision.tier)
       assertFalse(decision.mayDispatch)
     }
+  }
+
+  @Test
+  fun openRouterPaidTierRequiresExplicitVerifiedTierAndReadyState() {
+    val paidOnly = model(provider = CloudProvider.OPENROUTER, freeTier = CloudFreeTierAvailability.NOT_AVAILABLE)
+    fun entitlement(
+      verification: CloudAccountVerificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      paidTier: CloudPaidTierAccess = CloudPaidTierAccess.ENABLED,
+      readiness: CloudPaidUsageReadiness = CloudPaidUsageReadiness.READY,
+    ) = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = verification,
+      paidTierAccess = paidTier,
+      paidUsageReadiness = readiness,
+      keySpendRemainingUsd = 5.0,
+      effectiveBudgetRemainingUsd = 5.0,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "test evidence",
+    )
+    listOf(
+      entitlement(verification = CloudAccountVerificationStatus.UNKNOWN),
+      entitlement(verification = CloudAccountVerificationStatus.REJECTED),
+      entitlement(paidTier = CloudPaidTierAccess.UNKNOWN),
+      entitlement(paidTier = CloudPaidTierAccess.DISABLED),
+      entitlement(readiness = CloudPaidUsageReadiness.UNKNOWN),
+      entitlement(readiness = CloudPaidUsageReadiness.BLOCKED),
+    ).forEach { evidence ->
+      val decision = resolveCloudEffectiveTier(
+        paidOnly, evidence, CapabilitySupport.SUPPORTED,
+        paidUsageEnabled = true, nowEpochMillis = now,
+        requireExactModelAccountAccess = false,
+      )
+      assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
+      assertFalse(decision.mayDispatch)
+    }
+    val valid = resolveCloudEffectiveTier(
+      paidOnly, entitlement(), CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = true, nowEpochMillis = now,
+      requireExactModelAccountAccess = false,
+    )
+    assertEquals(CloudEffectiveTier.PAID, valid.tier)
+    assertTrue(valid.mayDispatch)
+    val dispatchWithoutExactModel = resolveCloudEffectiveTier(
+      paidOnly.copy(selectedEffectiveTier = CloudEffectiveTier.PAID),
+      entitlement(), CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, dispatchWithoutExactModel.tier)
+    assertFalse(dispatchWithoutExactModel.mayDispatch)
   }
 
   @Test
