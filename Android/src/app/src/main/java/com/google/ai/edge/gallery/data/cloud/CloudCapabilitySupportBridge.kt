@@ -76,7 +76,7 @@ object CloudCapabilitySupportBridge {
     val exactOperationVerified = exactOperationField != null &&
       exactOperationField.confidence.equals("HIGH", ignoreCase = true) &&
       exactOperationStatus != null &&
-      exactOperationStatus in CloudCapabilityDiscoveryEngine.VERIFIED_EVIDENCE_STATUSES &&
+      exactOperationStatus in EXACT_OPERATION_VERIFIED_STATUSES &&
       exactOperationFresh
     val exactOperationUnsupported = exactOperationField != null &&
       exactOperationField.confidence.equals("HIGH", ignoreCase = true) &&
@@ -200,6 +200,9 @@ object CloudCapabilitySupportBridge {
   }
 
   private const val MODEL_OPERATION_EVIDENCE_MAX_AGE_MILLIS = 180L * 24L * 60L * 60L * 1_000L
+  private val EXACT_OPERATION_VERIFIED_STATUSES = setOf(
+    "VERIFIED", "INDEPENDENTLY_VERIFIED", "EXACT_MODEL_DOCUMENTATION", "EXACT_MODEL_DOC",
+  )
   private val EXPLICIT_UNSUPPORTED_STATUSES = setOf("UNSUPPORTED", "NOT_SUPPORTED", "EXPLICITLY_UNSUPPORTED")
 
   private fun evidenceItems(
