@@ -17,7 +17,6 @@ import com.google.ai.edge.gallery.data.cloud.CloudPaidUsageReadiness
 import com.google.ai.edge.gallery.data.cloud.CloudProvider
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudModelPickerPricingFilterTest {
@@ -113,7 +112,6 @@ class CloudModelPickerPricingFilterTest {
 
   @Test
   fun geminiFreeRequiresFreshVerifiedBillingDisabledProject() {
-    val now = System.currentTimeMillis()
     val verifiedFreeProject = entitlement(CloudProvider.GEMINI_DEVELOPER, billingEnabled = false)
     val catalog = listOf(
       model("gemini-dual", PricingClass.PAID, CloudProvider.GEMINI_DEVELOPER, freeTier = true,
@@ -127,7 +125,6 @@ class CloudModelPickerPricingFilterTest {
       setOf("gemini-dual"),
       filterAndSortCloudModels(catalog, CloudPickerFilterState(selected = setOf(free))).map { it.id }.toSet(),
     )
-    assertTrue(now > 0)
   }
 
   @Test
