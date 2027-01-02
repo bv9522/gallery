@@ -42,6 +42,17 @@ sealed interface CloudEmbeddingInputPart {
     }
   }
 
+  data class RemoteImage(val httpsUrl: String) : CloudEmbeddingInputPart {
+    init {
+      require(httpsUrl.startsWith("https://", ignoreCase = true)) {
+        "OpenRouter remote image embedding requires an HTTPS URL."
+      }
+      require(httpsUrl.length <= 8_192 && httpsUrl.substringAfter("https://").isNotBlank()) {
+        "Remote image URL is invalid."
+      }
+    }
+  }
+
   data class InlineMedia(
     val mimeType: String,
     val bytes: ByteArray,
@@ -153,13 +164,12 @@ internal object CloudEmbeddingProviderProtocol {
     require(request.semanticOperationId in setOf("text-embedding", "image-embedding")) {
       "OpenRouter's current embedding adapter supports only verified text/image operation families."
     }
-    require(request.parts.all { it is CloudEmbeddingInputPart.Text || it is CloudEmbeddingInputPart.InlineMedia &&
-      it.mimeType.startsWith("image/", ignoreCase = true) }) {
-      "OpenRouter's documented embedding adapter currently accepts text and image inputs only."
+    require(request.parts.all { it is CloudEmbeddingInputPart.Text || it is CloudEmbeddingInputPart.RemoteImage }) {
+      "OpenRouter's documented embedding adapter currently accepts text and remote image URLs only; inline media transport is not implemented."
     }
     if (request.semanticOperationId == "image-embedding") {
-      require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true) }) {
-        "Image embedding requires at least one image input."
+      require(request.parts.any { it is CloudEmbeddingInputPart.RemoteImage }) {
+        "Image embedding requires at least one HTTPS remote image URL."
       }
     } else {
       require(request.parts.all { it is CloudEmbeddingInputPart.Text }) {
@@ -185,15 +195,11 @@ internal object CloudEmbeddingProviderProtocol {
                     put("type", "text")
                     put("text", part.text)
                   })
-                  is CloudEmbeddingInputPart.InlineMedia -> {
-                    val encoded = Base64.getEncoder().encodeToString(part.bytes)
-                    add(buildJsonObject {
-                      put("type", "image_url")
-                      putJsonObject("image_url") {
-                        put("url", "data:${part.mimeType};base64,$encoded")
-                      }
-                    })
-                  }
+                  is CloudEmbeddingInputPart.RemoteImage -> add(buildJsonObject {
+                    put("type", "image_url")
+                    putJsonObject("image_url") { put("url", part.httpsUrl) }
+                  })
+                  is CloudEmbeddingInputPart.InlineMedia -> error("OpenRouter inline media embedding is not implemented.")
                 }
               }
             }
@@ -211,7 +217,10 @@ internal object CloudEmbeddingProviderProtocol {
       "text-embedding" -> require(request.parts.all { it is CloudEmbeddingInputPart.Text }) {
         "Text embedding accepts text parts only."
       }
-      "image-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true) }) {
+      "image-embedding" -> require(request.parts.any {
+        it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true) ||
+          it is CloudEmbeddingInputPart.RemoteImage
+      }) {
         "Image embedding requires at least one image input."
       }
       "audio-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("audio/", ignoreCase = true) }) {
@@ -241,6 +250,7 @@ internal object CloudEmbeddingProviderProtocol {
                   put("data", Base64.getEncoder().encodeToString(part.bytes))
                 }
               })
+              is CloudEmbeddingInputPart.RemoteImage -> error("Gemini embedding requests require inline media bytes, not remote image URLs.")
             }
           }
         }
