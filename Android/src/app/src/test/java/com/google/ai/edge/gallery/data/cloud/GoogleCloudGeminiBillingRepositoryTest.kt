@@ -42,7 +42,10 @@ class GoogleCloudGeminiBillingRepositoryTest {
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> {
           assertEquals("AIza-test-key", request.url.parameters["keyString"])
-          json("""{"parent":"projects/123456789/locations/global","name":"projects/123456789/locations/global/keys/key-id","restrictions":{"apiTargets":[{"service":"generativelanguage.googleapis.com"}]}}""")
+          json("""{"parent":"projects/123456789/locations/global","name":"projects/123456789/locations/global/keys/key-id"}""")
+        }
+        request.url.encodedPath.endsWith("/keys/key-id") -> {
+          json("""{"name":"projects/123456789/locations/global/keys/key-id","restrictions":{"apiTargets":[{"service":"generativelanguage.googleapis.com"}]}}""")
         }
         request.url.encodedPath.endsWith("/billingInfo") -> {
           assertTrue(request.url.encodedPath.contains("/projects/123456789/"))
@@ -65,7 +68,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
       assertEquals(true, result.projectBillingEnabled)
       assertEquals(true, result.generativeLanguageApiEnabled)
       assertEquals(true, result.apiKeyAllowedForGenerativeLanguage)
-      assertEquals(3, paths.size)
+      assertEquals(4, paths.size)
       assertTrue(result.explanation.contains("spending consent remain separate"))
     } finally { client.close() }
   }
@@ -74,7 +77,8 @@ class GoogleCloudGeminiBillingRepositoryTest {
   fun apiKeyRestrictionThatExcludesGeminiBlocksPaidUsage() = runBlocking {
     val client = HttpClient(MockEngine { request ->
       when {
-        request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/41/locations/global","name":"projects/41/locations/global/keys/k","restrictions":{"apiTargets":[{"service":"storage.googleapis.com"}]}}""")
+        request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/41/locations/global","name":"projects/41/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/41/locations/global/keys/k","restrictions":{"apiTargets":[{"service":"storage.googleapis.com"}]}}""")
         else -> error("Billing and Service Usage must not be queried for a Gemini-restricted key")
       }
     })
@@ -92,6 +96,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
     val client = HttpClient(MockEngine { request ->
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/42/locations/global","name":"projects/42/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/42/locations/global/keys/k"}""")
         request.url.encodedPath.endsWith("/billingInfo") -> json("""{"projectId":"no-billing","billingEnabled":false}""")
         request.url.encodedPath.endsWith("/generativelanguage.googleapis.com") -> json("""{"state":"ENABLED"}""")
         else -> error("Unexpected endpoint")
@@ -111,6 +116,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
     val client = HttpClient(MockEngine { request ->
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/43/locations/global","name":"projects/43/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/43/locations/global/keys/k"}""")
         request.url.encodedPath.endsWith("/billingInfo") -> json("""{"projectId":"api-disabled","billingEnabled":true}""")
         request.url.encodedPath.endsWith("/generativelanguage.googleapis.com") -> json("""{"state":"DISABLED"}""")
         else -> error("Unexpected endpoint")
@@ -172,6 +178,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
     val client = HttpClient(MockEngine { request ->
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/44/locations/global","name":"projects/44/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/44/locations/global/keys/k"}""")
         request.url.encodedPath.endsWith("/billingInfo") -> json("{}", HttpStatusCode.Forbidden)
         else -> error("Service Usage must not be queried when billing verification fails")
       }
@@ -190,6 +197,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
     val client = HttpClient(MockEngine { request ->
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/45/locations/global","name":"projects/45/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/45/locations/global/keys/k"}""")
         request.url.encodedPath.endsWith("/billingInfo") -> json("""{"projectId":"incomplete","billingEnabled":true}""")
         request.url.encodedPath.endsWith("/generativelanguage.googleapis.com") -> json("{}")
         else -> error("Unexpected endpoint")
@@ -206,7 +214,11 @@ class GoogleCloudGeminiBillingRepositoryTest {
   @Test
   fun malformedApiKeyRestrictionDoesNotAssumeGeminiIsAllowed() = runBlocking {
     val client = HttpClient(MockEngine {
-      json("""{"parent":"projects/47/locations/global","name":"projects/47/locations/global/keys/k","restrictions":{"apiTargets":"not-an-array"}}""")
+      when {
+        it.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/47/locations/global","name":"projects/47/locations/global/keys/k"}""")
+        it.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/47/locations/global/keys/k","restrictions":{"apiTargets":"not-an-array"}}""")
+        else -> error("Unexpected endpoint")
+      }
     })
     try {
       val result = GoogleCloudGeminiBillingRepository(client).verifyProject("key", "token")
@@ -221,6 +233,7 @@ class GoogleCloudGeminiBillingRepositoryTest {
     val client = HttpClient(MockEngine { request ->
       when {
         request.url.encodedPath.endsWith("/keys:lookupKey") -> json("""{"parent":"projects/48/locations/global","name":"projects/48/locations/global/keys/k"}""")
+        request.url.encodedPath.endsWith("/keys/k") -> json("""{"name":"projects/48/locations/global/keys/k"}""")
         request.url.encodedPath.endsWith("/billingInfo") -> json("""{"projectId":"unknown-state","billingEnabled":true}""")
         request.url.encodedPath.endsWith("/generativelanguage.googleapis.com") -> json("""{"state":"PENDING"}""")
         else -> error("Unexpected endpoint")
