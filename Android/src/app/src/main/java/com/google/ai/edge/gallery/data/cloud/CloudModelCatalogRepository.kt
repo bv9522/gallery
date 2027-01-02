@@ -86,7 +86,7 @@ private fun openRouterFreeRouterPickerModel(observedAtEpochMillis: Long) = Cloud
     ),
   ),
   pricingObservedAtEpochMillis = observedAtEpochMillis,
-  pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+  pricingEvidenceSource = CloudPricingEvidenceSource.NONE,
   capabilities = CloudModelCapabilities(
     inputModalities = setOf(ModelModality.TEXT),
     outputModalities = setOf(ModelModality.TEXT),
