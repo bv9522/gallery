@@ -107,6 +107,27 @@ Video Moment's current Cloud route exposes verified video operations through a C
 
 Audio Scribe Local and Cloud share the same task-specific empty state and Gallery composer primitives. Local Audio Scribe exposes the existing image and audio attachment actions; Cloud Audio Scribe exposes the modalities supported by the selected exact model.
 
+### Exact semantic-operation evidence
+
+The generic Registry `field_evidence_json` map carries operation-specific evidence under the stable key
+`operation:<stable-operation-id>` (for example, `operation:image-ocr` or
+`operation:audio-speaker-diarization`). This is deliberately separate from input/output modality
+evidence and provider endpoint evidence.
+
+A model-operation claim is accepted only when:
+- the field belongs to the exact canonical model ID;
+- the field has a high-confidence, explicit positive status (`VERIFIED`,
+  `INDEPENDENTLY_VERIFIED`, or an accepted exact-model documentation status) or an explicit
+  negative status (`UNSUPPORTED`, `NOT_SUPPORTED`, `EXPLICITLY_UNSUPPORTED`);
+- one or more source references are retained;
+- the field has a valid positive observation timestamp no more than 180 days old.
+
+Missing, inferred, generic, conflicting, stale, future-dated, or source-less evidence remains
+`UNKNOWN`. An image/audio/video modality pair must never be expanded into individual semantic
+claims such as OCR, object detection, segmentation, diarization, or editing. Operation evidence
+describes what the exact model can do; route evidence separately describes how the provider exposes
+it; adapter evidence separately describes Gallery's tested implementation.
+
 ## 10. P7 validation boundary
 
 P7 changes interface routing, Picker eligibility, media operation selection, and Audio Scribe shared UI. Regression coverage was added for all five interface mappings, exact OpenRouter video eligibility, text-plus-media requirements, and single-versus-multiple attachment operation selection.
