@@ -740,10 +740,13 @@ internal fun CloudModelPickerModelList(
         )
       },
       confirmButton = {
-        Button(onClick = {
-          pendingModel = null
-          onModelSelected(model, true)
-        }) { Text("I understand — continue") }
+        Button(
+          onClick = {
+            pendingModel = null
+            onModelSelected(model, true)
+          },
+          enabled = tier.mayDispatch,
+        ) { Text("I understand — continue") }
       },
       dismissButton = {
         TextButton(onClick = { pendingModel = null }) { Text("Cancel") }
