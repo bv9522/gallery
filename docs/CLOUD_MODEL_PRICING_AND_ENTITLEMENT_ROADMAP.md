@@ -157,7 +157,7 @@ The catalogue is an evidence-driven, extensible ontology—not a closed list gue
 ### CAP-3F — Semantic operation dispatch resolver (source-level committed)
 
 - Added `CloudSemanticOperationResolver` and a semantic result type independent of `CloudOperation`.
-- The resolver binds discovery to the selected provider and exact model ID, requires verified model + provider evidence and a complete tested adapter, and applies credential, runtime account access, consent, effective-tier, paid-usage, and first-use acknowledgement gates.
+- The resolver binds discovery to the selected provider and exact model ID, retains and checks the exact discovered route ID against the adapter, requires verified model + provider evidence and a complete tested adapter, and applies credential, runtime account access, consent, effective-tier, paid-usage, and first-use acknowledgement gates.
 - Added `CloudSemanticOperationResolverTest.kt` for enum-independent resolution and rejection when discovery belongs to a different exact model.
 - This is a resolver contract, not yet the production inference-source preflight. Existing Gemini/OpenRouter inference sources still use legacy enum serializers/parsers and reject semantic IDs that do not match the legacy mapping before dispatch.
 - Tests are committed but not executed under the standing validation deferral.
