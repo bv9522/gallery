@@ -3004,3 +3004,6 @@ The full audit ledger and owner-finding reconciliation are in `docs/CLOUD_MODEL_
 
 
 **Additional Registry provenance correction:** Registry pricing freshness now uses the preserved enrichment `research_as_of` date (UTC), not the provider catalog-capture timestamp, when field-level evidence has no timestamp. Provider capture remains a separate observation for catalog/listing reconciliation. Missing or invalid research dates fail closed; accepted correction events use their own change timestamp. Regression coverage was added.
+
+
+**Additional OpenRouter Free safety correction:** static Free variants now fail closed if both normalized auxiliary rates and the original source pricing object are absent (including older cache entries that predate auxiliary-price preservation). The documented dynamic `openrouter/free` route is the explicit no-per-model-pricing exception. Tests cover both paths.
