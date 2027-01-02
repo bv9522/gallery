@@ -204,6 +204,10 @@ data class CloudModel(
   val operationSupport: Map<CloudOperation, CloudOperationSupport> = emptyMap(),
   /** Identity that owns [operationSupport]; prevents copied evidence from joining to another ID. */
   val operationEvidenceModelIdentity: String? = null,
+  /** Runtime-only account evidence attached by the Picker before this model enters a chat. */
+  val selectedAccountEntitlement: CloudAccountEntitlementSnapshot? = null,
+  /** Provider-scoped explicit spending consent captured with this chat model selection. */
+  val paidUsageEnabled: Boolean = false,
 )
 
 /** Last successful provider catalog snapshot, including cache freshness metadata. */
