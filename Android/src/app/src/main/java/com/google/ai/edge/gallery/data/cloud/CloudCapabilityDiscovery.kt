@@ -44,7 +44,8 @@ enum class CloudGalleryInterface {
 
 data class ProviderOperationDefinition(
   val provider: CloudProvider,
-  val operation: CloudOperation,
+  /** Optional compatibility mapping for callers still using the legacy operation enum. */
+  val operation: CloudOperation? = null,
   /** Route documented by the provider. `{model}` is substituted only for exact-model routes. */
   val endpointTemplate: String?,
   val httpMethod: String = "POST",
@@ -56,7 +57,7 @@ data class ProviderOperationDefinition(
   val evidenceSource: String,
   val lifecycle: String,
   /** Stable semantic catalogue identity; independent of the legacy operation enum. */
-  val semanticOperationId: String = operation.catalogueOperationId(),
+  val semanticOperationId: String = operation?.catalogueOperationId().orEmpty(),
   /** Stable concrete route identity; multiple endpoints may implement the same semantic operation. */
   val routeId: String = "${provider.name.lowercase()}:$semanticOperationId:default",
 )
@@ -134,6 +135,15 @@ enum class GalleryAdapterTestCase(
 private fun requiredGalleryAdapterTestCoverage(
   provider: CloudProvider,
   operation: CloudOperation,
+): Set<GalleryAdapterTestCase> = requiredGalleryAdapterTestCoverage(provider, operation.catalogueOperationId())
+
+/**
+ * Route coverage is keyed by the semantic catalogue ID, never by the legacy enum.
+ * Unknown/new operations remain unverified until their own focused test cases are registered.
+ */
+private fun requiredGalleryAdapterTestCoverage(
+  provider: CloudProvider,
+  semanticOperationId: String,
 ): Set<GalleryAdapterTestCase> {
   val lifecycle = when (provider) {
     CloudProvider.GEMINI_DEVELOPER -> setOf(
@@ -148,29 +158,29 @@ private fun requiredGalleryAdapterTestCoverage(
     )
   } + GalleryAdapterTestCase.CANCELLATION_BOUNDARY
   val operationCoverage = when (provider) {
-    CloudProvider.GEMINI_DEVELOPER -> when (operation) {
-      CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
+    CloudProvider.GEMINI_DEVELOPER -> when (semanticOperationId) {
+      "text-conversation", "text-analysis", "text-generation" -> setOf(
         GalleryAdapterTestCase.GEMINI_TEXT_STREAM,
         GalleryAdapterTestCase.GEMINI_TEXT_JSON,
         GalleryAdapterTestCase.GEMINI_TOOL_CALLS,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON)
-      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
-      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
-      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
+      "image-question-answering" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_IMAGE_JSON)
+      "audio-transcription" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
+      "video-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
+      "document-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
       else -> emptySet()
     }
-    CloudProvider.OPENROUTER -> when (operation) {
-      CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION -> setOf(
+    CloudProvider.OPENROUTER -> when (semanticOperationId) {
+      "text-conversation", "text-analysis", "text-generation" -> setOf(
         GalleryAdapterTestCase.OPENROUTER_TEXT_STREAM,
         GalleryAdapterTestCase.OPENROUTER_TEXT_JSON,
         GalleryAdapterTestCase.OPENROUTER_TOOL_STREAM,
         GalleryAdapterTestCase.OPENROUTER_TOOL_JSON,
       )
-      CloudOperation.IMAGE_UNDERSTANDING -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON)
-      CloudOperation.AUDIO_TRANSCRIPTION -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
-      CloudOperation.VIDEO_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
-      CloudOperation.DOCUMENT_ANALYSIS -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
+      "image-question-answering" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_IMAGE_JSON)
+      "audio-transcription" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
+      "video-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
+      "document-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
       else -> emptySet()
     }
   }
@@ -179,7 +189,8 @@ private fun requiredGalleryAdapterTestCoverage(
 
 data class GalleryAdapterContract(
   val provider: CloudProvider,
-  val operation: CloudOperation,
+  /** Optional compatibility mapping; semanticOperationId is the authoritative route identity. */
+  val operation: CloudOperation? = null,
   /** The adapter accepts only the exact catalog identity whose operation evidence is evaluated. */
   val modelMatchingRule: String,
   val endpointSelection: String,
@@ -201,15 +212,15 @@ data class GalleryAdapterContract(
   val testCoverage: Set<GalleryAdapterTestCase>,
   val evidenceSources: List<String>,
   /** Stable semantic catalogue identity; independent of the legacy operation enum. */
-  val semanticOperationId: String = operation.catalogueOperationId(),
+  val semanticOperationId: String = operation?.catalogueOperationId().orEmpty(),
   /** Concrete route identity; adapters for distinct endpoints must never overwrite each other. */
   val routeId: String = "${provider.name.lowercase()}:$semanticOperationId:default",
 ) {
   /** A status flag alone cannot turn an incomplete or untested descriptor into an adapter. */
   val completeAndTested: Boolean
     get() = implementationStatus == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED &&
-      requiredGalleryAdapterTestCoverage(provider, operation).isNotEmpty() &&
-      testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, operation)) && evidenceSources.isNotEmpty() &&
+      requiredGalleryAdapterTestCoverage(provider, semanticOperationId).isNotEmpty() &&
+      testCoverage.containsAll(requiredGalleryAdapterTestCoverage(provider, semanticOperationId)) && evidenceSources.isNotEmpty() &&
       modelMatchingRule.isNotBlank() && endpointSelection.isNotBlank() && httpMethod.isNotBlank() &&
       requiredHeaders.isNotEmpty() && requestSerialization.isNotBlank() && inputRequirements.isNotEmpty() &&
       contentFormatting.isNotBlank() && responseParsing.isNotBlank() && resultDelivery.isNotBlank() &&
