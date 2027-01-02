@@ -265,6 +265,21 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun openRouterFreeRouterSlugIsExplicitlyFreeEvenWithoutGenericPriceEvidence() {
+    val freeRouter = model(
+      provider = CloudProvider.OPENROUTER,
+      classification = PricingClass.UNKNOWN,
+      freeTier = CloudFreeTierAvailability.UNKNOWN,
+    ).copy(id = "openrouter/free")
+    val decision = resolveCloudEffectiveTier(
+      freeRouter, null, CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, decision.tier)
+    assertTrue(decision.mayDispatch)
+  }
+
+  @Test
   fun selectedFreeTierCannotBeSilentlyUpgradedAtDispatch() {
     val freeVariant = model(
       provider = CloudProvider.OPENROUTER,
