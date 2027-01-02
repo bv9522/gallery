@@ -43,6 +43,34 @@ class CloudEmbeddingInferenceTransportTest {
   }
 
   @Test
+  fun multimodalEmbeddingRoutesAreDeclaredButRemainPartiallyImplemented() {
+    val geminiOperations = listOf("image-embedding", "audio-embedding", "video-embedding", "document-embedding")
+    geminiOperations.forEach { operationId ->
+      val route = ProviderOperationRegistry.default.definition(
+        CloudProvider.GEMINI_DEVELOPER,
+        operationId,
+      )
+      val adapter = GalleryAdapterRegistry.default.contract(
+        CloudProvider.GEMINI_DEVELOPER,
+        operationId,
+      )
+      assertNotNull(route)
+      assertNotNull(adapter)
+      assertEquals(GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED, adapter?.implementationStatus)
+      assertFalse(adapter?.completeAndTested == true)
+    }
+
+    assertNotNull(ProviderOperationRegistry.default.definition(
+      CloudProvider.OPENROUTER,
+      "image-embedding",
+    ))
+    assertNotNull(GalleryAdapterRegistry.default.contract(
+      CloudProvider.OPENROUTER,
+      "image-embedding",
+    ))
+  }
+
+  @Test
   fun openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() {
     val adapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.OPENROUTER,
