@@ -60,10 +60,23 @@ private suspend fun preflightCloudEmbeddingRequest(
   val apiKey = credentials.getApiKey(provider)
   val credentialCurrent = !apiKey.isNullOrBlank() &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(provider))
-  val accountAccess = if (!credentialCurrent) CapabilitySupport.UNKNOWN
-    else accountEligibilityChecker.check(provider, request.model.id, apiKey!!)
-  val credentialStillCurrent = credentialCurrent &&
-    apiKey != null && isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(provider))
+  val preAccountResolution = CloudSemanticOperationResolver.resolve(
+    model = request.model,
+    discovery = discovery,
+    adapterProvider = provider,
+    access = CloudOperationAccess(
+      credential = if (credentialCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+      accountEligibility = CapabilitySupport.SUPPORTED,
+    ),
+    // This pass validates only the technical route and credential before a live account check.
+    paidOrUnknownAcknowledged = true,
+  )
+  if (preAccountResolution !is CloudSemanticOperationResolution.Resolved) {
+    val explanation = (preAccountResolution as CloudSemanticOperationResolution.Rejected).explanation
+    throw CloudProviderException(provider = provider, statusCode = null, message = explanation)
+  }
+  val accountAccess = accountEligibilityChecker.check(provider, request.model.id, apiKey!!)
+  val credentialStillCurrent = isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(provider))
   val paidUsageEnabled = request.paidUsageEnabled && credentials.isPaidUsageEnabled(provider)
   val tierDecision = resolveCloudEffectiveTier(
     model = request.model,
