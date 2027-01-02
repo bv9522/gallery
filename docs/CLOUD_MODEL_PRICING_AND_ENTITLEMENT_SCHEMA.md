@@ -1,6 +1,6 @@
 # Cloud Model Registry schema and pricing/entitlement API notes
 
-**Status:** Documentation baseline for Cloud pricing/entitlement Slice P6 (2027-01-01). This describes the existing Registry contract; it does not introduce a Proto schema migration or change runtime behavior.
+**Status:** Canonical Registry, pricing, entitlement, and interface-eligibility contract (2027-01-01). P7 adds source-level interface routing and eligibility without introducing a Proto schema migration.
 
 **Source of truth:** `Android/src/app/src/main/proto/cloud_model_registry.proto` and the Cloud model normalization/projection layer.
 
@@ -81,6 +81,32 @@ Any future Proto change must use a new field number, preserve unknown/older data
 - OpenRouter Paid remains fail-closed until positive paid-tier and exact-model evidence is available; purchased credits or key authentication alone do not establish it.
 - The `openrouter/free` dynamic router is intentionally text-chat-only in Gallery. It is not advertised as Agent/tool, image, audio, or video capable merely because the upstream router may select models with broader modalities.
 
-## 9. P6 audit boundary
+## 9. Gallery interface eligibility and operation contract
 
-P6 is documentation, static acceptance reconciliation, and narrowly scoped source corrections identified by the audit (pricing-evidence freshness, Gemini API-key/OAuth verification, and Picker provider-state retention). It does not run builds/tests/workflows, perform live provider requests, change credentials/account settings, install an APK, or operate a device. Those checks remain in the consolidated validation phase and require the owner's explicit go-ahead.
+The shared Cloud Picker is interface-agnostic. The originating Gallery task supplies an eligibility predicate, and the Picker receives only models that pass it. The Picker UI, filter order, and control set remain shared.
+
+| Gallery interface | Required verified operations |
+|---|---|
+| AI Chat | Text conversation |
+| Agent Chat | Text conversation plus exact-model function/tool-calling evidence and a complete tested tool adapter |
+| Ask Image | Text conversation plus image understanding |
+| Audio Scribe | Text conversation plus audio understanding/transcription |
+| Video Moment | Text conversation plus video understanding/analysis |
+
+For each required operation, provider support, exact-model capability evidence, and a complete tested Gallery adapter must all be verified. Media interfaces require text conversation as well as the media operation because their shared composer accepts ordinary text prompts and media attachments.
+
+For media attachments, the Cloud composer derives operation choices from the selected exact model's verified Gallery operations:
+- If exactly one operation supports the attached modality, Gallery selects it automatically.
+- If multiple operations are supported, the user must explicitly choose one.
+- If no operation is verified, the UI does not offer a selectable operation and dispatch is rejected.
+- Mixed attachment modalities are rejected unless a future adapter contract explicitly verifies a combined operation.
+
+Video Moment's current Cloud route exposes video analysis through the Cloud chat screen. This does not imply that the Local Video Moment vector index or `SemanticRetrievalService` has been migrated to Cloud embeddings. Cloud embedding discovery, provider embedding adapters, indexing, and retrieval parity remain a separate architecture/workstream.
+
+Audio Scribe Local and Cloud share the same task-specific empty state and Gallery composer primitives. Local Audio Scribe exposes the existing image and audio attachment actions; Cloud Audio Scribe exposes the modalities supported by the selected exact model.
+
+## 10. P7 validation boundary
+
+P7 changes interface routing, Picker eligibility, media operation selection, and Audio Scribe shared UI. Regression coverage was added for all five interface mappings, exact OpenRouter video eligibility, text-plus-media requirements, and single-versus-multiple attachment operation selection.
+
+No JVM/instrumented tests, compilation, Gradle builds, workflows, APK assembly, device checks, live provider requests, or paid inference have been run. Visual parity and provider/device acceptance remain pending for the consolidated validation phase and require the owner's explicit go-ahead.
