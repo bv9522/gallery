@@ -343,3 +343,16 @@ P7's existing source changes are committed, not build- or device-accepted. The c
 - Added MockEngine source coverage for a complete 501-row, two-page catalog snapshot, exact offset progression, and credential recheck before publication.
 - Added a catalog HTTP 429 case proving retry metadata/request ID are retained and raw provider diagnostics are not exposed.
 - The dedicated catalog remains separate from the standard chat catalog. The projection contract is in place, but wiring it into user-visible model selection is intentionally deferred to CAP-4 so embedding-only models cannot accidentally enter chat Picker candidates.
+
+
+### CAP-3G — Android HEIC and MP4 media preparation (source committed; workflow integration pending)
+
+- Added `CloudEmbeddingMediaPreparer` as an Android-side preparation boundary for Gemini Embedding 2:
+  - JPEG and PNG inputs are passed through unchanged.
+  - HEIC/HEIF still images are decoded with Android `ImageDecoder` and re-encoded as JPEG in memory. The original content URI/file is never modified. Animated HEIF sequences are outside this still-image contract.
+  - MP4 files are inspected with `MediaExtractor` for the actual video-track MIME/codec and duration metadata (with a track-duration fallback), then the original MP4 bytes are packaged without re-encoding.
+  - Android codec MIME values map only to Gemini's documented set: AVC→H264, HEVC→H265, AV1→AV1, VP9→VP9. Other codecs fail closed.
+  - All byte reads are bounded by a caller-supplied inline-size ceiling; the preparer does not guess a universal provider payload limit.
+- Added pure codec-normalization regression test source. The Android decoder/extractor path still requires device/instrumented validation during the authorized validation phase.
+- Important boundary: this helper is not yet wired to a production embedding request or Video Moment indexing call site. The dedicated embedding contract remains fail-closed, and this work does not claim that HEIC/MP4 embeddings can already be invoked end-to-end from the app.
+- Remaining: wire media preparation into the eventual embedding/indexing workflow; decide and enforce a safe request-size policy; connect PDF page-count and audio duration metadata; resolve Gemini's shared 8,192-token silent-truncation risk; execute all CAP-3G tests at the consolidated validation phase. No UI controls changed and no build/test/device/live-provider operation was run.
