@@ -229,8 +229,8 @@ class CloudEmbeddingInferenceTransportTest {
         request,
       )
       assertEquals("gemini-offline-test-key", capturedKey)
-      assertTrue(capturedBody.contains("\\\"inlineData\\\""))
-      assertTrue(capturedBody.contains("\\\"mimeType\\\":\\\"$expectedMimeType\\\""))
+      assertTrue(capturedBody.contains("\"inlineData\""))
+      assertTrue(capturedBody.contains("\"mimeType\":\"$expectedMimeType\""))
       assertEquals(listOf(0.125, 0.25), result.embeddings.single().values)
     } finally {
       client.close()
