@@ -59,7 +59,19 @@ internal fun resolveCloudEffectiveTier(
       } == true
   val zeroRateIsUsable = pricing.classification == PricingClass.FREE &&
     pricing.requiresFundedAccount != true
-  val freeRouteAvailable = freeTierDocumented || zeroRateIsUsable
+  val freeRouteAvailable = when (model.provider) {
+    // Gemini uses the same model endpoint for free and paid project tiers. A documented free
+    // tier alone cannot prove that a billing-enabled project will remain on a no-charge route.
+    // Only an authoritative, fresh observation that project billing is disabled permits Free.
+    CloudProvider.GEMINI_DEVELOPER ->
+      freeTierDocumented &&
+        freshEntitlement?.verificationStatus == CloudAccountVerificationStatus.VERIFIED &&
+        freshEntitlement.projectBillingEnabled == false &&
+        freshEntitlement.generativeLanguageApiEnabled == true &&
+        freshEntitlement.apiKeyAllowedForGenerativeLanguage != false
+    CloudProvider.OPENROUTER ->
+      freeTierDocumented || zeroRateIsUsable
+  }
   val paidAccessVerified = when (model.provider) {
     CloudProvider.GEMINI_DEVELOPER ->
       freshEntitlement?.paidTierAccess == CloudPaidTierAccess.ENABLED &&
