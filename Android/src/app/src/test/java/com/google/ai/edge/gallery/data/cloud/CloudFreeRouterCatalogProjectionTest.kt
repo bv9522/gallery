@@ -74,11 +74,11 @@ class CloudFreeRouterCatalogProjectionTest {
       retrievedAtEpochMillis = 1234L,
       rawResponsePages = listOf("""{"models":[]}"""),
       observations = listOf(
-        CloudCatalogObservation(
-          provider = CloudProvider.GEMINI_DEVELOPER,
-          exactModelId = "gemini-test",
-          sourceUrl = "https://generativelanguage.googleapis.com/v1beta/models",
-          rawModelJson = """{"name":"models/gemini-test","supportedGenerationMethods":["generateContent"]}""",
+        observation(
+          CloudProvider.GEMINI_DEVELOPER,
+          "gemini-test",
+          "https://generativelanguage.googleapis.com/v1beta/models",
+          """{"name":"models/gemini-test","supportedGenerationMethods":["generateContent"]}""",
         ),
       ),
       isComplete = true,
@@ -98,10 +98,19 @@ class CloudFreeRouterCatalogProjectionTest {
     isComplete = true,
   )
 
-  private fun observation(id: String, raw: String) = CloudCatalogObservation(
-    provider = CloudProvider.OPENROUTER,
-    exactModelId = id,
-    sourceUrl = "https://openrouter.ai/api/v1/models",
-    rawModelJson = raw,
+  private fun observation(id: String, raw: String) = observation(
+    CloudProvider.OPENROUTER,
+    id,
+    "https://openrouter.ai/api/v1/models",
+    raw,
   )
+
+  private fun observation(provider: CloudProvider, id: String, sourceUrl: String, raw: String) =
+    CloudCatalogObservation(
+      provider = provider,
+      exactModelId = id,
+      sourceUrl = sourceUrl,
+      rawModelJson = raw,
+      fields = kotlinx.serialization.json.Json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject,
+    )
 }
