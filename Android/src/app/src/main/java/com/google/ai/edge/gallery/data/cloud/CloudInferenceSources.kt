@@ -349,6 +349,9 @@ class OpenRouterInferenceSource @Inject constructor(
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", true)
+      // Provider failover is a separately billable routing path; Gallery has no separate
+      // fallback-consent control, so it is disabled for every request.
+      putJsonObject("provider") { put("allow_fallbacks", false) }
       putJsonObject("stream_options") { put("include_usage", true) }
       request.temperature?.let { put("temperature", it) }
       request.maxOutputTokens?.let { put("max_tokens", it) }
@@ -575,6 +578,9 @@ class OpenRouterInferenceSource @Inject constructor(
     val body = buildJsonObject {
       put("model", request.model.id)
       put("stream", false)
+      // Provider failover is a separately billable routing path; Gallery has no separate
+      // fallback-consent control, so it is disabled for every request.
+      putJsonObject("provider") { put("allow_fallbacks", false) }
       request.temperature?.let { put("temperature", it) }
       request.maxOutputTokens?.let { put("max_tokens", it) }
       putJsonArray("messages") {
