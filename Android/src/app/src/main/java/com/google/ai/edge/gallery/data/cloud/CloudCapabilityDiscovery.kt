@@ -550,11 +550,14 @@ class CloudCapabilityDiscoveryEngine(
       )
     }
 
-    val adapter = if (routeId == null) {
+    // Pair the adapter to the exact provider route selected above. Two independently
+    // unique lookups are not sufficient: their route IDs must match exactly.
+    val selectedRouteId = routeId ?: providerDefinition?.routeId
+    val adapter = selectedRouteId?.let {
+      adapters.contract(model.provider, semanticOperationId, it)
+    } ?: if (providerDefinition == null && routeId == null) {
       adapters.contract(model.provider, semanticOperationId)
-    } else {
-      adapters.contract(model.provider, semanticOperationId, routeId)
-    }
+    } else null
     val adapterReady = adapter?.completeAndTested == true
     val accountAccess = accountAccessEvidence(model, identity)
     val reasons = buildList {
