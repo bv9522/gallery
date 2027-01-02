@@ -146,7 +146,23 @@ interface CloudEmbeddingInferenceSource {
             CloudProviderErrorKind.RATE_LIMIT,
             CloudProviderErrorKind.SERVER,
           )
-          else -> failure is IOException
+          else -> {
+            var cause: Throwable? = failure
+            var transientTransportFailure = false
+            while (cause != null) {
+              if (cause is IOException || cause.javaClass.simpleName in setOf(
+                  "ConnectTimeoutException",
+                  "HttpRequestTimeoutException",
+                  "SocketTimeoutException",
+                )
+              ) {
+                transientTransportFailure = true
+                break
+              }
+              cause = cause.cause
+            }
+            transientTransportFailure
+          }
         }
         if (!retryable || attempt >= maxAttempts) throw failure
         val retryAfterSeconds = (failure as? CloudProviderException)
