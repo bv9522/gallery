@@ -36,11 +36,12 @@ internal fun openRouterFreePricingGuard(model: CloudModel, operation: CloudOpera
   val knownKeys = setOf(
     "audio", "audio_output", "image_output", "image_token", "input_audio_cache",
     "input_cache_read", "input_cache_write", "input_cache_write_1h", "internal_reasoning",
-    "web_search", "video", "file", "document", "embedding", "discount", "overrides",
+    "image", "request", "web_search", "video", "file", "document", "embedding", "discount", "overrides",
   )
   for ((key, value) in rates) {
     when {
-      key == "discount" || key == "audio_output" || key == "image_output" -> Unit
+      key == "discount" || key == "audio_output" || key == "image_output" ||
+        key == "image" || key == "request" -> Unit
       key == "overrides" -> {
         val overrides = value as? JsonArray
           ?: return "OpenRouter conditional pricing overrides are not understood; Gallery cannot verify a zero-cost route."
