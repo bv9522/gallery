@@ -27,6 +27,8 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 private data class CloudEmbeddingPreflight(
   val apiKey: String,
@@ -139,7 +141,7 @@ class GeminiDeveloperEmbeddingInferenceSource @Inject constructor(
       header(HttpHeaders.Accept, ContentType.Application.Json.toString())
     }
     if (!response.status.isSuccess()) {
-      val body = response.bodyAsText()
+      response.bodyAsText()
       throw CloudProviderException(
         provider = CloudProvider.GEMINI_DEVELOPER,
         statusCode = response.status.value,
