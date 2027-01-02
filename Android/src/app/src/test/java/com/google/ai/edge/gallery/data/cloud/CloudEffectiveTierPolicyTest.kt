@@ -216,6 +216,49 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun selectedFreeTierCannotBeSilentlyUpgradedAtDispatch() {
+    val freeVariant = model(
+      provider = CloudProvider.OPENROUTER,
+      freeTier = CloudFreeTierAvailability.AVAILABLE,
+    ).copy(selectedEffectiveTier = CloudEffectiveTier.FREE)
+    val entitlement = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      paidTierAccess = CloudPaidTierAccess.UNKNOWN,
+      paidUsageReadiness = CloudPaidUsageReadiness.READY,
+      keySpendRemainingUsd = 10.0,
+      effectiveBudgetRemainingUsd = 10.0,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "test evidence",
+    )
+    val decision = resolveCloudEffectiveTier(
+      freeVariant, entitlement, CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.FREE, decision.tier)
+    assertTrue(decision.mayDispatch)
+  }
+
+  @Test
+  fun selectedPaidTierIsRejectedWhenConsentOrEntitlementChanges() {
+    val selectedPaid = model(freeTier = CloudFreeTierAvailability.NOT_AVAILABLE)
+      .copy(selectedEffectiveTier = CloudEffectiveTier.PAID)
+    val noConsent = resolveCloudEffectiveTier(
+      selectedPaid, geminiEntitlement(), CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now,
+    )
+    val stale = resolveCloudEffectiveTier(
+      selectedPaid, geminiEntitlement(checkedAt = now - 25L * 60L * 60L * 1_000L),
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, noConsent.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, stale.tier)
+    assertFalse(noConsent.mayDispatch)
+    assertFalse(stale.mayDispatch)
+  }
+
+  @Test
   fun routeModelIdIsNeverRewrittenByTierResolution() {
     val selected = model(provider = CloudProvider.OPENROUTER)
     val decision = resolveCloudEffectiveTier(
