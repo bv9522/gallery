@@ -83,4 +83,4 @@ Any future Proto change must use a new field number, preserve unknown/older data
 
 ## 9. P6 audit boundary
 
-P6 is documentation and static acceptance reconciliation. It does not run builds/tests/workflows, perform live provider requests, change credentials/account settings, install an APK, or operate a device. Those checks remain in the consolidated validation phase and require the owner's explicit go-ahead.
+P6 is documentation, static acceptance reconciliation, and narrowly scoped source corrections identified by the audit (pricing-evidence freshness, Gemini API-key/OAuth verification, and Picker provider-state retention). It does not run builds/tests/workflows, perform live provider requests, change credentials/account settings, install an APK, or operate a device. Those checks remain in the consolidated validation phase and require the owner's explicit go-ahead.
