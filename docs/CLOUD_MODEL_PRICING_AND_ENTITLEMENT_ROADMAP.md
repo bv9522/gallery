@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. A new P7 capability/adapter architecture workstream is now planned below; it is not yet implemented.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit is complete and documented in [`docs/CLOUD_MEDIA_CAPABILITY_ADAPTER_AUDIT.md`](CLOUD_MEDIA_CAPABILITY_ADAPTER_AUDIT.md). CAP-1 through CAP-6 remain planned/not yet implemented.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -126,7 +126,7 @@ There is no model-to-adapter negotiation. Gallery resolves capability availabili
 
 | Slice | Work | Deliverable / exit condition |
 |---|---|---|
-| **CAP-0 — Source audit and inventory** | Inspect current Registry/projections, `CloudOperations`, capability discovery, OpenRouter/Gemini adapters, endpoint routing, Local model/tool path, interface task routing, and tests. Trace each existing operation end-to-end: metadata → provider route → adapter request → response parsing → UI/model exposure. Inventory gaps and duplicated or misleading capability assumptions. | Evidence-backed operation/route/adapter matrix, with existing implementation distinguished from missing work. No source behavior changed in this audit slice. |
+| **CAP-0 — Source audit and inventory** | **Complete (static source audit).** Inspected Registry/projections, `CloudOperations`, capability discovery, OpenRouter/Gemini provider routes and concrete inference sources, normalized inference contracts, interface routing, and test-coverage declarations. | Audit report: [`docs/CLOUD_MEDIA_CAPABILITY_ADAPTER_AUDIT.md`](CLOUD_MEDIA_CAPABILITY_ADAPTER_AUDIT.md). Key findings: the current enum is coarse and incomplete; modality evidence cannot prove semantic operations; native media outputs are not represented by `CloudInferenceResult`; concrete transports are primarily chat-shaped; Gemini generation/editing/embedding routes are declared without Gallery adapter implementations; OpenRouter is largely Chat Completions-only and has no Gallery embeddings adapter; provider/adapter registries need route variants. No source behavior changed in CAP-0. |
 | **CAP-1 — Operation taxonomy and contracts** | Define extensible operation IDs and media domains for image, audio, video, documents, 3D/spatial and future media. Define each operation's inputs, outputs, execution kind (native provider operation or callable tool), constraints, and Picker family mapping. | Versioned operation catalogue and common contracts; broad families remain groupings, not capability switches. |
 | **CAP-2 — Capability support records** | Define separate exact-model, provider-route, and adapter-implementation support records with evidence and explicit states. Map current Registry facts into these records without treating catalog modality claims as executable proof. | Deterministic capability resolution; unknown, unsupported, not implemented, unavailable, and entitlement-blocked remain distinguishable. |
 | **CAP-3 — Adapter route coverage** | Audit and extend OpenRouter and Gemini adapters to support all provider-exposed routes relevant to Gallery's supported operation catalogue. Implement missing request/response handling, media transport, parameters, and native modality endpoints. Add tool dispatch only where the model/provider uses callable tools. | Each supported route has a concrete implementation and focused adapter-level tests; unimplemented provider routes remain explicitly identified as gaps. |
@@ -152,6 +152,10 @@ The existing interface and Picker controls should be reused. No button, menu ite
 ### Validation boundary
 
 No builds, tests, GitHub Actions, APK assembly, device operations, live provider requests, or paid inference are authorized by this roadmap update. Implementation may proceed through repository source and documentation work; consolidated validation remains deferred until the implementation is complete and the user explicitly authorizes it.
+
+### CAP-0 exit and next step
+
+CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-1 is next:** define the operation catalogue and typed route/input/output/result contracts before implementing additional adapter routes. No tests or builds were run as part of CAP-0.
 
 ## 6. Provider and owner-side limitations
 
