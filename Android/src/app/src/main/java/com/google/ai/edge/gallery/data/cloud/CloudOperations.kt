@@ -287,6 +287,79 @@ object CloudOperationResolver {
   }
 }
 
+sealed interface CloudSemanticOperationResolution {
+  data class Resolved(val provider: CloudProvider, val semanticOperationId: String) : CloudSemanticOperationResolution
+  data class Rejected(val explanation: String) : CloudSemanticOperationResolution
+}
+
+/**
+ * Dispatch gate for catalogue operations that are not represented by the legacy CloudOperation
+ * enum. Discovery is supplied as an explicit snapshot so callers cannot accidentally resolve a
+ * different semantic ID or provider/model identity at the final gate.
+ */
+object CloudSemanticOperationResolver {
+  fun resolve(
+    model: CloudModel,
+    discovery: CloudSemanticOperationDiscovery,
+    adapterProvider: CloudProvider,
+    access: CloudOperationAccess,
+    paidOrUnknownAcknowledged: Boolean,
+    effectiveTier: CloudEffectiveTier? = null,
+    paidUsageEnabled: Boolean = false,
+    nowEpochMillis: Long = System.currentTimeMillis(),
+  ): CloudSemanticOperationResolution {
+    val operationId = discovery.semanticOperationId
+    fun reject(reason: String) = CloudSemanticOperationResolution.Rejected(reason)
+    if (model.provider != adapterProvider || discovery.provider != adapterProvider) {
+      return reject("The discovered semantic operation does not belong to the selected provider adapter.")
+    }
+    if (model.id.isBlank() || discovery.exactModelId != model.id) {
+      return reject("The discovered semantic operation does not match the selected exact model ID.")
+    }
+    val currentIdentity = "${model.provider}:${model.id}"
+    if (model.operationEvidenceModelIdentity != null && model.operationEvidenceModelIdentity != currentIdentity) {
+      return reject("Operation evidence belongs to a different exact provider/model identity. Refresh the catalog before dispatch.")
+    }
+    if (CloudOperationCatalogue.default.get(operationId) == null) {
+      return reject("Semantic operation '$operationId' is not registered in the operation catalogue.")
+    }
+    if (!discovery.eligible ||
+      discovery.modelCapability.status != CloudEvidenceStatus.VERIFIED ||
+      discovery.providerOperation.status != CloudEvidenceStatus.VERIFIED ||
+      discovery.adapter?.completeAndTested != true
+    ) {
+      return reject("Exact-model capability, provider route, and complete tested Gallery adapter are not all verified for $operationId. No request was sent.")
+    }
+    if (access.credential != CapabilitySupport.SUPPORTED) {
+      return reject("Configure a valid ${model.provider} credential before using $operationId. No request was sent.")
+    }
+    if (access.accountEligibility != CapabilitySupport.SUPPORTED) {
+      return reject(
+        if (access.accountEligibility == CapabilitySupport.UNSUPPORTED) {
+          "The current provider account cannot access ${model.displayName} for $operationId. No request was sent."
+        } else {
+          "Access for the current provider account has not been established for ${model.displayName}. No request was sent."
+        },
+      )
+    }
+    if (access.consent != CapabilitySupport.SUPPORTED) {
+      return reject("Required consent is not available for $operationId. No request was sent.")
+    }
+    val currentModel = model.currentAt(nowEpochMillis)
+    when {
+      effectiveTier == CloudEffectiveTier.UNKNOWN ->
+        return reject("The effective pricing tier for ${model.displayName} is unknown or not currently authorized. No request was sent.")
+      effectiveTier == CloudEffectiveTier.PAID && !paidUsageEnabled ->
+        return reject("Paid access may be available, but paid usage is not enabled. No paid request was sent.")
+      effectiveTier == CloudEffectiveTier.PAID && !paidOrUnknownAcknowledged ->
+        return reject("First-use cost acknowledgement is required before using the paid tier of ${model.displayName}. No paid request was sent.")
+      effectiveTier == null && currentModel.pricing.classification != PricingClass.FREE && !paidOrUnknownAcknowledged ->
+        return reject("First-use cost acknowledgement is required before using ${model.displayName}. No request was sent.")
+    }
+    return CloudSemanticOperationResolution.Resolved(model.provider, operationId)
+  }
+}
+
 /** Provider endpoint is selected only when an end-to-end tested Gallery adapter is registered. */
 internal fun cloudOperationEndpoint(
   provider: CloudProvider,
