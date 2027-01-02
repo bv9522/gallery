@@ -100,6 +100,24 @@ class CloudChatScreenCapabilityTest {
   }
 
   @Test
+  fun promptOperationChoicesAreSpecificToAudioAndVideoInterfaces() {
+    assertEquals(
+      listOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.AUDIO_GENERATION),
+      cloudPromptOperationChoices(
+        CloudGalleryInterface.AUDIO_SCRIBE,
+        setOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.AUDIO_GENERATION),
+      ),
+    )
+    assertEquals(
+      listOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.VIDEO_GENERATION),
+      cloudPromptOperationChoices(
+        CloudGalleryInterface.VIDEO_MOMENT,
+        setOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.VIDEO_GENERATION),
+      ),
+    )
+  }
+
+  @Test
   fun soleMediaGenerationOperationIsSelectedForPromptWithoutTextChat() {
     val choices = cloudPromptOperationChoices(
       CloudGalleryInterface.ASK_IMAGE,
