@@ -198,6 +198,16 @@ class CloudFieldEvidenceFreshnessTest {
     assertNull(stale.pricingMode)
     assertNull(stale.evidenceConfidence)
     assertEquals(source, stale.sourceDetailsJson)
+
+    val unknownClassification = CloudModelPricing(
+      classification = PricingClass.UNKNOWN,
+      observedAtEpochMillis = now - 31L * day,
+      otherRatesJson = """{"internal_reasoning":"0"}""",
+      sourceDetailsJson = source,
+    ).currentAt(now)
+    assertEquals(PricingClass.UNKNOWN, unknownClassification.classification)
+    assertNull(unknownClassification.otherRatesJson)
+    assertEquals(source, unknownClassification.sourceDetailsJson)
   }
 
   @Test
