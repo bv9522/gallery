@@ -223,9 +223,7 @@ class CloudModelCatalogViewModel @Inject constructor(
     // A key-only Gemini check cannot refresh OAuth-derived project billing evidence. Preserve
     // a still-fresh project snapshot rather than replacing its Paid/Disabled result with Unknown.
     val existingGeminiEvidence = _uiState.value.accountEntitlements[provider]
-    if (existingGeminiEvidence?.projectBillingEnabled != null &&
-      existingGeminiEvidence.isFreshAt(System.currentTimeMillis())
-    ) return
+    if (shouldPreserveFreshGeminiProjectBillingEvidence(existingGeminiEvidence, System.currentTimeMillis())) return
     if (provider in _uiState.value.loadingAccountEntitlements) return
     val requestedCredentialVersion = credentialVersions[provider] ?: 0L
     val requestedApiKey = credentialStore.getApiKey(provider)
