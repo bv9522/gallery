@@ -64,11 +64,12 @@ internal fun resolveCloudEffectiveTier(
     // tier alone cannot prove that a billing-enabled project will remain on a no-charge route.
     // Only an authoritative, fresh observation that project billing is disabled permits Free.
     CloudProvider.GEMINI_DEVELOPER ->
-      freeTierDocumented &&
-        freshEntitlement?.verificationStatus == CloudAccountVerificationStatus.VERIFIED &&
-        freshEntitlement.projectBillingEnabled == false &&
-        freshEntitlement.generativeLanguageApiEnabled == true &&
-        freshEntitlement.apiKeyAllowedForGenerativeLanguage != false
+      zeroRateIsUsable ||
+        (freeTierDocumented &&
+          freshEntitlement?.verificationStatus == CloudAccountVerificationStatus.VERIFIED &&
+          freshEntitlement.projectBillingEnabled == false &&
+          freshEntitlement.generativeLanguageApiEnabled == true &&
+          freshEntitlement.apiKeyAllowedForGenerativeLanguage != false)
     CloudProvider.OPENROUTER ->
       freeTierDocumented || zeroRateIsUsable
   }
