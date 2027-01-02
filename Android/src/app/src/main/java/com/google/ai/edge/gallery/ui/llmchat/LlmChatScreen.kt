@@ -201,7 +201,7 @@ fun LlmAskAudioScreen(
     allowEditingSystemPrompt = allowEditingSystemPrompt,
     curSystemPrompt = curSystemPrompt,
     onSystemPromptChanged = onSystemPromptChanged,
-    showImagePicker = false,
+    showImagePicker = true,
     showAudioPicker = true,
     emptyStateComposable = {
       AudioScribeEmptyState(modifier = Modifier.fillMaxSize())
