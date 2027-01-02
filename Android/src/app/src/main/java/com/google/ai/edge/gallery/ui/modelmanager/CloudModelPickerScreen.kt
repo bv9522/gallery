@@ -352,7 +352,10 @@ fun CloudModelPickerScreen(
             selectedCredentialFingerprint = state.credentialFingerprints[provider],
           )
         },
-        onModelSelected = onModelSelected,
+        onModelSelected = { selectedModel, acknowledged ->
+          viewModel.selectModelForChat(selectedModel)
+          onModelSelected(selectedModel, acknowledged)
+        },
         stateHolder = pickerStateViewModel.stateHolder,
       )
     } ?: if (loading) {
