@@ -37,6 +37,14 @@ class OpenRouterFreePricingGuardTest {
   }
 
   @Test
+  fun providerMaxPriceCoveredDimensionsRemainEligible() {
+    assertNull(openRouterFreePricingGuard(
+      model("""{"image":"0.000001","request":"0.000001"}"""),
+      CloudOperation.IMAGE_UNDERSTANDING,
+    ))
+  }
+
+  @Test
   fun webSearchPricingBlocksFreeRequestsDespiteRequestLevelPluginDisable() {
     assertNotNull(openRouterFreePricingGuard(model("""{"web_search":"0.01"}"""), CloudOperation.TEXT_CONVERSATION))
   }
