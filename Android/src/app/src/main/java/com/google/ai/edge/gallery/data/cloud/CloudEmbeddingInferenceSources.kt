@@ -94,7 +94,11 @@ private suspend fun preflightCloudEmbeddingRequest(
     )
   }
   if (provider == CloudProvider.OPENROUTER && tierDecision.tier == CloudEffectiveTier.FREE) {
-    openRouterFreePricingGuard(request.model, CloudOperation.EMBEDDINGS)?.let { explanation ->
+    openRouterFreePricingGuard(
+      model = request.model,
+      operation = CloudOperation.EMBEDDINGS,
+      usesImageInput = request.parts.any { it is CloudEmbeddingInputPart.RemoteImage },
+    )?.let { explanation ->
       throw CloudProviderException(provider = provider, statusCode = null, message = explanation)
     }
   }
