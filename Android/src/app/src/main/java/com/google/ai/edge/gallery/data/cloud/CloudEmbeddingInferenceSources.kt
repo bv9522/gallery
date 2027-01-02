@@ -165,7 +165,7 @@ internal suspend fun executeGeminiEmbeddingTransport(
       provider = CloudProvider.GEMINI_DEVELOPER,
       statusCode = response.status.value,
       message = "Gemini embedding request failed (HTTP ${response.status.value}).",
-      retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+      retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
       providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
     )
   }
@@ -206,7 +206,7 @@ internal suspend fun executeOpenRouterEmbeddingTransport(
       provider = CloudProvider.OPENROUTER,
       statusCode = response.status.value,
       message = "OpenRouter embedding request failed (HTTP ${response.status.value}).",
-      retryAfterSeconds = response.headers["Retry-After"]?.toLongOrNull(),
+      retryAfterSeconds = parseCloudRetryAfterSeconds(response.headers["Retry-After"]),
       providerRequestId = response.headers["x-request-id"] ?: response.headers["request-id"],
     )
   }
