@@ -131,7 +131,7 @@ class CloudModelPickerFiltersTest {
   }
 
   @Test
-  fun sharedPickerHasExactlyThreeCapabilityGroupsAndKeepsFullCatalogueByDefault() {
+  fun sharedPickerHasFourCapabilityGroupsAndKeepsFullCatalogueByDefault() {
     val text = model("text")
     val specialist = model(
       "image-specialist",
@@ -147,7 +147,7 @@ class CloudModelPickerFiltersTest {
       listOf("Availability", "Pricing", "Capabilities"),
       options.keys.map { it.label() },
     )
-    assertEquals(listOf("Analysis", "Editing", "Generation"),
+    assertEquals(listOf("Analysis", "Editing", "Generation", "Embedding"),
       options.getValue(CloudPickerFilterCategory.CAPABILITIES).map { it.label })
     assertEquals(catalog.map { it.id }.toSet(),
       filterAndSortCloudModels(catalog, defaultCloudPickerFilterState()).map { it.id }.toSet())
@@ -175,12 +175,14 @@ class CloudModelPickerFiltersTest {
     val analysis = option(catalog, CloudPickerFilterCategory.CAPABILITIES, "ANALYSIS")
     val editing = option(catalog, CloudPickerFilterCategory.CAPABILITIES, "EDITING")
     val generation = option(catalog, CloudPickerFilterCategory.CAPABILITIES, "GENERATION")
+    val embedding = option(catalog, CloudPickerFilterCategory.CAPABILITIES, "EMBEDDING")
 
     assertEquals(setOf("text", "image-analysis"),
       filterAndSortCloudModels(catalog, selected(analysis)).map { it.id }.toSet())
     assertEquals(setOf("text", "image-analysis"),
       filterAndSortCloudModels(catalog, selected(generation)).map { it.id }.toSet())
     assertTrue(filterAndSortCloudModels(catalog, selected(editing)).isEmpty())
+    assertTrue(filterAndSortCloudModels(catalog, selected(embedding)).isEmpty())
     assertEquals(setOf("text", "image-analysis"),
       filterAndSortCloudModels(catalog, selected(analysis, generation)).map { it.id }.toSet())
     // Provider/model modality claims alone cannot make incomplete Gallery image generation appear supported.
