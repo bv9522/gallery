@@ -67,7 +67,7 @@ class CloudEffectiveTierPolicyTest {
   @Test
   fun dualTierModelDefaultsToFreeWhenPaidUsageIsNotEnabled() {
     val decision = resolveCloudEffectiveTier(
-      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = false, now,
+      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = false, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.FREE, decision.tier)
     assertTrue(decision.mayDispatch)
@@ -77,7 +77,7 @@ class CloudEffectiveTierPolicyTest {
   @Test
   fun dualTierModelUsesPaidOnlyWithVerifiedEntitlementAndExplicitConsent() {
     val decision = resolveCloudEffectiveTier(
-      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.PAID, decision.tier)
     assertTrue(decision.mayDispatch)
@@ -88,11 +88,11 @@ class CloudEffectiveTierPolicyTest {
   fun unknownOrStaleEntitlementKeepsFreeRouteAndNeverUpgradesToPaid() {
     val unknown = resolveCloudEffectiveTier(
       model(), geminiEntitlement(paid = CloudPaidTierAccess.UNKNOWN),
-      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
     val stale = resolveCloudEffectiveTier(
       model(), geminiEntitlement(checkedAt = now - 25L * 60L * 60L * 1_000L),
-      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.FREE, unknown.tier)
     assertEquals(CloudEffectiveTier.FREE, stale.tier)
@@ -103,11 +103,11 @@ class CloudEffectiveTierPolicyTest {
     val paidOnly = model(freeTier = CloudFreeTierAvailability.NOT_AVAILABLE)
     val noAccess = resolveCloudEffectiveTier(
       paidOnly, geminiEntitlement(paid = CloudPaidTierAccess.UNKNOWN),
-      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+      CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
     val noConsent = resolveCloudEffectiveTier(
       paidOnly, geminiEntitlement(), CapabilitySupport.SUPPORTED,
-      paidUsageEnabled = false, now,
+      paidUsageEnabled = false, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.UNKNOWN, noAccess.tier)
     assertFalse(noAccess.mayDispatch)
@@ -133,10 +133,10 @@ class CloudEffectiveTierPolicyTest {
       explanation = "test evidence",
     )
     val allowed = resolveCloudEffectiveTier(
-      model, entitlement, CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+      model, entitlement, CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
     val notListed = resolveCloudEffectiveTier(
-      model, entitlement, CapabilitySupport.UNKNOWN, paidUsageEnabled = true, now,
+      model, entitlement, CapabilitySupport.UNKNOWN, paidUsageEnabled = true, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.PAID, allowed.tier)
     assertEquals(CloudEffectiveTier.UNKNOWN, notListed.tier)
@@ -159,7 +159,7 @@ class CloudEffectiveTierPolicyTest {
       explanation = "exhausted",
     )
     val decision = resolveCloudEffectiveTier(
-      model, entitlement, CapabilitySupport.SUPPORTED, paidUsageEnabled = true, now,
+      model, entitlement, CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
     assertFalse(decision.mayDispatch)
@@ -173,7 +173,7 @@ class CloudEffectiveTierPolicyTest {
       fundedAccount = true,
     )
     val decision = resolveCloudEffectiveTier(
-      zeroPrice, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, now,
+      zeroPrice, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
     assertFalse(decision.mayDispatch)
@@ -183,7 +183,7 @@ class CloudEffectiveTierPolicyTest {
   fun routeModelIdIsNeverRewrittenByTierResolution() {
     val selected = model(provider = CloudProvider.OPENROUTER)
     val decision = resolveCloudEffectiveTier(
-      selected, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, now,
+      selected, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, nowEpochMillis = now,
     )
     assertEquals(selected.id, decision.routeModelId)
   }
