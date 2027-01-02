@@ -351,7 +351,7 @@ Regression coverage now includes UNKNOWN/REJECTED verification, UNKNOWN/DISABLED
 
 ## P5 implementation checkpoint — 2027-01-01
 
-**Status: PARTIAL IMPLEMENTATION; dynamic router Picker exposure and final adapter audit remain open.**
+**Status: PARTIAL IMPLEMENTATION; dynamic router text-chat exposure and quota-aware dispatch are implemented, with focused tests committed. Final static audit and validation remain open.**
 
 Implemented:
 
@@ -359,6 +359,9 @@ Implemented:
 - Validated quota counters before treating them as authoritative. Negative values, a zero/invalid daily ceiling, or a remaining count greater than the ceiling are rejected as unknown rather than displayed as trusted account quota.
 - Preserved the distinction between the provider-reported daily ceiling and the documented 20-requests/minute platform limit. The latter is explicitly identified in code as a documented platform limit, not a per-account API response field.
 - The Picker already displays the reported used/remaining/daily ceiling and 20 RPM information; no new button or control was added.
+- Added a distinct synthetic Picker row for `openrouter/free` when the OpenRouter catalog does not contain that ID. It is labelled as a dynamic router rather than a static model and is intentionally limited to text chat in Gallery; Gallery does not claim exact-model image/audio/video or Agent/tool-calling support for the router.
+- Added a narrowly scoped capability-discovery exception backed by OpenRouter's Free Router documentation and the existing complete/tested OpenRouter Chat Completions adapter. The runtime account-eligibility checker recognizes only the exact `openrouter/free` ID rather than incorrectly requiring it to appear in the static `/models/user` catalog.
+- Added offline transport tests for the canonical `openrouter/free` model ID on `/api/v1/chat/completions`, zero-price ceilings, disabled add-ons/fallbacks, and rejection before inference when the reported free quota is exhausted. Added a runtime-checker test proving the dynamic route does not query the static model list.
 - Connected known exhausted daily quota to the shared effective-tier decision. When a fresh authenticated OpenRouter snapshot reports zero remaining free-model requests, both static `:free` routes and the explicit `openrouter/free` router are blocked before dispatch. Unknown quota remains unknown and is not fabricated as exhausted.
 - Added regression coverage for quota evidence propagation, malformed quota rejection, and blocking static/dynamic Free routes when the authenticated daily counter is exhausted.
 - Reconfirmed existing Free request serialization disables provider fallbacks, imposes zero ceilings for prompt/completion/request/image pricing, disables known paid plugins, and selects the documented free PDF parser when a PDF is attached. The account-level OpenRouter `Prevent overrides` setting remains an external limitation Gallery cannot inspect.
@@ -377,9 +380,9 @@ References:
 
 **Still required before P5 can be called complete:**
 
-1. Expose `openrouter/free` as a distinct selectable Picker route without pretending it is a normal static catalog model.
-2. Verify the exact-model runtime eligibility path for the dynamic router. The ordinary account-filtered `/models/user` catalog check cannot be assumed to list a dynamic router ID; it must be explicitly handled only for this documented route and only through the tested Gallery chat-completions adapter.
-3. Add focused offline tests proving the dynamic route is serialized to the correct endpoint/model ID, supports only the Gallery operations the router adapter actually implements, cannot use paid fallbacks/add-ons, and remains blocked when quota is exhausted.
-4. Audit all modality/add-on pricing dimensions and account-level override behavior before asserting a universal zero-cost guarantee.
+1. Add focused catalog-projection tests proving the synthetic router row is inserted exactly once, remains separate from static catalog records, and is retained through cache/refresh projection as intended.
+2. Audit all OpenRouter modality/add-on pricing dimensions and provider-level routing constraints. Gallery currently exposes the dynamic router as text-chat-only; it must not be generalized to media or Agent interfaces without separate exact adapter evidence and tests.
+3. Document and test the account-level `Prevent overrides` limitation. Gallery disables known add-ons and fallbacks in its request, but cannot inspect whether the account forces plugin overrides. Therefore Gallery cannot claim a universal zero-cost guarantee against that external setting.
+4. Complete static review of all OpenRouter request paths and quota refresh lifecycle, then include these tests in the consolidated validation phase.
 
 No button or control changes were made. The explicit owner-verification rule remains in force. Tests, compile, build, GitHub Actions, APK, device, live provider requests, and paid inference remain unrun and deferred to the agreed consolidated validation phase.
