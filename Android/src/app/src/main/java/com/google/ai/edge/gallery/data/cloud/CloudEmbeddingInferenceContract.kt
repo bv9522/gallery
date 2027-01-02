@@ -133,27 +133,35 @@ internal object CloudEmbeddingProviderProtocol {
       put("model", request.model.id)
       put("encoding_format", "float")
       putJsonArray("input") {
-        add(buildJsonObject {
-          putJsonArray("content") {
-            request.parts.forEach { part ->
-              when (part) {
-                is CloudEmbeddingInputPart.Text -> add(buildJsonObject {
-                  put("type", "text")
-                  put("text", part.text)
-                })
-                is CloudEmbeddingInputPart.InlineMedia -> {
-                  val encoded = Base64.getEncoder().encodeToString(part.bytes)
-                  add(buildJsonObject {
-                    put("type", "image_url")
-                    putJsonObject("image_url") {
-                      put("url", "data:${part.mimeType};base64,$encoded")
-                    }
+        if (request.parts.all { it is CloudEmbeddingInputPart.Text }) {
+          // OpenAI-compatible text batching uses an array of strings.
+          request.parts.forEach { part ->
+            add(kotlinx.serialization.json.JsonPrimitive((part as CloudEmbeddingInputPart.Text).text))
+          }
+        } else {
+          // Multimodal requests use one input object containing ordered content blocks.
+          add(buildJsonObject {
+            putJsonArray("content") {
+              request.parts.forEach { part ->
+                when (part) {
+                  is CloudEmbeddingInputPart.Text -> add(buildJsonObject {
+                    put("type", "text")
+                    put("text", part.text)
                   })
+                  is CloudEmbeddingInputPart.InlineMedia -> {
+                    val encoded = Base64.getEncoder().encodeToString(part.bytes)
+                    add(buildJsonObject {
+                      put("type", "image_url")
+                      putJsonObject("image_url") {
+                        put("url", "data:${part.mimeType};base64,$encoded")
+                      }
+                    })
+                  }
                 }
               }
             }
-          }
-        })
+          })
+        }
       }
       request.outputDimensionality?.let { put("dimensions", it) }
       request.providerTaskType?.let { put("input_type", it) }
