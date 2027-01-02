@@ -60,6 +60,10 @@ sealed interface CloudEmbeddingInputPart {
   data class InlineMedia(
     val mimeType: String,
     val bytes: ByteArray,
+    /** Required by Gemini's documented duration limits for audio/video inputs. */
+    val durationMillis: Long? = null,
+    /** Required by Gemini's documented page limit for PDF inputs. */
+    val pageCount: Int? = null,
   ) : CloudEmbeddingInputPart {
     init {
       require(mimeType.isNotBlank()) { "Embedding media MIME type must not be blank." }
@@ -70,6 +74,8 @@ sealed interface CloudEmbeddingInputPart {
           mimeType.startsWith("video/", ignoreCase = true) ||
           mimeType.equals("application/pdf", ignoreCase = true),
       ) { "Embedding media must be an image, audio, video, or PDF input." }
+      require(durationMillis == null || durationMillis > 0L) { "Embedding media duration must be positive when supplied." }
+      require(pageCount == null || pageCount > 0) { "Embedding PDF page count must be positive when supplied." }
     }
   }
 }
@@ -235,23 +241,52 @@ internal object CloudEmbeddingProviderProtocol {
 
   fun geminiRequest(request: CloudEmbeddingRequest): JsonObject {
     require(request.model.provider == CloudProvider.GEMINI_DEVELOPER)
+    val mediaParts = request.parts.filterIsInstance<CloudEmbeddingInputPart.InlineMedia>()
+    val modelId = request.model.id.substringAfterLast('/')
+    if (request.semanticOperationId != "text-embedding") {
+      require(modelId == "gemini-embedding-2") {
+        "Gemini multimodal embedding requires the exact gemini-embedding-2 model."
+      }
+    }
     when (request.semanticOperationId) {
       "text-embedding" -> require(request.parts.all { it is CloudEmbeddingInputPart.Text }) {
         "Text embedding accepts text parts only."
       }
-      "image-embedding" -> require(request.parts.any {
-        it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("image/", ignoreCase = true)
-      }) {
-        "Image embedding requires at least one image input."
+      "image-embedding" -> {
+        require(mediaParts.isNotEmpty() && mediaParts.all { it.mimeType.equals("image/png", true) || it.mimeType.equals("image/jpeg", true) }) {
+          "Gemini Embedding 2 image input supports PNG/JPEG media only."
+        }
+        require(mediaParts.size <= 6) { "Gemini Embedding 2 accepts at most six images per request." }
       }
-      "audio-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("audio/", ignoreCase = true) }) {
-        "Audio embedding requires at least one audio input."
+      "audio-embedding" -> {
+        require(mediaParts.isNotEmpty() && mediaParts.all {
+          it.mimeType.equals("audio/mpeg", true) || it.mimeType.equals("audio/mp3", true) ||
+            it.mimeType.equals("audio/wav", true) || it.mimeType.equals("audio/x-wav", true)
+        }) { "Gemini Embedding 2 audio input supports MP3/WAV media only." }
+        require(mediaParts.all { it.durationMillis != null && it.durationMillis <= 180_000L }) {
+          "Gemini Embedding 2 audio inputs require duration metadata and must not exceed 180 seconds."
+        }
       }
-      "video-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.startsWith("video/", ignoreCase = true) }) {
-        "Video embedding requires at least one video input."
+      "video-embedding" -> {
+        require(mediaParts.isNotEmpty() && mediaParts.all {
+          it.mimeType.equals("video/mp4", true) || it.mimeType.equals("video/quicktime", true)
+        }) { "Gemini Embedding 2 video input supports MP4/MOV media only." }
+        require(mediaParts.all { it.durationMillis != null && it.durationMillis <= 120_000L }) {
+          "Gemini Embedding 2 video inputs require duration metadata and must not exceed 120 seconds."
+        }
       }
-      "document-embedding" -> require(request.parts.any { it is CloudEmbeddingInputPart.InlineMedia && it.mimeType.equals("application/pdf", ignoreCase = true) }) {
-        "Document embedding requires at least one PDF input."
+      "document-embedding" -> {
+        require(mediaParts.size == 1 && mediaParts.single().mimeType.equals("application/pdf", true)) {
+          "Gemini Embedding 2 document input accepts exactly one PDF file per request."
+        }
+        require(mediaParts.single().pageCount != null && mediaParts.single().pageCount!! <= 6) {
+          "Gemini Embedding 2 PDF input requires page-count metadata and must not exceed six pages."
+        }
+      }
+    }
+    if (request.outputDimensionality != null) {
+      require(request.outputDimensionality in 128..3072) {
+        "Gemini embedding output dimensionality must be between 128 and 3072."
       }
     }
     if (request.providerTaskType != null || request.providerTitle != null) {
@@ -290,17 +325,20 @@ internal object CloudEmbeddingProviderProtocol {
       ?: error("OpenRouter embedding response must be a JSON object.")
     val data = root["data"] as? JsonArray
       ?: error("OpenRouter embedding response is missing data.")
-    val indexedItems = data.mapIndexed { position, item ->
+    val indexedItems = data.map { item ->
       val record = item as? JsonObject
         ?: error("OpenRouter embedding item must be a JSON object.")
       val index = (record["index"] as? kotlinx.serialization.json.JsonPrimitive)
-        ?.content?.toIntOrNull() ?: position
+        ?.content?.toIntOrNull()
+        ?: error("OpenRouter embedding item is missing a valid index.")
+      require(index >= 0) { "OpenRouter returned a negative embedding index." }
       index to record
     }
-    require(indexedItems.map { it.first }.distinct().size == indexedItems.size) {
-      "OpenRouter returned duplicate embedding indexes."
+    val sortedItems = indexedItems.sortedBy { it.first }
+    require(sortedItems.map { it.first } == sortedItems.indices.toList()) {
+      "OpenRouter returned duplicate, missing, or non-contiguous embedding indexes."
     }
-    val vectors = indexedItems.sortedBy { it.first }.map { (_, record) ->
+    val vectors = sortedItems.map { (_, record) ->
       val embedding = record["embedding"] as? JsonArray
         ?: error("OpenRouter embedding item is missing its vector.")
       CloudEmbeddingArtifact(
@@ -330,7 +368,13 @@ internal object CloudEmbeddingProviderProtocol {
     // embedContent returns one 'embedding'; batchEmbedContents returns 'embeddings'.
     val vectorElements = when (val singular = root["embedding"]) {
       is JsonObject -> listOf(singular)
-      else -> (root["embeddings"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+      else -> {
+        val batch = root["embeddings"] as? JsonArray
+          ?: error("Gemini embedding response is missing embedding vectors.")
+        batch.map { item -> item as? JsonObject
+          ?: error("Gemini embedding batch contains a non-object vector.")
+        }
+      }
     }
     require(vectorElements.isNotEmpty()) { "Gemini embedding response contains no vectors." }
     val vectors = vectorElements.map { vector ->
