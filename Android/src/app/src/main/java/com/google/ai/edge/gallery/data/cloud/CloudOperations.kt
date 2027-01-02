@@ -326,6 +326,8 @@ object CloudSemanticOperationResolver {
     if (!discovery.eligible ||
       discovery.modelCapability.status != CloudEvidenceStatus.VERIFIED ||
       discovery.providerOperation.status != CloudEvidenceStatus.VERIFIED ||
+      discovery.routeId.isNullOrBlank() ||
+      discovery.adapter?.routeId != discovery.routeId ||
       discovery.adapter?.completeAndTested != true
     ) {
       return reject("Exact-model capability, provider route, and complete tested Gallery adapter are not all verified for $operationId. No request was sent.")
