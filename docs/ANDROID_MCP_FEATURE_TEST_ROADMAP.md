@@ -2945,3 +2945,35 @@ The following is the reconciled, visible Native Commands catalog derived from th
 - Termux Flashlight On/Off are duplicates of Turn Flashlight On/Off.
 
 **Count reconciliation:** The original 37 numbered lines included Active downloads solely as a removal note. Removing that note from the menu leaves exactly 36 retained commands. This catalog is flat and alphabetized; do not introduce categories, submenus, or compound commands.
+
+
+## Cloud Model Pricing and Entitlement — P1–P6 reconciliation (2027-01-01)
+
+**Status:** P1–P6 source implementation, static review, documentation, and static cross-interface pricing-policy audit are complete on `feature/cloud-pricing-entitlement-p6`. Consolidated validation is still pending; do not treat this status as a passing build/test/CI/device/provider acceptance result.
+
+The dedicated implementation and evidence ledger is `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_ROADMAP.md`. The canonical Registry schema and API contract is documented in `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`.
+
+### Final policy decisions
+
+- The shared Cloud Picker Pricing filter has exactly **Free** and **Paid**. No All or Unknown filter value is exposed. Unknown/stale evidence is never promoted to Free.
+- Free-tier availability is distinct from published pricing classification. A model may have a published paid rate and a separately documented free tier.
+- Effective tier is derived from provider facts plus fresh provider/account entitlement. Paid usage consent is a separate explicit user decision.
+- Gemini Free uses the same endpoint as Paid and therefore requires authoritative fresh project-billing-disabled evidence. Gemini API-key authentication alone is insufficient.
+- OpenRouter static `:free` variants and `openrouter/free` are distinct from arbitrary $0 catalog records. Daily free quota is read from authenticated key metadata, validated, and freshness bounded.
+- OpenRouter Free dispatch disables provider fallback and known billable add-ons, applies supported zero-price ceilings, and checks auxiliary pricing dimensions before dispatch. Account-level `Prevent overrides` remains an external limitation.
+- OpenRouter Paid remains fail-closed without positive paid-tier and exact-model evidence.
+- Local Gemma runtime and download/initialization behavior are not part of Cloud pricing or entitlement and were not changed.
+
+### P6 documentation and audit outcome
+
+The P6 work documents the canonical Registry Proto envelope and record model, pricing evidence, entitlement/consent separation, cache compatibility, resolver history/retention, and provider limitations. No Registry Proto migration was required; the normalized Cloud catalog cache schema version 4 already carries P1 pricing/free-tier fields. Historical source artifacts and evidence remain retained.
+
+The static audit found the shared Picker and reviewed Cloud dispatch paths consistent with the above policy. This is not a claim that all models support all interfaces or that every interface has passed visual/device acceptance. Capability and adapter evidence continue to determine supported operations.
+
+**Outstanding acceptance gates:**
+1. Owner-side Google Cloud OAuth/IAM setup for authoritative Gemini project entitlement verification.
+2. Owner-side OpenRouter Plugins/Prevent overrides and PDF parser setting confirmation.
+3. Consolidated JVM/instrumented tests, compile/build, and GitHub Actions validation.
+4. Any APK/device visual acceptance and live provider tests, only after separate owner approval.
+
+No builds, tests, workflows, APK operations, device actions, live provider requests, or paid inference were performed as part of P6. No buttons or controls were changed.
