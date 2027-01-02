@@ -122,6 +122,8 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
   GEMINI_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
   OPENROUTER_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
+  GEMINI_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingCompletesAuthenticatedHttpRoundTripAndParsesVector"),
+  OPENROUTER_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingCompletesAuthenticatedHttpRoundTripAndOrdersVectors"),
   EMBEDDING_TRANSIENT_RETRY("CloudEmbeddingInferenceRetryTest", "transientServerFailureRetriesBeforeReturningVector"),
   EMBEDDING_AUTH_FAILURE("CloudEmbeddingInferenceRetryTest", "authenticationFailureIsNotRetried"),
   EMBEDDING_CANCELLATION("CloudEmbeddingInferenceRetryTest", "cancellationIsNeverRetried"),
@@ -173,7 +175,7 @@ private fun requiredGalleryAdapterTestCoverage(
       "audio-transcription" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
       "video-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
-      "text-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_EMBEDDING_PREFLIGHT)
+      "text-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_EMBEDDING_PREFLIGHT, GalleryAdapterTestCase.GEMINI_EMBEDDING_JSON)
       else -> emptySet()
     }
     CloudProvider.OPENROUTER -> when (semanticOperationId) {
@@ -187,7 +189,7 @@ private fun requiredGalleryAdapterTestCoverage(
       "audio-transcription" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
       "video-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
-      "text-embedding" -> setOf(GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT)
+      "text-embedding" -> setOf(GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT, GalleryAdapterTestCase.OPENROUTER_EMBEDDING_JSON)
       else -> emptySet()
     }
   }
