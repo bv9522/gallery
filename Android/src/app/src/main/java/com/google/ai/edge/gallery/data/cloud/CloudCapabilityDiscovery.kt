@@ -528,19 +528,26 @@ class CloudCapabilityDiscoveryEngine(
         CloudEvidenceStatus.UNKNOWN, identity, listOf(providerDefinition.evidenceSource),
         "The registered provider route has no executable endpoint.",
       )
-      model.provider == CloudProvider.GEMINI_DEVELOPER && providerDefinition.exactModelMethods.isNotEmpty() -> {
-        val matched = providerDefinition.exactModelMethods.intersect(model.supportedGenerationMethods)
-        val status = when {
-          !model.generationMethodsReported -> CloudEvidenceStatus.UNKNOWN
-          matched.isNotEmpty() -> CloudEvidenceStatus.VERIFIED
-          else -> CloudEvidenceStatus.UNSUPPORTED
+      model.provider == CloudProvider.GEMINI_DEVELOPER -> {
+        if (providerDefinition.exactModelMethods.isEmpty()) {
+          evidence(
+            CloudEvidenceStatus.UNKNOWN, identity, listOf(providerDefinition.evidenceSource),
+            "The Gemini route has no exact-model generation-method contract for $semanticOperationId.",
+          )
+        } else {
+          val matched = providerDefinition.exactModelMethods.intersect(model.supportedGenerationMethods)
+          val status = when {
+            !model.generationMethodsReported -> CloudEvidenceStatus.UNKNOWN
+            matched.isNotEmpty() -> CloudEvidenceStatus.VERIFIED
+            else -> CloudEvidenceStatus.UNSUPPORTED
+          }
+          evidence(
+            status, identity, listOf(providerDefinition.evidenceSource),
+            if (matched.isNotEmpty()) "Exact Gemini model exposes ${matched.sorted().joinToString()} for $semanticOperationId."
+            else if (!model.generationMethodsReported) "Gemini did not report exact-model generation methods."
+            else "Exact Gemini model does not expose the required provider method for $semanticOperationId.",
+          )
         }
-        evidence(
-          status, identity, listOf(providerDefinition.evidenceSource),
-          if (matched.isNotEmpty()) "Exact Gemini model exposes ${matched.sorted().joinToString()} for $semanticOperationId."
-          else if (!model.generationMethodsReported) "Gemini did not report exact-model generation methods."
-          else "Exact Gemini model does not expose the required provider method for $semanticOperationId.",
-        )
       }
       model.provider == CloudProvider.OPENROUTER ->
         openRouterSemanticRouteEvidence(model, identity, semanticOperationId, operation, providerDefinition)
@@ -621,7 +628,7 @@ class CloudCapabilityDiscoveryEngine(
       ?.substringBefore("?")?.takeIf { it.startsWith("$OPENROUTER_API_PREFIX/") }
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Registered OpenRouter route has no recognized API path.")
     val routeMatchesOperation = when (path) {
-      "$OPENROUTER_API_PREFIX/embeddings" -> semanticOperationId.endsWith("-embedding")
+      "$OPENROUTER_API_PREFIX/embeddings" -> semanticOperationId == "text-embedding"
       "$OPENROUTER_API_PREFIX/chat/completions" -> semanticOperationId in setOf(
         "text-conversation", "text-analysis", "text-generation",
         "image-question-answering", "audio-transcription", "video-understanding", "document-understanding",
