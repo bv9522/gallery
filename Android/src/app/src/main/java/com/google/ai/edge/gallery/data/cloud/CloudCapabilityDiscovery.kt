@@ -124,6 +124,10 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_EMBEDDING_PREFLIGHT("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted"),
   GEMINI_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingCompletesAuthenticatedHttpRoundTripAndParsesVector"),
   OPENROUTER_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingCompletesAuthenticatedHttpRoundTripAndOrdersVectors"),
+  GEMINI_IMAGE_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiImageEmbeddingCompletesAuthenticatedHttpRoundTrip"),
+  GEMINI_AUDIO_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiAudioEmbeddingCompletesAuthenticatedHttpRoundTrip"),
+  GEMINI_VIDEO_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiVideoEmbeddingCompletesAuthenticatedHttpRoundTrip"),
+  GEMINI_DOCUMENT_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiDocumentEmbeddingCompletesAuthenticatedHttpRoundTrip"),
   EMBEDDING_TRANSIENT_RETRY("CloudEmbeddingInferenceRetryTest", "transientServerFailureRetriesBeforeReturningVector"),
   EMBEDDING_AUTH_FAILURE("CloudEmbeddingInferenceRetryTest", "authenticationFailureIsNotRetried"),
   EMBEDDING_CANCELLATION("CloudEmbeddingInferenceRetryTest", "cancellationIsNeverRetried"),
@@ -176,6 +180,10 @@ private fun requiredGalleryAdapterTestCoverage(
       "video-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
       "text-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_EMBEDDING_PREFLIGHT, GalleryAdapterTestCase.GEMINI_EMBEDDING_JSON)
+      "image-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_IMAGE_EMBEDDING_JSON)
+      "audio-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_AUDIO_EMBEDDING_JSON)
+      "video-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_VIDEO_EMBEDDING_JSON)
+      "document-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_DOCUMENT_EMBEDDING_JSON)
       else -> emptySet()
     }
     CloudProvider.OPENROUTER -> when (semanticOperationId) {
@@ -193,7 +201,7 @@ private fun requiredGalleryAdapterTestCoverage(
       else -> emptySet()
     }
   }
-  val embeddingLifecycle = if (semanticOperationId == "text-embedding") setOf(
+  val embeddingLifecycle = if (semanticOperationId in CLOUD_EMBEDDING_OPERATION_IDS) setOf(
     GalleryAdapterTestCase.EMBEDDING_TRANSIENT_RETRY,
     GalleryAdapterTestCase.EMBEDDING_AUTH_FAILURE,
     GalleryAdapterTestCase.EMBEDDING_CANCELLATION,
