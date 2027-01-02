@@ -54,7 +54,9 @@ data class CloudSupportEvidence(
   }
 
   fun isFreshAt(nowEpochMillis: Long): Boolean =
-    (observedAtEpochMillis == null || observedAtEpochMillis <= nowEpochMillis) &&
+    observedAtEpochMillis != null &&
+      observedAtEpochMillis > 0L &&
+      observedAtEpochMillis <= nowEpochMillis &&
       (validUntilEpochMillis == null || nowEpochMillis <= validUntilEpochMillis)
 }
 
@@ -150,7 +152,8 @@ data class CloudGalleryAdapterSupport(
 
   /** A declaration is not considered tested unless matching executed tests passed. */
   val hasPassingTestEvidence: Boolean
-    get() = testEvidence.isNotEmpty() && testEvidence.all { it.passed }
+    get() = testEvidence.isNotEmpty() &&
+      testEvidence.all { it.passed && it.scope == operationId }
 
   fun matches(route: CloudProviderRouteIdentity): Boolean =
     provider == route.provider && routeId == route.routeId && operationId == route.operationId
