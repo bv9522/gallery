@@ -51,6 +51,18 @@ data class CloudCatalogUiState(
   val registryRebuildError: String? = null,
 )
 
+/**
+ * A key-only Gemini authentication refresh cannot replace a still-current project billing
+ * observation. Preserve the stronger OAuth-derived evidence until it expires or the key changes.
+ */
+internal fun shouldPreserveFreshGeminiProjectBillingEvidence(
+  evidence: CloudAccountEntitlementSnapshot?,
+  nowEpochMillis: Long,
+): Boolean =
+  evidence?.provider == CloudProvider.GEMINI_DEVELOPER &&
+    evidence.projectBillingEnabled != null &&
+    evidence.isFreshAt(nowEpochMillis)
+
 @HiltViewModel
 class CloudModelCatalogViewModel @Inject constructor(
   private val catalogRepository: CloudModelCatalogRepository,
