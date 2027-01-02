@@ -144,6 +144,18 @@ There is no model-to-adapter negotiation. Gallery resolves capability availabili
 - `CloudProviderRouteIdentity` separates semantic operation identity from provider endpoint/route variants, allowing multiple route variants to implement one operation without making endpoint names the operation IDs.
 - CAP-1 deliberately does not replace the legacy `CloudOperation` enum or alter dispatch, Picker behavior, UI controls, capability evidence, or adapter availability. Migration and evidence mapping belong in CAP-2/CAP-4 after support-state semantics are defined.
 - No build, test, workflow, APK, device, live provider, or paid inference validation was run. This is source-level implementation only.
+- External taxonomy references are useful inputs, not a universal complete inventory: MPAI-TFA provides media data types/formats/attributes; ISO/IEC 23090-8 describes network-based media-processing interfaces and workflows; computer-vision task taxonomy work (prEN 18288) groups image/video analysis and generation tasks. These inform future catalogue expansion while Gallery retains its own stable operation contracts.
+
+### CAP-2 implementation notes
+
+- Added `CloudCapabilitySupportRecords.kt` with independent exact-model operation, provider-route, Gallery-adapter, and runtime-entitlement records.
+- Added explicit states: `VERIFIED`, `UNSUPPORTED`, `UNKNOWN`, `NOT_IMPLEMENTED`, `TEMPORARILY_UNAVAILABLE`, and `ENTITLEMENT_BLOCKED`. Adapter implementation state is separate: `IMPLEMENTED`, `PARTIAL`, `NOT_IMPLEMENTED`, or `UNKNOWN`.
+- Evidence retains source, description, observation time, optional validity deadline, and confidence. Verified model/route claims with absent or stale evidence resolve to `UNKNOWN`, not supported. Verified entitlement requires a current check timestamp.
+- Adapter records distinguish concrete serializer/parser implementation from test evidence. A descriptor or declared test name is not enough: availability requires concrete implementation identifiers and recorded passing executed tests.
+- Runtime entitlement remains separate from technical capability and adapter support. The resolver rejects mismatched exact model, provider, operation, or route identities.
+- Added `CloudCapabilitySupportResolver`, a pure join/resolution layer that preserves per-layer states and reasons. It does not dispatch requests or infer capability from broad modalities.
+- Remaining CAP-2 work: bridge current discovery/Registry records conservatively into these contracts; keep modality-only evidence insufficient for specialized semantic operations; model multiple provider route variants without collapsing them; add focused tests and complete source review.
+- No build, test, workflow, APK, device, live provider, or paid inference validation was run. This is source-level implementation only.
 
 ### Adapter design rules
 
@@ -166,7 +178,7 @@ No builds, tests, GitHub Actions, APK assembly, device operations, live provider
 
 ### CAP-0 exit and next step
 
-CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is next:** define separate exact-model, provider-route, and Gallery-adapter support records and evidence states, then plan the migration from legacy operation identifiers to catalogue IDs. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
+CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is in progress:** independent support records and the fail-closed resolver are committed. Remaining work is conservative mapping from current discovery evidence, route-variant identity, and focused tests. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
 
 ## 6. Provider and owner-side limitations
 
