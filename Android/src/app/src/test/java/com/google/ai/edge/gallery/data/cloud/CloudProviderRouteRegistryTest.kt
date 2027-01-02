@@ -64,8 +64,10 @@ class CloudProviderRouteRegistryTest {
     assertEquals(null, adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.operation)
     assertEquals("ocr-route", providers.definition(CloudProvider.OPENROUTER, "image-ocr")?.routeId)
     assertEquals("ocr-route", adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.routeId)
+    assertEquals(false, adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.completeAndTested)
+    // Semantic lookup succeeds, but a partial adapter must never produce a dispatchable endpoint.
     assertEquals(
-      "https://api.example/v1/image/ocr",
+      null,
       cloudOperationEndpoint(
         provider = CloudProvider.OPENROUTER,
         semanticOperationId = "image-ocr",
@@ -74,12 +76,7 @@ class CloudProviderRouteRegistryTest {
         adapters = adapters,
         providerOperations = providers,
         routeId = "ocr-route",
-      ).let { if (adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.completeAndTested == true) it else null }
-        ?: run {
-          // A partial adapter is intentionally not dispatchable; registry identity is still resolvable.
-          assertEquals(false, adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.completeAndTested)
-          null
-        },
+      ),
     )
   }
 
