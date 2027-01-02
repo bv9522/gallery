@@ -361,10 +361,14 @@ class CloudCapabilityDiscoveryEngine(
 
   fun discoverInterface(model: CloudModel, interfaceId: CloudGalleryInterface): CloudInterfaceEligibility {
     val required = when (interfaceId) {
-      CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT -> listOf(CloudOperation.TEXT_CONVERSATION)
-      CloudGalleryInterface.ASK_IMAGE -> listOf(CloudOperation.IMAGE_UNDERSTANDING)
-      CloudGalleryInterface.AUDIO_SCRIBE -> listOf(CloudOperation.AUDIO_TRANSCRIPTION)
-      CloudGalleryInterface.VIDEO_MOMENT -> listOf(CloudOperation.VIDEO_ANALYSIS)
+      CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT ->
+        listOf(CloudOperation.TEXT_CONVERSATION)
+      CloudGalleryInterface.ASK_IMAGE ->
+        listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.IMAGE_UNDERSTANDING)
+      CloudGalleryInterface.AUDIO_SCRIBE ->
+        listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.AUDIO_TRANSCRIPTION)
+      CloudGalleryInterface.VIDEO_MOMENT ->
+        listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.VIDEO_ANALYSIS)
     }
     val operationResults = required.map { discover(model, it) }
     val functionEvidence = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
@@ -373,7 +377,7 @@ class CloudCapabilityDiscoveryEngine(
     val functionAdapter = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
       functionCallingAdapterStatus(model.provider)
     } else null
-    val eligible = operationResults.any { it.eligible } && when (interfaceId) {
+    val eligible = operationResults.all { it.eligible } && when (interfaceId) {
       CloudGalleryInterface.AGENT_CHAT -> functionEvidence?.status == CloudEvidenceStatus.VERIFIED &&
         functionAdapter == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
       else -> true
