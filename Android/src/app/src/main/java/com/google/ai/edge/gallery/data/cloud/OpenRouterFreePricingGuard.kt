@@ -36,7 +36,7 @@ internal fun openRouterFreePricingGuard(model: CloudModel, operation: CloudOpera
   val knownKeys = setOf(
     "audio", "audio_output", "image_output", "image_token", "input_audio_cache",
     "input_cache_read", "input_cache_write", "input_cache_write_1h", "internal_reasoning",
-    "web_search", "discount", "overrides",
+    "web_search", "video", "file", "document", "embedding", "discount", "overrides",
   )
   for ((key, value) in rates) {
     when {
