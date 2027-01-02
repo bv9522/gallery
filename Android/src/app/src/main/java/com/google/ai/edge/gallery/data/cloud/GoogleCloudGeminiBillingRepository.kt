@@ -79,10 +79,40 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
         )
       }
 
-      val restrictions = lookupJson["restrictions"] as? JsonObject
+      // LookupKey returns only parent + name. Restrictions are available from GetKey, so do
+      // not infer an unrestricted key from the LookupKey response's intentionally absent fields.
+      val keyMetadataResponse = httpClient.get("https://apikeys.googleapis.com/v2/$apiKeyResource") {
+        header(HttpHeaders.Authorization, "Bearer $oauthAccessToken")
+      }
+      if (!keyMetadataResponse.status.isSuccess()) {
+        return unknown(
+          checkedAt,
+          "The Gemini API key's restrictions could not be verified (HTTP \${keyMetadataResponse.status.value}). Paid access remains Unknown.",
+          projectNumber,
+        )
+      }
+      val keyMetadata = parseObject(keyMetadataResponse.bodyAsText())
+        ?: return unknown(checkedAt, "Google returned malformed API-key metadata.", projectNumber)
+      if (keyMetadata.string("name") != apiKeyResource) {
+        return unknown(
+          checkedAt,
+          "Google API-key metadata did not match the exact key resource returned by LookupKey.",
+          projectNumber,
+        )
+      }
+      val restrictionsElement = keyMetadata["restrictions"]
+      val restrictions = when (restrictionsElement) {
+        null -> null // GetKey reports no restrictions object: no API-target restriction is configured.
+        is JsonObject -> restrictionsElement
+        else -> return unknown(
+          checkedAt,
+          "Google returned malformed API-key restrictions.",
+          projectNumber,
+        )
+      }
       val apiTargetsElement = restrictions?.get("apiTargets")
       val apiTargets = when (apiTargetsElement) {
-        null -> null // No API-target restriction was reported.
+        null -> null // No API-target restriction was configured.
         is JsonArray -> apiTargetsElement.map { element ->
           (element as? JsonObject)?.string("service")
             ?: return unknown(checkedAt, "Google returned malformed API-key API-target restrictions.", projectNumber)
