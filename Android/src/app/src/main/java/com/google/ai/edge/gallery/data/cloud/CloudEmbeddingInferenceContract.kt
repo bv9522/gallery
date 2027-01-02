@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import java.io.IOException
+import java.net.URI
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -44,11 +45,14 @@ sealed interface CloudEmbeddingInputPart {
 
   data class RemoteImage(val httpsUrl: String) : CloudEmbeddingInputPart {
     init {
-      require(httpsUrl.startsWith("https://", ignoreCase = true)) {
-        "OpenRouter remote image embedding requires an HTTPS URL."
-      }
-      require(httpsUrl.length <= 8_192 && httpsUrl.substringAfter("https://").isNotBlank()) {
-        "Remote image URL is invalid."
+      val uri = runCatching { URI(httpsUrl) }.getOrNull()
+      require(
+        httpsUrl.length <= 8_192 &&
+          uri?.scheme.equals("https", ignoreCase = true) &&
+          !uri?.host.isNullOrBlank() &&
+          uri?.userInfo == null,
+      ) {
+        "OpenRouter remote image embedding requires a valid HTTPS URL without embedded credentials."
       }
     }
   }
