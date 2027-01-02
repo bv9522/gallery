@@ -71,4 +71,20 @@ class CloudGeminiBillingEvidencePolicyTest {
   fun futureDatedEvidenceIsNotPreserved() {
     assertFalse(shouldPreserveFreshGeminiProjectBillingEvidence(evidence(checkedAt = 10_002L), 10_001L))
   }
+
+  @Test
+  fun asyncVerificationResultIsAcceptedWhenCredentialVersionAndKeyMatch() {
+    assertTrue(isCloudCatalogRefreshCurrent(3L, 3L, "same-key", "same-key"))
+  }
+
+  @Test
+  fun asyncVerificationResultIsRejectedAfterCredentialVersionChanges() {
+    assertFalse(isCloudCatalogRefreshCurrent(3L, 4L, "same-key", "same-key"))
+  }
+
+  @Test
+  fun asyncVerificationResultIsRejectedAfterKeyReplacementOrRemoval() {
+    assertFalse(isCloudCatalogRefreshCurrent(3L, 3L, "old-key", "new-key"))
+    assertFalse(isCloudCatalogRefreshCurrent(3L, 4L, "old-key", null))
+  }
 }
