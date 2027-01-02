@@ -174,6 +174,8 @@ object CloudOperationResolver {
     adapterProvider: CloudProvider,
     access: CloudOperationAccess,
     paidOrUnknownAcknowledged: Boolean,
+    effectiveTier: CloudEffectiveTier? = null,
+    paidUsageEnabled: Boolean = false,
   ): CloudOperationResolution {
     if (model.provider != adapterProvider) {
       return CloudOperationResolution.Rejected(
@@ -221,7 +223,20 @@ object CloudOperationResolver {
       access.consent != CapabilitySupport.SUPPORTED -> return CloudOperationResolution.Rejected(
         "Required consent is not available for ${operation.label()}. No request was sent.",
       )
-      currentModel.pricing.classification != PricingClass.FREE && !paidOrUnknownAcknowledged ->
+      effectiveTier == CloudEffectiveTier.UNKNOWN ->
+        return CloudOperationResolution.Rejected(
+          "The effective pricing tier for ${model.displayName} is unknown or not currently authorized. No request was sent.",
+        )
+      effectiveTier == CloudEffectiveTier.PAID && !paidUsageEnabled ->
+        return CloudOperationResolution.Rejected(
+          "Paid access may be available, but paid usage is not enabled. No paid request was sent.",
+        )
+      effectiveTier == CloudEffectiveTier.PAID && !paidOrUnknownAcknowledged ->
+        return CloudOperationResolution.Rejected(
+          "First-use cost acknowledgement is required before using the paid tier of ${model.displayName}. No request was sent.",
+        )
+      effectiveTier == null &&
+        currentModel.pricing.classification != PricingClass.FREE && !paidOrUnknownAcknowledged ->
         return CloudOperationResolution.Rejected(
           "First-use cost acknowledgement is required before using ${model.displayName}. No request was sent.",
         )
