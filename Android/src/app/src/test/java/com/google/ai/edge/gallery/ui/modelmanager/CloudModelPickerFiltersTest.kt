@@ -30,7 +30,7 @@ class CloudModelPickerFiltersTest {
   private fun model(
     id: String,
     name: String = id,
-    provider: CloudProvider = CloudProvider.GEMINI_DEVELOPER,
+    provider: CloudProvider = CloudProvider.OPENROUTER,
     availability: CloudModelAvailability = CloudModelAvailability.AVAILABLE,
     compatibility: CloudChatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
     type: CloudModelType = CloudModelType.TEXT,
@@ -41,7 +41,7 @@ class CloudModelPickerFiltersTest {
     provider = provider,
     id = id,
     displayName = name,
-    pricing = CloudModelPricing(classification = pricingClass),
+    pricing = CloudModelPricing(\n      classification = pricingClass,\n      requiresFundedAccount = if (pricingClass == PricingClass.FREE) false else null,\n    ),
     availability = availability,
     chatCompatibility = compatibility,
     modelType = type,
