@@ -44,7 +44,7 @@ class CloudCapabilitySupportBridgeTest {
     assertEquals(CloudAdapterImplementationState.IMPLEMENTED, records.adapter.implementationState)
     assertFalse(records.adapter.hasPassingTestEvidence)
     assertEquals(CloudSupportState.UNKNOWN, records.entitlement.state)
-    assertEquals(CloudEffectiveOperationStatus.NOT_IMPLEMENTED, records.resolve(now).status)
+    assertEquals(CloudEffectiveOperationStatus.UNKNOWN, records.resolve(now).status)
   }
 
   @Test
@@ -65,6 +65,71 @@ class CloudCapabilitySupportBridgeTest {
     assertEquals("image-question-answering", records!!.model.operationId)
     assertEquals(CloudSupportState.UNKNOWN, records.model.state)
     assertTrue(records.model.explanation.contains("semantic operation"))
+  }
+
+  @Test
+  fun failedExecutedAdapterTestIsNotImplementedRatherThanUnknown() {
+    val route = CloudProviderRouteIdentity(
+      provider = CloudProvider.OPENROUTER,
+      routeId = "chat-route",
+      operationId = "text-conversation",
+      endpointFamily = "/api/v1/chat/completions",
+    )
+    val model = CloudExactModelOperationSupport(
+      provider = CloudProvider.OPENROUTER,
+      exactModelId = "openai/example",
+      operationId = "text-conversation",
+      state = CloudSupportState.VERIFIED,
+      evidence = listOf(CloudSupportEvidence(
+        source = "https://example.invalid/model",
+        description = "Exact operation support.",
+        observedAtEpochMillis = now,
+      )),
+      explanation = "Verified model operation.",
+    )
+    val providerRoute = CloudProviderRouteSupport(
+      route = route,
+      exactModelId = "openai/example",
+      state = CloudSupportState.VERIFIED,
+      requestContractId = "request",
+      responseContractId = "response",
+      evidence = listOf(CloudSupportEvidence(
+        source = "https://example.invalid/route",
+        description = "Verified provider route.",
+        observedAtEpochMillis = now,
+      )),
+      explanation = "Verified route.",
+    )
+    val adapter = CloudGalleryAdapterSupport(
+      provider = CloudProvider.OPENROUTER,
+      routeId = "chat-route",
+      operationId = "text-conversation",
+      implementationState = CloudAdapterImplementationState.IMPLEMENTED,
+      requestSerializerId = "serializer",
+      responseParserId = "parser",
+      testEvidence = listOf(CloudAdapterTestEvidence(
+        testId = "chat-round-trip",
+        executedAtEpochMillis = now,
+        passed = false,
+        scope = "text-conversation",
+      )),
+      explanation = "Adapter test failed.",
+    )
+    val entitlement = CloudOperationEntitlementSupport(
+      provider = CloudProvider.OPENROUTER,
+      exactModelId = "openai/example",
+      operationId = "text-conversation",
+      state = CloudSupportState.VERIFIED,
+      checkedAtEpochMillis = now,
+      explanation = "Entitlement fixture.",
+    )
+
+    val result = CloudCapabilitySupportResolver.resolve(
+      model, providerRoute, adapter, entitlement, now,
+    )
+
+    assertEquals(CloudEffectiveOperationStatus.NOT_IMPLEMENTED, result.status)
+    assertTrue(result.reasons.any { it.contains("test failed") })
   }
 
   @Test
