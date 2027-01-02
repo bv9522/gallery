@@ -16,7 +16,10 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+import java.io.IOException
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -107,6 +110,40 @@ data class CloudEmbeddingResult(
 /** Dedicated non-chat inference boundary for provider-native embedding APIs. */
 interface CloudEmbeddingInferenceSource {
   suspend fun embed(request: CloudEmbeddingRequest): CloudEmbeddingResult
+
+  /** Retry only transient failures; cancellation and invalid/permission requests are never retried. */
+  suspend fun embedWithBoundedRetry(
+    request: CloudEmbeddingRequest,
+    maxAttempts: Int = 2,
+  ): CloudEmbeddingResult {
+    require(maxAttempts in 1..3) { "Cloud embedding retry attempts must be between 1 and 3." }
+    var attempt = 0
+    while (true) {
+      attempt++
+      try {
+        return embed(request)
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (failure: Exception) {
+        val retryable = when (failure) {
+          is CloudProviderException -> failure.normalizedError.kind in setOf(
+            CloudProviderErrorKind.NETWORK,
+            CloudProviderErrorKind.RATE_LIMIT,
+            CloudProviderErrorKind.SERVER,
+          )
+          else -> failure is IOException
+        }
+        if (!retryable || attempt >= maxAttempts) throw failure
+        val retryAfterSeconds = (failure as? CloudProviderException)
+          ?.normalizedError?.retryAfterSeconds
+        val waitMillis = retryAfterSeconds
+          ?.coerceIn(0L, 60L)
+          ?.times(1_000L)
+          ?: 1_000L
+        delay(waitMillis)
+      }
+    }
+  }
 }
 
 /** Pure provider protocol functions are kept separate from HTTP and account/consent policy. */
