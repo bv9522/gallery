@@ -1075,7 +1075,11 @@ data: [DONE]
       provider = provider,
       id = effectiveModelId,
       displayName = "Deterministic test model",
-      pricing = CloudModelPricing(PricingClass.FREE, observedAtEpochMillis = now),
+      pricing = CloudModelPricing(
+        PricingClass.FREE,
+        requiresFundedAccount = false,
+        observedAtEpochMillis = now,
+      ),
       pricingObservedAtEpochMillis = now,
       availability = CloudModelAvailability.AVAILABLE,
       availabilityObservedAtEpochMillis = now,
