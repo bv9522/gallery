@@ -1,8 +1,8 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** P1–P4 implementation and static review complete pending validation; P4 shared OpenRouter paid-entitlement guard received a post-review hardening fix. Slice P5 is in progress; validation remains deferred. P2 also awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
+**Status:** P1–P4 implementation and static review complete pending validation; P4 shared OpenRouter paid-entitlement guard received a post-review hardening fix. Slice P5 implementation is substantially complete; final static review and consolidated validation remain pending. P2 also awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
-**Implementation branch:** `feature/cloud-pricing-entitlement-p4`
+**Implementation branch:** `feature/cloud-pricing-entitlement-p5`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
 
 ## UI change approval policy
@@ -361,10 +361,14 @@ Implemented:
 - The Picker already displays the reported used/remaining/daily ceiling and 20 RPM information; no new button or control was added.
 - Added a distinct synthetic Picker row for `openrouter/free` when the OpenRouter catalog does not contain that ID. It is labelled as a dynamic router rather than a static model and is intentionally limited to text chat in Gallery; Gallery does not claim exact-model image/audio/video or Agent/tool-calling support for the router.
 - Added a narrowly scoped capability-discovery exception backed by OpenRouter's Free Router documentation and the existing complete/tested OpenRouter Chat Completions adapter. The runtime account-eligibility checker recognizes only the exact `openrouter/free` ID rather than incorrectly requiring it to appear in the static `/models/user` catalog.
-- Added offline transport tests for the canonical `openrouter/free` model ID on `/api/v1/chat/completions`, zero-price ceilings, disabled add-ons/fallbacks, and rejection before inference when the reported free quota is exhausted. Added a runtime-checker test proving the dynamic route does not query the static model list.
+- Added offline transport tests for the canonical `openrouter/free` model ID on `/api/v1/chat/completions` in both streaming and non-streaming modes, zero-price ceilings, disabled add-ons/fallbacks, and rejection before inference when the reported free quota is exhausted. Added a runtime-checker test proving the dynamic route does not query the static model list.
+- Added catalog projection tests proving the synthetic route is inserted exactly once, an already-present exact route ID is not duplicated, Gemini never receives the OpenRouter route, and the dynamic route survives cache serialization with its text-only capabilities and distinct pricing-evidence source.
+- Added independent quota-observation freshness enforcement. A stale zero-remaining counter is treated as unknown even if the containing entitlement snapshot has a newer check timestamp; only a fresh quota observation blocks dispatch.
 - Connected known exhausted daily quota to the shared effective-tier decision. When a fresh authenticated OpenRouter snapshot reports zero remaining free-model requests, both static `:free` routes and the explicit `openrouter/free` router are blocked before dispatch. Unknown quota remains unknown and is not fabricated as exhausted.
 - Added regression coverage for quota evidence propagation, malformed quota rejection, and blocking static/dynamic Free routes when the authenticated daily counter is exhausted.
-- Reconfirmed existing Free request serialization disables provider fallbacks, imposes zero ceilings for prompt/completion/request/image pricing, disables known paid plugins, and selects the documented free PDF parser when a PDF is attached. The account-level OpenRouter `Prevent overrides` setting remains an external limitation Gallery cannot inspect.
+- Reconfirmed both streaming and non-streaming Free request builders disable provider fallbacks, impose zero ceilings for prompt/completion/request/image pricing, disable known paid plugins, and select the documented free PDF parser when a PDF is attached. The OpenRouter provider-routing documentation explicitly defines `max_price` only for prompt, completion, request, and image; it does not provide equivalent caps for audio or other auxiliary dimensions.
+- Added a fail-closed auxiliary-pricing guard before Free dispatch. It blocks an operation when its relevant audio/image-token price, cache/reasoning price, or web-search add-on price is positive or unverified; blocks non-empty conditional pricing overrides; and rejects malformed or unknown future auxiliary price keys. Known zero-priced auxiliary dimensions remain eligible. Audio prices do not unnecessarily block unrelated text-only requests.
+- Added focused unit tests for audio-versus-text scoping, image-token charges, input-cache and internal-reasoning charges, web-search pricing, zero-priced dimensions, conditional overrides, malformed metadata, and unknown future pricing keys.
 
 Official OpenRouter documentation was checked during this slice:
 - Free variants use the `:free` suffix; `openrouter/free` is a dynamic router that selects a free model compatible with request features.
@@ -378,11 +382,11 @@ References:
 - https://openrouter.ai/docs/api_reference/limits
 - https://openrouter.ai/collections/free-models/
 
-**Still required before P5 can be called complete:**
+**Remaining P5 acceptance work:**
 
-1. Add focused catalog-projection tests proving the synthetic router row is inserted exactly once, remains separate from static catalog records, and is retained through cache/refresh projection as intended.
-2. Audit all OpenRouter modality/add-on pricing dimensions and provider-level routing constraints. Gallery currently exposes the dynamic router as text-chat-only; it must not be generalized to media or Agent interfaces without separate exact adapter evidence and tests.
-3. Document and test the account-level `Prevent overrides` limitation. Gallery disables known add-ons and fallbacks in its request, but cannot inspect whether the account forces plugin overrides. Therefore Gallery cannot claim a universal zero-cost guarantee against that external setting.
-4. Complete static review of all OpenRouter request paths and quota refresh lifecycle, then include these tests in the consolidated validation phase.
+1. Complete the final static audit of the Free request builders, PDF parser override behavior, all supported operations, and quota refresh lifecycle. The source and offline tests now cover both streaming and non-streaming text-chat routes, but have not been executed.
+2. Preserve the explicit external limitation: OpenRouter's account-level Plugins setting can enable **Prevent overrides**, which can force an account default even when Gallery sends `enabled: false`. Gallery cannot read that setting through the ordinary API-key metadata endpoint. The account owner must ensure billable defaults are disabled if they want the strongest available Free-only behavior. Gallery must not claim a universal zero-cost guarantee while this account setting is unobservable.
+3. Revisit the PDF parser path during final audit. Gallery explicitly requests the documented Cloudflare AI parser rather than paid Mistral OCR, but an account-level Prevent overrides rule could still force the account's configured parser. No provider-side account-setting verification is available to Gallery.
+4. Run the consolidated unit/instrumented validation, compile/build, and workflow checks only in the agreed end-of-slice validation phase. No validation was run during this implementation pass.
 
 No button or control changes were made. The explicit owner-verification rule remains in force. Tests, compile, build, GitHub Actions, APK, device, live provider requests, and paid inference remain unrun and deferred to the agreed consolidated validation phase.
