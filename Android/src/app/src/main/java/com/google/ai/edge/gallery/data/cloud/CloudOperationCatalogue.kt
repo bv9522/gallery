@@ -212,6 +212,8 @@ class CloudOperationCatalogue(
         listOf(text), listOf(textOut), "Analyze, classify, explain, or reason over text.")
       defs += native("text-generation", CloudMediaDomain.TEXT, CloudCapabilityGroup.GENERATION,
         listOf(text), listOf(textOut), "Generate new text content.")
+      defs += native("text-embedding", CloudMediaDomain.TEXT, CloudCapabilityGroup.EMBEDDING,
+        listOf(text), listOf(embedding), "Map text content to a vector representation.")
 
       defs += native("image-question-answering", CloudMediaDomain.IMAGE, CloudCapabilityGroup.ANALYSIS,
         listOf(image, text), listOf(textOut), "Answer questions grounded in an image.")
