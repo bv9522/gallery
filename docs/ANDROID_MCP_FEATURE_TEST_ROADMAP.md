@@ -2962,5 +2962,5 @@ The P7 source changes are committed, but no tests, compilation, builds, GitHub A
 - `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md` — Registry, pricing, entitlement, and operation evidence contract.
 - `docs/archive/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_HISTORY.md` — preserved detailed P1–P6 implementation history and former roadmap addenda.
 
-**Important scope boundary:** Video Moment now has a verified Cloud video-analysis route. Cloud embeddings/indexing/retrieval parity with the Local `SemanticRetrievalService` remains separate work and is not marked complete.
+**Important scope boundary:** Video Moment now has a verified Cloud video-operation route launched through a Cloud chat surface; Local/Cloud Video Moment screen parity is not yet complete. Cloud embeddings/indexing/retrieval parity with the Local `SemanticRetrievalService` remains separate work and is not marked complete.
 
