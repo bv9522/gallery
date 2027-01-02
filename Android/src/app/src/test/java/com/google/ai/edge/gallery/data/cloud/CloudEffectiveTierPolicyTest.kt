@@ -187,8 +187,21 @@ class CloudEffectiveTierPolicyTest {
     val decision = resolveCloudEffectiveTier(
       zeroPrice, null, CapabilitySupport.UNKNOWN, paidUsageEnabled = false, nowEpochMillis = now,
     )
+    val unknownFundedAccount = resolveCloudEffectiveTier(
+      model(
+        classification = PricingClass.FREE,
+        freeTier = CloudFreeTierAvailability.UNKNOWN,
+        fundedAccount = null,
+      ),
+      null,
+      CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = false,
+      nowEpochMillis = now,
+    )
     assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, unknownFundedAccount.tier)
     assertFalse(decision.mayDispatch)
+    assertFalse(unknownFundedAccount.mayDispatch)
   }
 
   @Test
