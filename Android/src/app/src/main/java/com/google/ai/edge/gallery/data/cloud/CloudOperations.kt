@@ -296,14 +296,33 @@ internal fun cloudOperationEndpoint(
   adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
   providerOperations: ProviderOperationRegistry = ProviderOperationRegistry.default,
   routeId: String? = null,
+): String? = cloudOperationEndpoint(
+  provider = provider,
+  semanticOperationId = operation.catalogueOperationId(),
+  modelId = modelId,
+  streaming = streaming,
+  adapters = adapters,
+  providerOperations = providerOperations,
+  routeId = routeId,
+)
+
+/** Semantic-ID overload for operations not yet represented by the legacy CloudOperation enum. */
+internal fun cloudOperationEndpoint(
+  provider: CloudProvider,
+  semanticOperationId: String,
+  modelId: String,
+  streaming: Boolean,
+  adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
+  providerOperations: ProviderOperationRegistry = ProviderOperationRegistry.default,
+  routeId: String? = null,
 ): String? {
   val adapter = (
-    if (routeId == null) adapters.contract(provider, operation)
-    else adapters.contract(provider, operation, routeId)
+    if (routeId == null) adapters.contract(provider, semanticOperationId)
+    else adapters.contract(provider, semanticOperationId, routeId)
   ) ?: return null
-  if (adapter == null || !adapter.completeAndTested) return null
+  if (!adapter.completeAndTested) return null
   val selectedRouteId = routeId ?: adapter.routeId
-  val providerOperation = providerOperations.definition(provider, operation, selectedRouteId)
+  val providerOperation = providerOperations.definition(provider, semanticOperationId, selectedRouteId)
     ?: return null
   val template = (if (streaming) providerOperation.streamingEndpointTemplate else providerOperation.endpointTemplate)
     ?: return null
