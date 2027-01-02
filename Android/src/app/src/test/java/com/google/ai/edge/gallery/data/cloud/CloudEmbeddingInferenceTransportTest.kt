@@ -19,7 +19,9 @@ package com.google.ai.edge.gallery.data.cloud
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -29,6 +31,78 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CloudEmbeddingInferenceTransportTest {
+  @Test
+  fun geminiEmbeddingCompletesAuthenticatedHttpRoundTripAndParsesVector() = runBlocking {
+    var capturedUrl = ""
+    var capturedKey: String? = null
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedUrl = request.url.toString()
+      capturedKey = request.headers["x-goog-api-key"]
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"embedding":{"values":[0.125,0.25,0.5]}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json"), "x-request-id" to listOf("gemini-embed-1")),
+      )
+    })
+    try {
+      val request = testRequest(CloudProvider.GEMINI_DEVELOPER)
+      val result = executeGeminiEmbeddingTransport(
+        client,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+        "gemini-offline-test-key",
+        request,
+      )
+      assertTrue(capturedUrl.endsWith("/v1beta/models/gemini-embedding-2:embedContent"))
+      assertEquals("gemini-offline-test-key", capturedKey)
+      assertTrue(capturedBody.contains("\"content\""))
+      assertTrue(capturedBody.contains("A small test input"))
+      assertEquals(listOf(0.125, 0.25, 0.5), result.embeddings.single().values)
+      assertEquals("gemini-embed-1", result.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun openRouterEmbeddingCompletesAuthenticatedHttpRoundTripAndOrdersVectors() = runBlocking {
+    var capturedUrl = ""
+    var capturedAuthorization: String? = null
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
+      capturedUrl = request.url.toString()
+      capturedAuthorization = request.headers[HttpHeaders.Authorization]
+      capturedBody = (request.body as TextContent).text
+      respond(
+        """{"model":"openai/text-embedding-3-small","data":[{"index":1,"embedding":[0.3,0.4]},{"index":0,"embedding":[0.1,0.2]}],"usage":{"prompt_tokens":7,"total_tokens":7}}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json"), "x-request-id" to listOf("or-embed-1")),
+      )
+    })
+    try {
+      val request = testRequest(CloudProvider.OPENROUTER).copy(
+        parts = listOf(CloudEmbeddingInputPart.Text("first"), CloudEmbeddingInputPart.Text("second")),
+      )
+      val result = executeOpenRouterEmbeddingTransport(
+        client,
+        "https://openrouter.ai/api/v1/embeddings",
+        "openrouter-offline-test-key",
+        request,
+        disableProviderFallbacks = true,
+      )
+      assertEquals("https://openrouter.ai/api/v1/embeddings", capturedUrl)
+      assertEquals("Bearer openrouter-offline-test-key", capturedAuthorization)
+      assertTrue(capturedBody.contains("\"allow_fallbacks\":false"))
+      assertTrue(capturedBody.contains("\"input\":[\"first\",\"second\"]"))
+      assertEquals(listOf(listOf(0.1, 0.2), listOf(0.3, 0.4)), result.embeddings.map { it.values })
+      assertEquals(7L, result.usage.inputTokens)
+      assertEquals("or-embed-1", result.providerRequestId)
+    } finally {
+      client.close()
+    }
+  }
+
   @Test
   fun geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() = runBlocking {
     val adapter = GalleryAdapterRegistry.default.contract(
