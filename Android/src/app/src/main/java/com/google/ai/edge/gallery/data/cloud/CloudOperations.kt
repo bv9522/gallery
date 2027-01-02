@@ -276,9 +276,10 @@ internal fun cloudOperationEndpoint(
   providerOperations: ProviderOperationRegistry = ProviderOperationRegistry.default,
   routeId: String? = null,
 ): String? {
-  val adapter = if (routeId == null) adapters.contract(provider, operation)
+  val adapter = (
+    if (routeId == null) adapters.contract(provider, operation)
     else adapters.contract(provider, operation, routeId)
-    ?: return null
+  ) ?: return null
   if (adapter == null || !adapter.completeAndTested) return null
   val selectedRouteId = routeId ?: adapter.routeId
   val providerOperation = providerOperations.definition(provider, operation, selectedRouteId)
