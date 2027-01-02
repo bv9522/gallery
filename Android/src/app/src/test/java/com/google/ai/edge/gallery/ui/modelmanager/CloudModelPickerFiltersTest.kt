@@ -122,13 +122,12 @@ class CloudModelPickerFiltersTest {
     assertEquals(CloudModelAvailability.AVAILABLE, presented.getValue("fresh").availability)
     assertEquals(PricingClass.UNKNOWN, presented.getValue("stale").pricing.classification)
     assertEquals(CloudModelAvailability.UNKNOWN, presented.getValue("stale").availability)
-    assertEquals(
-      listOf("stale"),
-      filterAndSortCloudModels(
-        presented.values.toList(),
-        selected(option(presented.values.toList(), CloudPickerFilterCategory.PRICING, "UNKNOWN")),
-      ).map { it.id },
-    )
+    val pricingOptions = cloudPickerFilterOptions(presented.values.toList())
+      .getValue(CloudPickerFilterCategory.PRICING)
+    assertEquals(listOf("Free", "Paid"), pricingOptions.map { it.label })
+    assertTrue(pricingOptions.none { option ->
+      filterAndSortCloudModels(presented.values.toList(), selected(option)).any { it.id == "stale" }
+    })
   }
 
   @Test
@@ -210,9 +209,8 @@ class CloudModelPickerFiltersTest {
       filterAndSortCloudModels(catalog, selected(available, unavailable)).map { it.id }.toSet())
     assertEquals(listOf("available-free"), filterAndSortCloudModels(catalog, selected(available, free)).map { it.id })
     val paidToggle = toggleCloudPickerFilter(selected(free), paid)
-    assertEquals(selected(free), paidToggle)
-    assertEquals(setOf("available-free"),
-      filterAndSortCloudModels(catalog, paidToggle).map { it.id }.toSet())
+    assertEquals(selected(paid), paidToggle)
+    assertTrue(filterAndSortCloudModels(catalog, paidToggle).isEmpty())
     assertEquals("Unknown", availability.single { it.value == "UNKNOWN" }.label)
   }
 
