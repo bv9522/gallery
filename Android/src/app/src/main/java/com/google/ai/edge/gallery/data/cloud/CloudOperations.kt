@@ -272,13 +272,16 @@ internal fun cloudOperationEndpoint(
   operation: CloudOperation,
   modelId: String,
   streaming: Boolean,
+  routeId: String? = null,
   adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
   providerOperations: ProviderOperationRegistry = ProviderOperationRegistry.default,
 ): String? {
-  val adapter = adapters.contract(provider, operation)
+  val adapter = if (routeId == null) adapters.contract(provider, operation)
+    else adapters.contract(provider, operation, routeId)
     ?: return null
-  if (!adapter.completeAndTested) return null
-  val providerOperation = providerOperations.definition(provider, operation)
+  if (adapter == null || !adapter.completeAndTested) return null
+  val selectedRouteId = routeId ?: adapter.routeId
+  val providerOperation = providerOperations.definition(provider, operation, selectedRouteId)
     ?: return null
   val template = (if (streaming) providerOperation.streamingEndpointTemplate else providerOperation.endpointTemplate)
     ?: return null
