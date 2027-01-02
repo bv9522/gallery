@@ -159,8 +159,9 @@ There is no model-to-adapter negotiation. Gallery resolves capability availabili
 - Static test declarations in `GalleryAdapterContract` are not converted into executed test evidence. The bridge leaves `testEvidence` empty; CAP-6 must attach actual run results with an exact operation scope before the resolver can return `AVAILABLE`.
 - Evidence freshness now requires a positive observation timestamp; missing timestamps cannot keep a `VERIFIED` model/route claim alive. Adapter passing-test evidence must be both passing and scoped to the exact semantic operation.
 - Added `CloudCapabilitySupportBridgeTest.kt` for text-record projection, media semantic downgrade, missing test evidence, and timestamp fail-closed behavior. These tests are committed but not run.
-- The new route identity can represent multiple endpoint variants for one semantic operation. The legacy `ProviderOperationRegistry` and `GalleryAdapterRegistry` are still keyed by provider + coarse legacy operation, however, so registry generalization and route-variant coexistence remain CAP-2 work before CAP-3 implementation.
-- Remaining CAP-2 work: generalize the live registries to retain multiple route variants per semantic operation, connect exact operation-level Registry evidence rather than modality-only facts, complete source review, and verify the bridge/test contracts statically.
+- Added `CloudCapabilitySupportRegistry`, keyed by concrete provider route identity and route-specific adapter identity. It allows multiple endpoints for the same provider and semantic operation to coexist, supports generic or exact-model-pinned routes, and prevents an adapter for one route from being reused for another.
+- The legacy `ProviderOperationRegistry` and `GalleryAdapterRegistry` are still keyed by provider + coarse legacy operation. The new registry establishes the CAP-2 route-variant contract, but CAP-3 must migrate executable adapter registration and dispatch onto it.
+- Remaining CAP-2 work: connect exact operation-level Registry evidence rather than modality-only facts, complete source review, and verify the bridge/test contracts statically.
 - No build, test, workflow, APK, device, live provider, or paid inference validation was run. This is source-level implementation only.
 
 ### Adapter design rules
@@ -184,7 +185,7 @@ No builds, tests, GitHub Actions, APK assembly, device operations, live provider
 
 ### CAP-0 exit and next step
 
-CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is in progress:** independent support records, a conservative discovery bridge, and focused regression tests are committed. Remaining work is multi-route registry support, exact operation-level evidence integration, and source review. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
+CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is in progress:** independent support records, a conservative discovery bridge, and focused regression tests are committed. Remaining work is exact operation-level evidence integration, final source review, and preparing the CAP-3 migration of executable adapters onto route-specific identities. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
 
 ## 6. Provider and owner-side limitations
 
