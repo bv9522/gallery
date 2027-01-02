@@ -1160,7 +1160,7 @@ data: [DONE]
       assertEquals("/api/v1/chat/completions", request.url.encodedPath)
       capturedBody = (request.body as TextContent).text
       respond(
-        "data: {\"choices\":[{\"delta\":{\"content\":\"Free stream response.\"},\"finish_reason\":\"stop\"}]}\\n\\ndata: [DONE]\\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"Free stream response.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n",
         HttpStatusCode.OK,
         headersOf(HttpHeaders.ContentType to listOf("text/event-stream")),
       )
