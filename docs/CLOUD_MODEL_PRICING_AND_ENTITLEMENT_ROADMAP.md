@@ -5,6 +5,10 @@
 **Implementation branch:** `feature/cloud-pricing-entitlement-p2`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
 
+## UI change approval policy
+
+**Explicit owner verification is required before any button is added, removed, renamed, or repurposed.** The implementation agent must first describe the proposed button change, its purpose, the affected screen/interface, and the behavior it would introduce or remove, then wait for Brian's explicit approval. This requirement applies even when a button appears missing, redundant, or technically convenient to change. Do not infer approval from a general request to continue a slice or fix a UI issue. Existing buttons and their behavior must remain unchanged unless the specific change is approved. This policy applies across Gallery interfaces and all future roadmap slices.
+
 ## Owner-approved product policy
 
 Gallery's Cloud model picker has exactly two Pricing filter values: **Free** and **Paid**. There is no **All** option.
@@ -236,7 +240,7 @@ The Picker account summary now has fields for project billing and Generative Lan
 
 **Security and billing boundary:** the requested OAuth scope is read-only. Gallery does not enable APIs, attach a billing account, modify budgets, or change project configuration. Project billing enabled plus Generative Language API enabled proves project-level paid-service configuration only; it does not prove model-specific tier/quota availability, spending limits, or user consent. P3 must still gate paid inference behind explicit Gallery spending consent.
 
-**Remaining P2 work:** add/verify an explicit in-app disconnect/revocation affordance if required by the final privacy review; verify the Shizuku OAuth client registration and IAM permissions against a real account. Tests have NOT been executed. No Google authorization prompt, live provider request, paid inference, local Gradle build, GitHub Actions workflow, APK build, or S21 operation has been performed.
+**Remaining P2 work:** complete static review and regression coverage for entitlement freshness, credential replacement/removal, and asynchronous verification; verify the Shizuku OAuth client registration and IAM permissions against a real account when the owner performs external setup. A Google OAuth disconnect/revocation button is explicitly deferred under the privacy decision below and must not be added without a separate owner-approved UI change. Tests have NOT been executed. No Google authorization prompt, live provider request, paid inference, local Gradle build, GitHub Actions workflow, APK build, or S21 operation has been performed.
 
 ### P2 privacy review decision — Google OAuth revocation
 
