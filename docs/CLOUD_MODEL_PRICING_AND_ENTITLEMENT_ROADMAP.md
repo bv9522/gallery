@@ -269,7 +269,7 @@ See [CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md](CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.m
 
 ## P3 implementation checkpoint — 2027-01-01
 
-**Status: CORE EFFECTIVE-TIER, CONSENT, DISPATCH, AND ADD-ON SAFEGUARDS IMPLEMENTED; FINAL STATIC REVIEW AND VALIDATION PENDING.**
+**Status: SLICE P3 IMPLEMENTATION AND STATIC REVIEW COMPLETE; VALIDATION PENDING.**
 
 Started implementation on `feature/cloud-pricing-entitlement-p3`, branched from the P2 implementation.
 
@@ -295,8 +295,9 @@ Implemented so far:
 - Added a `CloudChatModelResolutionTest` case proving navigation restores the enriched tier-bound model instead of the bare catalog entry.
 - Added a `CloudAgentModelAdapterTest` case proving a catalog `FREE` label cannot auto-acknowledge a selected `PAID` tier.
 - Added two transport tests proving a revoked persisted consent blocks inference before provider dispatch and an enabled, matching consent permits the verified Paid route.
+- Total: **23 added/extended P3 test cases**, committed but not executed.
 - Extended OpenRouter transport assertions to require `allow_fallbacks=false`, the published-price zero ceilings on Free requests, explicit disables for all currently documented plugins in streaming and non-streaming requests, and the free PDF parser; Paid requests omit the zero-price ceiling but still disable unconsented add-ons. Updated synthetic Gemini transport fixtures to explicitly establish a zero-cost/no-funded-account route.
 
 **Final static-review disposition:** audited the shared Gemini/OpenRouter inference source, both streaming and non-streaming request serializers, the common preflight, Picker tier/consent handoff, credential fingerprint and replacement behavior, navigation restoration, Agent Cloud adapter, and the available chat/media operation call path. Specialized Video Moment indexing remains on its local embedding service; no separate Cloud model inference endpoint bypassing the shared preflight was found in the reviewed Gallery source tree. Fixed the Gemini zero-price/billing-enabled escape path, removed an unsupported OpenRouter `fusion` plugin override from both request paths, and closed an implicit Paid acknowledgement path in the Agent adapter. OpenRouter account-level `Prevent overrides` remains an external validation item. Focused tests/build/workflow remain intentionally deferred until the end-of-slice validation phase.
 
-**Validation:** tests have NOT been compiled or run. No local Gradle build, GitHub Actions workflow, live provider request, paid inference, APK build, or device operation has been performed. Continue to defer validation until the planned end-of-slice review and owner approval.
+**Validation:** tests have NOT been compiled or run. No local Gradle build, GitHub Actions workflow, live provider request, paid inference, APK build, or device operation has been performed. Validation remains deferred to the separate end-of-slice build/test phase; no validation result is implied by this implementation-complete status.
