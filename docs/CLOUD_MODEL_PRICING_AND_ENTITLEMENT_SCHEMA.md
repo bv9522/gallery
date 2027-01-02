@@ -85,6 +85,8 @@ Any future Proto change must use a new field number, preserve unknown/older data
 
 The shared Cloud Picker is interface-agnostic. The originating Gallery task supplies an eligibility predicate, and the Picker receives only models that pass it. The Picker UI, filter order, and control set remain shared.
 
+The capability facets are Analysis, Editing, Generation, and Embedding. The Embedding facet is visible in the shared Picker, but a model appears under it only when the exact provider/model embedding operation has a verified provider route and complete tested Gallery adapter. Catalog modality claims alone do not establish usable embedding support.
+
 | Gallery interface | Required verified operations |
 |---|---|
 | AI Chat | Text conversation |
