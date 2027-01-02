@@ -59,7 +59,8 @@ class OpenRouterUsageRepository @Inject constructor(
       val limit = q.int("limit")
       val remaining = q.int("remaining")
       if (used != null && limit != null && remaining != null &&
-        used >= 0 && used <= limit && limit > 0 && remaining >= 0 && remaining <= limit
+        used >= 0 && used <= limit && limit > 0 && remaining >= 0 && remaining <= limit &&
+        used.toLong() + remaining.toLong() == limit.toLong()
       ) {
         OpenRouterFreeRequestQuota(
           usedToday = used,
