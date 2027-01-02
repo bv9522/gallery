@@ -1060,6 +1060,122 @@ data: [DONE]
   private fun geminiSource(client: HttpClient, credentials: CloudCredentialStore) =
     GeminiDeveloperInferenceSource(client, credentials, AllowListedTestAccountEligibility())
 
+  @Test
+  fun paidRequestIsBlockedWhenPersistedConsentWasRevokedAfterSelection() = runBlocking {
+    var inferenceAttempts = 0
+    val client = HttpClient(MockEngine {
+      inferenceAttempts++
+      respond(
+        """{"choices":[{"message":{"content":"Should not be sent."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    val apiKey = "openrouter-test-key"
+    try {
+      val selectedModel = request(CloudProvider.OPENROUTER).model.copy(
+        pricing = CloudModelPricing(
+          classification = PricingClass.PAID,
+          observedAtEpochMillis = System.currentTimeMillis(),
+          freeTierEvidence = CloudFreeTierEvidence(
+            availability = CloudFreeTierAvailability.NOT_AVAILABLE,
+            observedAtEpochMillis = System.currentTimeMillis(),
+          ),
+        ),
+        selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
+          provider = CloudProvider.OPENROUTER,
+          verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+          paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+          keySpendRemainingUsd = 5.0,
+          effectiveBudgetRemainingUsd = 5.0,
+          evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+          checkedAtEpochMillis = System.currentTimeMillis(),
+          explanation = "verified test key",
+        ),
+        paidUsageEnabled = true,
+        selectedEffectiveTier = CloudEffectiveTier.PAID,
+        selectedCredentialFingerprint = cloudCredentialFingerprint(apiKey),
+      )
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(
+          mapOf(CloudProvider.OPENROUTER to apiKey),
+          paidUsageEnabled = false,
+        ),
+      )
+      val failure = runCatching {
+        source.generate(
+          CloudInferenceRequest(
+            model = selectedModel,
+            messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Hello")),
+            paidOrUnknownAcknowledged = true,
+          )
+        )
+      }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(0, inferenceAttempts)
+    } finally {
+      client.close()
+    }
+  }
+
+  @Test
+  fun paidRequestDispatchesOnlyWhenPersistedConsentStillMatchesSelection() = runBlocking {
+    var inferenceAttempts = 0
+    val client = HttpClient(MockEngine {
+      inferenceAttempts++
+      respond(
+        """{"choices":[{"message":{"content":"Paid route authorized."},"finish_reason":"stop"}]}""",
+        HttpStatusCode.OK,
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
+      )
+    })
+    val apiKey = "openrouter-test-key"
+    try {
+      val selectedModel = request(CloudProvider.OPENROUTER).model.copy(
+        pricing = CloudModelPricing(
+          classification = PricingClass.PAID,
+          observedAtEpochMillis = System.currentTimeMillis(),
+          freeTierEvidence = CloudFreeTierEvidence(
+            availability = CloudFreeTierAvailability.NOT_AVAILABLE,
+            observedAtEpochMillis = System.currentTimeMillis(),
+          ),
+        ),
+        selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
+          provider = CloudProvider.OPENROUTER,
+          verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+          paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+          keySpendRemainingUsd = 5.0,
+          effectiveBudgetRemainingUsd = 5.0,
+          evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+          checkedAtEpochMillis = System.currentTimeMillis(),
+          explanation = "verified test key",
+        ),
+        paidUsageEnabled = true,
+        selectedEffectiveTier = CloudEffectiveTier.PAID,
+        selectedCredentialFingerprint = cloudCredentialFingerprint(apiKey),
+      )
+      val source = openRouterSource(
+        client,
+        FakeCloudCredentialStore(
+          mapOf(CloudProvider.OPENROUTER to apiKey),
+          paidUsageEnabled = true,
+        ),
+      )
+      val result = source.generate(
+        CloudInferenceRequest(
+          model = selectedModel,
+          messages = listOf(CloudChatMessage(CloudMessageRole.USER, "Hello")),
+          paidOrUnknownAcknowledged = true,
+        )
+      )
+      assertEquals("Paid route authorized.", result.text)
+      assertEquals(1, inferenceAttempts)
+    } finally {
+      client.close()
+    }
+  }
+
   private fun openRouterSource(client: HttpClient, credentials: CloudCredentialStore) =
     OpenRouterInferenceSource(client, credentials, AllowListedTestAccountEligibility())
 
@@ -1174,9 +1290,11 @@ data: [DONE]
 
   private class FakeCloudCredentialStore(
     private val keys: Map<CloudProvider, String>,
+    private val paidUsageEnabled: Boolean = false,
   ) : CloudCredentialStore {
     override fun getApiKey(provider: CloudProvider): String? = keys[provider]
     override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
     override fun clearApiKey(provider: CloudProvider) = Unit
+    override fun isPaidUsageEnabled(provider: CloudProvider): Boolean = paidUsageEnabled
   }
 }
