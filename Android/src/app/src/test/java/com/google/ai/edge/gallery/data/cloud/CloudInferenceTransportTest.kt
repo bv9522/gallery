@@ -1105,7 +1105,8 @@ data: [DONE]
         selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
           provider = CloudProvider.OPENROUTER,
           verificationStatus = CloudAccountVerificationStatus.VERIFIED,
-          paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+          paidTierAccess = CloudPaidTierAccess.ENABLED,
+          paidUsageReadiness = CloudPaidUsageReadiness.READY,
           keySpendRemainingUsd = 5.0,
           effectiveBudgetRemainingUsd = 5.0,
           evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
@@ -1166,7 +1167,8 @@ data: [DONE]
         selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
           provider = CloudProvider.OPENROUTER,
           verificationStatus = CloudAccountVerificationStatus.VERIFIED,
-          paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+          paidTierAccess = CloudPaidTierAccess.ENABLED,
+          paidUsageReadiness = CloudPaidUsageReadiness.READY,
           keySpendRemainingUsd = 5.0,
           effectiveBudgetRemainingUsd = 5.0,
           evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
