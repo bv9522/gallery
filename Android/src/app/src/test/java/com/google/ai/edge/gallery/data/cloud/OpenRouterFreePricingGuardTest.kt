@@ -65,6 +65,18 @@ class OpenRouterFreePricingGuardTest {
   }
 
   @Test
+  fun missingPricingMetadataBlocksStaticFreeVariantsButNotDocumentedDynamicRouter() {
+    assertNotNull(openRouterFreePricingGuard(
+      modelWithoutPricingDetails("vendor/model:free"),
+      CloudOperation.TEXT_CONVERSATION,
+    ))
+    assertNull(openRouterFreePricingGuard(
+      modelWithoutPricingDetails("openrouter/free"),
+      CloudOperation.TEXT_CONVERSATION,
+    ))
+  }
+
+  @Test
   fun staleOrUndatedAuxiliaryPricesCannotAuthorizeAFreeOperation() {
     val now = System.currentTimeMillis()
     assertNotNull(openRouterFreePricingGuard(
@@ -106,6 +118,18 @@ class OpenRouterFreePricingGuardTest {
     assertNotNull(openRouterFreePricingGuard(model("{not-json"), CloudOperation.TEXT_CONVERSATION))
     assertNotNull(openRouterFreePricingGuard(model("""{"future_modality":"0"}"""), CloudOperation.TEXT_CONVERSATION))
   }
+
+  private fun modelWithoutPricingDetails(id: String) = CloudModel(
+    provider = CloudProvider.OPENROUTER,
+    id = id,
+    displayName = "Free route",
+    pricing = CloudModelPricing(
+      classification = PricingClass.UNKNOWN,
+      freeTierEvidence = CloudFreeTierEvidence(
+        availability = CloudFreeTierAvailability.AVAILABLE,
+      ),
+    ),
+  )
 
   private fun model(
     otherRatesJson: String,
