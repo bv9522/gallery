@@ -117,6 +117,7 @@ private fun CloudCapabilityGroup.label() = when (this) {
   CloudCapabilityGroup.ANALYSIS -> "Analysis"
   CloudCapabilityGroup.EDITING -> "Editing"
   CloudCapabilityGroup.GENERATION -> "Generation"
+  CloudCapabilityGroup.EMBEDDING -> "Embedding"
 }
 
 private fun CloudModelAvailability.label() = when (this) {
