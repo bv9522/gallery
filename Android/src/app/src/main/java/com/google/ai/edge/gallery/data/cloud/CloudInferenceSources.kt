@@ -364,6 +364,19 @@ class OpenRouterInferenceSource @Inject constructor(
           }
         }
       }
+      if (request.messages.any { message ->
+          message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
+        }
+      ) {
+        // OpenRouter defaults non-native PDF parsing to paid Mistral OCR. Explicitly choose its
+        // documented free Cloudflare parser so PDF handling cannot add an unconsented OCR charge.
+        putJsonArray("plugins") {
+          add(buildJsonObject {
+            put("id", "file-parser")
+            putJsonObject("pdf") { put("engine", "cloudflare-ai") }
+          })
+        }
+      }
       putJsonObject("stream_options") { put("include_usage", true) }
       request.temperature?.let { put("temperature", it) }
       request.maxOutputTokens?.let { put("max_tokens", it) }
@@ -603,6 +616,18 @@ class OpenRouterInferenceSource @Inject constructor(
             put("request", 0.0)
             put("image", 0.0)
           }
+        }
+      }
+      if (request.messages.any { message ->
+          message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
+        }
+      ) {
+        // Keep PDF parsing on the documented free engine; paid OCR is a separate add-on.
+        putJsonArray("plugins") {
+          add(buildJsonObject {
+            put("id", "file-parser")
+            putJsonObject("pdf") { put("engine", "cloudflare-ai") }
+          })
         }
       }
       request.temperature?.let { put("temperature", it) }
