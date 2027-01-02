@@ -45,6 +45,8 @@ enum class CloudGalleryInterface {
 data class ProviderOperationDefinition(
   val provider: CloudProvider,
   val operation: CloudOperation,
+  /** Stable concrete route identity; multiple endpoints may implement the same semantic operation. */
+  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
   /** Route documented by the provider. `{model}` is substituted only for exact-model routes. */
   val endpointTemplate: String?,
   val httpMethod: String = "POST",
@@ -59,12 +61,23 @@ data class ProviderOperationDefinition(
 
 /** Provider exposure is separate from Gallery implementation. Unknown routes stay unknown. */
 class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinition>) {
-  private val definitionsByKey = definitions.associateBy { it.provider to it.operation }.also {
-    require(it.size == definitions.size) { "Provider operation registry contains duplicate provider/operation keys." }
+  private val definitionsByKey = definitions.associateBy { Triple(it.provider, it.operation, it.routeId) }.also {
+    require(it.size == definitions.size) { "Provider operation registry contains duplicate provider/operation/route identities." }
+    require(definitions.all { definition -> definition.routeId.isNotBlank() }) {
+      "Provider operation route IDs must not be blank."
+    }
   }
 
+  /** Compatibility lookup: returns the deterministic default route when one exists. */
   fun definition(provider: CloudProvider, operation: CloudOperation): ProviderOperationDefinition? =
-    definitionsByKey[provider to operation]
+    definitionsByKey[Triple(provider, operation, "${provider.name.lowercase()}:${operation.name.lowercase()}:default")]
+      ?: definitionsByKey.values.firstOrNull { it.provider == provider && it.operation == operation }
+
+  fun definition(provider: CloudProvider, operation: CloudOperation, routeId: String): ProviderOperationDefinition? =
+    definitionsByKey[Triple(provider, operation, routeId)]
+
+  fun routes(provider: CloudProvider, operation: CloudOperation): List<ProviderOperationDefinition> =
+    definitionsByKey.values.filter { it.provider == provider && it.operation == operation }
 
   fun all(): List<ProviderOperationDefinition> = definitionsByKey.values.toList()
 
@@ -152,6 +165,8 @@ private fun requiredGalleryAdapterTestCoverage(
 data class GalleryAdapterContract(
   val provider: CloudProvider,
   val operation: CloudOperation,
+  /** Concrete route identity; adapters for distinct endpoints must never overwrite each other. */
+  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
   /** The adapter accepts only the exact catalog identity whose operation evidence is evaluated. */
   val modelMatchingRule: String,
   val endpointSelection: String,
@@ -202,8 +217,18 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
     currentVersion++
   }
 
+  /** Compatibility lookup: deterministic default route, then first registered route. */
   fun contract(provider: CloudProvider, operation: CloudOperation): GalleryAdapterContract? =
-    synchronized(lock) { contractsByKey[provider to operation] }
+    synchronized(lock) {
+      contractsByKey[Triple(provider, operation, "${provider.name.lowercase()}:${operation.name.lowercase()}:default")]
+        ?: contractsByKey.values.firstOrNull { it.provider == provider && it.operation == operation }
+    }
+
+  fun contract(provider: CloudProvider, operation: CloudOperation, routeId: String): GalleryAdapterContract? =
+    synchronized(lock) { contractsByKey[Triple(provider, operation, routeId)] }
+
+  fun routes(provider: CloudProvider, operation: CloudOperation): List<GalleryAdapterContract> =
+    synchronized(lock) { contractsByKey.values.filter { it.provider == provider && it.operation == operation } }
 
   fun all(): List<GalleryAdapterContract> = synchronized(lock) { contractsByKey.values.toList() }
 
