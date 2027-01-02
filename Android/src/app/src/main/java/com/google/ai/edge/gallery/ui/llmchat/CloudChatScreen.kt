@@ -246,6 +246,26 @@ internal fun resolveCloudAttachmentOperation(
   choices: List<CloudOperation>,
 ): CloudOperation? = selectedOperation.takeIf { it in choices } ?: choices.singleOrNull()
 
+internal fun cloudPromptOperationChoices(
+  interfaceId: CloudGalleryInterface?,
+  supportedOperations: Set<CloudOperation>,
+): List<CloudOperation> {
+  val mediaGenerationOperation = when (interfaceId) {
+    CloudGalleryInterface.ASK_IMAGE -> CloudOperation.IMAGE_GENERATION
+    CloudGalleryInterface.AUDIO_SCRIBE -> CloudOperation.AUDIO_GENERATION
+    CloudGalleryInterface.VIDEO_MOMENT -> CloudOperation.VIDEO_GENERATION
+    else -> null
+  }
+  return buildList {
+    if (CloudOperation.TEXT_CONVERSATION in supportedOperations) {
+      add(CloudOperation.TEXT_CONVERSATION)
+    }
+    if (mediaGenerationOperation != null && mediaGenerationOperation in supportedOperations) {
+      add(mediaGenerationOperation)
+    }
+  }
+}
+
 internal fun cloudAttachmentMimeTypeIsSupported(
   mimeType: String,
   supportedModalities: Set<com.google.ai.edge.gallery.data.cloud.ModelModality>,
@@ -711,23 +731,22 @@ fun CloudChatScreen(
     val attachmentModalities = selectedAttachments.mapNotNull {
       attachmentModalityForMimeType(it.mimeType)
     }.toSet()
-    val operationChoices = cloudAttachmentOperationChoices(
-      attachmentModalities,
-      supportedGalleryOperations,
-    )
-    val requestedOperation = if (selectedAttachments.isEmpty()) {
-      CloudOperation.TEXT_CONVERSATION
+    val operationChoices = if (selectedAttachments.isEmpty()) {
+      cloudPromptOperationChoices(cloudChatInterface, supportedGalleryOperations)
     } else {
-      resolveCloudAttachmentOperation(selectedCloudOperation, operationChoices)
+      cloudAttachmentOperationChoices(attachmentModalities, supportedGalleryOperations)
     }
+    val requestedOperation = resolveCloudAttachmentOperation(selectedCloudOperation, operationChoices)
     if (requestedOperation == null) {
       cloudAttachmentError = when {
+        selectedAttachments.isEmpty() ->
+          "This model has no verified operation for a text-only prompt. Attach supported media or choose another model. No request was sent."
         attachmentModalities.size != 1 ->
           "Choose attachments from one media type at a time. No request was sent."
         operationChoices.isEmpty() ->
           "This model has no verified Gallery operation for the attached media type. No request was sent."
         else ->
-          "Select one of the supported operations for the attached media before sending. No request was sent."
+          "Select one of the supported operations before sending. No request was sent."
       }
       return@send
     }
