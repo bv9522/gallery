@@ -156,6 +156,42 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun openRouterPickerCanOfferPaidChoiceButDispatchRequiresExactModelAccess() {
+    val paidOnly = model(
+      provider = CloudProvider.OPENROUTER,
+      freeTier = CloudFreeTierAvailability.NOT_AVAILABLE,
+    )
+    val entitlement = CloudAccountEntitlementSnapshot(
+      provider = CloudProvider.OPENROUTER,
+      verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+      paidUsageReadiness = CloudPaidUsageReadiness.UNKNOWN,
+      keySpendRemainingUsd = 8.0,
+      evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
+      checkedAtEpochMillis = now,
+      explanation = "authenticated key and available spend limit",
+    )
+    val pickerDecision = resolveCloudEffectiveTier(
+      paidOnly, entitlement, CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = true, nowEpochMillis = now,
+      requireExactModelAccountAccess = false,
+    )
+    val lockedPaid = paidOnly.copy(selectedEffectiveTier = pickerDecision.tier)
+    val dispatchUnknown = resolveCloudEffectiveTier(
+      lockedPaid, entitlement, CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    val dispatchVerified = resolveCloudEffectiveTier(
+      lockedPaid, entitlement, CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = true, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.PAID, pickerDecision.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, dispatchUnknown.tier)
+    assertEquals(CloudEffectiveTier.PAID, dispatchVerified.tier)
+    assertFalse(dispatchUnknown.mayDispatch)
+    assertTrue(dispatchVerified.mayDispatch)
+  }
+
+  @Test
   fun exhaustedOpenRouterBudgetBlocksPaidTier() {
     val model = model(
       provider = CloudProvider.OPENROUTER,
