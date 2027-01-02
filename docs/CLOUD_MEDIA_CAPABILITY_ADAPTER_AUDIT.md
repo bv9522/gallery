@@ -135,6 +135,12 @@ The current source flow is:
 
 This flow confirms that the adapter is a transport/serialization/parsing/dispatch bridge, not the model's intelligence engine. Native provider operations and Gallery-hosted callable tools are distinct execution paths.
 
+### Local Gemma task path inspected
+
+The Local path is separate from the Cloud provider adapter path. `LlmChatTaskModule.kt` defines built-in task metadata such as `supportImage` and `supportAudio`; task initialization passes those flags (or task/model capability checks such as `isVisionEnabled` and `isAudioEnabled`) into `AgentRuntimeConfig`. `LlmChatModelHelper.kt` initializes the LiteRT-LM engine/conversation and supplies the local tool provider/coordinator integration. `LlmChatViewModel.kt` branches between Local and Cloud session initialization; Cloud selection does not initialize a local Gallery `Model`.
+
+This confirms the separation needed for P7: Local task flags describe what the Local runtime is configured to accept for that task; they must not become the operation ceiling for a Cloud model. The Cloud path already has a distinct `CloudOperation` request and provider adapter dispatch. CAP-5 should preserve this separation rather than attempting to make Local Gemma support every Cloud operation.
+
 ## 6. Recommended implementation implications
 
 1. CAP-1 must replace the coarse operation enum as the sole capability vocabulary with an extensible operation catalogue and typed input/output/result contracts. Keep Picker families as derived grouping metadata.
