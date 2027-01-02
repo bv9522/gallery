@@ -125,7 +125,7 @@ fun CloudModelPickerScreen(
       }
     }
   }
-  var provider by remember { mutableStateOf(CloudProvider.GEMINI_DEVELOPER) }
+  val provider = pickerStateViewModel.stateHolder.state.provider
   var apiKey by remember(provider) { mutableStateOf("") }
   var showRebuildConfirmation by remember { mutableStateOf(false) }
 
@@ -145,7 +145,12 @@ fun CloudModelPickerScreen(
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       CloudProvider.entries.forEach { item ->
-        Button(onClick = { provider = item }, enabled = provider != item && !state.rebuildingRegistry) {
+        Button(
+          onClick = {
+            pickerStateViewModel.stateHolder.update { current -> current.copy(provider = item) }
+          },
+          enabled = provider != item && !state.rebuildingRegistry,
+        ) {
           Text(if (item == CloudProvider.GEMINI_DEVELOPER) "Gemini" else "OpenRouter")
         }
       }
