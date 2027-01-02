@@ -58,6 +58,15 @@ class CloudSemanticOperationDiscoveryTest {
 
     assertEquals(CloudEvidenceStatus.UNKNOWN, engine.discover(stale, "audio-embedding").modelCapability.status)
     assertEquals(CloudEvidenceStatus.UNKNOWN, engine.discover(methodsMissing, "video-embedding").modelCapability.status)
+
+    val explicitlyUnsupported = methodsMissing.copy(
+      supportedGenerationMethods = setOf("generateContent"),
+      generationMethodsReported = true,
+    )
+    assertEquals(
+      CloudEvidenceStatus.UNSUPPORTED,
+      engine.discover(explicitlyUnsupported, "document-embedding").modelCapability.status,
+    )
   }
 
   @Test
