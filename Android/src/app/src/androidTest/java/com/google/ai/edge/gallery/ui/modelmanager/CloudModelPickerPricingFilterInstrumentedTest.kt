@@ -114,6 +114,7 @@ class CloudModelPickerPricingFilterInstrumentedTest {
     composeRule.onNodeWithTag("cloud_model_dual-tier").assertExists()
     composeRule.onNodeWithTag("cloud_picker_list").performScrollToNode(hasTestTag("cloud_picker_result_count"))
     composeRule.onNodeWithTag("cloud_picker_result_count").assertExists()
+    composeRule.onNodeWithTag("cloud_picker_list").performScrollToNode(hasTestTag("filter_category_PRICING"))
     composeRule.onNodeWithTag("filter_option_PRICING_FREE").performClick()
     composeRule.onNodeWithTag("filter_option_PRICING_PAID").performClick()
     composeRule.onNodeWithTag("cloud_picker_list").performScrollToNode(hasTestTag("cloud_model_paid-only"))
