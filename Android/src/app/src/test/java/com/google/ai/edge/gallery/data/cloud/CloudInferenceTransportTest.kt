@@ -657,7 +657,8 @@ data: [DONE]
           ),
         ),
       )
-      assertTrue(capturedBody.contains("\"provider\":{\"allow_fallbacks\":false}"))
+      assertTrue(capturedBody.contains("\"allow_fallbacks\":false"))
+      assertTrue(capturedBody.contains("\"max_price\":{\"prompt\":0.0,\"completion\":0.0,\"request\":0.0,\"image\":0.0}"))
       assertTrue(capturedBody.contains("\"id\":\"provider-call-42\""))
       assertTrue(capturedBody.contains("\"tool_call_id\":\"provider-call-42\""))
       assertTrue(!capturedBody.contains("gallery-internal-call"))
@@ -703,7 +704,8 @@ data: [DONE]
       assertEquals("Bearer openrouter-test-key", capturedAuthorization)
       assertTrue(capturedBody.contains("\"model\":\"openrouter-test\""))
       assertTrue(capturedBody.contains("\"stream\":true"))
-      assertTrue(capturedBody.contains("\"provider\":{\"allow_fallbacks\":false}"))
+      assertTrue(capturedBody.contains("\"allow_fallbacks\":false"))
+      assertTrue(capturedBody.contains("\"max_price\":{\"prompt\":0.0,\"completion\":0.0,\"request\":0.0,\"image\":0.0}"))
       assertEquals("Checking. ", completed.text)
       assertEquals(CloudFinishReason.TOOL_CALLS, completed.finishReason)
       assertEquals(1, completed.toolCalls.size)
@@ -1122,8 +1124,10 @@ data: [DONE]
   @Test
   fun paidRequestDispatchesOnlyWhenPersistedConsentStillMatchesSelection() = runBlocking {
     var inferenceAttempts = 0
-    val client = HttpClient(MockEngine {
+    var capturedBody = ""
+    val client = HttpClient(MockEngine { request ->
       inferenceAttempts++
+      capturedBody = (request.body as TextContent).text
       respond(
         """{"choices":[{"message":{"content":"Paid route authorized."},"finish_reason":"stop"}]}""",
         HttpStatusCode.OK,
@@ -1170,6 +1174,8 @@ data: [DONE]
         )
       )
       assertEquals("Paid route authorized.", result.text)
+      assertTrue(capturedBody.contains("\"allow_fallbacks\":false"))
+      assertTrue(!capturedBody.contains("\"max_price\""))
       assertEquals(1, inferenceAttempts)
     } finally {
       client.close()
