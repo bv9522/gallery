@@ -326,3 +326,10 @@ P7's existing source changes are committed, not build- or device-accepted. The c
 - Added an OpenRouter HTTP 429 test asserting status, Retry-After, request ID, and provider-body sanitization.
 - Registered the round-trip tests as required adapter coverage in addition to existing fail-closed preflight tests. Adapter status remains `IMPLEMENTED_NOT_FULLY_TESTED`; the tests have not been executed, so no acceptance claim is made.
 - No live provider calls, builds, tests, workflows, APKs, or device operations were run.
+
+
+### CAP-3 cross-cutting resilience — Retry-After normalization (source committed; execution pending)
+
+- General inference and dedicated embedding HTTP paths now share `parseCloudRetryAfterSeconds`, which accepts both integer delta-seconds and RFC 1123 HTTP-date values. Past dates become zero; malformed values fall back to the bounded local retry policy.
+- Added deterministic unit-test source for delta-seconds, HTTP-date, past-date, and malformed-header cases.
+- This does not add a global provider concurrency limiter, quota coordinator, or idempotency/deduplication layer. Those are still open resilience questions; 429/503 remain possible when the provider is throttling or unavailable.
