@@ -83,3 +83,13 @@ No live provider request or build/test validation was performed for this invento
    response, lifecycle, and output contracts are verified.
 5. Add operation-specific tests; do not count broad attachment tests as coverage for every semantic
    task merely because they share an endpoint.
+
+
+## 429/503 resilience findings (CAP-3 cross-cutting)
+
+- HTTP 429 is a provider/account rate or quota response, not proof that a Gallery adapter is defective. Gallery can amplify it through uncontrolled parallelism, duplicate dispatch, or retries that ignore provider guidance.
+- HTTP 503 is commonly transient provider/service unavailability. Gallery cannot prevent provider outages, but can avoid retry amplification and preserve useful diagnostics.
+- Current source contains bounded retry behavior for selected inference paths, but it does not establish a provider-wide concurrency limiter, shared quota bucket, or request deduplication layer. These remain explicit resilience gaps to evaluate before CAP-3 closes.
+- Retry-After was previously parsed only as integer seconds. CAP-3 now adds a shared parser for both delta-seconds and RFC 1123 HTTP-date forms, with deterministic unit-test source. The embedding and general inference HTTP paths use the shared parser.
+- The retry policy must remain bounded, cancellation-aware, and limited to transient failures. Do not retry authentication, invalid-request, permission, or exhausted-quota failures blindly. Preserve request IDs and never expose raw provider response bodies or credentials.
+- No build or test execution has validated this change yet.
