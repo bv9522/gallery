@@ -16,11 +16,14 @@
 
 package com.google.ai.edge.gallery.ui.modelmanager
 
+import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudCapabilityGroup
+import com.google.ai.edge.gallery.data.cloud.CloudEffectiveTier
 import com.google.ai.edge.gallery.data.cloud.CloudModel
 import com.google.ai.edge.gallery.data.cloud.CloudModelAvailability
 import com.google.ai.edge.gallery.data.cloud.PricingClass
 import com.google.ai.edge.gallery.data.cloud.currentAt
+import com.google.ai.edge.gallery.data.cloud.resolveCloudEffectiveTier
 import com.google.ai.edge.gallery.data.cloud.supportsAnyCapability
 
 internal enum class CloudPickerFilterCategory {
@@ -53,15 +56,19 @@ internal fun currentCloudPickerModels(
   nowEpochMillis: Long = System.currentTimeMillis(),
 ): List<CloudModel> = models.map { it.currentAt(nowEpochMillis) }
 
-/** These are shared operation groups, independent of the interface that opened the Picker. */
+/**
+ * Pricing filters describe the effective route the Picker can currently authorize, not merely
+ * the published price label. Free and Paid are the only user-facing pricing choices.
+ */
 internal fun cloudPickerFilterOptions(models: List<CloudModel>): Map<CloudPickerFilterCategory, List<CloudPickerFilter>> =
   linkedMapOf(
     CloudPickerFilterCategory.AVAILABILITY to CloudModelAvailability.entries.map { availability ->
       filter(CloudPickerFilterCategory.AVAILABILITY, availability.name, availability.label())
     },
-    CloudPickerFilterCategory.PRICING to PricingClass.entries.map { pricing ->
-      filter(CloudPickerFilterCategory.PRICING, pricing.name, pricing.label())
-    },
+    CloudPickerFilterCategory.PRICING to listOf(
+      filter(CloudPickerFilterCategory.PRICING, CloudEffectiveTier.FREE.name, "Free"),
+      filter(CloudPickerFilterCategory.PRICING, CloudEffectiveTier.PAID.name, "Paid"),
+    ),
     CloudPickerFilterCategory.CAPABILITIES to CloudCapabilityGroup.entries.map { group ->
       filter(CloudPickerFilterCategory.CAPABILITIES, group.name, group.label())
     },
@@ -91,7 +98,16 @@ private fun matches(model: CloudModel, category: CloudPickerFilterCategory, filt
     model.supportsAnyCapability(setOf(CloudCapabilityGroup.valueOf(filter.value)))
   }.getOrDefault(false)
   CloudPickerFilterCategory.AVAILABILITY -> model.availability.name == filter.value
-  CloudPickerFilterCategory.PRICING -> model.pricing.classification.name == filter.value
+  CloudPickerFilterCategory.PRICING -> {
+    val tier = resolveCloudEffectiveTier(
+      model = model,
+      entitlement = model.selectedAccountEntitlement,
+      exactModelAccountAccess = CapabilitySupport.UNKNOWN,
+      paidUsageEnabled = model.paidUsageEnabled,
+      requireExactModelAccountAccess = false,
+    ).tier
+    tier.name == filter.value
+  }
 }
 
 private fun filter(category: CloudPickerFilterCategory, value: String, label: String) =
@@ -109,28 +125,18 @@ private fun CloudModelAvailability.label() = when (this) {
   CloudModelAvailability.UNKNOWN -> "Unknown"
 }
 
-private fun PricingClass.label() = when (this) {
-  PricingClass.FREE -> "Free"
-  PricingClass.PAID -> "Paid"
-  PricingClass.UNKNOWN -> "Unknown"
-}
-
 internal fun CloudPickerFilterCategory.label() = when (this) {
   CloudPickerFilterCategory.AVAILABILITY -> "Availability"
   CloudPickerFilterCategory.PRICING -> "Pricing"
   CloudPickerFilterCategory.CAPABILITIES -> "Capabilities"
 }
 
-/** Pricing options are a union; Free and Paid are mutually exclusive selections. */
+/** Pricing choices are mutually exclusive; selecting one replaces the other. */
 internal fun toggleCloudPickerFilter(state: CloudPickerFilterState, option: CloudPickerFilter): CloudPickerFilterState {
   if (option in state.selected) return state.copy(selected = state.selected - option)
   if (option.category == CloudPickerFilterCategory.PRICING) {
-    val disallowed = when (option.value) {
-      PricingClass.FREE.name -> PricingClass.PAID.name
-      PricingClass.PAID.name -> PricingClass.FREE.name
-      else -> null
-    }
-    if (disallowed != null && state.selected.any { it.category == CloudPickerFilterCategory.PRICING && it.value == disallowed }) return state
+    val existingPricing = state.selected.filter { it.category == CloudPickerFilterCategory.PRICING }.toSet()
+    return state.copy(selected = (state.selected - existingPricing) + option)
   }
   return state.copy(selected = state.selected + option)
 }
