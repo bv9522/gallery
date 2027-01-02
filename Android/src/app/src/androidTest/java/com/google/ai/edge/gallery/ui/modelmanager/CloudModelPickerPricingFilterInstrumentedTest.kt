@@ -6,7 +6,7 @@
 package com.google.ai.edge.gallery.ui.modelmanager
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assertCountEquals\nimport androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -119,7 +119,6 @@ class CloudModelPickerPricingFilterInstrumentedTest {
     composeRule.onNodeWithTag("filter_option_PRICING_PAID").performClick()
     composeRule.onNodeWithTag("cloud_picker_list").performScrollToNode(hasTestTag("cloud_model_paid-only"))
     composeRule.onNodeWithTag("cloud_model_paid-only").assertExists()
-    composeRule.onNodeWithTag("cloud_picker_list").performScrollToNode(hasTestTag("cloud_model_dual-tier"))
-    composeRule.onNodeWithTag("cloud_model_dual-tier").assertDoesNotExist()
+    composeRule.onAllNodesWithTag("cloud_model_dual-tier").assertCountEquals(0)
   }
 }
