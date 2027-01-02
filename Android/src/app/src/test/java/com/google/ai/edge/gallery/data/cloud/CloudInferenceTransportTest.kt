@@ -1112,6 +1112,11 @@ data: [DONE]
         operationEvidenceModelIdentity = null,
         operationSupport = emptyMap(),
         modelType = CloudModelType.TEXT,
+        capabilities = CloudModelCapabilities(
+          inputModalities = setOf(ModelModality.TEXT),
+          outputModalities = setOf(ModelModality.TEXT),
+          streaming = CapabilitySupport.SUPPORTED,
+        ),
         pricing = CloudModelPricing(
           classification = PricingClass.UNKNOWN,
           freeTierEvidence = CloudFreeTierEvidence(
