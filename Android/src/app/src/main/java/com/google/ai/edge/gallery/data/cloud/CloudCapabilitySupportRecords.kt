@@ -290,3 +290,37 @@ object CloudCapabilitySupportResolver {
     )
   }
 }
+
+
+/**
+ * Route/adapter registry keyed by concrete route identity rather than provider + coarse operation.
+ * Multiple endpoint variants can therefore coexist for the same semantic operation.
+ */
+class CloudCapabilitySupportRegistry(
+  routes: Collection<CloudProviderRouteSupport>,
+  adapters: Collection<CloudGalleryAdapterSupport>,
+) {
+  private val routesByIdentity = routes.associateBy { it.route }.also {
+    require(it.size == routes.size) { "Duplicate provider route identities are not allowed." }
+  }
+  private val adaptersByRoute = adapters.associateBy {
+    Triple(it.provider, it.routeId, it.operationId)
+  }.also {
+    require(it.size == adapters.size) { "Duplicate Gallery adapter route identities are not allowed." }
+  }
+
+  fun routesFor(
+    provider: CloudProvider,
+    exactModelId: String,
+    operationId: String,
+  ): List<CloudProviderRouteSupport> = routesByIdentity.values.filter {
+    it.route.provider == provider &&
+      it.route.operationId == operationId &&
+      (it.exactModelId == null || it.exactModelId == exactModelId)
+  }
+
+  fun adapterFor(route: CloudProviderRouteIdentity): CloudGalleryAdapterSupport? =
+    adaptersByRoute[Triple(route.provider, route.routeId, route.operationId)]
+
+  fun allRoutes(): List<CloudProviderRouteSupport> = routesByIdentity.values.toList()
+}
