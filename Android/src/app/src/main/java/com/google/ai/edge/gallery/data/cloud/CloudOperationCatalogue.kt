@@ -22,7 +22,7 @@ package com.google.ai.edge.gallery.data.cloud
  * Operation IDs describe work a model/service can perform. They are not provider endpoint names,
  * UI labels, or claims that Gallery currently has an executable adapter for the operation.
  */
-const val CLOUD_OPERATION_CATALOG_VERSION = 1
+const val CLOUD_OPERATION_CATALOG_VERSION = 2
 
 enum class CloudMediaDomain {
   TEXT,
