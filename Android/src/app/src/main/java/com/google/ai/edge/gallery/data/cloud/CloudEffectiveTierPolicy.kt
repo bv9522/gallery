@@ -63,6 +63,7 @@ internal fun resolveCloudEffectiveTier(
   val paidAccessVerified = when (model.provider) {
     CloudProvider.GEMINI_DEVELOPER ->
       freshEntitlement?.paidTierAccess == CloudPaidTierAccess.ENABLED &&
+        freshEntitlement.paidUsageReadiness == CloudPaidUsageReadiness.READY &&
         freshEntitlement.projectBillingEnabled == true &&
         freshEntitlement.generativeLanguageApiEnabled == true &&
         freshEntitlement.apiKeyAllowedForGenerativeLanguage != false
@@ -92,7 +93,10 @@ internal fun resolveCloudEffectiveTier(
       explanation = "Paid access is not verified; Gallery retains the free route and will not upgrade it.",
     )
   }
-  if (paidAccessVerified && paidUsageEnabled &&
+  val explicitOpenRouterFreeRoute = model.provider == CloudProvider.OPENROUTER &&
+    (model.id.endsWith(":free", ignoreCase = true) ||
+      model.id.equals("openrouter/free", ignoreCase = true))
+  if (!explicitOpenRouterFreeRoute && paidAccessVerified && paidUsageEnabled &&
     (pricing.classification == PricingClass.PAID ||
       pricing.freeTierEvidence.availability == CloudFreeTierAvailability.AVAILABLE)
   ) {
