@@ -181,6 +181,25 @@ class CloudFieldEvidenceFreshnessTest {
   }
 
   @Test
+  fun stalePublishedPricingClearsNormalizedAuxiliaryRatesButRetainsSourceProvenance() {
+    val source = """{"prompt":"0","completion":"0","internal_reasoning":"0"}"""
+    val stale = CloudModelPricing(
+      classification = PricingClass.FREE,
+      observedAtEpochMillis = now - 31L * day,
+      otherRatesJson = """{"internal_reasoning":"0"}""",
+      sourceDetailsJson = source,
+      pricingMode = "MULTI_UNIT",
+      evidenceConfidence = "HIGH",
+    ).currentAt(now)
+
+    assertEquals(PricingClass.UNKNOWN, stale.classification)
+    assertNull(stale.otherRatesJson)
+    assertNull(stale.pricingMode)
+    assertNull(stale.evidenceConfidence)
+    assertEquals(source, stale.sourceDetailsJson)
+  }
+
+  @Test
   fun documentedFreeTierEvidenceAgesIndependentlyFromPublishedRates() {
     val staleFreeTier = CloudModelPricing(
       classification = PricingClass.PAID,
