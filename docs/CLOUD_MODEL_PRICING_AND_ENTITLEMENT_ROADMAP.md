@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3 adapter route coverage is underway: CAP-3A route-aware registration, CAP-3B typed inference-result contracts, CAP-3C semantic request/route plumbing, CAP-3D enum-independent route-definition contracts, CAP-3E semantic-ID-first discovery, and CAP-3F semantic dispatch resolver are committed. Operation-specific serializers/parsers, production preflight integration, and fully generic inference dispatch remain outstanding; CAP-4 through CAP-6 remain planned.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3 adapter route coverage is underway: CAP-3A through CAP-3F are committed, and CAP-3G has begun with a dedicated embedding request/result contract plus pure Gemini/OpenRouter embedding serializers and vector parsers. Provider HTTP adapters, operation-specific route registration, production preflight integration, dedicated embedding-model catalog integration, and generic dispatch remain outstanding; CAP-4 through CAP-6 remain planned.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -251,6 +251,21 @@ CAP-0 is complete as a static source audit. The audit report records the files i
 - Added a distinct numeric embedding-vector record with model identity, dimension consistency, and finite-value validation. Added typed structured JSON output for results such as bounding boxes, segmentation masks, keypoints, transcripts, and pose data using the catalogue's `CloudOperationDataKind`.
 - Added `CloudInferenceArtifactTest.kt` for backwards-compatible empty defaults, media metadata retention, embeddings, and structured results. Tests are committed but not executed.
 - This is a result-contract foundation only. Gemini/OpenRouter response parsers do not yet populate these artifacts; no native generation/editing/embedding route is thereby claimed as implemented. Provider-specific response parsing, binary download/transport, async lifecycle, and artifact persistence remain CAP-3 work.
+- No UI controls changed. No build, test, workflow, APK, device, live provider, or paid inference validation was run.
+
+### CAP-3G — Dedicated embedding inference path (contract/protocol slice committed)
+
+- Added `CloudEmbeddingInferenceContract.kt` with a dedicated `CloudEmbeddingInferenceSource`, typed text/inline-media input parts, an embedding-specific request and result, and explicit semantic operation IDs for text, image, audio, video, and document embeddings. Embedding requests are not represented as chat messages and do not return assistant prose/tool calls.
+- Added pure provider protocol serialization and response parsing:
+  - **OpenRouter:** `POST /api/v1/embeddings` request shape with `encoding_format=float`, batched content input, text parts, base64 image data URLs, optional dimensions/input type, and typed vector/usage parsing. This first contract slice accepts text and image inputs only; audio/video/PDF are rejected until an exact provider/model request contract is established.
+  - **Gemini Developer API:** `embedContent` request shape with `content.parts`, inline media, `taskType`, `title`, and `outputDimensionality`; parser accepts the single-item `embedding` response and the `embeddings` batch response shape.
+- Added `CloudEmbeddingInferenceContractTest.kt` covering OpenRouter text+image serialization, unsupported OpenRouter media rejection, Gemini audio payload serialization, vector parsing, and invalid semantic IDs/dimensions. Tests are committed but not executed.
+- Official protocol evidence used for this slice:
+  - [OpenRouter Embeddings API](https://openrouter.ai/docs/api_reference/embeddings) documents text and image embedding inputs, including mixed content blocks, and a separate `GET /api/v1/embeddings/models` catalog.
+  - [Gemini API Embeddings](https://ai.google.dev/gemini-api/docs/embeddings) documents `embedContent` and multimodal `gemini-embedding-2` inputs including image, audio, video, and PDF.
+  - The Gemini multimodal contract has model-specific limits; for `gemini-embedding-2`, current documentation lists an 8192-token shared input budget, up to six images, one PDF of up to six pages, up to 120 video frames, and audio/video duration constraints. These limits must be enforced from exact model/route evidence rather than generalized to every Gemini embedding model.
+- Important separation: the current slice defines protocol contracts only. It does not register executable routes, make HTTP calls, prove exact-model support, bypass account/paid-usage safeguards, or connect embeddings to Video Moment indexing/retrieval.
+- Next CAP-3G work: implement the dedicated HTTP adapters using the existing credential, account-entitlement, effective-tier, pricing acknowledgement, and retry/error policies; register exact route IDs and adapter test evidence; connect the dedicated OpenRouter embedding-model catalog. Do not reuse the chat endpoint or chat serialization path.
 - No UI controls changed. No build, test, workflow, APK, device, live provider, or paid inference validation was run.
 
 ## 6. Provider and owner-side limitations
