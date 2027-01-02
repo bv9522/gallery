@@ -657,6 +657,7 @@ data: [DONE]
           ),
         ),
       )
+      assertTrue(capturedBody.contains("\"provider\":{\"allow_fallbacks\":false}"))
       assertTrue(capturedBody.contains("\"id\":\"provider-call-42\""))
       assertTrue(capturedBody.contains("\"tool_call_id\":\"provider-call-42\""))
       assertTrue(!capturedBody.contains("gallery-internal-call"))
@@ -702,6 +703,7 @@ data: [DONE]
       assertEquals("Bearer openrouter-test-key", capturedAuthorization)
       assertTrue(capturedBody.contains("\"model\":\"openrouter-test\""))
       assertTrue(capturedBody.contains("\"stream\":true"))
+      assertTrue(capturedBody.contains("\"provider\":{\"allow_fallbacks\":false}"))
       assertEquals("Checking. ", completed.text)
       assertEquals(CloudFinishReason.TOOL_CALLS, completed.finishReason)
       assertEquals(1, completed.toolCalls.size)
