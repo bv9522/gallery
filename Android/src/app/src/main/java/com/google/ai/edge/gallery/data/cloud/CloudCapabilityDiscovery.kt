@@ -73,8 +73,8 @@ class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinit
   }
 
   /**
-   * Compatibility lookup: resolves the default route or a sole registered route.
-   * Ambiguous multi-route operations return null; callers must select an exact route ID.
+   * Compatibility lookup for a sole registered route only.
+   * Multi-route operations require an explicit route ID; even a "default" route is not guessed.
    */
   fun definition(provider: CloudProvider, operation: CloudOperation): ProviderOperationDefinition? =
     definition(provider, operation.catalogueOperationId())
@@ -83,8 +83,7 @@ class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinit
     definition(provider, operation.catalogueOperationId(), routeId)
 
   fun definition(provider: CloudProvider, semanticOperationId: String): ProviderOperationDefinition? =
-    definitionsByKey[Triple(provider, semanticOperationId, "${provider.name.lowercase()}:$semanticOperationId:default")]
-      ?: routes(provider, semanticOperationId).singleOrNull()
+    routes(provider, semanticOperationId).singleOrNull()
 
   fun definition(provider: CloudProvider, semanticOperationId: String, routeId: String): ProviderOperationDefinition? =
     definitionsByKey[Triple(provider, semanticOperationId, routeId)]
@@ -239,8 +238,8 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
   }
 
   /**
-   * Compatibility lookup: resolves the default adapter or a sole registered adapter.
-   * Ambiguous multi-route operations return null rather than guessing a route.
+   * Compatibility lookup for a sole registered adapter only.
+   * Multi-route operations require an explicit route ID rather than guessing a default.
    */
   fun contract(provider: CloudProvider, operation: CloudOperation): GalleryAdapterContract? =
     synchronized(lock) {
@@ -263,8 +262,9 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
     synchronized(lock) { contractsByKey.values.filter { it.provider == provider && it.semanticOperationId == semanticOperationId } }
 
   private fun contractLocked(provider: CloudProvider, semanticOperationId: String): GalleryAdapterContract? =
-    contractsByKey[Triple(provider, semanticOperationId, "${provider.name.lowercase()}:$semanticOperationId:default")]
-      ?: contractsByKey.values.filter { it.provider == provider && it.semanticOperationId == semanticOperationId }.singleOrNull()
+    contractsByKey.values.filter {
+      it.provider == provider && it.semanticOperationId == semanticOperationId
+    }.singleOrNull()
 
   fun all(): List<GalleryAdapterContract> = synchronized(lock) { contractsByKey.values.toList() }
 
