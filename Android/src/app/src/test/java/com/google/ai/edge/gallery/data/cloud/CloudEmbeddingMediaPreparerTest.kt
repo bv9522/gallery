@@ -31,6 +31,16 @@ class CloudEmbeddingMediaPreparerTest {
   }
 
   @Test
+  fun normalizesDocumentedGeminiAudioContainers() {
+    assertEquals("audio/mpeg", normalizeGeminiEmbeddingAudioMime("audio/mpeg", null))
+    assertEquals("audio/mpeg", normalizeGeminiEmbeddingAudioMime(null, "mp3"))
+    assertEquals("audio/wav", normalizeGeminiEmbeddingAudioMime("audio/x-wav", null))
+    assertEquals("audio/wav", normalizeGeminiEmbeddingAudioMime(null, "wav"))
+    assertNull(normalizeGeminiEmbeddingAudioMime("audio/aac", "aac"))
+    assertNull(normalizeGeminiEmbeddingAudioMime("audio/ogg", "ogg"))
+  }
+
+  @Test
   fun rejectsVideoCodecsOutsideGeminiDocumentedSet() {
     assertNull(normalizeGeminiEmbeddingVideoCodec("video/mp4v-es"))
     assertNull(normalizeGeminiEmbeddingVideoCodec("video/mpeg2"))
