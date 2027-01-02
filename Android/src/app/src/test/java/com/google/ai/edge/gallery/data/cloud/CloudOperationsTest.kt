@@ -235,6 +235,47 @@ class CloudOperationsTest {
   }
 
   @Test
+  fun effectiveTierRequiresExplicitPaidConsentAndAcknowledgement() {
+    val model = projected(model(
+      id = "effective-tier-chat",
+      inputs = setOf(ModelModality.TEXT),
+      outputs = setOf(ModelModality.TEXT),
+    ).copy(pricing = CloudModelPricing(PricingClass.PAID)))
+
+    val freeRoute = CloudOperationResolver.resolve(
+      model, CloudOperation.TEXT_CONVERSATION, model.provider, verifiedAccess,
+      paidOrUnknownAcknowledged = false, effectiveTier = CloudEffectiveTier.FREE,
+      paidUsageEnabled = false,
+    )
+    val paidWithoutConsent = CloudOperationResolver.resolve(
+      model, CloudOperation.TEXT_CONVERSATION, model.provider, verifiedAccess,
+      paidOrUnknownAcknowledged = true, effectiveTier = CloudEffectiveTier.PAID,
+      paidUsageEnabled = false,
+    )
+    val paidWithoutAcknowledgement = CloudOperationResolver.resolve(
+      model, CloudOperation.TEXT_CONVERSATION, model.provider, verifiedAccess,
+      paidOrUnknownAcknowledged = false, effectiveTier = CloudEffectiveTier.PAID,
+      paidUsageEnabled = true,
+    )
+    val paidAllowed = CloudOperationResolver.resolve(
+      model, CloudOperation.TEXT_CONVERSATION, model.provider, verifiedAccess,
+      paidOrUnknownAcknowledged = true, effectiveTier = CloudEffectiveTier.PAID,
+      paidUsageEnabled = true,
+    )
+    val unknown = CloudOperationResolver.resolve(
+      model, CloudOperation.TEXT_CONVERSATION, model.provider, verifiedAccess,
+      paidOrUnknownAcknowledged = true, effectiveTier = CloudEffectiveTier.UNKNOWN,
+      paidUsageEnabled = true,
+    )
+
+    assertTrue(freeRoute is CloudOperationResolution.Resolved)
+    assertTrue(paidWithoutConsent is CloudOperationResolution.Rejected)
+    assertTrue(paidWithoutAcknowledgement is CloudOperationResolution.Rejected)
+    assertTrue(paidAllowed is CloudOperationResolution.Resolved)
+    assertTrue(unknown is CloudOperationResolution.Rejected)
+  }
+
+  @Test
   fun paidOrUnknownCostNeedsExplicitAcknowledgementBeforeResolution() {
     val model = projected(model(
       id = "paid-chat",
