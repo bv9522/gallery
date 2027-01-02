@@ -344,6 +344,24 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun dynamicOpenRouterRoutersCannotQualifyAsFreeFromZeroPriceCatalogData() {
+    listOf("openrouter/fusion", "openrouter/pareto-code", "openrouter/auto").forEach { routerId ->
+      val router = model(
+        provider = CloudProvider.OPENROUTER,
+        classification = PricingClass.FREE,
+        freeTier = CloudFreeTierAvailability.UNKNOWN,
+        fundedAccount = false,
+      ).copy(id = routerId)
+      val decision = resolveCloudEffectiveTier(
+        router, null, CapabilitySupport.UNKNOWN,
+        paidUsageEnabled = false, nowEpochMillis = now,
+      )
+      assertEquals(routerId, CloudEffectiveTier.UNKNOWN, decision.tier)
+      assertFalse(decision.mayDispatch)
+    }
+  }
+
+  @Test
   fun routeModelIdIsNeverRewrittenByTierResolution() {
     val selected = model(provider = CloudProvider.OPENROUTER)
     val decision = resolveCloudEffectiveTier(
