@@ -488,7 +488,7 @@ class CloudEffectiveTierPolicyTest {
     val staleZeroQuota = resolveCloudEffectiveTier(
       freeVariant,
       exhausted.copy(
-        freeModelQuotaObservedAtEpochMillis = now - 2 * CLOUD_PRICING_EVIDENCE_MAX_AGE_MILLIS,
+        freeModelQuotaObservedAtEpochMillis = now - OPENROUTER_FREE_QUOTA_MAX_AGE_MILLIS - 1L,
       ),
       CapabilitySupport.SUPPORTED,
       paidUsageEnabled = false,
