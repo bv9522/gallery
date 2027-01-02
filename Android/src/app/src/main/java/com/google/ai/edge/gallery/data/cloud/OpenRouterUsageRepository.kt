@@ -58,8 +58,17 @@ class OpenRouterUsageRepository @Inject constructor(
       val used = q.int("used")
       val limit = q.int("limit")
       val remaining = q.int("remaining")
-      if (used != null && limit != null && remaining != null && used >= 0 && limit >= 0 && remaining >= 0) {
-        OpenRouterFreeRequestQuota(usedToday = used, dailyLimit = limit, remainingToday = remaining)
+      if (used != null && limit != null && remaining != null &&
+        used >= 0 && limit > 0 && remaining >= 0 && remaining <= limit
+      ) {
+        OpenRouterFreeRequestQuota(
+          usedToday = used,
+          dailyLimit = limit,
+          remainingToday = remaining,
+          // OpenRouter documents 20 RPM for free variants; this is a documented platform limit,
+          // not an account-specific value returned by /key.
+          requestsPerMinuteLimit = OPENROUTER_FREE_REQUESTS_PER_MINUTE,
+        )
       } else null
     }
     val keyLimit = data.decimal("limit")
@@ -99,6 +108,9 @@ class OpenRouterUsageRepository @Inject constructor(
       effectiveBudgetRemainingUsd = effectiveRemaining,
       effectiveBudgetScope = effectiveBudget?.string("scope"),
       applicableBudgets = budgets,
+      freeModelRequestsRemainingToday = quota?.remainingToday,
+      freeModelDailyRequestLimit = quota?.dailyLimit,
+      freeModelQuotaObservedAtEpochMillis = now.takeIf { quota != null },
       evidenceSourceUrl = "https://openrouter.ai/docs/api_reference/limits",
       checkedAtEpochMillis = now,
       explanation = when {
@@ -118,6 +130,8 @@ class OpenRouterUsageRepository @Inject constructor(
     )
   }
 }
+
+private const val OPENROUTER_FREE_REQUESTS_PER_MINUTE = 20
 
 private fun JsonObject.int(name: String): Int? = (this[name] as? JsonPrimitive)?.intOrNull
 private fun JsonObject.decimal(name: String): Double? =
