@@ -1411,11 +1411,11 @@ fun CloudChatScreen(
           operationChoices.singleOrNull()?.let { it != CloudOperation.TEXT_CONVERSATION } == true
         if (
           pendingCloudAttachments.isEmpty() &&
-            cloudChatInterface in setOf(
-              CloudGalleryInterface.ASK_IMAGE,
-              CloudGalleryInterface.AUDIO_SCRIBE,
-              CloudGalleryInterface.VIDEO_MOMENT,
-            ) &&
+            cloudChatInterface?.let {
+              it == CloudGalleryInterface.ASK_IMAGE ||
+                it == CloudGalleryInterface.AUDIO_SCRIBE ||
+                it == CloudGalleryInterface.VIDEO_MOMENT
+            } == true &&
             operationChoices.isEmpty()
         ) {
           Text(
