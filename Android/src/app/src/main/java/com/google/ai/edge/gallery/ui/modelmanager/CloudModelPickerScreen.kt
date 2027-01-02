@@ -89,7 +89,7 @@ import com.google.android.gms.common.api.Scope
 /**
  * Provider-native cloud model picker shown before chat launch. Cached catalogs are shown on
  * subsequent launches/provider switches; network refresh is explicit except on first key setup.
- * Paid and Unknown entries remain selectable and require explicit first-use acknowledgement.
+ * Verified Free routes select directly; Paid or unresolved routes require explicit tier/cost acknowledgement.
  */
 @Composable
 fun CloudModelPickerScreen(
