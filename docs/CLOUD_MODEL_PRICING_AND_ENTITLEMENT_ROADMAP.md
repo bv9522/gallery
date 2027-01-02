@@ -200,8 +200,11 @@ CAP-0 is complete as a static source audit. The audit report records the files i
 - `cloudOperationEndpoint` now has both a legacy-enum wrapper and a semantic-operation-ID overload. Both resolve the matching route-specific adapter and provider definition; existing default-route calls remain source-compatible.
 - CAP-2 bridge route identity now follows the registered adapter/provider route ID instead of synthesizing an endpoint string, preserving route-to-adapter joins.
 - Added `CloudProviderRouteRegistryTest.kt` for multiple provider routes, route-specific adapters, ambiguous-route rejection, and semantic catalogue-ID endpoint resolution independent of legacy enum lookup.
+- Added `CloudOperationCatalogueCoverageTest.kt` to assert every legacy operation maps to a catalogue definition, embedding operations remain distinct, and all declared media domains have coverage.
+- Added [`docs/CLOUD_PROVIDER_ROUTE_COVERAGE.md`](CLOUD_PROVIDER_ROUTE_COVERAGE.md), a source-level Gemini/OpenRouter route matrix that distinguishes adapter-present, route-declared-only, and no-route gaps.
 - Added `text-embedding` to catalogue v2 and centralized the legacy `EMBEDDINGS` mapping on that stable semantic ID; this does not yet claim an executable embedding adapter.
-- Remaining CAP-3A review: migrate discovery and all executable dispatch call sites to explicit route selection wherever variants exist; verify no remaining pair-keyed registries or accidental first-route selection.
+- `CloudCapabilityDiscoveryEngine.discover` now accepts an optional exact route ID and evaluates provider evidence and adapter contracts against that same route. OpenRouter endpoint evidence is checked against the selected route path rather than assuming Chat Completions for every route.
+- Remaining CAP-3A review: migrate all executable inference-source dispatch call sites to explicit semantic IDs/route selection wherever variants exist; remove temporary legacy-enum coupling from route definitions; verify no remaining pair-keyed registries or accidental route guessing.
 
 ## 6. Provider and owner-side limitations
 
