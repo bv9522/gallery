@@ -50,6 +50,22 @@ class CloudEmbeddingInferenceContractTest {
   }
 
   @Test
+  fun openRouterSerializesTextBatchesAsStringArrays() {
+    val request = CloudEmbeddingRequest(
+      model = model(CloudProvider.OPENROUTER),
+      parts = listOf(
+        CloudEmbeddingInputPart.Text("first"),
+        CloudEmbeddingInputPart.Text("second"),
+      ),
+    )
+
+    val body = CloudEmbeddingProviderProtocol.openRouterRequest(request).toString()
+
+    assertTrue(body.contains("\"input\":[\"first\",\"second\"]"))
+    assertTrue(!body.contains("\"content\""))
+  }
+
+  @Test
   fun openRouterRejectsMediaTypesWithoutDocumentedEmbeddingInputContract() {
     val request = CloudEmbeddingRequest(
       model = model(CloudProvider.OPENROUTER),
