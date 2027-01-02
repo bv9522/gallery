@@ -802,11 +802,15 @@ private suspend fun preflightCloudRequest(
   }
   val credentialStillCurrent = apiKey != null &&
     isCloudCatalogCredentialCurrent(apiKey, credentials.getApiKey(adapterProvider))
+  // Re-read persisted consent at dispatch. A selection-time snapshot cannot override a
+  // later user revocation while the conversation remains open.
+  val paidUsageEnabled = request.paidUsageEnabled &&
+    credentials.isPaidUsageEnabled(adapterProvider)
   val tierDecision = resolveCloudEffectiveTier(
     model = request.model,
     entitlement = request.accountEntitlement,
     exactModelAccountAccess = accountEligibility,
-    paidUsageEnabled = request.paidUsageEnabled,
+    paidUsageEnabled = paidUsageEnabled,
   )
   if (!tierDecision.mayDispatch) {
     throw cloudOperationRejection(adapterProvider, tierDecision.explanation)
@@ -821,7 +825,7 @@ private suspend fun preflightCloudRequest(
     ),
     paidOrUnknownAcknowledged = request.paidOrUnknownAcknowledged,
     effectiveTier = tierDecision.tier,
-    paidUsageEnabled = request.paidUsageEnabled,
+    paidUsageEnabled = paidUsageEnabled,
   )
   if (decision is CloudOperationResolution.Rejected) {
     throw cloudOperationRejection(adapterProvider, decision.explanation)
