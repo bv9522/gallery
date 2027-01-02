@@ -228,7 +228,7 @@ class CloudEmbeddingInferenceContractTest {
         requestedModelId = "m",
       )
     }
-    assertThrows(IllegalArgumentException::class.java) {
+    assertThrows(IllegalStateException::class.java) {
       CloudEmbeddingProviderProtocol.parseOpenRouterResponse(
         body = """{"model":"m","data":[{"embedding":[0.1]}]}""",
         requestedModelId = "m",
