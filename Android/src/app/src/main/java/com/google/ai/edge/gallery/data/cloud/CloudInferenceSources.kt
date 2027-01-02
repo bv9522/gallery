@@ -863,7 +863,8 @@ internal fun requirePricingAcknowledgement(
   if (effectiveTier == CloudEffectiveTier.FREE) return
   val currentPricing = request.model.currentAt(nowEpochMillis).pricing
   if (effectiveTier == CloudEffectiveTier.UNKNOWN ||
-    (effectiveTier == null && currentPricing.classification != PricingClass.FREE) &&
+    (effectiveTier == CloudEffectiveTier.PAID ||
+      (effectiveTier == null && currentPricing.classification != PricingClass.FREE)) &&
       !request.paidOrUnknownAcknowledged
   ) {
     throw IllegalStateException(
