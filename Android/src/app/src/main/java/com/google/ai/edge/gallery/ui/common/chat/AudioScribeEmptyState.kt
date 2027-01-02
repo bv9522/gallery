@@ -9,7 +9,6 @@ package com.google.ai.edge.gallery.ui.common.chat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,8 +31,7 @@ import com.google.ai.edge.gallery.ui.theme.emptyStateTitle
 fun AudioScribeEmptyState(modifier: Modifier = Modifier) {
   Box(modifier = modifier, contentAlignment = Alignment.Center) {
     Column(
-      modifier = Modifier.fillMaxSize()
-        .verticalScroll(rememberScrollState())
+      modifier = Modifier.verticalScroll(rememberScrollState())
         .padding(horizontal = 48.dp, vertical = 12.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(12.dp),
