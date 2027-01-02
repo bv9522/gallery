@@ -43,6 +43,13 @@ class CloudFreeRouterCatalogProjectionTest {
     assertEquals(CloudFreeTierAvailability.AVAILABLE, restoredRouters.single().pricing.freeTierEvidence.availability)
     assertEquals(CloudPricingEvidenceSource.NONE, restoredRouters.single().pricingEvidenceSource)
     assertEquals(setOf(ModelModality.TEXT), restoredRouters.single().capabilities.inputModalities)
+    val registryProjected = CloudRegistryPickerProjection.project(restored, emptyList())
+    assertEquals(1, registryProjected.models.count { it.id == "openrouter/free" })
+    assertEquals(
+      CapabilitySupport.SUPPORTED,
+      registryProjected.models.single { it.id == "openrouter/free" }
+        .operationSupport.getValue(CloudOperation.TEXT_CONVERSATION).galleryAdapter,
+    )
   }
 
   @Test
