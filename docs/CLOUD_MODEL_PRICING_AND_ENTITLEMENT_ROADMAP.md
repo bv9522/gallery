@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3A through CAP-3F are committed. CAP-3G now has dedicated Gemini/OpenRouter embedding HTTP transports, semantic route/adapter declarations, a separate OpenRouter embedding-model catalog repository, typed vector parsing, and conservative Free-pricing safeguards. The embedding routes remain fail-closed as implemented-but-not-accepted until transport test coverage is executed and accepted. Picker/catalog integration, Video Moment indexing/retrieval, and CAP-4 through CAP-6 remain outstanding.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3A through CAP-3F are committed. CAP-3G now has dedicated Gemini/OpenRouter embedding HTTP transports, semantic route/adapter declarations, a separate OpenRouter embedding-model catalog repository, typed vector parsing, authenticated HTTP round-trip test source, request-ID capture, and conservative Free-pricing safeguards. The embedding routes remain fail-closed as implemented-but-not-accepted until transport test coverage is executed and accepted. Picker/catalog integration, Video Moment indexing/retrieval, and CAP-4 through CAP-6 remain outstanding.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -316,3 +316,13 @@ P7 source changes on `feature/cloud-interface-parity-p7` cover:
 - `CloudCapabilityDiscoveryTest.kt`, `CloudChatScreenCapabilityTest.kt`, and `CloudModelPickerFiltersTest.kt` — add interface, media operation, prompt-generation, video, and Embedding-filter regression coverage.
 
 P7's existing source changes are committed, not build- or device-accepted. The capability/adapter completeness workstream in Section 5 is planned and not yet implemented. Keep the validation hold until the user explicitly authorizes the consolidated build phase.
+
+
+### CAP-3G — HTTP transport test seam and wire-contract coverage (source committed; execution pending)
+
+- Extracted internal HTTP-only transport functions for Gemini `embedContent` and OpenRouter `/embeddings`. Production sources still run the complete semantic/model/route/adapter/credential/account/consent/effective-tier preflight before calling these functions. Tests can now exercise the real Ktor request/response path offline without weakening production gates.
+- Added MockEngine round-trip test source for Gemini authenticated request serialization, vector parsing, and provider request-ID capture.
+- Added MockEngine round-trip test source for OpenRouter authenticated request serialization, Free-route fallback disabling, indexed vector ordering, usage parsing, and provider request-ID capture.
+- Added an OpenRouter HTTP 429 test asserting status, Retry-After, request ID, and provider-body sanitization.
+- Registered the round-trip tests as required adapter coverage in addition to existing fail-closed preflight tests. Adapter status remains `IMPLEMENTED_NOT_FULLY_TESTED`; the tests have not been executed, so no acceptance claim is made.
+- No live provider calls, builds, tests, workflows, APKs, or device operations were run.
