@@ -634,7 +634,7 @@ class CloudCapabilityDiscoveryEngine(
       ?.substringBefore("?")?.takeIf { it.startsWith("$OPENROUTER_API_PREFIX/") }
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Registered OpenRouter route has no recognized API path.")
     val routeMatchesOperation = when (path) {
-      "$OPENROUTER_API_PREFIX/embeddings" -> semanticOperationId == "text-embedding"
+      "$OPENROUTER_API_PREFIX/embeddings" -> semanticOperationId in setOf("text-embedding", "image-embedding")
       "$OPENROUTER_API_PREFIX/chat/completions" -> semanticOperationId in setOf(
         "text-conversation", "text-analysis", "text-generation",
         "image-question-answering", "audio-transcription", "video-understanding", "document-understanding",
@@ -1161,6 +1161,21 @@ class CloudCapabilityDiscoveryEngine(
         endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
         streamingEndpoint = null,
       )
+      listOf("image-embedding", "audio-embedding", "video-embedding", "document-embedding").forEach { operationId ->
+        add(ProviderOperationDefinition(
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          endpointTemplate = "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
+          streamingEndpointTemplate = null,
+          requiredHeaders = setOf("x-goog-api-key", "Content-Type: application/json"),
+          requestFormat = "Gemini Embedding 2 embedContent content.parts with exact media MIME type",
+          responseFormat = "Single aggregated embedding vector and modality usage metadata",
+          exactModelMethods = setOf("embedContent"),
+          evidenceSource = "https://ai.google.dev/gemini-api/docs/embeddings",
+          lifecycle = "Single response; no streaming",
+          semanticOperationId = operationId,
+          routeId = "gemini-developer:$operationId:embed-content",
+        ))
+      }
 
       fun openRouter(
         operation: CloudOperation,
@@ -1208,6 +1223,18 @@ class CloudCapabilityDiscoveryEngine(
         "No verified provider operation route; asynchronous lifecycle and Gallery media rendering are unsupported")
       openRouter(CloudOperation.EMBEDDINGS, "https://openrouter.ai/api/v1/embeddings", "https://openrouter.ai/docs/api_reference/embeddings",
         "OpenAI-compatible embedding request", "Embedding vector response; Gallery result surface absent", "Single response; no streaming")
+      add(ProviderOperationDefinition(
+        provider = CloudProvider.OPENROUTER,
+        endpointTemplate = "https://openrouter.ai/api/v1/embeddings",
+        streamingEndpointTemplate = null,
+        requiredHeaders = setOf("Authorization: Bearer <configured key>", "Content-Type: application/json"),
+        requestFormat = "OpenRouter multimodal embedding input with image content parts",
+        responseFormat = "Embedding vector array and usage metadata",
+        evidenceSource = "https://openrouter.ai/docs/api_reference/embeddings",
+        lifecycle = "Single response; no streaming",
+        semanticOperationId = "image-embedding",
+        routeId = "openrouter:image-embedding:embeddings",
+      ))
       openRouter(CloudOperation.AUDIO_EDITING, null, OPENROUTER_MULTIMODAL_DOC,
         "No verified provider operation route registered", "Unknown audio-editing response contract")
     }
