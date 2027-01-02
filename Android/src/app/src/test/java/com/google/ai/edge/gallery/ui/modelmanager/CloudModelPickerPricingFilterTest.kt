@@ -128,6 +128,22 @@ class CloudModelPickerPricingFilterTest {
   }
 
   @Test
+  fun geminiPaidFilterRequiresBillingEnabledProjectAndPaidUsageConsent() {
+    val verifiedPaidProject = entitlement(CloudProvider.GEMINI_DEVELOPER, billingEnabled = true)
+    val catalog = listOf(
+      model("gemini-paid", PricingClass.PAID, CloudProvider.GEMINI_DEVELOPER,
+        entitlement = verifiedPaidProject, paidUsageEnabled = true),
+      model("gemini-paid-consent-off", PricingClass.PAID, CloudProvider.GEMINI_DEVELOPER,
+        entitlement = verifiedPaidProject),
+    )
+    val paid = pricingOption(catalog, CloudEffectiveTier.PAID)
+    assertEquals(
+      setOf("gemini-paid"),
+      filterAndSortCloudModels(catalog, CloudPickerFilterState(selected = setOf(paid))).map { it.id }.toSet(),
+    )
+  }
+
+  @Test
   fun selectingFreeOrPaidPricingReplacesTheOtherChoice() {
     val catalog = listOf(model("dual", PricingClass.PAID, freeTier = true))
     val free = pricingOption(catalog, CloudEffectiveTier.FREE)
