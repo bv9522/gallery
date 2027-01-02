@@ -1,6 +1,6 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** P1–P4 implementation and static review complete pending validation; P4 shared OpenRouter paid-entitlement guard received a post-review hardening fix. Slice P5 implementation is substantially complete; final static review and consolidated validation remain pending. P2 also awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
+**Status:** P1–P5 implementation and static review complete pending consolidated validation; P5 also requires owner confirmation of OpenRouter account-level plugin override settings, which Gallery cannot inspect through the ordinary API. P2 still awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
 **Implementation branch:** `feature/cloud-pricing-entitlement-p5`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
@@ -351,7 +351,7 @@ Regression coverage now includes UNKNOWN/REJECTED verification, UNKNOWN/DISABLED
 
 ## P5 implementation checkpoint — 2027-01-01
 
-**Status: PARTIAL IMPLEMENTATION; dynamic router text-chat exposure and quota-aware dispatch are implemented, with focused tests committed. Final static audit and validation remain open.**
+**Status: IMPLEMENTATION AND STATIC REVIEW COMPLETE; consolidated validation and owner-side account-setting confirmation remain pending.**
 
 Implemented:
 
@@ -382,11 +382,12 @@ References:
 - https://openrouter.ai/docs/api_reference/limits
 - https://openrouter.ai/collections/free-models/
 
-**Remaining P5 acceptance work:**
+**Remaining P5 acceptance / owner checks:**
 
-1. Complete the final static audit of the Free request builders, PDF parser override behavior, all supported operations, and quota refresh lifecycle. The source and offline tests now cover both streaming and non-streaming text-chat routes, but have not been executed.
-2. Preserve the explicit external limitation: OpenRouter's account-level Plugins setting can enable **Prevent overrides**, which can force an account default even when Gallery sends `enabled: false`. Gallery cannot read that setting through the ordinary API-key metadata endpoint. The account owner must ensure billable defaults are disabled if they want the strongest available Free-only behavior. Gallery must not claim a universal zero-cost guarantee while this account setting is unobservable.
-3. Revisit the PDF parser path during final audit. Gallery explicitly requests the documented Cloudflare AI parser rather than paid Mistral OCR, but an account-level Prevent overrides rule could still force the account's configured parser. No provider-side account-setting verification is available to Gallery.
-4. Run the consolidated unit/instrumented validation, compile/build, and workflow checks only in the agreed end-of-slice validation phase. No validation was run during this implementation pass.
+1. Confirm the OpenRouter account's Plugins settings do not enforce billable defaults with **Prevent overrides**. When that setting is enabled for a plugin, OpenRouter documents that the account-level setting can override Gallery's request-level `enabled: false`. Gallery cannot read this setting through ordinary API-key metadata. Paid plugin defaults must be disabled at the account level for the strongest available Free-only behavior.
+2. Confirm the account-level PDF parser setting does not force a paid parser. Gallery explicitly requests the documented Cloudflare AI parser rather than paid Mistral OCR, but a Prevent overrides rule could force the account's configured parser. No provider-side account-setting verification is available to Gallery.
+3. Run the consolidated unit/instrumented validation, compile/build, and workflow checks only in the agreed end-of-slice validation phase. No validation was run during this implementation pass.
+
+**Static review outcome:** both streaming and non-streaming OpenRouter Chat Completions request builders apply the same zero-price ceilings, disable known paid add-ons, and disable provider fallbacks. The shared preflight applies the auxiliary-price guard before either path dispatches. The dynamic router is restricted to text chat and is not advertised as media or Agent-capable. The catalog/cache/Registry projection path retains exactly one synthetic route. The daily quota counter is validated and independently expires after 24 hours. The only unresolved zero-cost guarantee is the external OpenRouter account-level override configuration described above.
 
 No button or control changes were made. The explicit owner-verification rule remains in force. Tests, compile, build, GitHub Actions, APK, device, live provider requests, and paid inference remain unrun and deferred to the agreed consolidated validation phase.
