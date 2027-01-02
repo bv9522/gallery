@@ -507,8 +507,10 @@ class CloudCapabilityDiscoveryEngine(
     val fieldFresh = metadata != null && operationField != null &&
       fieldEvidenceIsFresh(metadata, operationField, fieldFreshnessPolicy("operation:$semanticOperationId"))
     val fieldStatus = operationField?.status?.uppercase()
+    val geminiEmbedding2Evidence = geminiEmbedding2OperationEvidence(model, semanticOperationId, identity)
     val modelStatus = when {
       staleIdentity || identity == null -> CloudEvidenceStatus.UNKNOWN
+      geminiEmbedding2Evidence != null -> geminiEmbedding2Evidence.status
       operationField == null || !fieldFresh -> CloudEvidenceStatus.UNKNOWN
       operationField.confidence.equals("HIGH", ignoreCase = true).not() -> CloudEvidenceStatus.INFERRED
       fieldStatus != null && fieldStatus in VERIFIED_EVIDENCE_STATUSES -> CloudEvidenceStatus.VERIFIED
@@ -516,21 +518,20 @@ class CloudCapabilityDiscoveryEngine(
         CloudEvidenceStatus.UNSUPPORTED
       else -> CloudEvidenceStatus.UNKNOWN
     }
-    val modelExplanation = when (modelStatus) {
-      CloudEvidenceStatus.VERIFIED -> "Fresh, high-confidence exact-model Registry evidence verifies operation:$semanticOperationId."
-      CloudEvidenceStatus.UNSUPPORTED -> "Fresh, high-confidence exact-model Registry evidence explicitly excludes operation:$semanticOperationId."
-      CloudEvidenceStatus.INFERRED -> "Exact-model operation evidence is not high confidence; inference cannot enable this operation."
-      else -> when {
-        staleIdentity -> "Cached operation evidence belongs to a different exact model identity."
-        identity == null -> "Exact provider/model identity is missing."
-        metadata == null -> "Exact-model Registry metadata is missing or belongs to another model ID."
-        operationField == null -> "No exact-model operation:$semanticOperationId evidence exists; modality overlap is insufficient."
-        !fieldFresh -> "Exact-model operation:$semanticOperationId evidence is stale, future-dated, or has no valid timestamp."
-        else -> "Exact-model operation:$semanticOperationId evidence is unresolved or conflicting."
-      }
+    val modelExplanation = when {
+      staleIdentity -> "Cached operation evidence belongs to a different exact model identity."
+      identity == null -> "Exact provider/model identity is missing."
+      geminiEmbedding2Evidence != null -> geminiEmbedding2Evidence.explanation
+      modelStatus == CloudEvidenceStatus.VERIFIED -> "Fresh, high-confidence exact-model Registry evidence verifies operation:$semanticOperationId."
+      modelStatus == CloudEvidenceStatus.UNSUPPORTED -> "Fresh, high-confidence exact-model Registry evidence explicitly excludes operation:$semanticOperationId."
+      modelStatus == CloudEvidenceStatus.INFERRED -> "Exact-model operation evidence is not high confidence; inference cannot enable this operation."
+      metadata == null -> "Exact-model Registry metadata is missing or belongs to another model ID."
+      operationField == null -> "No exact-model operation:$semanticOperationId evidence exists; modality overlap is insufficient."
+      !fieldFresh -> "Exact-model operation:$semanticOperationId evidence is stale, future-dated, or has no valid timestamp."
+      else -> "Exact-model operation:$semanticOperationId evidence is unresolved or conflicting."
     }
     val modelEvidence = evidence(
-      modelStatus, identity, operationField?.sources.orEmpty(), modelExplanation,
+      modelStatus, identity, geminiEmbedding2Evidence?.sources ?: operationField?.sources.orEmpty(), modelExplanation,
     )
 
     val providerDefinition = if (routeId == null) {
@@ -779,6 +780,42 @@ class CloudCapabilityDiscoveryEngine(
       else -> "Exact-model modality evidence is not verified."
     }
     return evidence(status, identity, sources, explanation)
+  }
+
+  /**
+   * Gemini's live models.list response reports supportedGenerationMethods for the exact model.
+   * The official Embedding 2 model page documents all four non-text modalities for that exact
+   * stable model ID. Joining those two facts is sufficient exact-model evidence without inventing
+   * a Registry row; modality overlap alone is never used.
+   */
+  private fun geminiEmbedding2OperationEvidence(
+    model: CloudModel,
+    semanticOperationId: String,
+    identity: String?,
+  ): CloudCapabilityEvidence? {
+    if (model.provider != CloudProvider.GEMINI_DEVELOPER ||
+      semanticOperationId !in setOf("image-embedding", "audio-embedding", "video-embedding", "document-embedding")
+    ) return null
+    val source = listOf(
+      "https://ai.google.dev/api/models",
+      "https://ai.google.dev/gemini-api/docs/embeddings",
+    )
+    val observedAt = model.providerCatalogObservedAtEpochMillis
+    val age = observedAt?.let { nowEpochMillis() - it }
+    val fresh = observedAt != null && observedAt > 0L && age != null &&
+      age >= -MAX_FUTURE_CLOCK_SKEW_MILLIS && age <= ENDPOINT_FRESHNESS
+    val status = when {
+      model.id.substringAfterLast('/') != "gemini-embedding-2" -> CloudEvidenceStatus.UNKNOWN
+      !model.generationMethodsReported || !fresh -> CloudEvidenceStatus.UNKNOWN
+      "embedContent" in model.supportedGenerationMethods -> CloudEvidenceStatus.VERIFIED
+      else -> CloudEvidenceStatus.UNSUPPORTED
+    }
+    val explanation = when (status) {
+      CloudEvidenceStatus.VERIFIED -> "Fresh exact-model Gemini models.list metadata reports embedContent for gemini-embedding-2; the official Embeddings 2 documentation confirms this exact model supports the requested multimodal input."
+      CloudEvidenceStatus.UNSUPPORTED -> "Fresh exact-model Gemini models.list metadata does not report embedContent for gemini-embedding-2."
+      else -> "Gemini Embedding 2 exact-model method evidence is missing, stale, or not tied to the exact stable model ID."
+    }
+    return CloudCapabilityEvidence(status, identity, source, explanation)
   }
 
   private fun providerOperationEvidence(
