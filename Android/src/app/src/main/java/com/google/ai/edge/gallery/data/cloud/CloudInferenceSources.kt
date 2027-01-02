@@ -889,6 +889,11 @@ private suspend fun preflightCloudRequest(
   if (!tierDecision.mayDispatch) {
     throw cloudOperationRejection(adapterProvider, tierDecision.explanation)
   }
+  if (adapterProvider == CloudProvider.OPENROUTER && tierDecision.tier == CloudEffectiveTier.FREE) {
+    openRouterFreePricingGuard(request.model, request.operation)?.let { explanation ->
+      throw cloudOperationRejection(adapterProvider, explanation)
+    }
+  }
   val decision = CloudOperationResolver.resolve(
     model = request.model,
     operation = request.operation,
