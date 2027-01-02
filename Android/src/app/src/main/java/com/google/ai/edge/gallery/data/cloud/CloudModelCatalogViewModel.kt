@@ -44,6 +44,8 @@ data class CloudCatalogUiState(
   val accountEntitlementErrors: Map<CloudProvider, String> = emptyMap(),
   val paidUsageEnabledProviders: Set<CloudProvider> = emptySet(),
   val credentialFingerprints: Map<CloudProvider, String> = emptyMap(),
+  /** Exact enriched model selected in the Picker; survives the navigation route's ID-only args. */
+  val selectedChatModel: CloudModel? = null,
   val recentManifests: List<CloudPickerChangeManifest> = emptyList(),
   val activeManifest: CloudPickerChangeManifest? = null,
   val savingManifestAction: Boolean = false,
@@ -157,6 +159,12 @@ class CloudModelCatalogViewModel @Inject constructor(
         accountEntitlementErrors = state.accountEntitlementErrors - provider,
       )
     }
+  }
+
+  /** Retains the exact tier/entitlement-bound model while navigation carries only provider + ID. */
+  fun selectModelForChat(model: CloudModel) {
+    if (model.provider !in _uiState.value.configuredProviders) return
+    _uiState.update { it.copy(selectedChatModel = model) }
   }
 
   /** Persists explicit provider-scoped paid-usage consent. It never changes entitlement evidence. */
