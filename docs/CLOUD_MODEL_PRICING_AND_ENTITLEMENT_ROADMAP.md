@@ -1,6 +1,6 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** P1–P5 implementation and static review complete pending consolidated validation; P5 also requires owner confirmation of OpenRouter account-level plugin override settings, which Gallery cannot inspect through the ordinary API. P2 still awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
+**Status:** P1–P6 implementation and static documentation/acceptance audit complete; consolidated validation remains pending. P5 still requires owner confirmation of OpenRouter account-level plugin override settings, which Gallery cannot inspect through the ordinary API. P2 still awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
 **Implementation branch:** `feature/cloud-pricing-entitlement-p5`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
@@ -391,3 +391,57 @@ References:
 **Static review outcome:** both streaming and non-streaming OpenRouter Chat Completions request builders apply the same zero-price ceilings, disable known paid add-ons, and disable provider fallbacks. The shared preflight applies the auxiliary-price guard before either path dispatches. The dynamic router is restricted to text chat and is not advertised as media or Agent-capable. The catalog/cache/Registry projection path retains exactly one synthetic route. The daily quota counter is validated and independently expires after 24 hours. The only unresolved zero-cost guarantee is the external OpenRouter account-level override configuration described above.
 
 No button or control changes were made. The explicit owner-verification rule remains in force. Tests, compile, build, GitHub Actions, APK, device, live provider requests, and paid inference remain unrun and deferred to the agreed consolidated validation phase.
+
+
+## P6 implementation checkpoint — 2027-01-01
+
+**Status: DOCUMENTATION AND STATIC ACCEPTANCE AUDIT COMPLETE; CONSOLIDATED VALIDATION AND OWNER-SIDE CHECKS REMAIN OPEN.**
+
+Implemented on `feature/cloud-pricing-entitlement-p6`, branched from the P5 implementation branch. P6 is documentation/audit-only: no runtime source, picker UI, button, provider credential, or Registry Proto field was changed.
+
+### Registry schema/API documentation
+
+Added `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`, documenting the existing canonical Registry contract and its relationship to the normalized Cloud pricing model:
+
+- Exact provider-scoped identity `(provider, exact_model_id)`; Gemini and OpenRouter remain separate.
+- Versioned `CloudModelRegistryData` envelope, provider catalog snapshots, canonical records, review queues, history, proposed changes, and durable resolver state.
+- The full `CloudRegistryModelRecord` field groups, including original provider objects, pricing JSON, evidence, adapter compatibility, and the five distinct experience decisions.
+- Separation of provider pricing evidence, documented free-tier evidence, account entitlement, effective tier, and paid-use consent.
+- Cache schema version 4 compatibility and the rule that older entries default new free-tier evidence to UNKNOWN.
+- Immutable resolver observations, retained history, and the absence of an approved destructive retention/compaction policy.
+- Provider limitations and the explicit P6 validation boundary.
+
+**Migration disposition:** no canonical Registry Proto schema change or migration was necessary. P1's normalized Cloud catalog cache schema version 4 already carries the new pricing/free-tier dimensions; the Registry retains original provider pricing JSON and source evidence. P6 therefore adds no field number, schema bump, destructive rewrite, or seed migration. The original inventory/enrichment source artifacts and historical evidence remain untouched.
+
+### Cross-interface and shared Picker acceptance audit
+
+Static review reconciled the pricing policy across the shared Picker and Cloud dispatch architecture:
+
+- The shared Pricing filter continues to expose exactly **Free** and **Paid**, with no All or Unknown option. Unresolved/stale evidence is not silently classified as Free or Paid.
+- The established filter order remains Availability → Pricing → Capabilities. No Series filter or unrelated Picker behavior was introduced by P1–P6.
+- Picker classification uses the effective-tier policy rather than published numeric price alone. Provider facts, documented free-tier availability, current account entitlement, exact-model runtime eligibility, and paid-use consent remain separate.
+- Gemini Free routing remains gated by fresh verified project-billing-disabled evidence; Paid routing requires the applicable project/account evidence and explicit paid-use consent.
+- OpenRouter Free routing remains gated by free-route evidence, fresh validated quota where applicable, exact route/operation compatibility, and the shared zero-cost preflight. Paid routing remains fail-closed absent positive entitlement and exact-model evidence.
+- Streaming and non-streaming OpenRouter chat requests share the same zero-price ceilings, fallback disablement, plugin restrictions, PDF parser selection, and auxiliary-pricing guard.
+- The synthetic `openrouter/free` route is text-chat-only in Gallery. It is not promoted to Agent/tool-calling or media capability based solely on upstream router behavior.
+- The common Cloud inference preflight remains the dispatch enforcement boundary. No separate Cloud inference endpoint bypassing the reviewed tier/consent checks was identified in the source paths audited for this work.
+- Local Gemma model selection, download, initialization, and local runtime behavior were not modified. Cloud Registry and pricing policy remain separate from local model lifecycle.
+
+This is a source-level consistency audit, not live provider acceptance or a claim that every media operation is supported by every Cloud model. Interface-specific operation availability continues to be determined by the capability/adapter evidence and the selected operation.
+
+### Preserved provider and owner limitations
+
+1. **Gemini setup:** P2's owner-side Google Cloud OAuth/IAM setup is still required before Gallery can positively verify the applicable project billing/API state. An unauthenticated catalog or successful API-key authentication is not a substitute.
+2. **OpenRouter account overrides:** Gallery cannot inspect account-level plugin `Prevent overrides` or forced PDF parser configuration through ordinary key metadata. Owner-side confirmation remains necessary before claiming a universal $0 guarantee.
+3. **OpenRouter Paid:** ordinary `GET /api/v1/key` metadata does not prove paid-model entitlement. Paid-only model dispatch remains blocked until positive provider/account and exact-model evidence is available.
+4. **Validation:** tests, compilation, builds, GitHub Actions, APK assembly, device checks, live provider calls, and paid inference remain unrun and deferred to the consolidated validation phase.
+
+### P6 changed files
+
+- `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md` — new schema/API and pricing/entitlement contract documentation.
+- `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_ROADMAP.md` — P6 status and completion ledger.
+- `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md` — main roadmap cross-reference and P6 status summary.
+
+**Button/control audit:** no buttons or controls were added, removed, renamed, or repurposed. No UI changes were made, so no new button approval was needed.
+
+**Static-review outcome:** P6 documentation and source-level policy reconciliation are complete. The implementation is not considered fully validated or production-accepted until the deferred consolidated checks and owner-side provider-setting checks are completed.
