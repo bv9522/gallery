@@ -1,8 +1,8 @@
 # Cloud Model Pricing and Account Entitlement Roadmap
 
-**Status:** Owner-approved; Slice P1 implementation complete pending validation; Slice P2 code implementation complete pending owner-side Google Cloud OAuth/IAM setup and validation; Slice P3 implementation complete pending validation. Google OAuth revocation privacy decision is documented.
+**Status:** Owner-approved; Slices P1–P4 implementation and static review complete pending validation; P2 also awaits owner-side Google Cloud OAuth/IAM setup. Google OAuth revocation privacy decision is documented.
 **Repository:** `bv9522/gallery`
-**Implementation branch:** `feature/cloud-pricing-entitlement-p3`
+**Implementation branch:** `feature/cloud-pricing-entitlement-p4`
 **Related roadmap:** `docs/ANDROID_MCP_FEATURE_TEST_ROADMAP.md`
 
 ## UI change approval policy
@@ -301,3 +301,31 @@ Implemented so far:
 **Final static-review disposition:** audited the shared Gemini/OpenRouter inference source, both streaming and non-streaming request serializers, the common preflight, Picker tier/consent handoff, credential fingerprint and replacement behavior, navigation restoration, Agent Cloud adapter, and the available chat/media operation call path. Specialized Video Moment indexing remains on its local embedding service; no separate Cloud model inference endpoint bypassing the shared preflight was found in the reviewed Gallery source tree. Fixed the Gemini zero-price/billing-enabled escape path, removed an unsupported OpenRouter `fusion` plugin override from both request paths, and closed an implicit Paid acknowledgement path in the Agent adapter. OpenRouter account-level `Prevent overrides` remains an external validation item. Focused tests/build/workflow remain intentionally deferred until the end-of-slice validation phase.
 
 **Validation:** tests have NOT been compiled or run. No local Gradle build, GitHub Actions workflow, live provider request, paid inference, APK build, or device operation has been performed. Validation remains deferred to the separate end-of-slice build/test phase; no validation result is implied by this implementation-complete status.
+
+
+## P4 implementation checkpoint — 2027-01-01
+
+**Status: SLICE P4 IMPLEMENTATION AND STATIC REVIEW COMPLETE; VALIDATION PENDING.**
+
+Implemented on `feature/cloud-pricing-entitlement-p4`, branched directly from the P3 implementation.
+
+- The Pricing category now exposes exactly two values: **Free** and **Paid**. The former published-price **Unknown** option is not presented as a user-facing Pricing choice; unresolved models remain visible when no Pricing filter is selected, but do not get misrepresented as Free or Paid when a Pricing filter is applied.
+- Pricing filtering now uses the P3 `resolveCloudEffectiveTier` policy instead of comparing only `PricingClass`. This preserves the separation between published prices, documented free-tier evidence, account entitlement, and paid-usage consent.
+- Free includes safe OpenRouter free routes, documented OpenRouter free tiers, and dual-tier models while paid usage is not enabled. Gemini Free remains subject to the authoritative fresh project-billing-disabled evidence required by P3 because Gemini uses the same model endpoint for both project tiers.
+- Paid includes paid-only models and dual-tier models only when provider account entitlement is fresh/verified and paid usage is explicitly enabled. Unknown/stale evidence and unverified paid-only models match neither Pricing filter.
+- Selecting Free or Paid replaces the other Pricing selection. Availability and Capabilities remain independent categories; the established Availability → Pricing → Capabilities order is unchanged.
+- Search, sort, filter persistence, model metadata, catalog presentation, model selection, and all existing buttons remain unchanged. No buttons were added, removed, renamed, or repurposed.
+
+**Implementation files:**
+- `Android/src/app/src/main/java/com/google/ai/edge/gallery/ui/modelmanager/CloudModelPickerFilters.kt`
+- `Android/src/app/src/test/java/com/google/ai/edge/gallery/ui/modelmanager/CloudModelPickerFiltersTest.kt`
+- `Android/src/app/src/test/java/com/google/ai/edge/gallery/ui/modelmanager/CloudModelPickerPricingFilterTest.kt`
+- `Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/ui/modelmanager/CloudModelPickerPricingFilterInstrumentedTest.kt`
+
+**Added/extended test coverage (committed, NOT executed):**
+- Five new JVM tests cover exactly two Pricing options, OpenRouter static `:free` and dual-tier Free filtering, paid-only and dual-tier Paid filtering with verified entitlement plus consent, Gemini billing-disabled Free eligibility, and mutually exclusive Free/Paid selection.
+- Two new Compose instrumented tests cover the visible Free/Paid-only filter options and dual-tier placement in Free versus Paid.
+- Two existing JVM filter tests were updated for the new two-choice semantics and effective-tier routing.
+- Tests, compile, build, workflow, APK, and device validation have NOT been run. No live provider request or paid inference was performed. Validation remains deferred to the agreed consolidated end-of-slice validation phase.
+
+**Button-change audit:** no button changes were made in P4. The explicit owner-verification rule remains in force for all future slices.
