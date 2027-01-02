@@ -32,7 +32,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 private const val OPENROUTER_EMBEDDING_CATALOG_URL =
   "https://openrouter.ai/api/v1/embeddings/models"
@@ -168,6 +171,115 @@ class OpenRouterEmbeddingModelCatalogRepository @Inject constructor(
       sourceUrl = OPENROUTER_EMBEDDING_CATALOG_URL,
     )
   }
+}
+
+/**
+ * Projects a dedicated embedding catalog row into the shared provider/model identity type.
+ * The generated Registry evidence is scoped to this exact catalog snapshot and only grants the
+ * semantic embedding operations whose input modality the row explicitly advertises.
+ */
+fun CloudEmbeddingModel.toCloudModel(): CloudModel {
+  val observedAt = pricing.observedAtEpochMillis ?: 0L
+  val source = OPENROUTER_EMBEDDING_CATALOG_URL
+  val operations = buildMap {
+    if (ModelModality.TEXT in inputModalities) {
+      put("operation:text-embedding", CloudRegistryFieldEvidence(
+        status = "VERIFIED",
+        confidence = "HIGH",
+        sources = listOf(source),
+        note = "The dedicated OpenRouter embedding catalog lists this exact model with text input and embedding output.",
+        observedAtEpochMillis = observedAt,
+      ))
+    }
+    if (ModelModality.IMAGE in inputModalities) {
+      put("operation:image-embedding", CloudRegistryFieldEvidence(
+        status = "VERIFIED",
+        confidence = "HIGH",
+        sources = listOf(source, "https://openrouter.ai/docs/api_reference/embeddings"),
+        note = "The dedicated OpenRouter embedding catalog lists image input for this exact model; the provider documents image content on the embeddings endpoint.",
+        observedAtEpochMillis = observedAt,
+      ))
+    }
+  }
+  val fields = buildMap {
+    put("canonical_model_id", CloudRegistryFieldEvidence(
+      status = "EXACT_SNAPSHOT_ID",
+      confidence = "HIGH",
+      sources = listOf(source),
+      note = "Exact model ID from the dedicated OpenRouter embedding catalog.",
+      observedAtEpochMillis = observedAt,
+    ))
+    put("input_modalities", CloudRegistryFieldEvidence(
+      status = "VERIFIED",
+      confidence = "HIGH",
+      sources = listOf(source),
+      note = "Input modalities are copied from this exact model's architecture record.",
+      observedAtEpochMillis = observedAt,
+    ))
+    put("output_modalities", CloudRegistryFieldEvidence(
+      status = "VERIFIED",
+      confidence = "HIGH",
+      sources = listOf(source),
+      note = "Embedding output modality is copied from this exact model's architecture record.",
+      observedAtEpochMillis = observedAt,
+    ))
+    put("supported_parameters_and_endpoints", CloudRegistryFieldEvidence(
+      status = "OPENROUTER_CURRENT_CATALOG",
+      confidence = "HIGH",
+      sources = listOf(source),
+      note = "The dedicated embedding catalog lists /api/v1/embeddings for this exact model.",
+      observedAtEpochMillis = observedAt,
+    ))
+    put("pricing", CloudRegistryFieldEvidence(
+      status = "VERIFIED",
+      confidence = "HIGH",
+      sources = listOf(source),
+      note = "Published pricing is copied from this exact model's dedicated embedding catalog record.",
+      observedAtEpochMillis = observedAt,
+    ))
+    putAll(operations)
+  }
+  val apiCapabilities = buildJsonObject {
+    putJsonArray("api_methods") { endpoints.sorted().forEach { add(JsonPrimitive(it)) } }
+    putJsonArray("supported_parameters") { supportedParameters.sorted().forEach { add(JsonPrimitive(it)) } }
+  }
+  val metadata = CloudRegistryPickerMetadata(
+    stableRecordId = "openrouter-embedding:$id",
+    exactModelId = id,
+    confidence = "HIGH",
+    reviewStatus = "PROVIDER_CATALOG",
+    catalogListingState = "LISTED",
+    providerApiCapabilitiesJson = apiCapabilities.toString(),
+    galleryAdapterSupport = "NOT_ACCEPTED",
+    accountAccess = "UNKNOWN",
+    observedAtEpochMillis = observedAt,
+    fieldEvidence = fields,
+    unresolvedFields = emptySet(),
+  )
+  return CloudModel(
+    provider = CloudProvider.OPENROUTER,
+    id = id,
+    displayName = displayName,
+    providerCatalogObservedAtEpochMillis = observedAt.takeIf { it > 0L },
+    description = description,
+    pricing = pricing,
+    pricingObservedAtEpochMillis = pricing.observedAtEpochMillis,
+    pricingEvidenceSource = CloudPricingEvidenceSource.PROVIDER_CATALOG,
+    capabilities = CloudModelCapabilities(
+      inputModalities = inputModalities,
+      outputModalities = outputModalities,
+      streaming = CapabilitySupport.UNSUPPORTED,
+      functionCalling = CapabilitySupport.UNSUPPORTED,
+    ),
+    availability = CloudModelAvailability.AVAILABLE,
+    availabilityObservedAtEpochMillis = observedAt.takeIf { it > 0L },
+    capabilitySourceUrl = source,
+    availabilitySourceUrl = source,
+    modelType = CloudModelType.EMBEDDING,
+    chatCompatibility = CloudChatCompatibility.SPECIALIZED,
+    registryMetadata = metadata,
+    operationEvidenceModelIdentity = "OPENROUTER:$id",
+  )
 }
 
 internal data class ParsedOpenRouterEmbeddingCatalogPage(
