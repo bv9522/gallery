@@ -269,16 +269,27 @@ See [CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.md](CLOUD_GOOGLE_AUTHORIZATION_PRIVACY.m
 
 ## P3 implementation checkpoint — 2027-01-01
 
-**Status: INITIAL POLICY FOUNDATION COMMITTED; DISPATCH AND PICKER INTEGRATION IN PROGRESS.**
+**Status: EFFECTIVE-TIER POLICY AND FIRST DISPATCH INTEGRATION PASS COMMITTED; STATIC REVIEW AND REMAINING ACCEPTANCE COVERAGE IN PROGRESS.**
 
 Started implementation on `feature/cloud-pricing-entitlement-p3`, branched from the P2 implementation.
 
-- Added a provider-neutral `CloudEffectiveTier` and `CloudEffectiveTierDecision` policy foundation. It keeps the exact provider model ID unchanged and never rewrites a model into a free/paid alias or fallback.
-- Dual-tier models resolve to Free by default when paid usage is not explicitly enabled. A documented free tier remains the safe route when paid entitlement is unknown, stale, or not verified.
-- Paid routing requires fresh provider-specific entitlement evidence, exact-model account access where applicable, available OpenRouter key/budget limits, and explicit paid-usage enablement.
-- A zero-priced catalog entry is not automatically treated as free when the source says a funded account is required. Unknown pricing/tier evidence remains blocked rather than being promoted to Free or Paid.
-- Added eight focused JVM policy tests covering default-free behavior, paid upgrade with verified access and consent, stale/unknown entitlement, paid-only blocking, OpenRouter exact-model access, exhausted budget, funded-account zero-price entries, and canonical route-ID preservation. Tests are committed but NOT run.
+Implemented so far:
 
-**Remaining P3 work:** connect the policy to the shared Picker's effective-tier presentation/state; persist and expose explicit paid-usage consent without changing existing buttons; pass authoritative entitlement and exact-model access into inference preflight; ensure request serialization uses only the selected exact provider route and cannot invoke paid fallbacks/add-ons while Free is selected; add route-level and UI/state regression tests. No new or removed buttons are authorized or included.
+- Added provider-neutral `CloudEffectiveTier` and `CloudEffectiveTierDecision` policy. It keeps the exact provider model ID unchanged and never rewrites a model into a free/paid alias or fallback.
+- The Picker locks its selected tier into the selected CloudModel. Dispatch revalidates the locked tier against current entitlement, exact-model account access, and the latest persisted consent. It cannot silently upgrade a selected Free route to Paid, nor silently downgrade a selected Paid route after consent/evidence changes.
+- Dual-tier models default to Free when that route is genuinely supported and paid usage is off. A documented Gemini free tier is not treated as safe on a billing-enabled project because Gemini uses the same model endpoint for both tiers; only an authoritative billing-disabled project observation permits that free-tier route. Exact models classified Free with explicit no-funded-account evidence remain usable as Free.
+- OpenRouter Paid selection requires a verified authenticated key snapshot and non-exhausted key/budget evidence. Picker may present the explicit Paid choice, but dispatch independently requires the exact model to pass the account-filtered runtime eligibility check. Paid usage consent is a separate provider-scoped encrypted preference, off by default, and is reset when a key is replaced or removed.
+- Added a provider-scoped **Allow paid usage for this provider** checkbox. No buttons were added, removed, renamed, or repurposed. The existing first-use cost acknowledgement remains a separate step for a selected Paid route.
+- Inference request contracts now carry the selected model's entitlement snapshot and paid-consent state. The adapter re-reads the persisted consent immediately before dispatch so a user revocation while a conversation is open blocks subsequent Paid requests.
+- OpenRouter request serialization explicitly sets `provider.allow_fallbacks=false` for streaming and non-streaming chat requests. No model-fallback list or paid add-on/plugin is added by Gallery. OpenRouter documents provider failover as enabled by default and this field as the control to disable it: https://openrouter.ai/docs/guides/routing/provider-selection
+- Free routing is conservative: a zero-priced record with an unknown or required funded-account condition does not become Free; explicit OpenRouter `:free` and `openrouter/free` routes cannot be upgraded to Paid.
 
-**Validation:** no tests, build, workflow, live provider call, paid inference, APK build, or device operation has been performed. Continue to defer validation until the planned end-of-slice review and owner approval.
+**Added/extended tests (committed, NOT executed):**
+
+- 13 focused `CloudEffectiveTierPolicyTest` cases covering default-Free behavior, paid upgrade with verified evidence and consent, Gemini billing state, stale/unknown evidence, paid-only blocking, OpenRouter exact-model access and budget exhaustion, explicit free-only variants, zero-price/funded-account ambiguity, locked-tier revalidation, and canonical route preservation.
+- Added a `CloudOperationsTest` case proving Free dispatch, Paid consent, first-use acknowledgement, and Unknown-tier rejection are independent gates.
+- Extended OpenRouter transport assertions to require `allow_fallbacks=false`; updated synthetic Gemini transport fixtures to explicitly establish a zero-cost/no-funded-account route.
+
+**Remaining P3 work:** inspect all Cloud request construction paths and cross-interface model-selection handoff to ensure the selected tier, entitlement snapshot, and latest consent survive into every interface; add/verify tests for consent revocation between selection and dispatch, credential replacement, stale evidence, and all streaming/non-streaming operation paths; inspect provider routing and any request add-ons for billable escape paths; complete static review and update the final implementation ledger.
+
+**Validation:** tests have NOT been compiled or run. No local Gradle build, GitHub Actions workflow, live provider request, paid inference, APK build, or device operation has been performed. Continue to defer validation until the planned end-of-slice review and owner approval.
