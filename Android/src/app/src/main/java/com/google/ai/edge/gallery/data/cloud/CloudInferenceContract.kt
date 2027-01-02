@@ -157,6 +157,122 @@ enum class CloudFinishReason {
   UNKNOWN,
 }
 
+/**
+ * Provider-neutral, typed output artifact. The URI is an opaque provider or Gallery reference;
+ * adapters must not assume it is a durable public URL. Inline bytes are optional for large outputs.
+ */
+sealed interface CloudMediaArtifact {
+  val mimeType: String
+  val data: ByteArray?
+  val uri: String?
+
+  fun validateSource() {
+    require(mimeType.isNotBlank()) { "Artifact MIME type must not be blank." }
+    require(data != null || !uri.isNullOrBlank()) { "Artifact must contain inline bytes or a URI reference." }
+  }
+}
+
+data class CloudImageArtifact(
+  override val mimeType: String,
+  override val data: ByteArray? = null,
+  override val uri: String? = null,
+  val width: Int? = null,
+  val height: Int? = null,
+) : CloudMediaArtifact {
+  init {
+    validateSource()
+    require(width == null || width > 0)
+    require(height == null || height > 0)
+  }
+}
+
+data class CloudAudioArtifact(
+  override val mimeType: String,
+  override val data: ByteArray? = null,
+  override val uri: String? = null,
+  val durationMillis: Long? = null,
+  val sampleRateHz: Int? = null,
+  val channels: Int? = null,
+) : CloudMediaArtifact {
+  init {
+    validateSource()
+    require(durationMillis == null || durationMillis >= 0)
+    require(sampleRateHz == null || sampleRateHz > 0)
+    require(channels == null || channels > 0)
+  }
+}
+
+data class CloudVideoArtifact(
+  override val mimeType: String,
+  override val data: ByteArray? = null,
+  override val uri: String? = null,
+  val durationMillis: Long? = null,
+  val width: Int? = null,
+  val height: Int? = null,
+  val frameRate: Double? = null,
+) : CloudMediaArtifact {
+  init {
+    validateSource()
+    require(durationMillis == null || durationMillis >= 0)
+    require(width == null || width > 0)
+    require(height == null || height > 0)
+    require(frameRate == null || frameRate > 0.0)
+  }
+}
+
+data class CloudDocumentArtifact(
+  override val mimeType: String,
+  override val data: ByteArray? = null,
+  override val uri: String? = null,
+  val fileName: String? = null,
+  val pageCount: Int? = null,
+) : CloudMediaArtifact {
+  init {
+    validateSource()
+    require(pageCount == null || pageCount > 0)
+  }
+}
+
+data class CloudThreeDimensionalArtifact(
+  override val mimeType: String,
+  override val data: ByteArray? = null,
+  override val uri: String? = null,
+  val vertexCount: Long? = null,
+  val faceCount: Long? = null,
+) : CloudMediaArtifact {
+  init {
+    validateSource()
+    require(vertexCount == null || vertexCount >= 0)
+    require(faceCount == null || faceCount >= 0)
+  }
+}
+
+/** Embeddings are numeric vectors, not opaque text or binary media artifacts. */
+data class CloudEmbeddingArtifact(
+  val values: List<Double>,
+  val modelId: String,
+  val dimensions: Int = values.size,
+) {
+  init {
+    require(modelId.isNotBlank()) { "Embedding model ID must not be blank." }
+    require(values.isNotEmpty()) { "Embedding vector must not be empty." }
+    require(dimensions == values.size) { "Embedding dimension metadata must match vector size." }
+    require(values.all(Double::isFinite)) { "Embedding values must be finite." }
+  }
+}
+
+/** Structured non-binary outputs such as boxes, masks, keypoints, transcripts, and pose data. */
+data class CloudStructuredArtifact(
+  val dataKind: CloudOperationDataKind,
+  val json: String,
+  val mimeType: String = "application/json",
+) {
+  init {
+    require(json.isNotBlank()) { "Structured artifact payload must not be blank." }
+    require(mimeType.isNotBlank()) { "Structured artifact MIME type must not be blank." }
+  }
+}
+
 data class CloudInferenceResult(
   val text: String,
   val toolCalls: List<CloudToolCall> = emptyList(),
@@ -164,6 +280,11 @@ data class CloudInferenceResult(
   val finishReason: CloudFinishReason = CloudFinishReason.UNKNOWN,
   val providerRequestId: String? = null,
   val retryCount: Int = 0,
+  /** Typed media and vector outputs; empty for existing text-only adapters. */
+  val artifacts: List<CloudMediaArtifact> = emptyList(),
+  /** Typed semantic outputs such as embeddings and structured detection/segmentation data. */
+  val embeddingArtifacts: List<CloudEmbeddingArtifact> = emptyList(),
+  val structuredArtifacts: List<CloudStructuredArtifact> = emptyList(),
 )
 
 sealed interface CloudStreamEvent {
