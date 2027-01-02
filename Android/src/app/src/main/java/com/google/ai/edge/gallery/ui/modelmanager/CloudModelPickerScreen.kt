@@ -96,6 +96,8 @@ fun CloudModelPickerScreen(
   onBack: () -> Unit,
   onModelSelected: (CloudModel, Boolean) -> Unit,
   modifier: Modifier = Modifier,
+  /** The caller supplies interface-eligible models; the Picker UI remains interface-agnostic. */
+  modelEligibility: (CloudModel) -> Boolean = { true },
   viewModel: CloudModelCatalogViewModel = hiltViewModel(),
   pickerStateViewModel: CloudModelPickerUiStateViewModel = hiltViewModel(),
 ) {
@@ -355,15 +357,23 @@ fun CloudModelPickerScreen(
           color = MaterialTheme.colorScheme.error,
         )
       }
-      Text("${it.models.size} models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
+      val eligibleModels = it.models.map { model ->
+        model.copy(
+          selectedAccountEntitlement = state.accountEntitlements[provider],
+          paidUsageEnabled = provider in state.paidUsageEnabledProviders,
+          selectedCredentialFingerprint = state.credentialFingerprints[provider],
+        )
+      }.filter(modelEligibility)
+      Text("${eligibleModels.size} eligible models • refreshed ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.fetchedAtEpochMillis))}")
+      if (eligibleModels.isEmpty()) {
+        Text(
+          "No models in this provider catalog have verified support for this interface yet.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
       CloudModelPickerModelList(
-        models = it.models.map { model ->
-          model.copy(
-            selectedAccountEntitlement = state.accountEntitlements[provider],
-            paidUsageEnabled = provider in state.paidUsageEnabledProviders,
-            selectedCredentialFingerprint = state.credentialFingerprints[provider],
-          )
-        },
+        models = eligibleModels,
         onModelSelected = { selectedModel, acknowledged ->
           viewModel.selectModelForChat(selectedModel)
           onModelSelected(selectedModel, acknowledged)
