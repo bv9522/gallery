@@ -67,6 +67,42 @@ class CloudEmbeddingModelCatalogRepositoryTest {
   }
 
   @Test
+  fun catalogProjectionCreatesExactSemanticEvidenceWithoutMakingAdapterEligible() {
+    val page = parseOpenRouterEmbeddingCatalogPage(
+      body = """
+        {
+          "data": [{
+            "id": "provider/multimodal-embed",
+            "name": "Multimodal Embed",
+            "context_length": 8192,
+            "architecture": {
+              "input_modalities": ["text", "image"],
+              "output_modalities": ["embeddings"]
+            },
+            "endpoints": ["/api/v1/embeddings"],
+            "supported_parameters": ["dimensions"],
+            "pricing": {"prompt": "0.00000002", "completion": "0"}
+          }],
+          "total_count": 1
+        }
+      """.trimIndent(),
+      observedAtEpochMillis = System.currentTimeMillis(),
+    )
+    val model = page.models.single().toCloudModel()
+    val engine = CloudCapabilityDiscoveryEngine()
+
+    val text = engine.discover(model, "text-embedding")
+    val image = engine.discover(model, "image-embedding")
+
+    assertEquals(CloudEvidenceStatus.VERIFIED, text.modelCapability.status)
+    assertEquals(CloudEvidenceStatus.VERIFIED, text.providerOperation.status)
+    assertEquals(CloudEvidenceStatus.VERIFIED, image.modelCapability.status)
+    assertEquals(CloudEvidenceStatus.VERIFIED, image.providerOperation.status)
+    assertTrue(!text.eligible)
+    assertTrue(!image.eligible)
+  }
+
+  @Test
   fun rejectsCatalogRowsWithoutEmbeddingEndpointOrEmbeddingOutput() {
     val body = """
       {
