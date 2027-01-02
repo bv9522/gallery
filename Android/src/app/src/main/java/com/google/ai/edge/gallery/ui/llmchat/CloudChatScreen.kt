@@ -429,7 +429,7 @@ fun CloudChatScreen(
   var cloudThinkingLevel by remember(selection) { mutableStateOf<CloudThinkingLevel?>(null) }
   val cloudDiscovery = CloudCapabilityDiscoveryEngine()
   val cloudChatInterface = cloudChatEntryPointForTask(task.id)
-  val cloudConversationSupported = cloudChatInterface?.let {
+  val cloudInterfaceSupported = cloudChatInterface?.let {
     cloudDiscovery.discoverInterface(selection.model, it).eligible
   } == true
   val cloudAgentToolsSupported = cloudDiscovery
@@ -1507,7 +1507,7 @@ fun CloudChatScreen(
                   Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(vertical = 8.dp)
                 },
               ) {
-                if (!cloudConversationSupported) {
+                if (!cloudInterfaceSupported) {
                   Text(
                     text = "Gallery has no verified complete adapter for this chat interface.",
                     color = MaterialTheme.colorScheme.error,
@@ -1522,7 +1522,7 @@ fun CloudChatScreen(
                   SharedChatComposerTextField(
                     value = input,
                     onValueChange = { input = it },
-                    enabled = initialized && !uiState.isResettingSession && cloudConversationSupported,
+                    enabled = initialized && !uiState.isResettingSession && cloudInterfaceSupported,
                     onImeSend = {
                       softwareKeyboardController?.hide()
                       sendCloudPrompt(input, false, true)
@@ -1551,7 +1551,7 @@ fun CloudChatScreen(
                     if (attachmentMimeTypes.isNotEmpty() || (task.id == BuiltInTaskId.LLM_AGENT_CHAT && modelManagerViewModel != null)) {
                       Box {
                         OutlinedIconButton(
-                          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudConversationSupported,
+                          enabled = initialized && !uiState.inProgress && !uiState.isResettingSession && cloudInterfaceSupported,
                           onClick = { showCloudAttachmentMenu = true },
                         ) {
                           Icon(
@@ -1694,7 +1694,7 @@ fun CloudChatScreen(
                     inProgress = uiState.inProgress,
                     showStopButtonWhenInProgress = true,
                     stopEnabled = initialized,
-                    sendEnabled = initialized && cloudConversationSupported && (input.isNotBlank() || pendingCloudAttachments.any { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }) && !uiState.inProgress && !uiState.isResettingSession && !cloudTurnUncertain && !cloudSubmissionInProgress,
+                    sendEnabled = initialized && cloudInterfaceSupported && (input.isNotBlank() || pendingCloudAttachments.any { it.submissionState != CloudAttachmentSubmissionState.COMPLETED }) && !uiState.inProgress && !uiState.isResettingSession && !cloudTurnUncertain && !cloudSubmissionInProgress,
                     containerColor = if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) {
                       getTaskIconColor(task)
                     } else {
