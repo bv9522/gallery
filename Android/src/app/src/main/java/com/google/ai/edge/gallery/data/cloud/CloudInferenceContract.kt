@@ -257,7 +257,7 @@ data class CloudEmbeddingArtifact(
     require(modelId.isNotBlank()) { "Embedding model ID must not be blank." }
     require(values.isNotEmpty()) { "Embedding vector must not be empty." }
     require(dimensions == values.size) { "Embedding dimension metadata must match vector size." }
-    require(values.all(Double::isFinite)) { "Embedding values must be finite." }
+    require(values.all { it.isFinite() }) { "Embedding values must be finite." }
   }
 }
 
