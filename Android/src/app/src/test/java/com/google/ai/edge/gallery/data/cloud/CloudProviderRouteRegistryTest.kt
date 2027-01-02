@@ -17,7 +17,6 @@
 package com.google.ai.edge.gallery.data.cloud
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class CloudProviderRouteRegistryTest {
@@ -34,6 +33,7 @@ class CloudProviderRouteRegistryTest {
     assertEquals(responses.endpointTemplate, registry.definition(
       CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION, "responses-route",
     )!!.endpointTemplate)
+    assertEquals(null, registry.definition(CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION))
   }
 
   @Test
@@ -49,7 +49,7 @@ class CloudProviderRouteRegistryTest {
     assertEquals("responses-route", registry.contract(
       CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION, "responses-route",
     )!!.routeId)
-    assertNotNull(registry.contract(CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION))
+    assertEquals(null, registry.contract(CloudProvider.OPENROUTER, CloudOperation.TEXT_CONVERSATION))
   }
 
   private fun providerRoute(routeId: String, endpoint: String) = ProviderOperationDefinition(
