@@ -72,10 +72,28 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
         return unknown(checkedAt, "Google did not return an API-key resource identity; the key may have been purged.", projectNumber)
       }
 
-      val apiTargets = ((lookupJson["restrictions"] as? JsonObject)?.get("apiTargets") as? JsonArray)
-        ?.mapNotNull { (it as? JsonObject)?.string("service") }
-        .orEmpty()
-      val keyAllowsGenerativeLanguage = apiTargets.isEmpty() ||
+      val restrictions = lookupJson["restrictions"] as? JsonObject
+      val apiTargetsElement = restrictions?.get("apiTargets")
+      val apiTargets = when (apiTargetsElement) {
+        null -> null // No API-target restriction was reported.
+        is JsonArray -> apiTargetsElement.map { element ->
+          (element as? JsonObject)?.string("service")
+            ?: return unknown(checkedAt, "Google returned malformed API-key API-target restrictions.", projectNumber)
+        }
+        else -> return unknown(
+          checkedAt,
+          "Google returned malformed API-key API-target restrictions.",
+          projectNumber,
+        )
+      }
+      if (apiTargets != null && apiTargets.isEmpty()) {
+        return unknown(
+          checkedAt,
+          "Google returned an empty API-target restriction list; Gemini access cannot be established.",
+          projectNumber,
+        )
+      }
+      val keyAllowsGenerativeLanguage = apiTargets == null ||
         "generativelanguage.googleapis.com" in apiTargets
       if (!keyAllowsGenerativeLanguage) {
         return CloudAccountEntitlementSnapshot(
@@ -127,8 +145,15 @@ class GoogleCloudGeminiBillingRepository @Inject constructor(
       }
       val serviceJson = parseObject(service.bodyAsText())
         ?: return unknown(checkedAt, "Service Usage returned malformed API enablement evidence.", projectNumber)
-      val serviceEnabled = serviceJson.string("state")?.equals("ENABLED", ignoreCase = true)
-        ?: return unknown(checkedAt, "Service Usage did not report the Generative Language API state.", projectNumber)
+      val serviceEnabled = when (serviceJson.string("state")?.uppercase()) {
+        "ENABLED" -> true
+        "DISABLED" -> false
+        else -> return unknown(
+          checkedAt,
+          "Service Usage did not return a recognized Generative Language API state.",
+          projectNumber,
+        )
+      }
 
       val paidAccess = if (billingEnabled && serviceEnabled && keyAllowsGenerativeLanguage) CloudPaidTierAccess.ENABLED
         else CloudPaidTierAccess.DISABLED
