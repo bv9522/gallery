@@ -1,6 +1,6 @@
 # Cloud Model Pricing, Entitlement & Interface Eligibility Roadmap
 
-**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit and CAP-1 operation taxonomy/contracts are complete at source level. CAP-2 support-record contracts, conservative discovery bridge, and focused regression tests are implemented at source level; route-registry generalization and final review remain. CAP-3 through CAP-6 remain planned.
+**Current status:** P1–P6 pricing/entitlement source work is complete. P7 interface integration is implemented at source level; consolidated validation and visual acceptance remain pending. P7 CAP-0 static source audit, CAP-1 operation taxonomy/contracts, and CAP-2 support-record contracts/bridge are complete at source level. CAP-3 through CAP-6 remain planned.
 
 - **Current branch:** [`feature/cloud-interface-parity-p7`](https://github.com/bv9522/gallery/tree/feature/cloud-interface-parity-p7)
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
@@ -162,7 +162,7 @@ There is no model-to-adapter negotiation. Gallery resolves capability availabili
 - Added `CloudCapabilitySupportBridgeTest.kt` for exact operation evidence projection, media semantic downgrade, missing test evidence, failed test classification, and timestamp fail-closed behavior. Added `CloudCapabilitySupportRegistryTest.kt` for distinct route variants and exact-model route scoping. These tests are committed but not run.
 - Added `CloudCapabilitySupportRegistry`, keyed by concrete provider route identity and route-specific adapter identity. It allows multiple endpoints for the same provider and semantic operation to coexist, supports generic or exact-model-pinned routes, and prevents an adapter for one route from being reused for another.
 - The legacy `ProviderOperationRegistry` and `GalleryAdapterRegistry` are still keyed by provider + coarse legacy operation. The new registry establishes the CAP-2 route-variant contract, but CAP-3 must migrate executable adapter registration and dispatch onto it.
-- Remaining CAP-2 work: populate/curate exact operation-level Registry evidence for real model records, complete source review, and verify the bridge/test contracts statically. This is a deliberate data-curation gate: until exact operation evidence exists, the bridge will return `UNKNOWN` rather than promoting a model from modality-only facts.
+- **CAP-2 exit:** support-record types, timestamp/freshness rules, exact operation evidence contract, conservative legacy-discovery bridge, route-variant-aware support registry, and focused regression tests are committed at source level. The bridge is not yet the runtime eligibility authority; that integration belongs in CAP-4/CAP-5. CAP-4 will populate and curate exact operation-level evidence for real model records. Until then, the bridge returns `UNKNOWN` rather than promoting a model from modality-only facts.
 - No build, test, workflow, APK, device, live provider, or paid inference validation was run. This is source-level implementation only.
 
 ### Adapter design rules
@@ -186,7 +186,7 @@ No builds, tests, GitHub Actions, APK assembly, device operations, live provider
 
 ### CAP-0 exit and next step
 
-CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is in progress:** independent support records, a conservative discovery bridge, and focused regression tests are committed. Remaining work is curated exact operation-level evidence for real model records, final source review, and preparing the CAP-3 migration of executable adapters onto route-specific identities. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
+CAP-0 is complete as a static source audit. The audit report records the files inspected, existing architecture strengths, operation/route/adapter matrix, concrete end-to-end gaps, traced request flow, and implementation implications. **CAP-2 is complete at source level:** independent support records, the conservative discovery bridge, timestamped exact-operation evidence rules, a route-variant-aware support registry, and focused regression tests are committed. CAP-3 now owns migration of executable provider adapters onto route-specific identities; CAP-4 owns real-model operation-evidence curation and effective-set integration. CAP-1's catalogue is a semantic contract baseline; it does not claim adapter coverage. No tests or builds were run as part of CAP-0.
 
 ## 6. Provider and owner-side limitations
 
