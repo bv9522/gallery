@@ -725,7 +725,7 @@ internal fun CloudModelPickerModelList(
     AlertDialog(
       onDismissRequest = { pendingModel = null },
       title = {
-        Text(if (tier.tier == CloudEffectiveTier.PAID) "Paid model" else "Paid access not verified")
+        Text(if (tier.tier == CloudEffectiveTier.PAID) "Paid model" else "Tier not currently authorized")
       },
       text = {
         Text(
@@ -735,7 +735,7 @@ internal fun CloudModelPickerModelList(
             CloudEffectiveTier.FREE ->
               "Gallery will use the documented free route. It will not silently upgrade this request to a paid route."
             CloudEffectiveTier.UNKNOWN ->
-              "Gallery cannot currently verify a safe free or paid route for this model. Selecting it does not authorize paid usage; dispatch will remain blocked until the required account and pricing evidence is available."
+              "${tier.explanation} Selecting this model does not authorize paid usage; dispatch remains blocked until the required evidence and consent are available."
           }
         )
       },
