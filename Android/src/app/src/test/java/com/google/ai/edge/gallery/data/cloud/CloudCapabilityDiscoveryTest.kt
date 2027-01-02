@@ -15,6 +15,29 @@ class CloudCapabilityDiscoveryTest {
   private val now = System.currentTimeMillis()
   private val engine = CloudCapabilityDiscoveryEngine(nowEpochMillis = { now })
 
+
+  @Test
+  fun openRouterFreeRouterIsEligibleOnlyForTestedTextChatAdapter() {
+    val router = CloudModel(
+      provider = CloudProvider.OPENROUTER,
+      id = "openrouter/free",
+      displayName = "OpenRouter Free Models Router",
+      capabilities = CloudModelCapabilities(
+        inputModalities = setOf(ModelModality.TEXT),
+        outputModalities = setOf(ModelModality.TEXT),
+        streaming = CapabilitySupport.SUPPORTED,
+      ),
+      availability = CloudModelAvailability.AVAILABLE,
+      chatCompatibility = CloudChatCompatibility.CHAT_COMPATIBLE,
+    )
+    assertTrue(engine.discover(router, CloudOperation.TEXT_CONVERSATION).eligible)
+    assertTrue(engine.discover(router, CloudOperation.TEXT_ANALYSIS).eligible)
+    assertFalse(engine.discover(router, CloudOperation.IMAGE_UNDERSTANDING).eligible)
+    assertFalse(engine.discover(router, CloudOperation.AUDIO_TRANSCRIPTION).eligible)
+    assertFalse(engine.discover(router, CloudOperation.VIDEO_ANALYSIS).eligible)
+    assertFalse(engine.discoverInterfaces(router).getValue(CloudGalleryInterface.AGENT_CHAT).eligible)
+  }
+
   @Test
   fun exactVerifiedEvidenceAndCompleteAdaptersDriveAllFiveInterfaces() {
     val model = model(
