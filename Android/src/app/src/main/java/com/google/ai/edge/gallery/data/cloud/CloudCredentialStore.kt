@@ -20,8 +20,15 @@ import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Stable one-way identity for binding runtime evidence to the credential that produced it. */
+internal fun cloudCredentialFingerprint(apiKey: String): String =
+  MessageDigest.getInstance("SHA-256")
+    .digest(apiKey.toByteArray(Charsets.UTF_8))
+    .joinToString("") { byte -> "%02x".format(byte) }
 
 /** Stores provider API keys in an Android Keystore-backed encrypted preferences file. */
 interface CloudCredentialStore {
