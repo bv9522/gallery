@@ -65,7 +65,10 @@ private suspend fun preflightCloudEmbeddingRequest(
     discovery = discovery,
     adapterProvider = provider,
     access = CloudOperationAccess(
-      credential = if (credentialCurrent) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
+      credential = if (
+        credentialCurrent && apiKey != null &&
+          request.model.selectedCredentialFingerprint == cloudCredentialFingerprint(apiKey)
+      ) CapabilitySupport.SUPPORTED else CapabilitySupport.UNKNOWN,
       accountEligibility = CapabilitySupport.SUPPORTED,
     ),
     // This pass validates only the technical route and credential before a live account check.
