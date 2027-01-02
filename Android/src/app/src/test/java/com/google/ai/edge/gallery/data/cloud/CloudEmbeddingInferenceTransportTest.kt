@@ -62,7 +62,7 @@ class CloudEmbeddingInferenceTransportTest {
     assertNotNull(adapter)
     assertNotNull(route)
     assertEquals("https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent", route?.endpointTemplate)
-    assertTrue(adapter?.testCoverage?.any { it == GalleryAdapterTestCase.GEMINI_EMBEDDING_JSON } == true)
+    assertTrue(adapter?.testCoverage?.any { it == GalleryAdapterTestCase.GEMINI_EMBEDDING_PREFLIGHT } == true)
     assertEquals(GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED, adapter?.implementationStatus)
     assertFalse(adapter?.completeAndTested == true)
   }
@@ -128,7 +128,7 @@ class CloudEmbeddingInferenceTransportTest {
     assertNotNull(adapter)
     assertNotNull(route)
     assertEquals("https://openrouter.ai/api/v1/embeddings", route?.endpointTemplate)
-    assertTrue(adapter?.testCoverage?.any { it == GalleryAdapterTestCase.OPENROUTER_EMBEDDING_JSON } == true)
+    assertTrue(adapter?.testCoverage?.any { it == GalleryAdapterTestCase.OPENROUTER_EMBEDDING_PREFLIGHT } == true)
     assertEquals(GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED, adapter?.implementationStatus)
     assertFalse(adapter?.completeAndTested == true)
   }
