@@ -105,9 +105,21 @@ data class CloudInferenceRequest(
   val accountEntitlement: CloudAccountEntitlementSnapshot? = model.selectedAccountEntitlement,
   /** Explicit user-controlled paid-usage consent; defaults off and is never inferred from a key. */
   val paidUsageEnabled: Boolean = model.paidUsageEnabled,
-  /** Explicit normalized operation; attachment presence never silently changes the requested route. */
+  /** Compatibility facade for operations already represented by the legacy enum. */
   val operation: CloudOperation = CloudOperation.TEXT_CONVERSATION,
-)
+  /**
+   * Stable catalogue identity used for capability resolution and provider route selection.
+   * Defaults preserve legacy callers; granular operations should set this explicitly.
+   */
+  val semanticOperationId: String = operation.catalogueOperationId(),
+  /** Optional exact route identity. Required when the semantic operation has multiple routes. */
+  val routeId: String? = null,
+) {
+  init {
+    require(semanticOperationId.isNotBlank()) { "Semantic operation ID must not be blank." }
+    require(routeId == null || routeId.isNotBlank()) { "Route ID must not be blank when supplied." }
+  }
+}
 
 data class CloudTokenUsage(
   val inputTokens: Long? = null,
