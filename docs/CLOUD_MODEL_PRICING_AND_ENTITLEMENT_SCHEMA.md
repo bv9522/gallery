@@ -117,8 +117,9 @@ evidence and provider endpoint evidence.
 A model-operation claim is accepted only when:
 - the field belongs to the exact canonical model ID;
 - the field has a high-confidence, explicit positive status (`VERIFIED`,
-  `INDEPENDENTLY_VERIFIED`, or an accepted exact-model documentation status) or an explicit
-  negative status (`UNSUPPORTED`, `NOT_SUPPORTED`, `EXPLICITLY_UNSUPPORTED`);
+  `INDEPENDENTLY_VERIFIED`, `EXACT_MODEL_DOCUMENTATION`, or `EXACT_MODEL_DOC`) or an explicit
+  negative status (`UNSUPPORTED`, `NOT_SUPPORTED`, `EXPLICITLY_UNSUPPORTED`); pricing/catalog
+  status labels are not accepted as semantic-operation evidence;
 - one or more source references are retained;
 - the field has a valid positive observation timestamp no more than 180 days old.
 
