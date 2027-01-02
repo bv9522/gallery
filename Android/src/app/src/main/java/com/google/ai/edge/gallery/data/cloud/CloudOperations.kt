@@ -272,9 +272,9 @@ internal fun cloudOperationEndpoint(
   operation: CloudOperation,
   modelId: String,
   streaming: Boolean,
-  routeId: String? = null,
   adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
   providerOperations: ProviderOperationRegistry = ProviderOperationRegistry.default,
+  routeId: String? = null,
 ): String? {
   val adapter = if (routeId == null) adapters.contract(provider, operation)
     else adapters.contract(provider, operation, routeId)
