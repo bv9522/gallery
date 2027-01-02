@@ -93,3 +93,8 @@ No live provider request or build/test validation was performed for this invento
 - Retry-After was previously parsed only as integer seconds. CAP-3 now adds a shared parser for both delta-seconds and RFC 1123 HTTP-date forms, with deterministic unit-test source. The embedding and general inference HTTP paths use the shared parser.
 - The retry policy must remain bounded, cancellation-aware, and limited to transient failures. Do not retry authentication, invalid-request, permission, or exhausted-quota failures blindly. Preserve request IDs and never expose raw provider response bodies or credentials.
 - No build or test execution has validated this change yet.
+
+
+### CAP-3G closure boundary
+
+The initial text-embedding transport and dedicated catalog source slice is implemented, including HTTP round-trip and paginated catalog test source. OpenRouter multimodal image embedding remains partial because Gallery has no supported local-media upload/reference transport. Gemini multimodal embedding routes remain declarations pending exact-model evidence and per-model limits. Embedding-only catalog selection and Video Moment indexing/retrieval are follow-on integration work, not claims of a completed media pipeline. All newly added tests remain unexecuted; adapter dispatch stays fail-closed until the approved validation phase.
