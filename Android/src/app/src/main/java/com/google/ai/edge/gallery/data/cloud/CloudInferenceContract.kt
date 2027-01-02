@@ -102,9 +102,9 @@ data class CloudInferenceRequest(
   /** Explicit one-time cost acknowledgement; distinct from the persistent paid-usage setting. */
   val paidOrUnknownAcknowledged: Boolean = false,
   /** Current verified account/project evidence supplied by the shared model-selection flow. */
-  val accountEntitlement: CloudAccountEntitlementSnapshot? = null,
+  val accountEntitlement: CloudAccountEntitlementSnapshot? = model.selectedAccountEntitlement,
   /** Explicit user-controlled paid-usage consent; defaults off and is never inferred from a key. */
-  val paidUsageEnabled: Boolean = false,
+  val paidUsageEnabled: Boolean = model.paidUsageEnabled,
   /** Explicit normalized operation; attachment presence never silently changes the requested route. */
   val operation: CloudOperation = CloudOperation.TEXT_CONVERSATION,
 )
