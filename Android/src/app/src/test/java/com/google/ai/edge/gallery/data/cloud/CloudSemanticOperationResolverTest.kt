@@ -27,6 +27,7 @@ class CloudSemanticOperationResolverTest {
       provider = CloudProvider.GEMINI_DEVELOPER,
       exactModelId = model.id,
       semanticOperationId = "text-conversation",
+      routeId = adapter?.routeId,
       modelCapability = CloudCapabilityEvidence(
         CloudEvidenceStatus.VERIFIED,
         exactModelIdentity = "GEMINI_DEVELOPER:gemini-test",
@@ -76,6 +77,7 @@ class CloudSemanticOperationResolverTest {
       provider = CloudProvider.GEMINI_DEVELOPER,
       exactModelId = "gemini-previous",
       semanticOperationId = "text-conversation",
+      routeId = GalleryAdapterRegistry.default.contract(CloudProvider.GEMINI_DEVELOPER, "text-conversation")?.routeId,
       modelCapability = CloudCapabilityEvidence(CloudEvidenceStatus.VERIFIED, explanation = "stale"),
       providerOperation = CloudCapabilityEvidence(CloudEvidenceStatus.VERIFIED, explanation = "stale"),
       adapter = GalleryAdapterRegistry.default.contract(CloudProvider.GEMINI_DEVELOPER, "text-conversation"),
