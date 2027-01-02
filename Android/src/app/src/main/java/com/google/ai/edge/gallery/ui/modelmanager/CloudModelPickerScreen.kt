@@ -102,7 +102,7 @@ fun CloudModelPickerScreen(
   val state by viewModel.uiState.collectAsState()
   val context = LocalContext.current
   val googleAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
-  val cloudPlatformReadScope = remember { Scope(GOOGLE_CLOUD_READ_ONLY_SCOPE) }
+  val googleCloudReadOnlyScopes = remember { REQUIRED_GOOGLE_CLOUD_READ_ONLY_SCOPES.map(::Scope) }
   var googleAuthorizationInProgress by remember { mutableStateOf(false) }
   val googleCloudAuthorizationLauncher = rememberLauncherForActivityResult(
     ActivityResultContracts.StartIntentSenderForResult(),
@@ -111,7 +111,7 @@ fun CloudModelPickerScreen(
     if (result.resultCode == Activity.RESULT_OK && result.data != null) {
       try {
         val authorization = googleAuthorizationClient.getAuthorizationResultFromIntent(result.data!!)
-        if (GOOGLE_CLOUD_READ_ONLY_SCOPE in authorization.grantedScopes) {
+        if (hasRequiredGoogleCloudReadOnlyScopes(authorization.grantedScopes)) {
           val accessToken = authorization.accessToken
           if (!accessToken.isNullOrBlank()) viewModel.verifyGeminiCloudProject(accessToken)
           else viewModel.reportGoogleCloudAuthorizationError("Google authorization returned no access token.")
@@ -221,7 +221,7 @@ fun CloudModelPickerScreen(
         onClick = {
           googleAuthorizationInProgress = true
           val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(cloudPlatformReadScope))
+            .setRequestedScopes(googleCloudReadOnlyScopes)
             .build()
           googleAuthorizationClient.authorize(request)
             .addOnSuccessListener { authorization ->
@@ -235,7 +235,7 @@ fun CloudModelPickerScreen(
                   googleAuthorizationInProgress = false
                   viewModel.reportGoogleCloudAuthorizationError("Google did not provide a consent resolution.")
                 }
-              } else if (GOOGLE_CLOUD_READ_ONLY_SCOPE in authorization.grantedScopes) {
+              } else if (hasRequiredGoogleCloudReadOnlyScopes(authorization.grantedScopes)) {
                 googleAuthorizationInProgress = false
                 val accessToken = authorization.accessToken
                 if (!accessToken.isNullOrBlank()) viewModel.verifyGeminiCloudProject(accessToken)
@@ -446,8 +446,6 @@ fun CloudModelPickerScreen(
     )
   }
 }
-
-private const val GOOGLE_CLOUD_READ_ONLY_SCOPE = "https://www.googleapis.com/auth/cloud-platform.read-only"
 
 private fun CloudAccountVerificationStatus.displayLabel(): String = when (this) {
   CloudAccountVerificationStatus.VERIFIED -> "Verified"
