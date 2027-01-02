@@ -177,6 +177,7 @@ import com.google.ai.edge.gallery.ui.common.chat.SharedChatTimeline
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatScreenShell
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTopBar
 import com.google.ai.edge.gallery.ui.common.chat.CloudChatEmptyConversationState
+import com.google.ai.edge.gallery.ui.common.chat.AudioScribeEmptyState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatErrorState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageHeader
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBubble
@@ -216,8 +217,31 @@ internal fun isCloudNativeCommandsEnabled(
 internal fun cloudChatEntryPointForTask(taskId: String): CloudGalleryInterface? = when (taskId) {
   BuiltInTaskId.LLM_CHAT -> CloudGalleryInterface.AI_CHAT
   BuiltInTaskId.LLM_AGENT_CHAT -> CloudGalleryInterface.AGENT_CHAT
+  BuiltInTaskId.LLM_ASK_IMAGE -> CloudGalleryInterface.ASK_IMAGE
+  BuiltInTaskId.LLM_ASK_AUDIO -> CloudGalleryInterface.AUDIO_SCRIBE
+  BuiltInTaskId.VIDEO_MOMENT_FINDER -> CloudGalleryInterface.VIDEO_MOMENT
   else -> null
 }
+
+internal fun cloudAttachmentOperationChoices(
+  attachmentModalities: Set<com.google.ai.edge.gallery.data.cloud.ModelModality>,
+  supportedOperations: Set<CloudOperation>,
+): List<CloudOperation> {
+  if (attachmentModalities.size != 1) return emptyList()
+  val modality = attachmentModalities.single()
+  return CloudOperation.entries.filter { operation ->
+    operation.inputModality == modality && operation in supportedOperations
+  }
+}
+
+/**
+ * A sole verified operation is selected automatically. When multiple operations are supported,
+ * the user must choose explicitly; an unrelated previous selection is never reused.
+ */
+internal fun resolveCloudAttachmentOperation(
+  selectedOperation: CloudOperation,
+  choices: List<CloudOperation>,
+): CloudOperation? = selectedOperation.takeIf { it in choices } ?: choices.singleOrNull()
 
 internal fun cloudAttachmentMimeTypeIsSupported(
   mimeType: String,
@@ -364,8 +388,11 @@ fun CloudChatScreen(
   }
   val dataStoreRepository = checkNotNull(viewModel.dataStoreRepository)
   val modelOperationSupport = CloudOperationProjection.project(selection.model).operationSupport
+  val supportedGalleryOperations = modelOperationSupport
+    .filterValues { it.gallerySupported }
+    .keys
   val supportedAttachmentModalities = CloudOperation.entries
-    .filter { modelOperationSupport[it]?.gallerySupported == true }
+    .filter { it in supportedGalleryOperations }
     .mapNotNull { it.inputModality }
     .toSet()
   val attachmentMimeTypes = selection.model.capabilities.attachmentMimeTypes().filter { mimeType ->
@@ -681,20 +708,23 @@ fun CloudChatScreen(
     val attachmentModalities = selectedAttachments.mapNotNull {
       attachmentModalityForMimeType(it.mimeType)
     }.toSet()
+    val operationChoices = cloudAttachmentOperationChoices(
+      attachmentModalities,
+      supportedGalleryOperations,
+    )
     val requestedOperation = if (selectedAttachments.isEmpty()) {
       CloudOperation.TEXT_CONVERSATION
     } else {
-      selectedCloudOperation.takeIf { operation ->
-        attachmentModalities.size == 1 &&
-          operation.inputModality == attachmentModalities.single() &&
-          modelOperationSupport[operation]?.gallerySupported == true
-      }
+      resolveCloudAttachmentOperation(selectedCloudOperation, operationChoices)
     }
     if (requestedOperation == null) {
-      cloudAttachmentError = if (attachmentModalities.size != 1) {
-        "Choose attachments from one media type at a time, then select an explicitly supported operation. No request was sent."
-      } else {
-        "Select a supported operation for the attached media before sending. No request was sent."
+      cloudAttachmentError = when {
+        attachmentModalities.size != 1 ->
+          "Choose attachments from one media type at a time. No request was sent."
+        operationChoices.isEmpty() ->
+          "This model has no verified Gallery operation for the attached media type. No request was sent."
+        else ->
+          "Select one of the supported operations for the attached media before sending. No request was sent."
       }
       return@send
     }
@@ -1001,7 +1031,19 @@ fun CloudChatScreen(
           )
         }
         if (messages.isEmpty()) {
-          if (initialized || initializationError == null) {
+          if (task.id == BuiltInTaskId.LLM_ASK_AUDIO) {
+            when {
+              initialized -> AudioScribeEmptyState(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+              )
+              initializationError == null -> SharedChatLoadingState(
+                title = "Preparing Audio Scribe",
+                description = "Preparing ${selection.model.displayName} and restoring your conversation.",
+                modifier = Modifier.padding(horizontal = 24.dp),
+              )
+              else -> Spacer(modifier = Modifier.weight(1f))
+            }
+          } else if (initialized || initializationError == null) {
             CloudChatEmptyConversationState(
               modelName = selection.model.displayName,
               isAgentChat = task.id == BuiltInTaskId.LLM_AGENT_CHAT,
@@ -1313,12 +1355,14 @@ fun CloudChatScreen(
           val modalities = pendingCloudAttachments.mapNotNull {
             attachmentModalityForMimeType(it.mimeType)
           }.toSet()
-          val operationChoices = if (modalities.size == 1) {
-            CloudOperation.entries.filter { operation ->
-              operation.inputModality == modalities.single() &&
-                modelOperationSupport[operation]?.gallerySupported == true
-            }
-          } else emptyList()
+          val operationChoices = cloudAttachmentOperationChoices(
+            modalities,
+            supportedGalleryOperations,
+          )
+          val resolvedOperation = resolveCloudAttachmentOperation(
+            selectedCloudOperation,
+            operationChoices,
+          )
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1332,8 +1376,8 @@ fun CloudChatScreen(
                   !uiState.inProgress && !uiState.isResettingSession,
               ) {
                 Text(
-                  operationChoices.firstOrNull { it == selectedCloudOperation }?.label()
-                    ?: "Select supported operation"
+                  resolvedOperation?.label()
+                    ?: if (operationChoices.isEmpty()) "No supported operation" else "Select supported operation"
                 )
               }
               DropdownMenu(
