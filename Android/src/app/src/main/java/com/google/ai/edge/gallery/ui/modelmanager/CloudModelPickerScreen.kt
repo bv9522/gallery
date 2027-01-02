@@ -314,6 +314,13 @@ fun CloudModelPickerScreen(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          if (provider == CloudProvider.OPENROUTER) {
+            Text(
+              "Gallery disables known add-ons per request. OpenRouter account-level \"Prevent overrides\" settings can still force them; Gallery cannot inspect that setting.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
     }
