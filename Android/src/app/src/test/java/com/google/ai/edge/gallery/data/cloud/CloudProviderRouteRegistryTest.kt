@@ -21,6 +21,69 @@ import org.junit.Test
 
 class CloudProviderRouteRegistryTest {
   @Test
+  fun semanticOnlyRoutesAndAdaptersDoNotRequireLegacyOperationEnum() {
+    val providerRoute = ProviderOperationDefinition(
+      provider = CloudProvider.OPENROUTER,
+      endpointTemplate = "https://api.example/v1/image/ocr",
+      streamingEndpointTemplate = null,
+      requiredHeaders = setOf("Authorization"),
+      requestFormat = "OCR request",
+      responseFormat = "OCR response",
+      evidenceSource = "https://example.invalid/ocr",
+      lifecycle = "single response",
+      semanticOperationId = "image-ocr",
+      routeId = "ocr-route",
+    )
+    val adapter = GalleryAdapterContract(
+      provider = CloudProvider.OPENROUTER,
+      modelMatchingRule = "Exact model ID",
+      endpointSelection = "Exact semantic route",
+      httpMethod = "POST",
+      requiredHeaders = setOf("Authorization"),
+      requestSerialization = "OCR serializer",
+      inputRequirements = setOf(ModelModality.IMAGE),
+      contentFormatting = "Image bytes",
+      responseParsing = "OCR text parser",
+      resultDelivery = "Structured OCR text",
+      streamingOrAsyncLifecycle = "Single response",
+      errorHandling = "Normalized",
+      cancellationBehavior = "Cancellation propagates",
+      authenticationRequirement = "Configured key",
+      consentRequirement = "Existing consent",
+      costRequirement = "Existing cost gate",
+      implementationStatus = GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED,
+      testCoverage = emptySet(),
+      evidenceSources = listOf("https://example.invalid/ocr"),
+      semanticOperationId = "image-ocr",
+      routeId = "ocr-route",
+    )
+    val providers = ProviderOperationRegistry(listOf(providerRoute))
+    val adapters = GalleryAdapterRegistry(listOf(adapter))
+
+    assertEquals(null, providers.definition(CloudProvider.OPENROUTER, "image-ocr")?.operation)
+    assertEquals(null, adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.operation)
+    assertEquals("ocr-route", providers.definition(CloudProvider.OPENROUTER, "image-ocr")?.routeId)
+    assertEquals("ocr-route", adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.routeId)
+    assertEquals(
+      "https://api.example/v1/image/ocr",
+      cloudOperationEndpoint(
+        provider = CloudProvider.OPENROUTER,
+        semanticOperationId = "image-ocr",
+        modelId = "openai/example",
+        streaming = false,
+        adapters = adapters,
+        providerOperations = providers,
+        routeId = "ocr-route",
+      ).let { if (adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.completeAndTested == true) it else null }
+        ?: run {
+          // A partial adapter is intentionally not dispatchable; registry identity is still resolvable.
+          assertEquals(false, adapters.contract(CloudProvider.OPENROUTER, "image-ocr")?.completeAndTested)
+          null
+        },
+    )
+  }
+
+  @Test
   fun providerRegistryRetainsMultipleRoutesForOneSemanticOperation() {
     val chat = providerRoute("chat-route", "https://api.example/v1/chat/completions")
     val responses = providerRoute("responses-route", "https://api.example/v1/responses")
