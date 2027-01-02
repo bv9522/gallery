@@ -612,6 +612,13 @@ data: [DONE]
       assertTrue(capturedBody.contains("data:application/pdf;base64,AQI="))
       assertTrue(capturedBody.contains("\"id\":\"file-parser\""))
       assertTrue(capturedBody.contains("\"engine\":\"cloudflare-ai\""))
+      assertTrue(capturedBody.contains("\"id\":\"web\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"response-healing\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"alignment\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"armor\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"pareto-router\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"context-compression\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"fusion\",\"enabled\":false"))
       assertTrue(!capturedBody.contains("mistral-ocr"))
     } finally {
       client.close()
@@ -1178,6 +1185,8 @@ data: [DONE]
       )
       assertEquals("Paid route authorized.", result.text)
       assertTrue(capturedBody.contains("\"allow_fallbacks\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"web\",\"enabled\":false"))
+      assertTrue(capturedBody.contains("\"id\":\"file-parser\",\"enabled\":false"))
       assertTrue(!capturedBody.contains("\"max_price\""))
       assertEquals(1, inferenceAttempts)
     } finally {
