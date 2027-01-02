@@ -3001,3 +3001,6 @@ The full audit ledger and owner-finding reconciliation are in `docs/CLOUD_MODEL_
 
 
 **Additional Gemini authorization correction:** Cloud Billing `projects.getBillingInfo` does not list `cloud-platform.read-only` as an accepted scope. Gallery now requests both supported least-privilege scopes: `cloud-platform.read-only` for API Keys Lookup/GetKey and Service Usage, and `cloud-billing.readonly` for Cloud Billing. Both grants are checked before verification; the broad `cloud-platform` scope is not requested. A focused scope-policy test was added but not run.
+
+
+**Additional Registry provenance correction:** Registry pricing freshness now uses the preserved enrichment `research_as_of` date (UTC), not the provider catalog-capture timestamp, when field-level evidence has no timestamp. Provider capture remains a separate observation for catalog/listing reconciliation. Missing or invalid research dates fail closed; accepted correction events use their own change timestamp. Regression coverage was added.
