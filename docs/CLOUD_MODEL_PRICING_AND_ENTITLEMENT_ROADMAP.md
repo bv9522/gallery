@@ -323,7 +323,7 @@ Implemented on `feature/cloud-pricing-entitlement-p4`, branched directly from th
 - `Android/src/app/src/androidTest/java/com/google/ai/edge/gallery/ui/modelmanager/CloudModelPickerPricingFilterInstrumentedTest.kt`
 
 **Added/extended test coverage (committed, NOT executed):**
-- Five new JVM tests cover exactly two Pricing options, OpenRouter static `:free` and dual-tier Free filtering, paid-only and dual-tier Paid filtering with verified entitlement plus consent, Gemini billing-disabled Free eligibility, and mutually exclusive Free/Paid selection.
+- Six new JVM tests cover exactly two Pricing options, OpenRouter static `:free` and dual-tier Free filtering, paid-only and dual-tier Paid filtering with verified entitlement plus consent, Gemini billing-disabled Free eligibility, Gemini billing-enabled Paid eligibility with consent, and mutually exclusive Free/Paid selection.
 - Two new Compose instrumented tests cover the visible Free/Paid-only filter options and dual-tier placement in Free versus Paid.
 - Two existing JVM filter tests were updated for the new two-choice semantics and effective-tier routing.
 - Tests, compile, build, workflow, APK, and device validation have NOT been run. No live provider request or paid inference was performed. Validation remains deferred to the agreed consolidated end-of-slice validation phase.
