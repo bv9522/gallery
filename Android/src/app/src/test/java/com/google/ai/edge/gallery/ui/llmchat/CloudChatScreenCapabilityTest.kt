@@ -10,6 +10,7 @@ import com.google.ai.edge.gallery.agent.Attachment
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.delay
@@ -20,12 +21,63 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class CloudChatScreenCapabilityTest {
   @Test
-  fun onlyAiChatAndAgentChatHaveCloudChatScreenEntryPoints() {
+  fun allFiveCloudInterfacesHaveTaskEntryPoints() {
     assertEquals(CloudGalleryInterface.AI_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_CHAT))
     assertEquals(CloudGalleryInterface.AGENT_CHAT, cloudChatEntryPointForTask(BuiltInTaskId.LLM_AGENT_CHAT))
-    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_IMAGE))
-    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_AUDIO))
-    assertEquals(null, cloudChatEntryPointForTask(BuiltInTaskId.VIDEO_MOMENT_FINDER))
+    assertEquals(CloudGalleryInterface.ASK_IMAGE, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_IMAGE))
+    assertEquals(CloudGalleryInterface.AUDIO_SCRIBE, cloudChatEntryPointForTask(BuiltInTaskId.LLM_ASK_AUDIO))
+    assertEquals(CloudGalleryInterface.VIDEO_MOMENT, cloudChatEntryPointForTask(BuiltInTaskId.VIDEO_MOMENT_FINDER))
+  }
+
+  @Test
+  fun imageAttachmentAutomaticallySelectsItsSingleVerifiedOperation() {
+    val choices = cloudAttachmentOperationChoices(
+      setOf(ModelModality.IMAGE),
+      setOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_UNDERSTANDING),
+    )
+    assertEquals(
+      listOf(com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_UNDERSTANDING),
+      choices,
+    )
+    assertEquals(
+      com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_UNDERSTANDING,
+      resolveCloudAttachmentOperation(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.TEXT_CONVERSATION,
+        choices,
+      ),
+    )
+  }
+
+  @Test
+  fun multipleAttachmentOperationsRequireAnExplicitChoice() {
+    val choices = cloudAttachmentOperationChoices(
+      setOf(ModelModality.IMAGE),
+      setOf(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_UNDERSTANDING,
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_EDITING,
+      ),
+    )
+    assertEquals(2, choices.size)
+    assertNull(
+      resolveCloudAttachmentOperation(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.TEXT_CONVERSATION,
+        choices,
+      ),
+    )
+    assertEquals(
+      com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_EDITING,
+      resolveCloudAttachmentOperation(
+        com.google.ai.edge.gallery.data.cloud.CloudOperation.IMAGE_EDITING,
+        choices,
+      ),
+    )
+  }
+
+  @Test
+  fun unsupportedAttachmentMediaHasNoSelectableOperation() {
+    assertTrue(
+      cloudAttachmentOperationChoices(setOf(ModelModality.IMAGE), emptySet()).isEmpty()
+    )
   }
 
   @Test
