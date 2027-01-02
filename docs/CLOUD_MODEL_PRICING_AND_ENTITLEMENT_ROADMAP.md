@@ -453,6 +453,7 @@ This is a source-level audit, not live provider acceptance or a claim that every
 
 **Production source**
 - `CloudAccountEntitlementRepository.kt` — imported the Ktor response reader used by the entitlement check.
+- `GoogleCloudAuthorizationScopes.kt` — defines the two least-privilege read-only scopes and grant validation.
 - `GoogleCloudGeminiBillingRepository.kt` — fetches exact API-key metadata with GetKey before trusting API-target restrictions.
 - `CloudFieldEvidenceFreshness.kt` — expires stale normalized auxiliary pricing dimensions while retaining source provenance.
 - `OpenRouterFreePricingGuard.kt` — rejects stale, missing, or future-dated auxiliary price evidence relevant to the requested Free operation.
@@ -463,6 +464,7 @@ This is a source-level audit, not live provider acceptance or a claim that every
 - `CloudFieldEvidenceFreshnessTest.kt`
 - `OpenRouterFreePricingGuardTest.kt`
 - `CloudModelPickerUiStateViewModelTest.kt` (new)
+- `GoogleCloudAuthorizationScopesTest.kt` (new)
 
 **Documentation**
 - `CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`
@@ -482,6 +484,7 @@ A comprehensive source inspection identified three implementation defects and co
 1. **P1/P5 stale auxiliary pricing:** stale published pricing changed the main classification to UNKNOWN but retained normalized auxiliary rates. The OpenRouter Free guard could therefore treat an old zero-valued cache/reasoning/audio/media rate as current. Stale normalized auxiliary rates and related normalized price metadata now expire with the published pricing observation while the original source pricing JSON remains preserved for audit. The Free guard independently checks freshness for any auxiliary price dimension relevant to the requested operation; stale, missing, or future-dated relevant auxiliary pricing fails closed. Irrelevant modality-specific stale prices do not block unrelated text operations.
 2. **P2 Gemini API-key restrictions:** the API Keys `keys.lookupKey` response contains only the owning project (`parent`) and resource (`name`); it does not contain the key's restrictions. The verifier previously read restrictions from the wrong response and could report them as allowed without having inspected them. It now calls read-only `keys.get` for the exact resource, verifies the returned resource name, and inspects API-target restrictions there. Failure or malformed metadata leaves paid access UNKNOWN. The authorizing identity now also requires `apikeys.keys.get`.
 3. **P2 source compilation:** `CloudAccountEntitlementRepository` called Ktor's `bodyAsText()` extension without importing it. Added the missing import.
+4. **P2 OAuth scopes:** Cloud Billing `projects.getBillingInfo` does not list `cloud-platform.read-only` as an accepted scope. The Picker now requests both `cloud-platform.read-only` (API Keys/Service Usage) and `cloud-billing.readonly` (Cloud Billing), and verifies both grants before proceeding. The broader `cloud-platform` scope is not requested.
 
 Regression coverage was added/updated for stale/undated auxiliary pricing, modality-specific freshness behavior, and the LookupKey → GetKey → Billing → Service Usage sequence. These tests remain committed but unexecuted under the end-of-slice validation hold.
 
