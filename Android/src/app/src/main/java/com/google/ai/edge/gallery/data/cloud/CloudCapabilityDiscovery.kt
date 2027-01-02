@@ -252,6 +252,50 @@ class CloudCapabilityDiscoveryEngine(
 ) {
   fun discover(model: CloudModel, operation: CloudOperation): CloudOperationDiscovery {
     val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
+    if (model.provider == CloudProvider.OPENROUTER && model.id.equals("openrouter/free", ignoreCase = true)) {
+      val textChatOperation = operation in setOf(
+        CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
+      )
+      val adapter = adapters.contract(model.provider, operation)
+      val adapterReady = adapter?.completeAndTested == true
+      val supported = textChatOperation && adapterReady
+      val sources = listOf(
+        "https://openrouter.ai/docs/guides/routing/routers/free-router",
+        "https://openrouter.ai/docs/guides/routing/model-variants/free",
+      )
+      val modelEvidence = CloudCapabilityEvidence(
+        status = if (textChatOperation) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNSUPPORTED,
+        exactModelIdentity = identity,
+        sources = sources,
+        explanation = if (textChatOperation) {
+          "OpenRouter documents the dynamic Free Models Router for text chat; Gallery intentionally limits this synthetic route to text-only operations."
+        } else {
+          "Gallery has not established this dynamic route for the requested specialized operation."
+        },
+      )
+      val providerEvidence = CloudCapabilityEvidence(
+        status = if (textChatOperation) CloudEvidenceStatus.VERIFIED else CloudEvidenceStatus.UNSUPPORTED,
+        exactModelIdentity = identity,
+        sources = sources,
+        explanation = "OpenRouter documents openrouter/free as a dynamic free-model router; it is not a static model catalog identity.",
+      )
+      val accountAccess = accountAccessEvidence(model, identity)
+      return CloudOperationDiscovery(
+        provider = model.provider,
+        exactModelId = model.id,
+        operation = operation,
+        modelCapability = modelEvidence,
+        providerOperation = providerEvidence,
+        adapter = adapter,
+        accountAccess = accountAccess,
+        eligible = supported,
+        reasons = if (supported) listOf(
+          "The dynamic Free Models Router is eligible for Gallery text chat through the tested Chat Completions adapter only."
+        ) else listOf(
+          "The dynamic Free Models Router is limited to text chat; the exact Gallery operation adapter is not eligible."
+        ),
+      )
+    }
     val staleEvidence = model.operationEvidenceModelIdentity?.let { owner -> identity != null && owner != identity } == true
     val evidence = if (staleEvidence) {
       CloudCapabilityEvidence(CloudEvidenceStatus.UNKNOWN, identity,
