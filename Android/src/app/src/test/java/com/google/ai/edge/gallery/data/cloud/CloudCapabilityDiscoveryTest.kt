@@ -96,6 +96,18 @@ class CloudCapabilityDiscoveryTest {
       )
     }
     assertEquals(CloudEvidenceStatus.VERIFIED, results.getValue(CloudGalleryInterface.AGENT_CHAT).functionCallingEvidence?.status)
+    assertEquals(
+      setOf(CloudOperation.IMAGE_UNDERSTANDING, CloudOperation.IMAGE_EDITING, CloudOperation.IMAGE_GENERATION),
+      results.getValue(CloudGalleryInterface.ASK_IMAGE).operationResults.map { it.operation }.toSet(),
+    )
+    assertEquals(
+      setOf(CloudOperation.AUDIO_TRANSCRIPTION, CloudOperation.AUDIO_EDITING, CloudOperation.AUDIO_GENERATION),
+      results.getValue(CloudGalleryInterface.AUDIO_SCRIBE).operationResults.map { it.operation }.toSet(),
+    )
+    assertEquals(
+      setOf(CloudOperation.VIDEO_ANALYSIS, CloudOperation.VIDEO_EDITING, CloudOperation.VIDEO_GENERATION),
+      results.getValue(CloudGalleryInterface.VIDEO_MOMENT).operationResults.map { it.operation }.toSet(),
+    )
   }
 
   @Test
