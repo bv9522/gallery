@@ -39,6 +39,16 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun audioScribeCanOfferImageAttachmentWhenExactModelSupportsBothModalities() {
+    val multimodal = model(
+      modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO),
+    )
+
+    assertTrue(engine.discoverInterface(multimodal, CloudGalleryInterface.AUDIO_SCRIBE).eligible)
+    assertTrue(engine.discover(multimodal, CloudOperation.IMAGE_UNDERSTANDING).eligible)
+  }
+
+  @Test
   fun mediaChatInterfacesRequireBothTextConversationAndTheirMediaOperation() {
     val audioOnly = model(modalities = setOf(ModelModality.AUDIO))
     val result = engine.discoverInterface(audioOnly, CloudGalleryInterface.AUDIO_SCRIBE)
