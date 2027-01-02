@@ -281,7 +281,11 @@ class CloudCapabilityDiscoveryEngine(
   private val adapters: GalleryAdapterRegistry = GalleryAdapterRegistry.default,
   private val nowEpochMillis: () -> Long = System::currentTimeMillis,
 ) {
-  fun discover(model: CloudModel, operation: CloudOperation): CloudOperationDiscovery {
+  fun discover(
+    model: CloudModel,
+    operation: CloudOperation,
+    routeId: String? = null,
+  ): CloudOperationDiscovery {
     val identity = model.id.takeIf(String::isNotBlank)?.let { "${model.provider}:$it" }
     if (model.provider == CloudProvider.OPENROUTER &&
       model.id.equals("openrouter/free", ignoreCase = true) &&
@@ -290,7 +294,8 @@ class CloudCapabilityDiscoveryEngine(
       val textChatOperation = operation in setOf(
         CloudOperation.TEXT_CONVERSATION, CloudOperation.TEXT_ANALYSIS, CloudOperation.TEXT_GENERATION,
       )
-      val adapter = adapters.contract(model.provider, operation)
+      val adapter = if (routeId == null) adapters.contract(model.provider, operation)
+        else adapters.contract(model.provider, operation, routeId)
       val adapterReady = adapter?.completeAndTested == true
       val supported = textChatOperation && adapterReady
       val sources = listOf(
@@ -335,11 +340,14 @@ class CloudCapabilityDiscoveryEngine(
       CloudCapabilityEvidence(CloudEvidenceStatus.UNKNOWN, identity,
         explanation = "Cached operation evidence belongs to a different exact model identity and was rejected.")
     } else modelOperationEvidence(model, operation, identity)
+    val providerDefinition = if (routeId == null) providers.definition(model.provider, operation)
+      else providers.definition(model.provider, operation, routeId)
     val providerEvidence = if (staleEvidence) {
       CloudCapabilityEvidence(CloudEvidenceStatus.UNKNOWN, identity,
         explanation = "Provider evidence was rejected because the cached model identity changed.")
-    } else providerOperationEvidence(model, operation, identity, evidence)
-    val adapter = adapters.contract(model.provider, operation)
+    } else providerOperationEvidence(model, operation, identity, evidence, providerDefinition)
+    val adapter = if (routeId == null) adapters.contract(model.provider, operation)
+      else adapters.contract(model.provider, operation, routeId)
     val adapterStatus = when {
       adapter == null -> GalleryAdapterImplementationStatus.NOT_IMPLEMENTED
       adapter.completeAndTested -> GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
@@ -482,15 +490,15 @@ class CloudCapabilityDiscoveryEngine(
     operation: CloudOperation,
     identity: String?,
     modelEvidence: CloudCapabilityEvidence,
+    definition: ProviderOperationDefinition?,
   ): CloudCapabilityEvidence {
-    val definition = providers.definition(model.provider, operation)
-      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Provider Operation Registry has no exact operation contract.")
+    definition ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Provider Operation Registry has no exact operation/route contract.")
     if (identity == null) return evidence(CloudEvidenceStatus.UNKNOWN, identity, listOf(definition.evidenceSource), "Exact model ID is missing.")
     if (definition.endpointTemplate.isNullOrBlank()) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, listOf(definition.evidenceSource), "Provider documentation does not establish a routable operation contract.")
     }
     if (model.provider == CloudProvider.OPENROUTER) {
-      val endpointEvidence = openRouterEndpointEvidence(model, operation, identity)
+      val endpointEvidence = openRouterEndpointEvidence(model, operation, identity, definition)
       if (endpointEvidence.status != CloudEvidenceStatus.VERIFIED) return endpointEvidence
       if (modelEvidence.status != CloudEvidenceStatus.VERIFIED) {
         return evidence(
@@ -583,6 +591,7 @@ class CloudCapabilityDiscoveryEngine(
     model: CloudModel,
     operation: CloudOperation,
     identity: String?,
+    route: ProviderOperationDefinition,
   ): CloudCapabilityEvidence {
     val metadata = model.registryMetadata
       ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, explanation = "Exact-model OpenRouter endpoint metadata is missing.")
@@ -614,9 +623,20 @@ class CloudCapabilityDiscoveryEngine(
     if (listedMethods.distinct().size != listedMethods.size || parameters.distinct().size != parameters.size) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Duplicate endpoint or parameter claims make exact-model API evidence ambiguous.")
     }
-    if (!operation.isOpenRouterChatCompletionsOperation()) {
+    val routePath = route.endpointTemplate
+      ?.substringAfter("openrouter.ai", "")
+      ?.substringBefore("?")
+      ?.takeIf { it.startsWith("$OPENROUTER_API_PREFIX/") }
+      ?: return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+        "The selected OpenRouter route has no recognized API path.")
+    val routeSupportsOperation = when (routePath) {
+      "$OPENROUTER_API_PREFIX/chat/completions" -> operation.isOpenRouterChatCompletionsOperation()
+      "$OPENROUTER_API_PREFIX/embeddings" -> operation == CloudOperation.EMBEDDINGS
+      else -> false
+    }
+    if (!routeSupportsOperation) {
       return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
-        "OpenRouter Chat Completions cannot establish the requested specialized generation/analysis route.")
+        "The selected OpenRouter route $routePath does not have a registered contract for ${operation.label()}.")
     }
     val requiredModalities = requiredModalities(operation)
     if (!requiredModalities.first.all { it in model.capabilities.inputModalities } ||
@@ -625,29 +645,24 @@ class CloudCapabilityDiscoveryEngine(
       return evidence(CloudEvidenceStatus.UNSUPPORTED, identity, sources,
         "Exact-model modalities do not establish ${operation.label()} on OpenRouter Chat Completions.")
     }
-    val interactiveEndpoint = "$OPENROUTER_API_PREFIX/chat/completions"
-    if (interactiveEndpoint !in listedMethods) {
-      val reason = if ("$OPENROUTER_API_PREFIX/batches" in listedMethods) {
-        "Exact model is listed for the asynchronous /api/v1/batches route, not interactive /api/v1/chat/completions."
-      } else {
-        "Exact-model evidence does not establish interactive /api/v1/chat/completions exposure."
-      }
-      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, reason)
+    if (routePath !in listedMethods) {
+      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+        "Exact-model endpoint evidence does not list the selected route $routePath.")
     }
-    // Chat request messages are intrinsic to this route. Additionally require at least one
-    // exact-model parameter that this adapter can preserve or honor; tools and response_format
-    // alone establish their own optional features but do not establish the base chat request.
-    // Keep this aligned with OpenRouterInferenceSource request serialization and the explicit
-    // supported_parameters contract for the base Gallery chat request.
-    val compatibleChatParameters = setOf("max_tokens", "max_completion_tokens", "temperature", "top_p")
-    if (parameters.none { it in compatibleChatParameters }) {
-      return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources, "Interactive Chat Completions is listed, but no exact-model supported parameter establishes a Gallery-compatible request.")
+    if (routePath == "$OPENROUTER_API_PREFIX/chat/completions") {
+      // Chat request messages are intrinsic to this route. Additionally require at least one
+      // exact-model parameter that this adapter can preserve or honor.
+      val compatibleChatParameters = setOf("max_tokens", "max_completion_tokens", "temperature", "top_p")
+      if (parameters.none { it in compatibleChatParameters }) {
+        return evidence(CloudEvidenceStatus.UNKNOWN, identity, sources,
+          "Interactive Chat Completions is listed, but no exact-model supported parameter establishes a Gallery-compatible request.")
+      }
     }
     return evidence(
       CloudEvidenceStatus.VERIFIED,
       identity,
       sources,
-      "Exact-model evidence lists interactive /api/v1/chat/completions and compatible supported parameters for ${operation.label()}.",
+      "Exact-model evidence lists selected route $routePath for ${operation.label()}.",
     )
   }
 
