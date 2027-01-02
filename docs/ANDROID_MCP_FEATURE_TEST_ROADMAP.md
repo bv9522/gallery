@@ -2977,3 +2977,24 @@ The static audit found the shared Picker and reviewed Cloud dispatch paths consi
 4. Any APK/device visual acceptance and live provider tests, only after separate owner approval.
 
 No builds, tests, workflows, APK operations, device actions, live provider requests, or paid inference were performed as part of P6. No buttons or controls were changed.
+
+
+### P1–P6 final cross-slice audit addendum — 2027-01-01
+
+The full audit ledger and owner-finding reconciliation are in `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_ROADMAP.md`; the Registry contract is in `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`.
+
+**P6 corrections committed after the first static pass:**
+- Stale published pricing now expires normalized auxiliary rate fields. The OpenRouter Free guard checks freshness of relevant auxiliary dimensions and blocks stale, missing, or future-dated relevant price evidence while leaving unrelated modality-only charges from blocking text requests.
+- Gemini API-key restriction checks now use API Keys `keys.get` after `keys.lookupKey`. LookupKey returns only the owning project and key resource name; Gallery verifies the exact resource and reads restrictions from GetKey. The read-only OAuth identity also needs `apikeys.keys.get`.
+- Added the missing Ktor `bodyAsText` extension import in the provider entitlement repository.
+- Picker provider selection now lives in the NavBackStack-scoped state holder, fixing loss of the user's current Gemini/OpenRouter catalog when the Picker screen is recreated while its back-stack entry remains.
+
+**Owner visual-inspection reconciliation:**
+1. Video Moment Cloud Model button: previously visually confirmed present.
+2. Gemini Free pricing: 29 Gemini enrichment records have `FREE_TIER_AVAILABLE` evidence. The effective Free tier still requires fresh verified project-billing-disabled evidence; owner Google OAuth/IAM setup remains open.
+3. Cloud image attachment operation selection in AI Chat/Audio Scribe: remains OPEN as a screen-level issue. Transport tests exist, but the reported UI selection defect has not been closed by P1–P6.
+4. Picker catalog restoration: corrected in P6 with state-holder persistence and a new regression test.
+5. OpenRouter Video Moment catalog: remains OPEN. `CloudCapabilityDiscovery.discoverInterface` and its tests currently mark only AI Chat and Agent Chat as wired Cloud interfaces; Ask Image, Audio Scribe, and Video Moment remain ineligible. A visible Video Moment button alone does not establish Cloud model exposure or dispatch integration.
+6. Audio Scribe Local/Cloud parity: remains OPEN; P1–P6 did not alter the Audio Scribe screens or prove visual parity.
+
+**Validation boundary:** no test, compilation, build, workflow, APK, device, live provider, or paid-inference validation was performed. All committed regression tests remain unexecuted pending the owner's consolidated validation approval. No buttons or controls were changed.
