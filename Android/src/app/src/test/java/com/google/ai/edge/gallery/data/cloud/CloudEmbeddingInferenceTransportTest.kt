@@ -16,6 +16,12 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,7 +30,7 @@ import org.junit.Test
 
 class CloudEmbeddingInferenceTransportTest {
   @Test
-  fun geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() {
+  fun geminiEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() = runBlocking {
     val adapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.GEMINI_DEVELOPER,
       "text-embedding",
@@ -33,6 +39,25 @@ class CloudEmbeddingInferenceTransportTest {
       CloudProvider.GEMINI_DEVELOPER,
       "text-embedding",
     )
+    var httpRequests = 0
+    var accountChecks = 0
+    val client = HttpClient(MockEngine {
+      httpRequests++
+      respond("{}", HttpStatusCode.OK, headersOf("Content-Type" to listOf("application/json")))
+    })
+    try {
+      val source = GeminiDeveloperEmbeddingInferenceSource(
+        client,
+        TestCredentials(CloudProvider.GEMINI_DEVELOPER),
+        CloudRuntimeAccountEligibilityChecker { _, _, _ -> accountChecks++; CapabilitySupport.SUPPORTED },
+      )
+      val failure = runCatching { source.embed(testRequest(CloudProvider.GEMINI_DEVELOPER)) }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(0, accountChecks)
+      assertEquals(0, httpRequests)
+    } finally {
+      client.close()
+    }
 
     assertNotNull(adapter)
     assertNotNull(route)
@@ -71,7 +96,7 @@ class CloudEmbeddingInferenceTransportTest {
   }
 
   @Test
-  fun openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() {
+  fun openRouterEmbeddingAdapterRemainsFailClosedUntilTransportTestsAreAccepted() = runBlocking {
     val adapter = GalleryAdapterRegistry.default.contract(
       CloudProvider.OPENROUTER,
       "text-embedding",
@@ -80,6 +105,25 @@ class CloudEmbeddingInferenceTransportTest {
       CloudProvider.OPENROUTER,
       "text-embedding",
     )
+    var httpRequests = 0
+    var accountChecks = 0
+    val client = HttpClient(MockEngine {
+      httpRequests++
+      respond("{}", HttpStatusCode.OK, headersOf("Content-Type" to listOf("application/json")))
+    })
+    try {
+      val source = OpenRouterEmbeddingInferenceSource(
+        client,
+        TestCredentials(CloudProvider.OPENROUTER),
+        CloudRuntimeAccountEligibilityChecker { _, _, _ -> accountChecks++; CapabilitySupport.SUPPORTED },
+      )
+      val failure = runCatching { source.embed(testRequest(CloudProvider.OPENROUTER)) }.exceptionOrNull()
+      assertTrue(failure is CloudProviderException)
+      assertEquals(0, accountChecks)
+      assertEquals(0, httpRequests)
+    } finally {
+      client.close()
+    }
 
     assertNotNull(adapter)
     assertNotNull(route)
@@ -87,5 +131,22 @@ class CloudEmbeddingInferenceTransportTest {
     assertTrue(adapter?.testCoverage?.any { it == GalleryAdapterTestCase.OPENROUTER_EMBEDDING_JSON } == true)
     assertEquals(GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED, adapter?.implementationStatus)
     assertFalse(adapter?.completeAndTested == true)
+  }
+
+  private fun testRequest(provider: CloudProvider) = CloudEmbeddingRequest(
+    model = CloudModel(
+      provider = provider,
+      id = if (provider == CloudProvider.GEMINI_DEVELOPER) "gemini-embedding-2" else "openai/text-embedding-3-small",
+      displayName = "Embedding test model",
+    ),
+    parts = listOf(CloudEmbeddingInputPart.Text("A small test input")),
+    paidOrUnknownAcknowledged = true,
+  )
+
+  private class TestCredentials(private val provider: CloudProvider) : CloudCredentialStore {
+    override fun getApiKey(provider: CloudProvider): String? =
+      if (provider == this.provider) "offline-test-key" else null
+    override fun setApiKey(provider: CloudProvider, apiKey: String) = Unit
+    override fun clearApiKey(provider: CloudProvider) = Unit
   }
 }
