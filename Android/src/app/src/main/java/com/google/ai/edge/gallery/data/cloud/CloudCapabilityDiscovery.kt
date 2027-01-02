@@ -363,12 +363,7 @@ class CloudCapabilityDiscoveryEngine(
     val required = when (interfaceId) {
       CloudGalleryInterface.AI_CHAT, CloudGalleryInterface.AGENT_CHAT ->
         listOf(CloudOperation.TEXT_CONVERSATION)
-      CloudGalleryInterface.ASK_IMAGE ->
-        listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.IMAGE_UNDERSTANDING)
-      CloudGalleryInterface.AUDIO_SCRIBE ->
-        listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.AUDIO_TRANSCRIPTION)
-      CloudGalleryInterface.VIDEO_MOMENT ->
-        listOf(CloudOperation.TEXT_CONVERSATION, CloudOperation.VIDEO_ANALYSIS)
+      else -> interfaceId.mediaOperations().toList()
     }
     val operationResults = required.map { discover(model, it) }
     val functionEvidence = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
@@ -377,7 +372,12 @@ class CloudCapabilityDiscoveryEngine(
     val functionAdapter = if (interfaceId == CloudGalleryInterface.AGENT_CHAT) {
       functionCallingAdapterStatus(model.provider)
     } else null
-    val eligible = operationResults.all { it.eligible } && when (interfaceId) {
+    val operationRequirementMet = if (interfaceId.mediaOperations().isNotEmpty()) {
+      operationResults.any { it.eligible }
+    } else {
+      operationResults.all { it.eligible }
+    }
+    val eligible = operationRequirementMet && when (interfaceId) {
       CloudGalleryInterface.AGENT_CHAT -> functionEvidence?.status == CloudEvidenceStatus.VERIFIED &&
         functionAdapter == GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED
       else -> true
@@ -399,7 +399,7 @@ class CloudCapabilityDiscoveryEngine(
       eligible = eligible,
       operationResults = operationResults,
       functionCallingEvidence = functionEvidence,
-      reasons = if (eligible) listOf("All interface-specific operation requirements are verified.") else reasons,
+      reasons = if (eligible) listOf("At least one required interface operation is verified and executable by Gallery.") else reasons,
     )
   }
 
