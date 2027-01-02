@@ -308,6 +308,26 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun entitlementFromReplacedCredentialCannotAuthorizeSelectedRoute() {
+    val selected = model().copy(
+      selectedAccountEntitlement = geminiEntitlement(billing = false),
+      selectedEffectiveTier = CloudEffectiveTier.FREE,
+      selectedCredentialFingerprint = "old-credential-fingerprint",
+    )
+    val matching = resolveCloudEffectiveTier(
+      selected, selected.selectedAccountEntitlement, CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now, credentialMatches = true,
+    )
+    val replaced = resolveCloudEffectiveTier(
+      selected, selected.selectedAccountEntitlement, CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now, credentialMatches = false,
+    )
+    assertEquals(CloudEffectiveTier.FREE, matching.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, replaced.tier)
+    assertFalse(replaced.mayDispatch)
+  }
+
+  @Test
   fun routeModelIdIsNeverRewrittenByTierResolution() {
     val selected = model(provider = CloudProvider.OPENROUTER)
     val decision = resolveCloudEffectiveTier(
