@@ -318,6 +318,10 @@ data class CloudAccountEntitlementSnapshot(
   val effectiveBudgetRemainingUsd: Double? = null,
   val effectiveBudgetScope: String? = null,
   val applicableBudgets: List<CloudSpendBudgetEvidence> = emptyList(),
+  /** Authenticated OpenRouter free-model quota; applies to :free variants and its free router. */
+  val freeModelRequestsRemainingToday: Int? = null,
+  val freeModelDailyRequestLimit: Int? = null,
+  val freeModelQuotaObservedAtEpochMillis: Long? = null,
   val evidenceSourceUrl: String,
   val checkedAtEpochMillis: Long,
   val explanation: String,
