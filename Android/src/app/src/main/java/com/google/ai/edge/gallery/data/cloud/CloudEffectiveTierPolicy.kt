@@ -16,6 +16,9 @@
 
 package com.google.ai.edge.gallery.data.cloud
 
+/** A daily free quota must be refreshed at least once every 24 hours. */
+internal const val OPENROUTER_FREE_QUOTA_MAX_AGE_MILLIS = 24L * 60L * 60L * 1000L
+
 /** Effective route tier after catalog evidence, account access, and explicit spending consent. */
 enum class CloudEffectiveTier {
   FREE,
@@ -79,7 +82,7 @@ internal fun resolveCloudEffectiveTier(
     ?.takeIf { quota ->
       quota.freeModelQuotaObservedAtEpochMillis?.let { observedAt ->
         observedAt <= nowEpochMillis &&
-          nowEpochMillis - observedAt <= CLOUD_PRICING_EVIDENCE_MAX_AGE_MILLIS
+          nowEpochMillis - observedAt <= OPENROUTER_FREE_QUOTA_MAX_AGE_MILLIS
       } == true
     }
     ?.freeModelRequestsRemainingToday
