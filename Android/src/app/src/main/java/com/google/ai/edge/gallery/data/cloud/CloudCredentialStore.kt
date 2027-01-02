@@ -73,7 +73,10 @@ class EncryptedCloudCredentialStore @Inject constructor(
 
   override fun setApiKey(provider: CloudProvider, apiKey: String) {
     require(apiKey.isNotBlank()) { "API key cannot be blank." }
-    preferences.edit().putString(preferenceKey(provider), apiKey.trim()).apply()
+    preferences.edit()
+      .putString(preferenceKey(provider), apiKey.trim())
+      .putBoolean(paidUsagePreferenceKey(provider), false)
+      .apply()
   }
 
   override fun clearApiKey(provider: CloudProvider) {
