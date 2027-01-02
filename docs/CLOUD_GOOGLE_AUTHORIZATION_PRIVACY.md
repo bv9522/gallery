@@ -4,11 +4,12 @@
 
 ## What Gallery requests
 
-The Cloud Model Picker requests only the Google Cloud read-only OAuth scope:
+The Cloud Model Picker requests two least-privilege read-only OAuth scopes:
 
-`https://www.googleapis.com/auth/cloud-platform.read-only`
+- `https://www.googleapis.com/auth/cloud-platform.read-only` for API Keys Lookup/GetKey and Service Usage.
+- `https://www.googleapis.com/auth/cloud-billing.readonly` for Cloud Billing `projects.getBillingInfo`.
 
-The request is initiated only when the user taps **Verify Google Cloud billing**. Gallery uses the returned short-lived access token in memory for read-only API Keys Lookup/GetKey, Cloud Billing, and Service Usage calls. Gallery does not persist the OAuth access token, refresh token, or Google account credentials in its own preferences, model cache, or Registry.
+The request is initiated only when the user taps **Verify Google Cloud billing**. Gallery verifies that both scopes were granted, then uses the returned short-lived access token in memory for read-only API Keys Lookup/GetKey, Cloud Billing, and Service Usage calls. It does not request the broader `cloud-platform` scope. Gallery does not persist the OAuth access token, refresh token, or Google account credentials in its own preferences, model cache, or Registry.
 
 ## Local evidence versus Google consent
 
