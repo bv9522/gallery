@@ -328,6 +328,22 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
+  fun inferenceRequestInheritsTierEvidenceAndConsentFromSelectedModel() {
+    val entitlement = geminiEntitlement()
+    val selected = model().copy(
+      selectedAccountEntitlement = entitlement,
+      paidUsageEnabled = true,
+      selectedEffectiveTier = CloudEffectiveTier.PAID,
+      selectedCredentialFingerprint = "credential-fingerprint",
+    )
+    val request = CloudInferenceRequest(model = selected, messages = emptyList())
+    assertEquals(entitlement, request.accountEntitlement)
+    assertTrue(request.paidUsageEnabled)
+    assertEquals(CloudEffectiveTier.PAID, request.model.selectedEffectiveTier)
+    assertEquals("credential-fingerprint", request.model.selectedCredentialFingerprint)
+  }
+
+  @Test
   fun routeModelIdIsNeverRewrittenByTierResolution() {
     val selected = model(provider = CloudProvider.OPENROUTER)
     val decision = resolveCloudEffectiveTier(
