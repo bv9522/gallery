@@ -39,6 +39,23 @@ class CloudCapabilityDiscoveryTest {
   }
 
   @Test
+  fun verifiedOpenRouterVideoModelIsEligibleForVideoMoment() {
+    val videoModel = openRouterChatModel(
+      """{"api_methods":["/api/v1/chat/completions"],"supported_parameters":["max_tokens"]}""",
+    ).copy(
+      capabilities = model().capabilities.copy(
+        inputModalities = setOf(ModelModality.TEXT, ModelModality.VIDEO),
+        outputModalities = setOf(ModelModality.TEXT),
+      ),
+    )
+
+    val result = engine.discoverInterface(videoModel, CloudGalleryInterface.VIDEO_MOMENT)
+
+    assertTrue("Video Moment: ${result.reasons}", result.eligible)
+    assertEquals(CloudOperation.VIDEO_ANALYSIS, result.operationResults.single().operation)
+  }
+
+  @Test
   fun exactVerifiedEvidenceAndCompleteAdaptersDriveAllFiveInterfaces() {
     val model = model(
       modalities = setOf(ModelModality.TEXT, ModelModality.IMAGE, ModelModality.AUDIO, ModelModality.VIDEO, ModelModality.FILE),
@@ -49,12 +66,10 @@ class CloudCapabilityDiscoveryTest {
 
     assertEquals(5, results.size)
     CloudGalleryInterface.entries.forEach { interfaceId ->
-      val eligible = results.getValue(interfaceId).eligible
-      if (interfaceId == CloudGalleryInterface.AI_CHAT || interfaceId == CloudGalleryInterface.AGENT_CHAT) {
-        assertTrue("$interfaceId: ${results.getValue(interfaceId).reasons}", eligible)
-      } else {
-        assertFalse("Discovery is not equivalent to a wired Cloud UI entry point: $interfaceId", eligible)
-      }
+      assertTrue(
+        "$interfaceId: ${results.getValue(interfaceId).reasons}",
+        results.getValue(interfaceId).eligible,
+      )
     }
     assertEquals(CloudEvidenceStatus.VERIFIED, results.getValue(CloudGalleryInterface.AGENT_CHAT).functionCallingEvidence?.status)
   }
