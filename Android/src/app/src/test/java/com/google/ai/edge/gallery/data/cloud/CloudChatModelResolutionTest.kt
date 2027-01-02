@@ -45,6 +45,42 @@ class CloudChatModelResolutionTest {
   }
 
   @Test
+  fun navigationRestoresEnrichedTierBoundSelectionInsteadOfBareCatalogModel() {
+    val enriched = model.copy(
+      paidUsageEnabled = true,
+      selectedEffectiveTier = CloudEffectiveTier.PAID,
+      selectedCredentialFingerprint = "credential-fingerprint",
+      selectedAccountEntitlement = CloudAccountEntitlementSnapshot(
+        provider = CloudProvider.GEMINI_DEVELOPER,
+        verificationStatus = CloudAccountVerificationStatus.VERIFIED,
+        paidTierAccess = CloudPaidTierAccess.ENABLED,
+        paidUsageReadiness = CloudPaidUsageReadiness.READY,
+        projectBillingEnabled = true,
+        generativeLanguageApiEnabled = true,
+        apiKeyAllowedForGenerativeLanguage = true,
+        evidenceSourceUrl = "https://cloud.google.com/",
+        checkedAtEpochMillis = 10L,
+        explanation = "verified test project",
+      ),
+    )
+    val state = CloudCatalogUiState(
+      snapshots = mapOf(
+        CloudProvider.GEMINI_DEVELOPER to CloudCatalogSnapshot(
+          provider = CloudProvider.GEMINI_DEVELOPER,
+          models = listOf(model),
+          fetchedAtEpochMillis = 1L,
+        )
+      ),
+      selectedChatModel = enriched,
+    )
+
+    assertEquals(
+      CloudChatModelResolution.Ready(enriched),
+      resolveCloudChatModel(state, model.provider, model.id),
+    )
+  }
+
+  @Test
   fun unresolvedSelectionRemainsExplicitlyLoadingUntilCatalogFinishes() {
     assertEquals(
       CloudChatModelResolution.Loading,
