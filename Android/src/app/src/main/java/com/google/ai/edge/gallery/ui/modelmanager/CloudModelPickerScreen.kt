@@ -680,19 +680,19 @@ internal fun CloudModelPickerModelList(
     items(visibleModels, key = { "${it.provider}:${it.id}" }) { model ->
       val metadataKey = "${model.provider}:${model.id}"
       val detailsExpanded = metadataKey in expandedMetadata
+      val tierDecision = resolveCloudEffectiveTier(
+        model = model,
+        entitlement = model.selectedAccountEntitlement,
+        exactModelAccountAccess = CapabilitySupport.UNKNOWN,
+        paidUsageEnabled = model.paidUsageEnabled,
+        requireExactModelAccountAccess = false,
+      )
       Column(
         modifier = Modifier.fillMaxWidth().testTag("cloud_model_${model.id}").clickable(
           enabled = model.availability != com.google.ai.edge.gallery.data.cloud.CloudModelAvailability.UNAVAILABLE,
         ) {
-          val tier = resolveCloudEffectiveTier(
-            model = model,
-            entitlement = model.selectedAccountEntitlement,
-            exactModelAccountAccess = CapabilitySupport.UNKNOWN,
-            paidUsageEnabled = model.paidUsageEnabled,
-      requireExactModelAccountAccess = false,
-          )
-          val tierLockedModel = model.copy(selectedEffectiveTier = tier.tier)
-          if (tier.tier == CloudEffectiveTier.FREE && tier.mayDispatch) {
+          val tierLockedModel = model.copy(selectedEffectiveTier = tierDecision.tier)
+          if (tierDecision.tier == CloudEffectiveTier.FREE && tierDecision.mayDispatch) {
             onModelSelected(tierLockedModel, false)
           } else {
             pendingModel = tierLockedModel
@@ -701,6 +701,15 @@ internal fun CloudModelPickerModelList(
         verticalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         Text(model.displayName, style = MaterialTheme.typography.titleMedium)
+        Text(
+          when (tierDecision.tier) {
+            CloudEffectiveTier.FREE -> "Effective tier: Free"
+            CloudEffectiveTier.PAID -> "Effective tier: Paid • first-use cost acknowledgement required"
+            CloudEffectiveTier.UNKNOWN -> "Effective tier: Not currently authorized"
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         AssistChip(
           onClick = {
             expandedMetadata = if (detailsExpanded) expandedMetadata - metadataKey else expandedMetadata + metadataKey
