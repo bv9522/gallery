@@ -310,7 +310,7 @@ fun CloudModelPickerScreen(
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text("Allow paid usage for this provider", style = MaterialTheme.typography.bodyMedium)
           Text(
-            "Off by default. This permits paid routes only after account access is verified; model-level cost acknowledgement is still required.",
+            "Off by default. This permits paid model routes only after account access is verified; model-level cost acknowledgement is still required. Separate paid add-ons and provider fallbacks remain disabled.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
