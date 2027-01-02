@@ -67,7 +67,7 @@ class CloudEffectiveTierPolicyTest {
   @Test
   fun dualTierModelDefaultsToFreeWhenPaidUsageIsNotEnabled() {
     val decision = resolveCloudEffectiveTier(
-      model(), geminiEntitlement(), CapabilitySupport.SUPPORTED, paidUsageEnabled = false, nowEpochMillis = now,
+      model(), geminiEntitlement(billing = false), CapabilitySupport.SUPPORTED, paidUsageEnabled = false, nowEpochMillis = now,
     )
     assertEquals(CloudEffectiveTier.FREE, decision.tier)
     assertTrue(decision.mayDispatch)
@@ -85,7 +85,7 @@ class CloudEffectiveTierPolicyTest {
   }
 
   @Test
-  fun unknownOrStaleEntitlementKeepsFreeRouteAndNeverUpgradesToPaid() {
+  fun unknownOrStaleGeminiBillingCannotAuthorizeFreeOrPaidRoute() {
     val unknown = resolveCloudEffectiveTier(
       model(), geminiEntitlement(paid = CloudPaidTierAccess.UNKNOWN),
       CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
@@ -94,8 +94,20 @@ class CloudEffectiveTierPolicyTest {
       model(), geminiEntitlement(checkedAt = now - 25L * 60L * 60L * 1_000L),
       CapabilitySupport.SUPPORTED, paidUsageEnabled = true, nowEpochMillis = now,
     )
-    assertEquals(CloudEffectiveTier.FREE, unknown.tier)
-    assertEquals(CloudEffectiveTier.FREE, stale.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, unknown.tier)
+    assertEquals(CloudEffectiveTier.UNKNOWN, stale.tier)
+    assertFalse(unknown.mayDispatch)
+    assertFalse(stale.mayDispatch)
+  }
+
+  @Test
+  fun billingEnabledGeminiProjectRequiresPaidUsageConsentEvenWithDocumentedFreeTier() {
+    val decision = resolveCloudEffectiveTier(
+      model(), geminiEntitlement(billing = true), CapabilitySupport.SUPPORTED,
+      paidUsageEnabled = false, nowEpochMillis = now,
+    )
+    assertEquals(CloudEffectiveTier.UNKNOWN, decision.tier)
+    assertFalse(decision.mayDispatch)
   }
 
   @Test
