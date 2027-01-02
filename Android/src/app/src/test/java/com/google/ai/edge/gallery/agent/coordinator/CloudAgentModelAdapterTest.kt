@@ -17,6 +17,7 @@ package com.google.ai.edge.gallery.agent.coordinator
 
 import com.google.ai.edge.gallery.data.cloud.CapabilitySupport
 import com.google.ai.edge.gallery.data.cloud.CloudFinishReason
+import com.google.ai.edge.gallery.data.cloud.CloudEffectiveTier
 import com.google.ai.edge.gallery.data.cloud.CloudChatAttachment
 import com.google.ai.edge.gallery.data.cloud.CloudChatMessage
 import com.google.ai.edge.gallery.data.cloud.CloudMessageRole
@@ -592,6 +593,29 @@ class CloudAgentModelAdapterTest {
       assertTrue(response is AgentModelResponse.FinalAnswer)
       assertEquals("Recovered after one safe retry.", (response as AgentModelResponse.FinalAnswer).text)
     }
+  }
+
+  @Test
+  fun freeCatalogLabelDoesNotAutoAcknowledgeSelectedPaidTier() = runBlocking {
+    var capturedRequest: CloudInferenceRequest? = null
+    val selectedPaidModel = freeToolModel().copy(
+      selectedEffectiveTier = CloudEffectiveTier.PAID,
+      paidUsageEnabled = true,
+    )
+    val adapter = CloudAgentModelAdapter(
+      model = selectedPaidModel,
+      inferenceSource = FakeCloudInferenceSource { request ->
+        capturedRequest = request
+        CloudInferenceResult(text = "Paid route requires explicit acknowledgement.")
+      },
+      visibleTools = { AgentToolRegistry(emptyList()) },
+      paidOrUnknownAcknowledged = false,
+    )
+
+    adapter.generate(listOf(AgentMessage(AgentMessage.Role.USER, "Hello.")))
+
+    assertFalse(capturedRequest!!.paidOrUnknownAcknowledged)
+    assertEquals(CloudEffectiveTier.PAID, capturedRequest!!.model.selectedEffectiveTier)
   }
 
   private fun freeToolModel() = CloudModel(
