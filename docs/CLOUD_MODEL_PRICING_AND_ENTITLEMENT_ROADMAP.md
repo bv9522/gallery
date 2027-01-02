@@ -81,7 +81,7 @@ The shared composer routes prompt-only requests through text conversation when s
 - The existing Cloud video route now opens with the Video Moment task identity and can use verified video operations supported by the selected model.
 - Regression coverage was added for an exact-evidence OpenRouter video model and for accepting a media-capable interface even when a model does not also advertise text-only chat.
 
-**Scope clarification:** this exposes the Cloud video-operation path through the existing Cloud chat route. It does not replace the Local Video Moment `SemanticRetrievalService`, nor does it complete Cloud embedding/indexing/retrieval parity. The broader shared embedding/index contract and Cloud indexing pipeline remain a separate follow-up; native video analysis is an additional Cloud capability, not a claim that the local retrieval pipeline has been migrated.
+**Scope clarification:** this exposes the Cloud video-operation path through the existing Cloud chat route, which is currently a Cloud chat analysis surface launched from Video Moment—not yet a visually identical Local/Cloud Video Moment screen. It does not replace the Local Video Moment `SemanticRetrievalService`, nor does it complete Cloud embedding/indexing/retrieval parity. The broader shared embedding/index contract and Cloud indexing pipeline remain a separate follow-up; native video analysis is an additional Cloud capability, not a claim that the local retrieval pipeline has been migrated.
 
 ### C. Audio Scribe Local/Cloud parity — source implementation committed; visual acceptance pending
 
