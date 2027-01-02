@@ -364,17 +364,28 @@ class OpenRouterInferenceSource @Inject constructor(
           }
         }
       }
-      if (request.messages.any { message ->
-          message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
-        }
-      ) {
-        // OpenRouter defaults non-native PDF parsing to paid Mistral OCR. Explicitly choose its
-        // documented free Cloudflare parser so PDF handling cannot add an unconsented OCR charge.
-        putJsonArray("plugins") {
+      putJsonArray("plugins") {
+        // Override account defaults for known paid add-ons. OpenRouter's "Prevent overrides"
+        // setting can still force an account default; Gallery cannot inspect that account setting.
+        add(openRouterDisabledPlugin("web"))
+        add(openRouterDisabledPlugin("response-healing"))
+        add(openRouterDisabledPlugin("alignment"))
+        add(openRouterDisabledPlugin("armor"))
+        add(openRouterDisabledPlugin("pareto-router"))
+        add(openRouterDisabledPlugin("context-compression"))
+        add(openRouterDisabledPlugin("fusion"))
+        if (request.messages.any { message ->
+            message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
+          }
+        ) {
+          // The default PDF parser is paid Mistral OCR. Use the documented free parser instead.
           add(buildJsonObject {
             put("id", "file-parser")
+            put("enabled", true)
             putJsonObject("pdf") { put("engine", "cloudflare-ai") }
           })
+        } else {
+          add(openRouterDisabledPlugin("file-parser"))
         }
       }
       putJsonObject("stream_options") { put("include_usage", true) }
@@ -618,16 +629,25 @@ class OpenRouterInferenceSource @Inject constructor(
           }
         }
       }
-      if (request.messages.any { message ->
-          message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
-        }
-      ) {
-        // Keep PDF parsing on the documented free engine; paid OCR is a separate add-on.
-        putJsonArray("plugins") {
+      putJsonArray("plugins") {
+        add(openRouterDisabledPlugin("web"))
+        add(openRouterDisabledPlugin("response-healing"))
+        add(openRouterDisabledPlugin("alignment"))
+        add(openRouterDisabledPlugin("armor"))
+        add(openRouterDisabledPlugin("pareto-router"))
+        add(openRouterDisabledPlugin("context-compression"))
+        add(openRouterDisabledPlugin("fusion"))
+        if (request.messages.any { message ->
+            message.attachments.any { it.mimeType.equals("application/pdf", ignoreCase = true) }
+          }
+        ) {
           add(buildJsonObject {
             put("id", "file-parser")
+            put("enabled", true)
             putJsonObject("pdf") { put("engine", "cloudflare-ai") }
           })
+        } else {
+          add(openRouterDisabledPlugin("file-parser"))
         }
       }
       request.temperature?.let { put("temperature", it) }
@@ -786,6 +806,11 @@ class OpenRouterInferenceSource @Inject constructor(
       providerRequestId = root.string("id"),
     )
   }
+}
+
+private fun openRouterDisabledPlugin(id: String): JsonObject = buildJsonObject {
+  put("id", id)
+  put("enabled", false)
 }
 
 private fun openRouterPdfPart(attachment: CloudChatAttachment): JsonObject = buildJsonObject {
