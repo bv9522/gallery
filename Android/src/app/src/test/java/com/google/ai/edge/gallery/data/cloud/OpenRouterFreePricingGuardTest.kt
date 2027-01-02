@@ -72,6 +72,20 @@ class OpenRouterFreePricingGuardTest {
   }
 
   @Test
+  fun imageEmbeddingRequiresAnExplicitImagePriceObservation() {
+    assertNotNull(openRouterFreePricingGuard(
+      model("""{"embedding":"0"}"""),
+      CloudOperation.EMBEDDINGS,
+      usesImageInput = true,
+    ))
+    assertNull(openRouterFreePricingGuard(
+      model("""{"embedding":"0","image":"0"}"""),
+      CloudOperation.EMBEDDINGS,
+      usesImageInput = true,
+    ))
+  }
+
+  @Test
   fun missingPricingMetadataBlocksStaticFreeVariantsButNotDocumentedDynamicRouter() {
     assertNotNull(openRouterFreePricingGuard(
       modelWithoutPricingDetails("vendor/model:free"),
