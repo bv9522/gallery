@@ -729,7 +729,7 @@ internal fun CloudModelPickerModelList(
       entitlement = model.selectedAccountEntitlement,
       exactModelAccountAccess = CapabilitySupport.UNKNOWN,
       paidUsageEnabled = model.paidUsageEnabled,
-            requireExactModelAccountAccess = false,
+      requireExactModelAccountAccess = false,
     )
     AlertDialog(
       onDismissRequest = { pendingModel = null },
