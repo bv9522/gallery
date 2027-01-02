@@ -87,6 +87,43 @@ internal fun resolveCloudEffectiveTier(
         freshEntitlement.effectiveBudgetRemainingUsd?.let { it > 0.0 } != false
   }
 
+  val explicitOpenRouterFreeRoute = model.provider == CloudProvider.OPENROUTER &&
+    (model.id.endsWith(":free", ignoreCase = true) ||
+      model.id.equals("openrouter/free", ignoreCase = true))
+
+  // The Picker locks the chosen tier into the selected model. Revalidation may reject that tier
+  // if evidence changes, but it must never silently upgrade Free to Paid or downgrade Paid.
+  model.selectedEffectiveTier?.let { selectedTier ->
+    val stillAuthorized = when (selectedTier) {
+      CloudEffectiveTier.FREE -> freeRouteAvailable
+      CloudEffectiveTier.PAID -> !explicitOpenRouterFreeRoute && paidAccessVerified && paidUsageEnabled &&
+        (pricing.classification == PricingClass.PAID ||
+          pricing.freeTierEvidence.availability == CloudFreeTierAvailability.AVAILABLE)
+      CloudEffectiveTier.UNKNOWN -> false
+    }
+    return if (stillAuthorized) {
+      CloudEffectiveTierDecision(
+        tier = selectedTier,
+        routeModelId = model.id,
+        requiresPaidUsageConsent = selectedTier == CloudEffectiveTier.PAID,
+        mayDispatch = true,
+        explanation = if (selectedTier == CloudEffectiveTier.FREE) {
+          "The selected Free route remains verified; Gallery will not upgrade it."
+        } else {
+          "The selected Paid route remains verified and paid usage is enabled."
+        },
+      )
+    } else {
+      CloudEffectiveTierDecision(
+        tier = CloudEffectiveTier.UNKNOWN,
+        routeModelId = model.id,
+        requiresPaidUsageConsent = selectedTier == CloudEffectiveTier.PAID,
+        mayDispatch = false,
+        explanation = "The selected ${selectedTier.name.lowercase()} route is no longer authorized by current evidence or consent. Select the model again after reviewing its tier.",
+      )
+    }
+  }
+
   if (freeRouteAvailable && !paidUsageEnabled) {
     return CloudEffectiveTierDecision(
       tier = CloudEffectiveTier.FREE,
@@ -105,9 +142,6 @@ internal fun resolveCloudEffectiveTier(
       explanation = "Paid access is not verified; Gallery retains the free route and will not upgrade it.",
     )
   }
-  val explicitOpenRouterFreeRoute = model.provider == CloudProvider.OPENROUTER &&
-    (model.id.endsWith(":free", ignoreCase = true) ||
-      model.id.equals("openrouter/free", ignoreCase = true))
   if (!explicitOpenRouterFreeRoute && paidAccessVerified && paidUsageEnabled &&
     (pricing.classification == PricingClass.PAID ||
       pricing.freeTierEvidence.availability == CloudFreeTierAvailability.AVAILABLE)
