@@ -174,6 +174,7 @@ import com.google.ai.edge.gallery.ui.common.chat.ChatMessageWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatSide
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatMessageBody
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTimeline
+import com.google.ai.edge.gallery.ui.common.chat.SharedChatLoadingState
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatScreenShell
 import com.google.ai.edge.gallery.ui.common.chat.SharedChatTopBar
 import com.google.ai.edge.gallery.ui.common.chat.CloudChatEmptyConversationState
