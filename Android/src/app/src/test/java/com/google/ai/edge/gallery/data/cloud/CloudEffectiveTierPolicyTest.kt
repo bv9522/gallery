@@ -345,7 +345,13 @@ class CloudEffectiveTierPolicyTest {
 
   @Test
   fun dynamicOpenRouterRoutersCannotQualifyAsFreeFromZeroPriceCatalogData() {
-    listOf("openrouter/fusion", "openrouter/pareto-code", "openrouter/auto").forEach { routerId ->
+    listOf(
+      "openrouter/fusion",
+      "openrouter/pareto-code",
+      "openrouter/auto",
+      "vendor/model:online",
+      "vendor/model:nitro",
+    ).forEach { routerId ->
       val router = model(
         provider = CloudProvider.OPENROUTER,
         classification = PricingClass.FREE,
