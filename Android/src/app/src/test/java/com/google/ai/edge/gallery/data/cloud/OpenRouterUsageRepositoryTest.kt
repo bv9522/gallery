@@ -20,7 +20,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OpenRouterUsageRepositoryTest {
@@ -32,7 +31,7 @@ class OpenRouterUsageRepositoryTest {
       respond(
         """{"data":{"free_model_daily_requests":{"used":12,"limit":50,"remaining":38},"is_free_tier":true,"limit":10,"limit_remaining":8.5}}""",
         HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType, "application/json"),
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
     })
     try {
@@ -57,7 +56,7 @@ class OpenRouterUsageRepositoryTest {
       respond(
         """{"data":{"free_model_daily_requests":{"used":5,"limit":50,"remaining":55}}}""",
         HttpStatusCode.OK,
-        headersOf(HttpHeaders.ContentType, "application/json"),
+        headersOf(HttpHeaders.ContentType to listOf("application/json")),
       )
     })
     try {
