@@ -69,6 +69,33 @@ class CloudProviderRouteRegistryTest {
   }
 
   @Test
+  fun semanticCatalogueOperationCanResolveWithoutLegacyOperationLookup() {
+    val providerRoute = providerRoute("ocr-route", "https://api.example/v1/image/ocr").copy(
+      operation = CloudOperation.IMAGE_UNDERSTANDING,
+      semanticOperationId = "image-ocr",
+    )
+    val adapter = completeAdapterRoute("ocr-route").copy(
+      operation = CloudOperation.IMAGE_UNDERSTANDING,
+      semanticOperationId = "image-ocr",
+    )
+    val providerRegistry = ProviderOperationRegistry(listOf(providerRoute))
+    val adapterRegistry = GalleryAdapterRegistry(listOf(adapter))
+
+    assertEquals(
+      "https://api.example/v1/image/ocr",
+      cloudOperationEndpoint(
+        provider = CloudProvider.OPENROUTER,
+        semanticOperationId = "image-ocr",
+        modelId = "openai/example",
+        streaming = false,
+        adapters = adapterRegistry,
+        providerOperations = providerRegistry,
+        routeId = "ocr-route",
+      ),
+    )
+  }
+
+  @Test
   fun adapterRegistryKeepsRouteSpecificImplementationsSeparate() {
     val chat = adapterRoute("chat-route")
     val responses = adapterRoute("responses-route")
