@@ -4,7 +4,7 @@
 
 - **Current branch:** `feature/cloud-interface-parity-p7`
 - **P7 base:** P6 commit `bee62fa7f771b9d2ea2ca516b00f36131c89b188`
-- **Latest reviewed P7 source commit:** `72ed7b4ab87062eb279bfe6f8ffccbdac72fb5e1`
+- **Latest reviewed P7 source commit:** `05db8e98cfa5ac538090097a0bca337e0e64d931`
 - **Validation boundary:** no build, test, workflow, APK, device, live provider request, or paid inference has been run. The user asked to build only after the remaining work is complete.
 - **Historical detail:** `docs/archive/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_HISTORY.md`
 - **Canonical Registry/API contract:** `docs/CLOUD_MODEL_PRICING_AND_ENTITLEMENT_SCHEMA.md`
@@ -121,10 +121,12 @@ No buttons or controls were added, removed, renamed, or repurposed. The existing
 
 P7 source changes on `feature/cloud-interface-parity-p7` cover:
 
-- `CloudCapabilityDiscovery.kt` — removes the blanket two-interface restriction and requires text plus media operations for media chat interfaces.
-- `CloudChatScreen.kt` — maps all five tasks, resolves attachment operations safely, and aligns the Audio Scribe empty state and task header.
+- `CloudOperations.kt` — defines the broad image/audio/video operation sets and restores Embedding as a first-class capability group.
+- `CloudCapabilityDiscovery.kt` — removes the blanket two-interface restriction and accepts any verified, adapter-backed operation in the relevant media group.
+- `CloudChatScreen.kt` — maps all five tasks, selects attachment/prompt operations safely, and aligns the Audio Scribe empty state and task header.
 - `CloudModelPickerScreen.kt` and `GalleryNavGraph.kt` — pass interface-eligible model sets into the shared Picker.
+- `CloudModelPickerFilters.kt` — exposes the Analysis, Editing, Generation, and Embedding capability facets.
 - `LlmChatScreen.kt` and new `AudioScribeEmptyState.kt` — share Audio Scribe empty-state UI and enable existing Local image attachment actions.
-- `CloudCapabilityDiscoveryTest.kt` and `CloudChatScreenCapabilityTest.kt` — add interface, video, and operation-selection regression coverage.
+- `CloudCapabilityDiscoveryTest.kt`, `CloudChatScreenCapabilityTest.kt`, and `CloudModelPickerFiltersTest.kt` — add interface, media operation, prompt-generation, video, and Embedding-filter regression coverage.
 
 P7 is source-implemented, not build- or device-accepted. Keep the validation hold until the user explicitly authorizes the consolidated build phase.
