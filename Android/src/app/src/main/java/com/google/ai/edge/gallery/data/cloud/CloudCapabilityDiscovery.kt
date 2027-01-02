@@ -55,13 +55,15 @@ data class ProviderOperationDefinition(
   val exactModelMethods: Set<String> = emptySet(),
   val evidenceSource: String,
   val lifecycle: String,
+  /** Stable semantic catalogue identity; independent of the legacy operation enum. */
+  val semanticOperationId: String = operation.catalogueOperationId(),
   /** Stable concrete route identity; multiple endpoints may implement the same semantic operation. */
-  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
+  val routeId: String = "${provider.name.lowercase()}:$semanticOperationId:default",
 )
 
 /** Provider exposure is separate from Gallery implementation. Unknown routes stay unknown. */
 class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinition>) {
-  private val definitionsByKey = definitions.associateBy { Triple(it.provider, it.operation, it.routeId) }.also {
+  private val definitionsByKey = definitions.associateBy { Triple(it.provider, it.semanticOperationId, it.routeId) }.also {
     require(it.size == definitions.size) { "Provider operation registry contains duplicate provider/operation/route identities." }
     require(definitions.all { definition -> definition.routeId.isNotBlank() }) {
       "Provider operation route IDs must not be blank."
@@ -73,14 +75,23 @@ class ProviderOperationRegistry(definitions: Collection<ProviderOperationDefinit
    * Ambiguous multi-route operations return null; callers must select an exact route ID.
    */
   fun definition(provider: CloudProvider, operation: CloudOperation): ProviderOperationDefinition? =
-    definitionsByKey[Triple(provider, operation, "${provider.name.lowercase()}:${operation.name.lowercase()}:default")]
-      ?: routes(provider, operation).singleOrNull()
+    definition(provider, operation.catalogueOperationId())
 
   fun definition(provider: CloudProvider, operation: CloudOperation, routeId: String): ProviderOperationDefinition? =
-    definitionsByKey[Triple(provider, operation, routeId)]
+    definition(provider, operation.catalogueOperationId(), routeId)
+
+  fun definition(provider: CloudProvider, semanticOperationId: String): ProviderOperationDefinition? =
+    definitionsByKey[Triple(provider, semanticOperationId, "${provider.name.lowercase()}:$semanticOperationId:default")]
+      ?: routes(provider, semanticOperationId).singleOrNull()
+
+  fun definition(provider: CloudProvider, semanticOperationId: String, routeId: String): ProviderOperationDefinition? =
+    definitionsByKey[Triple(provider, semanticOperationId, routeId)]
 
   fun routes(provider: CloudProvider, operation: CloudOperation): List<ProviderOperationDefinition> =
-    definitionsByKey.values.filter { it.provider == provider && it.operation == operation }
+    routes(provider, operation.catalogueOperationId())
+
+  fun routes(provider: CloudProvider, semanticOperationId: String): List<ProviderOperationDefinition> =
+    definitionsByKey.values.filter { it.provider == provider && it.semanticOperationId == semanticOperationId }
 
   fun all(): List<ProviderOperationDefinition> = definitionsByKey.values.toList()
 
@@ -188,8 +199,10 @@ data class GalleryAdapterContract(
   /** Typed references to required operation and lifecycle tests, not free-form test labels. */
   val testCoverage: Set<GalleryAdapterTestCase>,
   val evidenceSources: List<String>,
+  /** Stable semantic catalogue identity; independent of the legacy operation enum. */
+  val semanticOperationId: String = operation.catalogueOperationId(),
   /** Concrete route identity; adapters for distinct endpoints must never overwrite each other. */
-  val routeId: String = "${provider.name.lowercase()}:${operation.name.lowercase()}:default",
+  val routeId: String = "${provider.name.lowercase()}:$semanticOperationId:default",
 ) {
   /** A status flag alone cannot turn an incomplete or untested descriptor into an adapter. */
   val completeAndTested: Boolean
@@ -206,7 +219,7 @@ data class GalleryAdapterContract(
 /** Runtime registry has no eligibility cache: replacement registrations are visible immediately. */
 class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emptyList()) {
   private val lock = Any()
-  private val contractsByKey = linkedMapOf<Triple<CloudProvider, CloudOperation, String>, GalleryAdapterContract>()
+  private val contractsByKey = linkedMapOf<Triple<CloudProvider, String, String>, GalleryAdapterContract>()
   @Volatile private var currentVersion: Long = 0
 
   init {
@@ -216,7 +229,7 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
   val version: Long get() = currentVersion
 
   fun register(contract: GalleryAdapterContract) = synchronized(lock) {
-    contractsByKey[Triple(contract.provider, contract.operation, contract.routeId)] = contract
+    contractsByKey[Triple(contract.provider, contract.semanticOperationId, contract.routeId)] = contract
     currentVersion++
   }
 
@@ -226,15 +239,27 @@ class GalleryAdapterRegistry(contracts: Collection<GalleryAdapterContract> = emp
    */
   fun contract(provider: CloudProvider, operation: CloudOperation): GalleryAdapterContract? =
     synchronized(lock) {
-      contractsByKey[Triple(provider, operation, "${provider.name.lowercase()}:${operation.name.lowercase()}:default")]
-        ?: contractsByKey.values.filter { it.provider == provider && it.operation == operation }.singleOrNull()
+      contractLocked(provider, operation.catalogueOperationId())
     }
 
   fun contract(provider: CloudProvider, operation: CloudOperation, routeId: String): GalleryAdapterContract? =
-    synchronized(lock) { contractsByKey[Triple(provider, operation, routeId)] }
+    contract(provider, operation.catalogueOperationId(), routeId)
+
+  fun contract(provider: CloudProvider, semanticOperationId: String): GalleryAdapterContract? =
+    synchronized(lock) { contractLocked(provider, semanticOperationId) }
+
+  fun contract(provider: CloudProvider, semanticOperationId: String, routeId: String): GalleryAdapterContract? =
+    synchronized(lock) { contractsByKey[Triple(provider, semanticOperationId, routeId)] }
 
   fun routes(provider: CloudProvider, operation: CloudOperation): List<GalleryAdapterContract> =
-    synchronized(lock) { contractsByKey.values.filter { it.provider == provider && it.operation == operation } }
+    routes(provider, operation.catalogueOperationId())
+
+  fun routes(provider: CloudProvider, semanticOperationId: String): List<GalleryAdapterContract> =
+    synchronized(lock) { contractsByKey.values.filter { it.provider == provider && it.semanticOperationId == semanticOperationId } }
+
+  private fun contractLocked(provider: CloudProvider, semanticOperationId: String): GalleryAdapterContract? =
+    contractsByKey[Triple(provider, semanticOperationId, "${provider.name.lowercase()}:$semanticOperationId:default")]
+      ?: contractsByKey.values.filter { it.provider == provider && it.semanticOperationId == semanticOperationId }.singleOrNull()
 
   fun all(): List<GalleryAdapterContract> = synchronized(lock) { contractsByKey.values.toList() }
 
