@@ -321,6 +321,7 @@ data class CloudSemanticOperationDiscovery(
   val provider: CloudProvider,
   val exactModelId: String?,
   val semanticOperationId: String,
+  val routeId: String?,
   val modelCapability: CloudCapabilityEvidence,
   val providerOperation: CloudCapabilityEvidence,
   val adapter: GalleryAdapterContract?,
@@ -471,7 +472,7 @@ class CloudCapabilityDiscoveryEngine(
       )
       return CloudSemanticOperationDiscovery(
         model.provider, model.id.takeIf(String::isNotBlank), semanticOperationId,
-        unknown, unknown, null, accountAccessEvidence(model, identity), false,
+        null, unknown, unknown, null, accountAccessEvidence(model, identity), false,
         listOf(unknown.explanation),
       )
     }
@@ -583,6 +584,7 @@ class CloudCapabilityDiscoveryEngine(
       provider = model.provider,
       exactModelId = model.id.takeIf(String::isNotBlank),
       semanticOperationId = semanticOperationId,
+      routeId = providerDefinition?.routeId,
       modelCapability = modelEvidence,
       providerOperation = providerEvidence,
       adapter = adapter,
