@@ -1330,6 +1330,47 @@ class CloudCapabilityDiscoveryEngine(
         requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS),
         listOf("https://openrouter.ai/docs/api_reference/embeddings"),
         GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED)
+      fun semanticEmbeddingAdapter(
+        provider: CloudProvider,
+        operationId: String,
+        routeId: String,
+        input: ModelModality,
+        source: String,
+      ) {
+        add(GalleryAdapterContract(
+          provider = provider,
+          operation = null,
+          modelMatchingRule = "Exact provider + exact model ID + fresh VERIFIED operation:$operationId evidence; no modality inference.",
+          endpointSelection = "Resolve the exact registered embedding route ID $routeId.",
+          httpMethod = "POST",
+          requiredHeaders = if (provider == CloudProvider.GEMINI_DEVELOPER) {
+            setOf("x-goog-api-key", "Content-Type: application/json")
+          } else {
+            setOf("Authorization: Bearer configured OpenRouter key", "Content-Type: application/json", "HTTP-Referer", "X-Title")
+          },
+          requestSerialization = "CloudEmbeddingProviderProtocol provider-specific serializer",
+          inputRequirements = setOf(input),
+          contentFormatting = "Typed media MIME and inline binary content; provider-specific limits enforced separately.",
+          responseParsing = "CloudEmbeddingProviderProtocol vector parser to validated CloudEmbeddingArtifact",
+          resultDelivery = "Typed embedding vectors returned to the embedding/indexing caller; never rendered as chat prose.",
+          streamingOrAsyncLifecycle = "Single JSON response; no streaming; coroutine cancellation propagates.",
+          errorHandling = "Normalize HTTP status, retry-after and request ID; reject malformed or empty vectors.",
+          cancellationBehavior = "Cancellation propagates through Ktor and is never converted to a retry.",
+          authenticationRequirement = "Provider-specific configured credential required before dispatch.",
+          consentRequirement = "Exact-model account eligibility and current spending consent are rechecked before dispatch.",
+          costRequirement = "Effective tier and OpenRouter embedding auxiliary pricing are checked before dispatch.",
+          implementationStatus = GalleryAdapterImplementationStatus.PARTIALLY_IMPLEMENTED,
+          testCoverage = emptySet(),
+          evidenceSources = listOf(source),
+          semanticOperationId = operationId,
+          routeId = routeId,
+        ))
+      }
+      semanticEmbeddingAdapter(CloudProvider.GEMINI_DEVELOPER, "image-embedding", "gemini-developer:image-embedding:embed-content", ModelModality.IMAGE, "https://ai.google.dev/gemini-api/docs/embeddings")
+      semanticEmbeddingAdapter(CloudProvider.GEMINI_DEVELOPER, "audio-embedding", "gemini-developer:audio-embedding:embed-content", ModelModality.AUDIO, "https://ai.google.dev/gemini-api/docs/embeddings")
+      semanticEmbeddingAdapter(CloudProvider.GEMINI_DEVELOPER, "video-embedding", "gemini-developer:video-embedding:embed-content", ModelModality.VIDEO, "https://ai.google.dev/gemini-api/docs/embeddings")
+      semanticEmbeddingAdapter(CloudProvider.GEMINI_DEVELOPER, "document-embedding", "gemini-developer:document-embedding:embed-content", ModelModality.FILE, "https://ai.google.dev/gemini-api/docs/embeddings")
+      semanticEmbeddingAdapter(CloudProvider.OPENROUTER, "image-embedding", "openrouter:image-embedding:embeddings", ModelModality.IMAGE, "https://openrouter.ai/docs/api_reference/embeddings")
     }
   }
 }
