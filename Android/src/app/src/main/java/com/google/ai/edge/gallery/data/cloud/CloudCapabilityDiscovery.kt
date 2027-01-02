@@ -120,6 +120,8 @@ enum class GalleryAdapterTestCase(
   OPENROUTER_AUDIO_JSON("CloudInferenceTransportTest", "openRouterAudioTranscriptionSerializesAudioAndParsesText"),
   OPENROUTER_VIDEO_JSON("CloudInferenceTransportTest", "openRouterVideoAnalysisSerializesVideoAndParsesText"),
   OPENROUTER_DOCUMENT_JSON("CloudInferenceTransportTest", "openRouterSerializesPdfUsingDocumentedFileContentPart"),
+  GEMINI_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "geminiEmbeddingUsesDedicatedEmbedContentRouteAndParsesVector"),
+  OPENROUTER_EMBEDDING_JSON("CloudEmbeddingInferenceTransportTest", "openRouterEmbeddingUsesDedicatedEmbeddingsRouteAndParsesVector"),
   GEMINI_AUTH_FAILURE("CloudInferenceTransportTest", "geminiHttpAuthenticationFailureIsNormalizedWithoutRetrying"),
   GEMINI_TRANSIENT_FAILURE("CloudInferenceTransportTest", "gemini503ExhaustsBoundedRetryAndDoesNotExposeProviderBody"),
   GEMINI_TOOL_CALLS("CloudInferenceTransportTest", "geminiStreamingReturnsStructuredFunctionCallsWithoutExecutingThem"),
@@ -168,6 +170,7 @@ private fun requiredGalleryAdapterTestCoverage(
       "audio-transcription" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_AUDIO_JSON)
       "video-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.GEMINI_ATTACHMENT_STREAM, GalleryAdapterTestCase.GEMINI_DOCUMENT_JSON)
+      "text-embedding" -> setOf(GalleryAdapterTestCase.GEMINI_EMBEDDING_JSON)
       else -> emptySet()
     }
     CloudProvider.OPENROUTER -> when (semanticOperationId) {
@@ -181,6 +184,7 @@ private fun requiredGalleryAdapterTestCoverage(
       "audio-transcription" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_AUDIO_JSON)
       "video-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_VIDEO_JSON)
       "document-understanding" -> setOf(GalleryAdapterTestCase.OPENROUTER_ATTACHMENT_STREAM, GalleryAdapterTestCase.OPENROUTER_DOCUMENT_JSON)
+      "text-embedding" -> setOf(GalleryAdapterTestCase.OPENROUTER_EMBEDDING_JSON)
       else -> emptySet()
     }
   }
@@ -1218,6 +1222,7 @@ class CloudCapabilityDiscoveryEngine(
         parser: String,
         tests: Set<GalleryAdapterTestCase>,
         sources: List<String>,
+        implementationStatus: GalleryAdapterImplementationStatus? = null,
       ) {
         add(GalleryAdapterContract(
           provider = provider,
@@ -1245,7 +1250,7 @@ class CloudCapabilityDiscoveryEngine(
           authenticationRequirement = "Provider-specific configured credential required before request dispatch.",
           consentRequirement = "Required user consent is checked by the caller before dispatch.",
           costRequirement = "Paid or unknown pricing requires the existing explicit first-use acknowledgement.",
-          implementationStatus = if (tests.isEmpty()) GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
+          implementationStatus = implementationStatus ?: if (tests.isEmpty()) GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED
             else GalleryAdapterImplementationStatus.IMPLEMENTED_AND_TESTED,
           testCoverage = tests,
           evidenceSources = sources,
@@ -1286,6 +1291,18 @@ class CloudCapabilityDiscoveryEngine(
       adapter(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS, document,
         "OpenRouter Chat Completions file content part carrying base64 PDF", "OpenRouter PDF file-part serializer",
         "Chat Completions text/tool response parser", requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.DOCUMENT_ANALYSIS), listOf(OPENROUTER_PDF_DOC))
+      adapter(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT),
+        "Gemini embedContent content.parts; multimodal inputs require exact operation evidence",
+        "CloudEmbeddingProviderProtocol.geminiRequest", "CloudEmbeddingProviderProtocol.parseGeminiResponse to CloudEmbeddingArtifact",
+        requiredGalleryAdapterTestCoverage(CloudProvider.GEMINI_DEVELOPER, CloudOperation.EMBEDDINGS),
+        listOf("https://ai.google.dev/gemini-api/docs/embeddings", "https://ai.google.dev/api/embeddings"),
+        GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED)
+      adapter(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS, setOf(ModelModality.TEXT),
+        "OpenRouter /api/v1/embeddings input; initial Gallery adapter accepts text and image content only",
+        "CloudEmbeddingProviderProtocol.openRouterRequest", "CloudEmbeddingProviderProtocol.parseOpenRouterResponse to CloudEmbeddingArtifact",
+        requiredGalleryAdapterTestCoverage(CloudProvider.OPENROUTER, CloudOperation.EMBEDDINGS),
+        listOf("https://openrouter.ai/docs/api_reference/embeddings"),
+        GalleryAdapterImplementationStatus.IMPLEMENTED_NOT_FULLY_TESTED)
     }
   }
 }
