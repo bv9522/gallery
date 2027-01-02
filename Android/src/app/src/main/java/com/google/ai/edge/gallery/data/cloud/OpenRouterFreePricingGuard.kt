@@ -40,7 +40,8 @@ internal fun openRouterFreePricingGuard(
       }.getOrNull() ?: return "OpenRouter source pricing metadata is malformed; Gallery cannot verify a zero-cost route."
       JsonObject(sourcePricing.filterKeys { it !in setOf("prompt", "completion") })
     }
-    else -> return null
+    model.id.equals("openrouter/free", ignoreCase = true) -> return null
+    else -> return "OpenRouter auxiliary pricing metadata is missing; Gallery cannot verify a zero-cost route for this static model."
   }
   if (rates.isEmpty()) return null
 
